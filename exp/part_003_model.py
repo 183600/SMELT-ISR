@@ -1,6 +1,16 @@
 from __future__ import annotations
 
+import contextlib
+import functools
 import hashlib
+import math
+import weakref
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from typing import Dict, List, Optional, Tuple
 
 
 class SparseMoE(nn.Module):

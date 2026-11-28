@@ -1,5 +1,13 @@
 from __future__ import annotations
 
+import functools
+import weakref
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from typing import Dict, List, Optional, Sequence, Tuple
 
 
 def document_segment_ids(
