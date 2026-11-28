@@ -663,7 +663,6 @@ class DocumentMaskTests(unittest.TestCase):
             )
             torch.manual_seed(0)
             model = experiment.LanguageModel(cfg).eval()
-            model.train()
             x = torch.tensor([[1, 2, 3, self.SEP, 5, 6, 7, 8]])
             perturbed = x.clone()
             perturbed[0, :3] = torch.tensor([20, 21, 22])
