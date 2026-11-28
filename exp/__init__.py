@@ -8,8 +8,9 @@ import sys
 from . import _manifest as _manifest
 
 # NOTE: Module-level seed setting removed to prevent silent RNG state
-# reset on import. Use the centralized seed function at the experiment
-# entry point instead (e.g., repro.set_all_seeds / seed_everything).
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
 
 _HERE = Path(__file__).resolve().parent
 # ``__file__`` keeps pointing at the repository entry point so runtime code
@@ -17,23 +18,12 @@ _HERE = Path(__file__).resolve().parent
 # child runs keeps the pre-split behaviour.
 __file__ = str(_HERE.parent / "experiment.py")
 
-# Pre-populate commonly imported parts so that relative imports from other
-# parts get the combined namespace with all names, not separate modules with
-# incomplete imports. This avoids NameError for names defined in other parts.
+# Pre-populate the parts listed in _manifest.ALIASED_PARTS so that
+# relative imports from other parts get the combined namespace with all
+# names, not separate modules with incomplete imports. This avoids
+# NameError for names defined in other parts.
 this_module = sys.modules[__name__]
-for _part_name in (
-    "part_021_comparison",
-    "part_022_comparison_protocol",
-    "part_023_factorial_helpers",
-    "part_024_window_comparison",
-    "part_025_statistics",
-    "part_026_equivalence",
-    "part_027_aggregation",
-    "part_028_contrasts",
-    "part_029_ablation",
-    "part_030_factorial",
-    "part_031_ablation_coverage",
-):
+for _part_name in _manifest.ALIASED_PARTS:
     sys.modules[f"exp.{_part_name}"] = this_module
 
 for _part_name in _manifest.CORE_PARTS:

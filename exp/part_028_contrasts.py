@@ -1,9 +1,5 @@
 from __future__ import annotations
 import numpy as np
-# NOTE: Module-level seed setting removed to prevent silent RNG state
-# reset on import. The centralized seed is set once by the experiment
-# entry point (set_seed(args.seed)); all stochastic paths use local
-# torch.Generator().manual_seed(...) and are unaffected.
 
 def _cost_comparison(
     cell_a: Dict[str, object],

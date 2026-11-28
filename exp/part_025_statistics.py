@@ -3253,9 +3253,12 @@ def _benjamini_hochberg_fdr(p_values: List[float], alpha: float = 0.05) -> Tuple
 
 
 def _compute_cohens_d(group1, group2):
-    """Compute Cohen's d effect size with Hedges' g correction for small samples.
-    
-    Added during code review to complement significance testing with effect size reporting.
+    """Cohen's d 效应量，并做 Hedges' g 小样本偏倚校正。
+
+    共享命名空间里的唯一实现：``cohens_d`` / ``hedges_g`` 以及
+    需要效应量的报告层都从这里取值，避免各 part 各写一份后
+    逐渐漂移。样本量不足或合并标准差退化时返回 0.0（表示
+    「不可判定」而不是伪造出一个巨大的效应量）。
     """
     import numpy as np
     n1, n2 = len(group1), len(group2)

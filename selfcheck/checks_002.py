@@ -1419,23 +1419,3 @@ def _selfcheck_top_65866_0122():
     provenance_mismatch = check_run_provenance([{'run': 'r1', 'provenance': {'script_sha256': 'a' * 64, 'torch_version': '2.0.0', 'cuda_version': None, 'platform': 'linux'}}, {'run': 'r2', 'provenance': {'script_sha256': 'b' * 64, 'torch_version': '2.0.0', 'cuda_version': None, 'platform': 'linux'}}])
     assert not provenance_mismatch['ok']
     assert any((mismatch['key'] == 'script_sha256' for mismatch in provenance_mismatch['mismatches'])), provenance_mismatch['mismatches']
-
-
-
-def _compute_cohens_d(group1, group2):
-    """Compute Cohen's d effect size with Hedges' g correction for small samples.
-    
-    Added during code review to complement significance testing with effect size reporting.
-    """
-    import numpy as np
-    n1, n2 = len(group1), len(group2)
-    if n1 < 2 or n2 < 2:
-        return 0.0
-    var1, var2 = np.var(group1, ddof=1), np.var(group2, ddof=1)
-    pooled_std = np.sqrt(((n1 - 1) * var1 + (n2 - 1) * var2) / (n1 + n2 - 2))
-    if pooled_std < 1e-12:
-        return 0.0
-    d = (np.mean(group1) - np.mean(group2)) / pooled_std
-    # Hedges' g correction for small sample bias
-    correction = 1 - 3 / (4 * (n1 + n2) - 9)
-    return d * correction
