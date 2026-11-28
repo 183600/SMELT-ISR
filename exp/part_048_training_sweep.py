@@ -259,7 +259,7 @@ def main():
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temp_name, path)
-        except BaseException:
+        except Exception:
             with contextlib.suppress(OSError):
                 os.unlink(temp_name)
             raise
