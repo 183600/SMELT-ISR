@@ -142,12 +142,15 @@ class Config:
     balance_coef: float = 0.01
     residual_scale: float = 1.0
 
-    # 残差缩放口径：
-    #   paper  —— 循环区域内的子层残差更新额外除以循环次数 r
-    #             （SMELT 论文 3.1 节；本基座 r=2，即 1/2），
-    #             循环区域外的子层仍只用 residual_scale；
-    #   global —— 历史行为：residual_scale 全局作用于所有子层。
-    # 旧运行 / global 口径在 comparison_protocol 中可区分。
+    # Residual scaling convention:
+    #   paper  -- Sublayer residual updates inside the looped span are
+    #             extra-divided by the loop count r (SMELT paper §3.1;
+    #             here r=2, i.e., 1/2). Sublayers outside the looped span
+    #             still use only residual_scale.
+    #   global -- Historical behavior: residual_scale applied globally to
+    #             all sublayers, both inside and outside the looped span.
+    #   The chosen convention is recorded in comparison_protocol so that
+    #   legacy and global runs remain distinguishable.
     residual_scaling: str = "paper"
 
     # 论文 3.1 节：训练序列打包进 4096-token 的 packed context，
@@ -199,16 +202,25 @@ class Config:
 
     @property
     def loop_count(self) -> int:
-        """中间区域每层在完整前向中执行的次数。"""
+        """Number of times each middle-layer sublayer is executed in a full forward pass.
+
+        Returns 1 for `base` and `dense` modes (single pass), and 2 for all
+        other modes (SMERT, A, B, local_base*, B_early, dense variants).
+        """
         return 1 if self.mode in {"base", "dense"} else 2
 
     @property
     def loop_residual_scale(self) -> float:
-        """循环区域内子层残差更新的系数。
+        """Residual update coefficient for sublayers inside the looped span.
 
-        paper 口径按 SMELT 论文 3.1 节对循环区域内的每个子层
-        残差更新除以循环次数 r；global 口径保留历史行为，即
-        与循环区域外使用同一个 residual_scale。
+        - `paper` convention (default): each sublayer's residual update inside
+          the looped span is divided by the loop count r (r=2 → 1/2 per
+          SMELT paper §3.1). Sublayers outside the looped span use only
+          ``residual_scale``.
+        - `global` convention: ``residual_scale`` is applied uniformly to all
+          sublayers, both inside and outside the looped span. This preserves
+          the historical behavior and is distinguishable via
+          ``comparison_protocol``.
         """
         if self.residual_scaling == "paper":
             return self.residual_scale / float(self.loop_count)
@@ -219,7 +231,9 @@ class Config:
     def effective_dense_fnn_hidden(self) -> int:
         if self.dense_fnn_hidden is not None:
             return self.dense_fnn_hidden
-        # 等计算口径：top_k 个专家的激活参数量。
+        # Equal compute regime: the activated parameter count of top-k experts,
+        # aligned with a single MoE forward pass (used as the default FFN width
+        # for dense baseline when ``dense_fnn_hidden=None``).
         return self.top_k * self.expert_hidden
 
     @torch.no_grad()

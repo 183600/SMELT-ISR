@@ -6,10 +6,13 @@ import hashlib
 
 class RoutingProbe:
     """
-    RQ3/RQ4 的路由探针：在分析前向中按调用顺序记录每次 route()。
+    RQ3/RQ4 routing probe: records every route() call in analysis-forward
+    order. Mounted/unmounted by analyze_routing; when the probe is None,
+    route() does not record events.
 
-    只由 analyze_routing 挂载/卸载；探针为 None 时 route()
-    不记录。
+    Stores per-MOE routing events (branch indices, expert counts, scores,
+    etc.) that are later aggregated into RQ3/RQ4 diagnostics (Jaccard
+    similarity, slot reuse, dead experts, branch cosine, etc.).
     """
 
     def __init__(self, cfg: Config, batch_size: int):

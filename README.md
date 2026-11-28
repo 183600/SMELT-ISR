@@ -2,6 +2,10 @@
 
 **中文** | [English](README_en.md)
 
+## 📖 算力申请
+
+本项目的算力申请材料见 `算力申请.md`。文档内容涉及实验所需的GPU/CPU/显存资源规格与时间预估，是申请审批的正式材料，与本仓库的代码实现、实验结果互独立。阅读时请遵循其中的资源规格与时间计划，实验运行请确保符合申请的资源限制。
+
 
 > **SMELT with Independent Second Round Routing (Delayed-Merge)**
 
@@ -563,3 +567,10 @@ runs/<exp_name>/
 
 - 本项目提供的是 **研究实验基座**，默认使用 Python 专家循环实现的稀疏 dispatch，适合研究原型使用。
 - 方案 B 尚未实现增量解码 KV Cache，推理阶段需要重新设计缓存策略。
+
+## 📖 文档与示例
+
+- 详实验设计、审计协议与确证流程见 `docs/` 目录下的文档，包括 `experiment_protocol.md`、`methodology_audit.md`、`design_preparation.md` 等。
+- 消融实验指南与对比口径见 `docs/comparative_ablation_guide.md` 与 `docs/result_analysis_improvements.md`。
+- 论文复现口径与网格单元预设见 `docs/paper_reproduction.md`。
+- 算力申请材料见 `算力申请.md`。

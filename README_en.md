@@ -4,6 +4,10 @@
 
 **English** | [中文说明](README.md)
 
+## 📖 Power Allocation Application
+
+See `算力申请.md` for the power allocation application materials. The document contains GPU/CPU/memory resource specifications and time estimates for the experiment, which are formal materials for approval review. It is independent of the code implementation and experimental results in this repository. When running experiments, please ensure they comply with the resource limits specified in the application.
+
 ## 📖 Table of contents
 
 - [Introduction](#-introduction)
@@ -739,3 +743,10 @@ runs/<exp_name>/
 
 - This project is a **research experiment foundation**; sparse dispatch is implemented with expert-level Python loops by default — intended for research prototypes.
 - Scheme B does not yet implement incremental-decode KV cache; inference needs a redesigned caching strategy.
+
+## 📖 Documentation and Examples
+
+- Detailed experiment design, audit protocols and confirmatory workflow can be found in the `docs/` directory, including `experiment_protocol.md`, `methodology_audit.md`, `design_preparation.md`, and more.
+- Ablation guide and comparison conventions are in `comparative_ablation_guide.md` and `result_analysis_improvements.md`.
+- Paper reproduction protocol and grid cell presets are in `paper_reproduction.md`.
+- Power allocation materials see `算力申请.md`.
