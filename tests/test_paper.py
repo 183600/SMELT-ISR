@@ -535,7 +535,6 @@ class GqaTests(unittest.TestCase):
         model = experiment.LanguageModel(cfg)
         with torch.no_grad():
             model.eval()
-            model.train()
             x = torch.randint(0, 256, (1, 8))
             with torch.no_grad():
                 a = model(x)["logits"]
