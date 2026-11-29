@@ -1401,15 +1401,19 @@ def write_comparison_report_file(
     # 摘要写入失败不应影响 JSON 报告。
     try:
         write_comparison_report_markdown(path.with_suffix(".md"), analysis)
-    except Exception:
-        pass
+    except Exception as _exc:
+        import logging as _logging; _logging.warning(
+            "Suppressed exception in part_036_checks.py:1404 "
+            "(Markdown summary write failed; JSON report is unaffected): %s", _exc)
     # 负结果注册表：把未显著且未等价的对比追加写入
     # null_results_registry.jsonl，防止「文件柜效应」（只报显著结果、
     # 隐藏零结果）。注册表写入失败不应阻断主报告落盘。
     try:
         _write_null_results_registry(path.parent, analysis)
-    except Exception:
-        pass
+    except Exception as _exc:
+        import logging as _logging; _logging.warning(
+            "Suppressed exception in part_036_checks.py:1411 "
+            "(Null results registry write failed; main report is unaffected): %s", _exc)
     return path
 
 

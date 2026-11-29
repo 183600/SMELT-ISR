@@ -61,8 +61,10 @@ def run_compute_matched_scaling_experiment(
         try:
             preset = paper_preset(scale, 95, "smelt")
             reference_configs[scale] = preset["config"]
-        except Exception:
-            pass
+        except Exception as _exc:
+            import logging as _logging; _logging.warning(
+                "Suppressed exception in part_057_scaling_laws.py:64 "
+                "(Failed to load reference config for scale %s): %s", scale, _exc)
 
     if not reference_configs:
         return {"applicable": False, "reason": "Could not load reference configurations"}
@@ -263,8 +265,10 @@ def analyze_scaling_results(
                         ratio = flops / ref_flops if ref_flops > 0 else 0
                         agg["compute_ratio"] = ratio
                         agg["matched"] = abs(ratio - 1.0) < 0.1
-                    except Exception:
-                        pass
+                    except Exception as _exc:
+                        import logging as _logging; _logging.warning(
+                            "Suppressed exception in part_057_scaling_laws.py:266 "
+                            "(Failed to profile mode %s at scale %s): %s", mode, scale, _exc)
 
         report["per_scale"][scale] = {
             "aggregates": aggregates,

@@ -237,8 +237,10 @@ def pareto_frontier_analysis(
                             entry["contrast_label"],
                         ]
                     )
-        except OSError:
-            pass  # CSV 写入失败不中断主流程
+        except OSError as _exc:
+            import logging as _logging; _logging.warning(
+                "Suppressed exception in part_053_pareto.py:240 "
+                "(CSV write failed; main flow continues): %s", _exc)
 
     return {
         "pareto_indices": frontier_indices,
