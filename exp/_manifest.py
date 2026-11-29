@@ -67,6 +67,7 @@ CORE_PARTS = [
     'part_058_cross_dataset.py',
     'part_059_sequential_testing.py',
     'part_060_cross_metric.py',
+    'part_061_data_methodology.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',
