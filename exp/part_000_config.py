@@ -637,7 +637,7 @@ def _budget_flops_ratio(
     k1: Optional[int] = None,
     k2: Optional[int] = None,
 ) -> float:
-    """候选配置相对同维度参考模式的解析 FLOPs 比例。"""
+    """Analytic FLOPs ratio of candidate config vs. baseline mode (same dimensions)."""
     candidate = replace(
         cfg,
         mode=cfg.mode,
@@ -663,12 +663,11 @@ def budget_match_report(
     tolerance: float,
 ) -> Dict[str, object]:
     """
-    按完整计算图核对候选模式与参考模式的每 token FLOPs。
+    Compare candidate mode vs. baseline mode per-token FLOPs using full compute graph.
 
-    返回比例、允许误差、是否匹配，并为 A/local_base*/
-    local_base_k2 搜索最接近预算的整数 k2（固定其它结构）；
-    为 B/B_early 搜索 (k1, k2) 网格中的最接近组合。搜索只是
-    建议，不会静默改配置。
+    Returns ratio, tolerance, match status, and for A/local_base*/local_base_k2
+    searches best k2; for B/B_early searches best (k1, k2) grid. Search is advisory
+    only and does not modify config.
     """
     profile = mode_cost_profile(cfg)
     baseline_profile = mode_cost_profile(
@@ -884,11 +883,13 @@ del _row, _cell
 
 
 def _divisors(value: int) -> List[int]:
+    """Return all positive divisors of ``value`` in ascending order."""
     return [d for d in range(1, value + 1) if value % d == 0]
 
 
 
 def _normalize_scale(scale: str) -> str:
+    """Normalize scale string to canonical form (e.g., '200m' -> '200M')."""
     text = str(scale).strip()
     if text.lower().endswith("b") or text.lower().endswith("m"):
         text = text[:-1] + text[-1].upper()
@@ -896,42 +897,43 @@ def _normalize_scale(scale: str) -> str:
         if candidate.lower() == text.lower():
             return candidate
     raise ValueError(
-        f"未知的论文规模 {scale!r}；可选："
+        f"Unknown paper scale {scale!r}; valid options: "
         + ", ".join(PAPER_SCALES)
     )
 
 
 
 def _normalize_sparsity(sparsity: object) -> int:
+    """Normalize sparsity value, accepting formats like '95', '95%', or 95."""
     text = str(sparsity).strip().rstrip("%")
     try:
         value = int(text)
     except ValueError as error:
         raise ValueError(
-            f"未知的稀疏度 {sparsity!r}；可选：0, 85, 95, 97"
+            f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97"
         ) from error
     if value not in PAPER_SPARSITIES:
         raise ValueError(
-            f"未知的稀疏度 {sparsity!r}；可选：0, 85, 95, 97"
+            f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97"
         )
     return value
 
 
 
 def parse_paper_cell_label(label: str) -> Tuple[str, int]:
-    """解析 ``200M:95`` / ``200M@95`` / ``200M-95`` / ``200M/95``。"""
+    """Parse paper cell label like ``200M:95`` / ``200M@95`` / ``200M-95`` / ``200M/95``."""
 
     text = str(label).strip()
     if not text:
-        raise ValueError("--paper-cell 不能为空")
+        raise ValueError("--paper-cell cannot be empty")
     parts = re.split(r"[:@/\s-]+", text, maxsplit=1)
     if len(parts) != 2:
-        # 兼容 "200M95" 这种紧凑写法。
+        # Support compact format like "200M95".
         match = re.fullmatch(r"([0-9.]+[MmBb])([0-9]{1,2})%?", text)
         if not match:
             raise ValueError(
-                "--paper-cell 格式应为 规模:稀疏度（如 200M:95），"
-                f"收到 {label!r}"
+                "--paper-cell format should be scale:sparsity (e.g., 200M:95), "
+                f"got {label!r}"
             )
         parts = [match.group(1), match.group(2)]
     return _normalize_scale(parts[0]), _normalize_sparsity(parts[1])
@@ -1002,18 +1004,18 @@ def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
 
 
 def _paper_base_head_geometry(hidden: int) -> Tuple[int, int, int]:
-    """Baseline 的 head 几何（论文未披露，按可复现规则选定）。
+    """Derive baseline head geometry (paper doesn't disclose; uses reproducible rule).
 
-    取 head_dim 最接近 64 的整除组合；KV 头数取 Q 头数的一半
-    （2:1 GQA）。论文只要求 GQA 与 KV cache 匹配，没有给出
-    head 维度；该选择写入 ``derived`` 字段并在审计中标注来源。
+    Selects the divisible head_dim closest to 64; KV heads = Q heads // 2 (2:1 GQA).
+    The paper only requires GQA to match KV cache, not specific head dimensions.
+    This choice is recorded in ``derived`` and noted in audits.
     """
 
     best: Optional[Tuple[int, int, int]] = None
     for n_heads in _divisors(int(hidden)):
         if n_heads < 2:
             continue
-        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim must be >= 1
+        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim >= 1
         if not 32 <= head_dim <= 128:
             continue
         score = (abs(head_dim - 64), -head_dim, n_heads)
@@ -1021,7 +1023,7 @@ def _paper_base_head_geometry(hidden: int) -> Tuple[int, int, int]:
             best = (score, n_heads, head_dim)
     if best is None:
         raise ValueError(
-            f"H={hidden} 找不到 32≤head_dim≤128 的整除 head 几何"
+            f"H={hidden}: no valid head geometry with 32≤head_dim≤128"
         )
     n_heads = best[1]
     head_dim = best[2]
@@ -1034,20 +1036,20 @@ def _paper_smelt_head_geometry(
     hidden: int,
     target_kv_dim: int,
 ) -> Tuple[int, int, int]:
-    """SMELT 的 head 几何：以论文报告的 KV 比例为第一目标。
+    """Derive SMELT head geometry targeting the paper's reported KV ratio.
 
-    在 H 的整除 head 划分与 1..n_heads 的 KV 头数中搜索，优先
-    最小化 ``|kv_dim / max(target - 1, 1)|``，其次让 head_dim 接近 64。
-    不强制 n_heads 整除 n_kv_heads：论文没有披露 head 几何，
-    预算匹配需要任意 GQA 比例（见 CausalSelfAttention.core 的
-    均匀映射）。
+    Searches over divisible head configurations and KV head counts, prioritizing
+    minimal KV dimension error, then head_dim closest to 64. Does not require
+    n_heads % n_kv_heads == 0 since the paper doesn't disclose head geometry,
+    and budget matching needs arbitrary GQA ratios (see CausalSelfAttention.core
+    for uniform mapping).
     """
 
     best: Optional[Tuple[Tuple[float, int, int], int, int, int]] = None
     for n_heads in _divisors(int(hidden)):
         if n_heads < 2:
             continue
-        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim must be >= 1
+        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim >= 1
         if not 32 <= head_dim <= 128:
             continue
         for n_kv_heads in range(1, n_heads + 1):
@@ -1058,7 +1060,7 @@ def _paper_smelt_head_geometry(
                 best = (score, n_heads, n_kv_heads, kv_dim)
     if best is None:
         raise ValueError(
-            f"H={hidden} 找不到可用的 GQA head 几何"
+            f"H={hidden}: no usable GQA head geometry found"
         )
     return best[1], best[2], best[3]
 
@@ -1072,10 +1074,11 @@ def _paper_expert_hidden(
     kv_dim: int,
     active_experts: int = 8,
 ) -> int:
-    """由论文的总参数目标反解专家中间维（按 8 对齐）。
+    """Solve for expert hidden dim from paper's total params (aligned to multiple of 8).
 
-    论文未披露专家中间维；预算匹配把它作为自由量，这里按
-    「总非 embedding 参数与论文一致」求解，取 8 的倍数。
+    The paper doesn't disclose expert intermediate dim; budget matching treats it
+    as a free variable, solved by matching total non-embedding params. Result
+    rounded to nearest multiple of 8.
     """
 
     dim = int(hidden)
@@ -1104,6 +1107,7 @@ def _paper_config_kwargs(
     n_kv_heads: int,
     expert_hidden: int,
 ) -> Dict[str, object]:
+    """Build Config kwargs for a paper grid cell."""
     return {
         "seq_len": int(PAPER_PROTOCOL["context_length"]),
         "d_model": int(cell.hidden),
@@ -1117,9 +1121,9 @@ def _paper_config_kwargs(
         "k2": int(cell.active_experts),
         "mode": cell.arch,
         "residual_scaling": "paper",
-        # 论文的 1/r 循环残差语义以全局 residual_scale=1.0 为
-        # 前提；显式改成其它值会再乘一次，必须在预设冲突检查
-        # 中拒绝，而不能让 fidelity 仍报告架构忠实。
+        # Paper's 1/r loop residual semantics assumes global residual_scale=1.0;
+        # explicit changes would multiply again, so reject in preset conflict
+        # checks rather than letting fidelity report architectural faithfulness.
         "residual_scale": 1.0,
     }
 
@@ -1130,13 +1134,13 @@ def paper_preset(
     sparsity: object,
     arch: str = "smelt",
 ) -> Dict[str, object]:
-    """构造论文附录 A 某个单元的可运行配置（含推导量）。
+    """Construct runnable config for a paper Appendix A grid cell (with derived values).
 
-    论文只披露 H、L、专家总数、top-8、循环布局与参数/预算目标；
-    head 几何与专家中间维未披露，本函数按固定规则推导并记录在
-    ``derived`` 中，同时给出与论文目标相比的 measured 值，供
-    ``paper_fidelity_report`` 审计。返回值中的 ``config`` 可直接
-    作为 ``Config(**config)`` 的输入。
+    Paper discloses H, L, total experts, top-8, loop layout, param/budget targets;
+    head geometry and expert hidden are undisclosed. This function derives them by
+    fixed rules, records in ``derived``, and provides measured values vs. paper
+    targets for ``paper_fidelity_report`` audit. Returned ``config`` can be used
+    directly as ``Config(**config)``.
     """
 
     cell = paper_cell(scale, sparsity, arch)
@@ -1153,7 +1157,7 @@ def paper_preset(
         kv_target = None
     else:
         if cell.kv_ratio is None:
-            raise ValueError(f"{cell} 缺少 KV 比例")
+            raise ValueError(f"{cell} missing KV ratio")
         kv_target = int(round(cell.kv_ratio * base_kv_dim))
         if kv_target <= 0:
             raise ValueError(f"KV target must be positive, got {kv_target}")
@@ -1219,7 +1223,7 @@ def paper_preset(
 
 
 def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:
-    """把运行配置映射回论文附录 A 的网格单元（匹配不到返回 None）。"""
+    """Map a run config back to a paper Appendix A grid cell (returns None if no match)."""
 
     if cfg.mode not in PAPER_ARCHS:
         return None
