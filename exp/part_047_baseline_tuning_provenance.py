@@ -422,7 +422,7 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
     """
     metric, metric_source = resolve_baseline_tuning_metric(args)
     lrs = list(args.baseline_tuning_lrs)
-    seeds = list(args.seeds)
+    seeds = list(args.seeds) if args.seeds is not None else [] if args.seeds is not None else []
     dense_hiddens = list(
         getattr(args, "baseline_tuning_dense_hiddens", None) or []
     )
