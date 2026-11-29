@@ -1129,6 +1129,7 @@ def _t_power(
             intervals += 1
         intervals = min(intervals, 20000)
         step = w_max / intervals
+        log_scale = math.log(max(scale, 1e-10))
         log_const = (
             (1.0 - df_value / 2.0) * math.log(max(2.0, 1e-10))
             - math.lgamma(df_value / 2.0)
