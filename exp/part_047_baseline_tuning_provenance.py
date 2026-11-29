@@ -523,12 +523,12 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
             )
             + "）"
         )
-    if len(seeds) < _RECOMMENDED_SEEDS:
-        print(
-            "[suite-baseline-tuning] 提示：调参建议使用 "
-            "3~5 个随机种子评估每个候选，当前只有 "
-            f"{len(seeds)} 个"
-        )
+if len(seeds) < 3:
+    print(
+        "[suite-baseline-tuning] [error] 种子数不足：至少需要 3 个不同随机种子，"
+        f"当前只有 {len(seeds)} 个，不满足最低要求。"
+    )
+    raise SystemExit(1)
 
     execution = _execute_sweep_plan(
         base_argv, plan, out_root, design=design

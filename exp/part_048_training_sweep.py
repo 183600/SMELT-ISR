@@ -72,20 +72,12 @@ def run_experiment_sweep(args: argparse.Namespace) -> None:
             "称为按预算执行的设计"
         )
 
-    if len(args.seeds) < _RECOMMENDED_SEEDS:
-        print(
-            "[sweep] 提示：关键实验建议使用 3~5 个不同随机"
-            "种子并汇报 Mean ± Std，当前只有 "
-            f"{len(args.seeds)} 个"
-        )
-        if args.allow_underpowered:
-            print(
-                "[sweep] [warn] 已通过 --allow-underpowered "
-                "显式允许低统计功效运行：种子数 "
-                f"{len(args.seeds)} < {_MIN_SEEDS_FOR_STATS}，"
-                "本轮结论不得作为显著性主张（记录在 "
-                "comparison_analysis.json 的 seed_plan）"
-            )
+if len(args.seeds) < 3:
+    print(
+        "[sweep] [error] 种子数不足：至少需要 3 个不同随机种子，"
+        f"当前只有 {len(args.seeds)} 个，不满足最低要求。"
+    )
+    raise SystemExit(1)
 
     print_design_summary(design)
     execution = _execute_sweep_plan(
