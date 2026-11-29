@@ -1,4 +1,9 @@
 from __future__ import annotations
+import random
+import tempfile
+import torch
+import exp
+from exp import Config, LanguageModel, set_seed
 
 def _selfcheck_body_60201_0075():
     global combined_aggregates, display, f, ngram_contrast, ngram_contrasts, selection_analysis, selection_config, selection_path, small_effect_display, weak_display

@@ -1,4 +1,9 @@
 from __future__ import annotations
+import random
+import tempfile
+import torch
+import exp
+from exp import Config, LanguageModel, set_seed
 
 def _selfcheck_top_55671_0039():
     global batch_mismatched, broken_name, broken_probe, changed_repeat, expert_ids, healthy_probe, loss_mismatch, mismatched, name, parameter, probe_model, probe_result, repeated_metrics, same_repeat, zero_name, zero_probe
