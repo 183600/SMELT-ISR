@@ -178,6 +178,10 @@ def _stable_factor_key(value):  # noqa: PLR0911
             # 原样返回会让同一损坏/手工配置里的 NaN 因子水平被
             # 拆成多个不可复现的桶。所有 NaN 统一成稳定的哨兵。
             return ("nonfinite", "nan")
+        if not math.isfinite(value):
+            # float('inf') / float('-inf') 同样需要稳定表示，
+            # 避免不同对象的 hash 不同导致同一因子水平被拆分。
+            return ("nonfinite", "inf" if value > 0 else "-inf")
         return ("number", value)
     try:
         hash(value)
