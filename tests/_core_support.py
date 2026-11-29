@@ -42,11 +42,24 @@ except ImportError as error:  # pragma: no cover
 
 
 def _load_experiment():
-    path = Path(__file__).resolve().parents[1] / "experiment.py"
-    spec = importlib.util.spec_from_file_location("smelt_experiment", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["smelt_experiment"] = module
-    spec.loader.exec_module(module)
+    root = Path(__file__).resolve().parents[1]
+    path = root / "experiment.py"
+    # Add project root to sys.path so that ``import exp`` inside
+    # experiment.py can resolve correctly when running from tests/.
+    root_str = str(root)
+    inserted = False
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
+        inserted = True
+    try:
+        spec = importlib.util.spec_from_file_location("smelt_experiment", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["smelt_experiment"] = module
+        spec.loader.exec_module(module)
+    except Exception:
+        if inserted:
+            sys.path.remove(root_str)
+        raise
     return module
 
 
