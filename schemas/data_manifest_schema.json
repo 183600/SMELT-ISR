@@ -1,0 +1,108 @@
+# 数据清单 schema 规范
+
+## 1. schema 定义
+
+文件路径：`schemas/data_manifest_schema.json`  
+Schema 标识：`smelt-isr/data-manifest/v1`
+
+## 2. 字段说明
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SMELT-ISR Data Manifest",
+  "type": "object",
+  "required": ["manifest_version", "data_sha256", "data_bytes", "total_windows", "splits", "created_at"],
+  "properties": {
+    "manifest_version": {
+      "type": "string",
+      "const": "smelt-isr/data-manifest/v1"
+    },
+    "data_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "语料文件的 SHA-256 指纹"
+    },
+    "data_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "语料文件的字节数（不含换行符）"
+    },
+    "total_windows": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "滑动窗口总数（按 seq_len 步长）"
+    },
+    "group_separator": {
+      "type": "string",
+      "description": "群组分隔符的字节表示（JSON 转义），用于数据泄露检测"
+    },
+    "cleaning_rules": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "应用的清洗规则列表"
+    },
+    "splits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["start_byte", "end_byte", "split_sha256", "window_count"],
+        "properties": {
+          "start_byte": { "type": "integer", "minimum": 0 },
+          "end_byte": { "type": "integer", "minimum": 0 },
+          "split_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "window_count": { "type": "integer", "minimum": 0 },
+          "label_coverage": {
+            "type": "object",
+            "properties": {
+              "observed_token_count": { "type": "integer" },
+              "unseen_label_token_share": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "清单生成时间"
+    }
+  }
+}
+```
+
+## 3. 使用示例
+
+```bash
+# 生成数据清单
+python experiment.py \
+  --data corpus.txt \
+  --write-data-manifest data_manifest.json
+
+# 核对数据清单
+python experiment.py \
+  --data corpus.txt \
+  --data-manifest data_manifest.json
+```
+
+## 4. 变更政策
+
+- `manifest_version` 变更 → 清单格式不兼容；
+- `data_sha256` 变更 → 语料文件变更，需重新划分；
+- `splits` 的边界变更 → 可能影响实验结果，需重新冻结；
+
+## 5. 归档要求
+
+正式实验的归档目录必须包含：
+
+```
+archive/
+├── preregistration.json
+├── data_manifest.json
+├── source_tree_fingerprint.json
+├── environment.json
+└── runs/
+    ├── config.json
+    ├── metrics.jsonl
+    └── comparison_analysis.json
+```

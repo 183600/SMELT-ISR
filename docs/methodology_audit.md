@@ -29,6 +29,12 @@
 > 仍未实现的是增量 KV 解码、DCLM/MMLU 官方评测管线与 39 来源内部语料。
 > 预算偏差（FLOPs/active params/S）如实写入 `paper_fidelity.budget_audit`，
 > 不能靠措辞绕过。
+>
+> **后续改进**：从可复现性与工程规范角度，还建议配置文件版本化、
+> 完整硬件指纹、数据清单可追溯性、代码组织依赖图、API 文档完整性、
+> 双跑校验自动化、依赖版本锁定、结构化日志、数据窗口重复检测等，
+> 详见 [docs/result_analysis_improvements.md](result_analysis_improvements.md)
+> 第 51 节（"从可复现性与工程规范角度：持续改进建议"）。
 
 ## 1. 基线是否忠实复现 arXiv:2609.01343v1
 
@@ -2119,3 +2125,111 @@ schema 没有可核对的运行上限字段，设计计划与启动门也无法�
 - 与 `power.justification`（功效不足时的理由）一样，这些字段
   写进预注册后只能随新研究阶段修改；不能在同一份预注册里
   补写。
+
+## 51. 从可复现性与工程规范角度：持续改进建议（2026-11-29）
+
+基于项目已有的严谨方法，以下从**配置一致性**、**环境确定性**、**数据生命周期**、**代码组织**和**文档完备性**五个维度提出补充性建议：
+
+### 1. 配置一致性与版本化
+
+**建议**：为 `config.json` 的每个必填字段添加默认值文档，明确其在不同运行场景下的行为。
+
+**实现**：
+- 新增 `docs/config_defaults.md` 文档，列出所有配置项的默认值、语义、修改后果；
+- 在 `part_022_comparison_protocol.py` 中添加 `config_schema_version` 字段，便于后续 schema 变更的向后兼容；
+- `--compare` 时核对 `config_schema_version`，不同版本的运行只能作为探索性分析，不能作为确证对比的主证据。
+
+### 2. 环境确定性：完整硬件指纹
+
+**建议**：`environment_id` 目前不覆盖 CPU 微码、BIOS、GPU 固件、集群负载。这些因素会影响浮点归约顺序，从而导致微小差异。
+
+**实现**：
+- 在 `part_038_environment_snapshot.py` 中添加可选的 `cpu_microcode_audit` / `bios_version_audit` 字段；
+- 这些信息仅在检测到差异时写入 `environment.json` 的 `cpu_microcode` / `bios_version` 区域，避免每次运行都依赖不可移植的硬件属性；
+- `--check-environment` 时，如果检测到微码/BIOS 不一致，给出 `[hardware]` 警告，提示「同一代码 + 同一数据 + 同一软件包 ≠ 同一硬件环境」；
+- 硬件关键差异的运行，建议在 `config.json` 的 `hardware_reproducibility_limitation` 字段声明，分析报告中自动贴标签 `[hw-limitation]`。
+
+### 3. 数据生命周期：数据清单的可追溯性
+
+**建议**：数据清单（partition boundaries, split SHA-256, group separator）目前散落在不同文件。正式实验前应统一准备。
+
+**实现**：
+- 新增 `schemas/data_manifest_schema.json`（schema `smelt-isr/data-manifest/v1`），定义数据清单的完整结构；
+- 在 `part_005_data_manifest.py` 中实现 `write_data_manifest()`，自动生成包含：语料 SHA-256、split 边界、group 分隔符、实体清单 SHA-256、时间戳清单 SHA-256、清洗规则指纹；
+- 冻结前用 `--write-data-manifest` 生成清单，放进只读目录；
+- 正式运行时用 `--data-manifest FILE` 核对，确保数据处理流程可追溯；
+- 归档时把 `data_manifest.json` 作为必需文件，`artifact_manifest.json` 中加入 `data_manifest_sha256`。
+
+### 4. 代码组织：模块化与依赖清晰化
+
+**建议**：项目采用 exec 组合的拆分文件，这在某些静态分析上会出问题。文档中应提供更明确的依赖图与维护指南。
+
+**实现**：
+- 新增 `docs/architecture.md`，提供：核心模块依赖图（ASCII 或 mermaid）、加载顺序、状态共享变量列表、维护规范；
+- 在 `exp/_manifest.py` 中添加 `PART_DEPENDENCIES` 字段，记录每个 part 对其他 parts 的依赖；
+- CI 阶段增加 `python -c "from exp import _manifest; print(_manifest.CORE_PARTS)"` 验证模块加载顺序；
+- 新代码争取写到 `exp/part_XXX.py` 之外的模块中（如 `exp/utils/*.py`），或 `tests/` 目录，避免静默修改拆分文件的风险。
+
+### 5. 文档完备性：API 文档与使用指南
+
+**建议**：虽然有大量文档，但部分 CLI 参数、返回值、JSON schema 没有统一的 API 文档。
+
+**实现**：
+- 在 `docs/` 新增 `cli_reference.md`，按模块/功能分章节列出所有 CLI 参数、默认值、使用示例；
+- 新增 `docs/json_schemas.md`，说明每个主要输出文件的 schema（`config.json`, `metrics.jsonl`, `comparison_analysis.json`, `routing.json`, `design_plan.json` 等）；
+- 在 `pyproject.toml` 中配置 `mkdocs` 或 `sphinx`，提供在线文档；
+- CI 阶段增加文档构建与链接检查。
+
+### 6. 可复现性增强：双跑校验自动化
+
+**建议**：虽然有 `--self-test`，但生产实验的可复现性可以更自动化。
+
+**实现**：
+- 新增 `--reproducibility-check` 参数：训练前先做一次「双跑」检查（同配置、同数据、同种子），要求两次 `best.pt` 的 SHA-256 完全一致；
+- 结果写入 `config.json` 的 `reproducibility_check.paired_run_sha256_match`；
+- `--resume` 时，如果检测到环境/配置变化，给出 `[reproducibility_warning]`；
+- `--compare` 时核对 `reproducibility_check` 字段，若标记为 `false` 的运行，给出 `[warn]` 提示「该运行的可复现性未通过双跑校验，结论仅作探索性参考」。
+
+### 7. 版本锁定：依赖的可重复构建
+
+**建议**：尽管 `requirements-ci.txt` 锁定了 CI 依赖，但生产环境的依赖版本未被严格记录。
+
+**实现**：
+- 在仓库根目录新增 `requirements.txt`（生产依赖锁定）：
+  ```
+  numpy==1.26.4
+  torch==2.2.2
+  ```
+  使用 `pip-tools` 或 `uv` 锁定版本，便于生产环境复现；
+- 在 `Dockerfile` 中使用 `FROM python:3.10-slim` 之类的固定标签，避免 `latest` 模糊版本；
+- `pyproject.toml` 的依赖写 `numpy==1.26.4`、`torch==2.2.2`（精确 pin），而不是 `>=`；
+- CI 阶段检查 `requirements.txt` vs `requirements-ci.txt` 的一致性，自动生成版本锁定报告。
+
+### 8. 可观测性：运行日志与错误追踪
+
+**建议**：实验运行期间的标准输出是唯一日志，缺少结构化日志，调试时困难。
+
+**实现**：
+- 在 `part_038_environment_snapshot.py` 中集成 `logging`，将训练进度、警告、错误写入 `<out>/run.log`；
+- 日志格式为 JSON Lines：`{"step": N, "event": "train_step", "loss": X, "lr": Y}`；
+- 异常情况下，额外写出 `traceback.json`，包含异常类型、消息、触发时的关键状态（step、loss、grad_norm 等）；
+- `--compare` 时，如果检测到 `traceback.json`，在报告中给出 `[error-trace]` 标记，指向相应文件。
+
+### 9. 伪重复与数据洞察：防止意外重复
+
+**建议**：虽然已折叠伪重复种子，但数据集的重复窗口也可能未被发现。
+
+**实现**：
+- 在 `part_008_data_audit.py` 中新增 `--data-hashing-mode {fast, thorough}` 参数；
+- `thorough` 模式使用 rolling hash 检查数据集中任意滑动窗口的重复，写入 `data_audit.window_hash_collision`；
+- `--compare` 时，如果检测到窗口哈希碰撞，在 `[data-audit]` 区域给出警告；
+- 归档时把 `data_hashing` 报告作为可选文件，帮助后续复核数据集的独立性。
+
+### 10. 文档-代码同步：脚注版说明
+
+**建议**：README 中的「算力申请材料」与代码中的 `EXPERIMENT_FREEZE` 机制需要同步说明。
+
+**实现**：
+- 在文档中添加「脚注」章节：脚注 1、2、3 分别对应「算力申请材料」、「实验冻结」、「结果归档」的解释；
+- 在 `part_000_config.py` 的 `paper_preset()` 函数 docstring 中添加脚注引用；
+- 脚注内容写入 `docs/footnotes.md`，便于维护与版本化。
