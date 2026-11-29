@@ -25,6 +25,9 @@ def _finite_float(value: object) -> float | None:
     """把数值/布尔以外的有限数值转成 float，否则返回 None。"""
     if isinstance(value, bool):
         return None
+    # numpy 布尔标量不是 Python bool 子类，但也不应作为数值处理
+    if type(value).__module__ == 'numpy' and type(value).__name__ == 'bool':
+        return None
     try:
         numeric = float(value)  # type: ignore[arg-type]
     except (OverflowError, TypeError, ValueError):
