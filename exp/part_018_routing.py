@@ -28,6 +28,10 @@ class RoutingProbe:
     def attach(self, model: nn.Module) -> None:
         core = _unwrap_model(model)
 
+        # Idempotent: if already attached to this model, do nothing.
+        if self._wrapped_model is core:
+            return
+
         # 轮次计数必须在每次前向开始时清零：第 1 次调用是
         # 第一轮、第 2 次是第二轮。包装 model.forward（nn.Module
         # 的 __call__ 会在实例上查找 forward），分析循环只通过
