@@ -128,7 +128,10 @@ force-sort-within-sections = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests", "."]
-addopts = "--cov=exp --cov=selfcheck --cov=experiment --cov-report=term-missing --cov-report=xml --cov-fail-under=80"
+# 覆盖率参数由 `make test-cov` 显式传入：CI（tests.yml）只安装 pytest、
+# 不安装 pytest-cov，若把 --cov 写进 addopts，任何裸 `pytest` 都会因
+# 无法识别的参数直接报错退出，测试门整体失效。
+addopts = ""
 
 [tool.mypy]
 python_version = "3.10"
