@@ -237,7 +237,7 @@ def _permutation_null_for_pair(
                 )["conditional_js"]
             )
         null_values.append(float(distance))
-    return null_values, total > (left_values.numel() + right_values.numel())
+    return null_values, total < (left_values.numel() + right_values.numel())
 
 
 def build_shift_null_calibration(
