@@ -937,6 +937,19 @@ def print_design_summary(design: Dict[str, object]) -> None:
                     "carryover："
                     f"{carryover.get('reason')}"
                 )
+        # 位置平衡与 carryover 平衡提醒：randomized 仅保证随机化，
+        # 不保证位置计数均衡；位置不均衡可能与机器漂移混杂。
+        # 若后续分析发现强顺序相关，应检查机器负载/热漂移
+        # 并考虑重跑。
+        if balance.get("max_position_imbalance", 0) > 1:
+            print(
+                "[design][order][warn] 位置计数极差 "
+                f"{balance.get('max_position_imbalance')}"
+                " > 1，说明位置分布不均衡；"
+                "randomized 方案在小样本下易出现此情形，"
+                "建议改用 --run-order counterbalanced（需每个"
+                "区组包含同一组处理）或 williams（平衡一阶 carryover）"
+            )
     power = design.get("power")
     if isinstance(power, dict):
         recompute_failed = (
@@ -1051,6 +1064,19 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 "[design][power] 各对比类型所需种子（"
                 f"binding={binding}）：" + ", ".join(parts)
             )
+            binding_entry = contrast_power.get(binding)
+            if binding_entry is not None:
+                var_factor = binding_entry.get("contrast_variance_factor")
+                if var_factor is not None:
+                    print(
+                        "[design][power] 敏感性提示：binding_contrast="
+                        f"{binding} 的方差乘子为 {var_factor}，"
+                        "即交互的方差是两两对比的 2 倍，"
+                        "同一最小效应下交互约需 2 倍种子；"
+                        "主效应仅需约 0.5× 种子。"
+                        "仅按两两对比判 '种子够用' 会系统性"
+                        "高估消融交互的功效。"
+                    )
             if binding == "interaction":
                 print(
                     "[design][power] 交互的方差是两两对比的 2 倍，"
