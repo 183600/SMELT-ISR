@@ -183,6 +183,7 @@ def run_extended_ablation(
         rows,
         extended_factors=extended_factors,
         equivalence_margin=equivalence_margin,
+        base_config=base_config,
     )
 
     return analysis
@@ -238,6 +239,7 @@ def analyze_extended_ablation(
     rows: List[Dict[str, object]],
     extended_factors: Optional[List[str]] = None,
     equivalence_margin: Optional[float] = None,
+    base_config: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, object]:
     """
     Analyze extended ablation results.
@@ -247,6 +249,7 @@ def analyze_extended_ablation(
     2. Extended factor main effects and interactions
     3. Component verdicts per extended factor combination
     """
+    base_config = base_config or {}
     ext_factors = extended_factors or []
     all_factors = ["mode", "balance_coef"] + ext_factors
 
