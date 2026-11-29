@@ -72,12 +72,12 @@ def run_experiment_sweep(args: argparse.Namespace) -> None:
             "称为按预算执行的设计"
         )
 
-if len(args.seeds) < 3:
-    print(
-        "[sweep] [error] 种子数不足：至少需要 3 个不同随机种子，"
-        f"当前只有 {len(args.seeds)} 个，不满足最低要求。"
-    )
-    raise SystemExit(1)
+    if len(args.seeds) < 3:
+        print(
+            "[sweep] [error] 种子数不足：至少需要 3 个不同随机种子，"
+            f"当前只有 {len(args.seeds)} 个，不满足最低要求。"
+        )
+        raise SystemExit(1)
 
     print_design_summary(design)
     execution = _execute_sweep_plan(
