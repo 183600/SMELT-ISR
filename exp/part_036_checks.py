@@ -1504,13 +1504,22 @@ def write_comparison_report(
     analysis: Dict[str, object],
 ) -> Path:
     """
-    把对比分析写入 out_dir/comparison_analysis.json。
+    把对比分析写入 out_dir/comparison_analysis.json，并自动生成
+    结构化结论卡片（JSON + Markdown + index）至 out_dir/conclusions/。
+    结论卡片生成失败不影响主 JSON 报告。
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    return write_comparison_report_file(
+    json_path = write_comparison_report_file(
         out_dir / "comparison_analysis.json",
         analysis,
     )
+    try:
+        write_conclusion_cards(out_dir / "conclusions", analysis)
+    except Exception as _exc:  # 结论卡片是派生产物，不得阻塞主报告
+        print(
+            f"[report][warn] 结论卡片生成失败（不影响 comparison_analysis.json）: {_exc}"
+        )
+    return json_path
 
 
 
