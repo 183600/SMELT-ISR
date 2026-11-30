@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 
 def analyze_training_curve(
     records: List[Dict[str, object]],
