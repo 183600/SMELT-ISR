@@ -1404,16 +1404,16 @@ def _installed_distributions() -> List[Dict[str, str]]:
     except ImportError:  # pragma: no cover - Python >= 3.8
         return []
 
-try:
-            distributions = list(metadata.distributions())
-except Exception as e:
-            import logging as _logging
-            _logging.warning(f"Exception in _installed_distributions when listing distributions: {e}")
-            return []
+    try:
+        distributions = list(metadata.distributions())
+    except Exception as e:
+        import logging as _logging
+        _logging.warning(f"Exception in _installed_distributions when listing distributions: {e}")
+        return []
 
-            versions: Dict[str, set] = {}
-            for dist in distributions:
-                try:
+    versions: Dict[str, set] = {}
+    for dist in distributions:
+        try:
             raw_name = (
                 dist.metadata.get("Name")
                 if dist.metadata is not None
