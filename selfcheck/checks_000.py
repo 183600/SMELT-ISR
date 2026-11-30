@@ -4,7 +4,7 @@ import random
 import tempfile
 import torch
 import exp
-from exp import Config, LanguageModel, set_seed
+from exp import *
 
 def _selfcheck_top_51350_0001():
     global common, grad, gradients, key, mode, model, named_dense, named_dense_state, named_moe, named_moe_state, named_shared, ordered_moe, result, x, y
@@ -410,12 +410,12 @@ def _selfcheck_top_52478_0015():
     assert int(auc_metrics['val_auc_tokens_available']) == int(auc_metrics['val_auc_tokens_evaluated'])
     assert float(auc_metrics['val_auc_coverage_fraction']) == 1.0
     assert auc_metrics['val_auc_sampling'] == 'full'
-    auc_cap_before = _SC_BASE['_AUC_MAX_TOKENS']
-    _SC_BASE['_AUC_MAX_TOKENS'] = 8
+    auc_cap_before = exp._AUC_MAX_TOKENS
+    exp._AUC_MAX_TOKENS = 8
     try:
         capped_auc_metrics = evaluate(eval_model, eval_dataset, 2, 1, eval_device, compute_auc=True)
     finally:
-        _SC_BASE['_AUC_MAX_TOKENS'] = auc_cap_before
+        exp._AUC_MAX_TOKENS = auc_cap_before
     assert capped_auc_metrics['val_auc_sampling'] == 'uniform_stride'
     assert int(capped_auc_metrics['val_auc_tokens_evaluated']) == 8
     assert int(capped_auc_metrics['val_auc_tokens_available']) > 8
@@ -871,12 +871,12 @@ def _selfcheck_top_53881_0025():
     assert int(ngram_auc['val_auc_tokens_evaluated']) == ngram_auc_available
     assert float(ngram_auc['val_auc_coverage_fraction']) == 1.0
     assert ngram_auc['val_auc_sampling'] == 'full'
-    ngram_auc_cap_before = _SC_BASE['_AUC_MAX_TOKENS']
-    _SC_BASE['_AUC_MAX_TOKENS'] = 8
+    ngram_auc_cap_before = exp._AUC_MAX_TOKENS
+    exp._AUC_MAX_TOKENS = 8
     try:
         ngram_capped_auc = _ngram_extended_metrics(cleaned_ngram, ngram_boot_windows, alpha=1.0, order=2, split='val', include_auc=True, bootstrap_replicates=0)
     finally:
-        _SC_BASE['_AUC_MAX_TOKENS'] = ngram_auc_cap_before
+        exp._AUC_MAX_TOKENS = ngram_auc_cap_before
     assert ngram_capped_auc['val_auc_sampling'] == 'uniform_stride'
     assert int(ngram_capped_auc['val_auc_tokens_evaluated']) == 8
     assert int(ngram_capped_auc['val_auc_tokens_available']) > 8
@@ -1361,12 +1361,12 @@ def _selfcheck_top_55379_0037():
     assert torch.equal(first_draw[1], second_draw[1])
     if np is not None:
         assert first_draw[2] == second_draw[2]
-    assert _LAST_SEED_MANIFEST is not None
-    assert _LAST_SEED_MANIFEST['seed'] == 2024
-    assert _LAST_SEED_MANIFEST['torch_initial_seed'] == 2024
+    assert exp._LAST_SEED_MANIFEST is not None
+    assert exp._LAST_SEED_MANIFEST['seed'] == 2024
+    assert exp._LAST_SEED_MANIFEST['torch_initial_seed'] == 2024
     if torch.cuda.is_available():
-        assert _LAST_SEED_MANIFEST['cuda_initial_seeds']
-        assert all((seed_value == 2024 for seed_value in _LAST_SEED_MANIFEST['cuda_initial_seeds']))
+        assert exp._LAST_SEED_MANIFEST['cuda_initial_seeds']
+        assert all((seed_value == 2024 for seed_value in exp._LAST_SEED_MANIFEST['cuda_initial_seeds']))
         # NOTE: consider making this seed configurable via argparse/config
         torch.manual_seed(2024)
         first_cuda = torch.rand(4, device='cuda')
