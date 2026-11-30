@@ -60,9 +60,12 @@ def run_label_permutation_control(
     observed_stats = []
     for i in range(len(conditions)):
         for j in range(i + 1, len(conditions)):
+            ni, nj = len(condition_data[i]), len(condition_data[j])
+            if ni == 0 or nj == 0:
+                continue
             diff = abs(
-                sum(condition_data[i]) / len(condition_data[i]) -
-                sum(condition_data[j]) / len(condition_data[j])
+                sum(condition_data[i]) / ni -
+                sum(condition_data[j]) / nj
             )
             observed_stats.append(diff)
 
@@ -98,8 +101,10 @@ def run_label_permutation_control(
         if permuted_stats:
             null_distribution.append(max(permuted_stats))
 
-    # p-value = proportion of null >= observed
-    p_value = sum(1 for x in null_distribution if x >= observed_max) / max(len(null_distribution), 1)
+    # p-value = proportion of null >= observed (including observed itself: (k+1)/(n+1))
+    n_null = len(null_distribution)
+    k_ge = sum(1 for x in null_distribution if x >= observed_max)
+    p_value = (k_ge + 1) / (n_null + 1) if n_null > 0 else 1.0
 
     return {
         "applicable": True,
