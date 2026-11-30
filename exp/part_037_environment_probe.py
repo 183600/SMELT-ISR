@@ -18,7 +18,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
     - 全部梯度必须有限（NaN/Inf 会静默污染所有参数）；
     - 非专家参数不允许缺失梯度（detach、意外 no_grad、分支
       写死等造成的计算图断链）；
-    - 非专家参数也不允许整个张量的梯度恒为零：缺失梯度会被
+           - 非专家参数也不允许整个张量的梯度恒为零：缺失梯度会被
       单独拦截，但「分支执行了却乘了 0 / 被条件性地短路」只会
       表现为全零梯度，单看全局梯度范数仍可能被其他参数掩盖。
 
@@ -1404,21 +1404,25 @@ def _installed_distributions() -> List[Dict[str, str]]:
     except ImportError:  # pragma: no cover - Python >= 3.8
         return []
 
-    try:
-        distributions = list(metadata.distributions())
-    except Exception:
-        return []
+try:
+            distributions = list(metadata.distributions())
+except Exception as e:
+            import logging as _logging
+            _logging.warning(f"Exception in _installed_distributions when listing distributions: {e}")
+            return []
 
-    versions: Dict[str, set] = {}
-    for dist in distributions:
-        try:
+            versions: Dict[str, set] = {}
+            for dist in distributions:
+                try:
             raw_name = (
                 dist.metadata.get("Name")
                 if dist.metadata is not None
                 else None
             )
             raw_version = dist.version
-        except Exception:
+        except Exception as e:
+            import logging as _logging
+            _logging.warning(f"Exception in _installed_distributions while processing distribution: {e}")
             continue
         name = _canonical_distribution_name(raw_name)
         if name is None or raw_version is None:

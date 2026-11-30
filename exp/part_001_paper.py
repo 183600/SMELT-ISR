@@ -1274,6 +1274,8 @@ class SegmentAttentionMask:
                 device=segment.device,
             )
         except Exception:
+            import logging as _logging
+            _logging.warning("Exception in _build_flex")
             return False
         self.path = "flex"
         return True
