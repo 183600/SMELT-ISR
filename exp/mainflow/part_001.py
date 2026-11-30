@@ -4,50 +4,6 @@ import hashlib
 
 import torch
 
-def _MAIN_part_000():
-    pass
-
-saved_numerical_state = {}
-start_step = 0
-device = torch.device('cpu')
-metrics_path = '/tmp/test_metrics.jsonl'
-args = type('Args', (), {
-    'resume': None,
-    'steps': 100,
-    'batch_size': 32,
-    'eval_batches': 5,
-    'eval_interval': 10,
-    'early_stop_patience': -1,
-    'early_stop_metric': 'val_loss',
-    'grad_clip': 1.0,
-    'save_interval': 100,
-    'save_at_steps': None,
-    'allow_preregistration_coverage_deviation': False,
-    'allow_data_leakage': True,
-    'allow_eval_duplicates': True,
-    'strict_data_audit': False,
-    'allow_corrupt_test_labels': True,
-    'skip_routing_analysis': False,
-    'skip_efficiency': False,
-    'bad_cases': 0,
-    'periodic_auc': False,
-})
-dataset = type('Dataset', (), {'data_sha256': 'fake', 'split_sha256': {'val': 'fake', 'test': 'fake'}, 'test_fraction': 0.1, 'seq_len': 16, 'vocab_size': 256})()
-run_metadata = {'script_sha256': 'fake', 'source_tree_sha256': 'fake', 'timestamp_utc': 'fake', 'environment_id': 'fake', 'git_commit': 'fake', 'git_dirty': False}
-tracking_provenance = {'run_started_utc': 'fake', 'comparison_protocol_sha256': 'fake', 'resume_count': 0, 'original_script_sha256': 'fake', 'original_source_tree_sha256': 'fake', 'original_environment_id': 'fake', 'original_git_commit': 'fake'}
-
-def _MAIN_part_001():
-    pass
-
-def _MAIN_part_002():
-    pass
-
-def _MAIN_part_003():
-    pass
-
-def _MAIN_part_004():
-    pass
-
 def _MAIN_part_005():
     global _, _current_training_peak_mb, _saved_counter, actual_training_peak_mb, bad_case_payload, bad_case_report, bad_cases_path, best_selection_step, best_selection_value, checkpoint_gen_state, checkpoint_numerical_state, consecutive_nonfinite, consecutive_text, current_lr, curve_analysis, early_stopped, end_step, error, eval_metrics, eval_windows_payload, evals_without_improvement, f, final_metrics, final_record, finite_grad, finite_step, flush_records, gaps, grad_norm, grad_norm_value, is_branch_point, last_completed_step, last_curve_status, last_curve_warning_flags, last_saved_step, live_analysis, live_status, loss, loss_value, metrics_file, min_val_loss, min_val_loss_step, nan_checks, nan_diagnosis, nan_record_pending, nonfinite_events, numerical_polluted, numerical_stop, optimizer_steps_completed, overlap_count, overlap_fraction, payload_val_loss, pending_records, pending_scalars, prefetched_batch, previous_status, prior_flags, prior_numerical_stop, prior_training_peak_mb, records, restore_error, result, routing_probe, save_at_steps, saved_checkpoint, saved_peak, saved_selected, scaler_scale_before_step, selected_payload, selected_step, selected_val_loss, selection_note, selection_policy, selection_value, starts, step, train_autocast, train_params, val_bad_case_collector, val_loss, val_window_records, x, y, saved_numerical_state, start_step, device, args, metrics_path, dataset, run_metadata, tracking_provenance
     def _saved_counter(name: str) -> int:
