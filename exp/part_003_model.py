@@ -1179,11 +1179,16 @@ def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
             available = torch.amp.is_autocast_available(device_type)
         except AttributeError:
             # 旧版 torch 没有 torch.amp.is_autocast_available。
-            available = (
+            # 使用独立变量名避免遮蔽 try 分支的 available，
+            # 防止 try 内部异常时 except 对 available 的意外覆盖。
+            fallback_available = (
                 device_type == "cpu" or torch.cuda.is_available()
             )
-        if not available:
-            continue
+            if not fallback_available:
+                continue
+        else:
+            if not available:
+                continue
 
         try:
             enabled = torch.is_autocast_enabled(device_type)
