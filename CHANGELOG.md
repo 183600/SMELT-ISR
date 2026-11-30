@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- 结果分析：盲分析工作流 `blind_analysis_plan` / `load_blind_mapping` / `apply_blind_labels` / `unblind_analysis`（映射文件 schema `smelt-isr/blinding-mapping/v1`，完整性摘要、篡改拒绝、解盲留痕），`--compare` 新增 `[blinding]` 状态小节并随 `blinding_status` 落盘（tests/_core_BlindAnalysisTests.py）
+- 结果分析：判定指标 × 成本平面的帕累托前沿分析（`result_extensions.pareto_frontier`），被支配方案标记 `[pareto-dominated]`，`--compare-csv` 自动派生 `FILE.pareto.csv`，Markdown 摘要新增「帕累托前沿」小节
+- 结果分析：层级化多重比较控制（`result_extensions.hierarchical_multiplicity`）——主假设层（预注册对比，Holm α=0.05）/ 次要假设层（登记假设的对比与全因子消融，Holm α=0.025）/ 探索层（其余，BH-FDR q=0.10），`[hierarchical-fwer]` 小节随报告输出
 - 依赖安全扫描配置 (pip-audit)
 - 测试覆盖率配置 (pytest-cov, 80% 阈值)
 - 文档目录结构 (docs/architecture, docs/reproducibility, docs/experiment-design, docs/api)

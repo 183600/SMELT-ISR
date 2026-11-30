@@ -2,6 +2,13 @@
 
 本文基于现有代码库（`exp/`、`tests/`、`docs/`）的结果分析能力，提出可进一步强化的科研方法改进点。所有建议均**不修改 `.github/` 与 `README*.md`**，新增字段遵循"列名只增不改"，增量落盘至 `comparison_analysis.json` / `config.json`，不重命名或删除旧键。
 
+> **实施状态（2026-11-30）**：第二节中 P0「结论卡片集成」此前已落地；
+> 本轮新落地三项——**P0 盲分析支持**、**P1 帕累托前沿集成到
+> `--compare`**、**P3 层级化多重比较控制**，各项「已实现」小节见
+> 对应条目；回归测试见 `tests/_core_BlindAnalysisTests.py` 与
+> `tests/_core_ResultAnalysisTests.py`。其余条目（预注册阻断式
+> 校验、序贯检验的 α-花费暴露）保持原建议文本。
+
 ## 一、现有结果分析能力总结（已落地）
 
 | 维度 | 已具备能力 | 关键实现位置 |
@@ -40,6 +47,15 @@
 - 解盲后方恢复真实标签并生成最终结论卡片。
 - 测试：`tests/_core_BlindAnalysisTests.py` 覆盖盲/解盲流转、映射文件校验、解盲留痕。
 
+**已实现（2026-11-30，可复用函数口径）**
+- `exp.blind_analysis_plan(run_paths, mapping_path, *, analyst, note)`：为每个运行分配盲编号 `run_001`…，模式名按 `sha256(salt:mode)[:8]` 哈希为 `mode_<8hex>`；映射写入 schema `smelt-isr/blinding-mapping/v1` 的 JSON 文件（原子写出），`file_sha256` 覆盖分配关系与盐，冻结后改动即被拒绝。
+- `exp.load_blind_mapping(path)`：校验 schema、完整性与盲标签唯一性；篡改抛 `ValueError`。
+- `exp.apply_blind_labels(rows, mapping_path)`：把对比行的 `run`/`mode` 替换为盲标签（返回新行、不改原行），写入 `blinding` 标记；确定性基线（ngram）的判定在匿名化前固化到盲行，伪重复折叠/确定性冲突检测在盲分析下行为不变；映射外的运行直接拒绝（不允许部分盲）。
+- `exp.unblind_analysis(mapping_path, *, analyst, conclusion)`：向映射文件追加解盲记录（ISO8601 时间戳、操作者、结论说明），摘要不覆盖 `unblindings`，追加解盲不作废完整性校验；重复解盲逐条留痕。
+- `exp.blinding_status_report(rows)`：分析流程开头新增 `[blinding]` 小节——全盲（结论标签为盲标签，解盲前不得指名方案）、混合（[warn]，部分盲等于没盲）、未盲（提示风险与豁免途径）三种状态随 `comparison_analysis.json` 的 `blinding_status` 字段落盘。
+- 说明：CLI 解析入口当前由调用方驱动；本实现以可复用函数暴露同等能力（映射文件即 `--unblind-with` 的载体），`config.json` 的 `blinding.*` 字段由训练入口写入的方案维持原建议。
+- 测试：`tests/_core_BlindAnalysisTests.py`（17 项：映射生成/篡改检测/匿名化/确定性固化/部分盲拒绝/解盲留痕/状态报告/端到端盲分析流程）。
+
 ### P0：结论卡片集成到 `--compare` CLI 流程
 
 **问题**：`part_052_conclusion_cards.py` 的 `write_conclusion_cards()` 已实现，但未被 `--compare` 调用，结论卡片未自动产出。
@@ -67,6 +83,13 @@
 - 判据：新方法必须在帕累托前沿上，或给出明确权衡理由；被支配的方案标记 `[pareto-dominated]`。
 - CSV 列名只增不改，兼容现有 `--compare-csv`。
 
+**已实现（2026-11-30，`--compare` 分析流程口径）**
+- `exp.part_025_statistics._pareto_frontier_report(aggregates, metric, higher_is_better)`：以各实验单元聚合后的判定指标均值 × 效率测量均值为目标平面；成本基准按 `flops_per_forward`（结构确定量、跨环境可比）→ `n_params` → `latency_ms_per_forward`（仅同环境可比，报告注明）优先级选取，任一单元缺测量即判 `available=False`，不冒充完整前沿。
+- 复用共享命名空间的 `_pareto_frontier` / `_hypervolume`（`part_053_pareto.py`）；higher-is-better 指标方向统一折算后参与支配判定，报告保留原值；HV 参考点取最差观测性能 × 最大观测成本，仅同指标同成本口径内可比。
+- 被支配单元显式列出支配者，终端输出 `[pareto-dominated]`；结果随 `comparison_analysis.json` 的 `result_extensions.pareto_frontier` 落盘，Markdown 摘要新增「帕累托前沿」小节。
+- CSV：`--compare-csv` 自动派生 `FILE.pareto.csv`（稳定列名 `cell/metric/higher_is_better/performance/performance_ci95_low/high/cost_basis/cost/on_frontier/dominated_by`，列名只增不改，仅在帕累托数据可用时写出）。
+- 测试：`tests/_core_ResultAnalysisTests.py::ParetoFrontierExtensionTests`（支配关系、方向折算、不完整成本降级、扩展块与 CSV 导出）。
+
 ### P2：负面/零结果注册表
 
 **问题**：`part_054_negative_controls.py` 已存在，但需确保每个「未通过 TOST 且未显著」的对比自动追加至 `null_results_registry.jsonl`，强制填写 `reason`（功效不足/效应真为零/方向不一致）、`mde_vs_obs`、`recommended_seeds`。
@@ -88,6 +111,16 @@
 3. 探索层（其他指标/交互/亚组，α=0.10，BH-FDR）
 
 **实现**：`part_025_statistics.py` 新增 `_hierarchical_fwer(contrasts, hierarchy)`，报告每层调整后阈值与通过情况。
+
+**已实现（2026-11-30，`_hierarchical_multiplicity_report` 口径）**
+- `exp.part_025_statistics._hierarchical_multiplicity_report(contrasts, reference, *, alignment, registry, factorial, aggregates, metric)`：层级由**训练前声明**决定、不由 p 值决定——
+  - `primary`：出现在预注册对齐核对（`--primary-metric` / `--hypothesis-direction` / `--hypothesis-min-effect`）中的对比，Holm，α=0.05；
+  - `secondary`：未预注册方向、但变体实验单元登记了科学假设（`--hypothesis`）的对比，以及全因子消融的主效应/交互，Holm，α=0.025；
+  - `exploratory`：其余对比，BH-FDR，q=0.10，只作假设生成。
+- 混杂（confounded）对比的 p 值不可归因，不进入任何层级，单独列出（`excluded`）；同一对比在单因子与基线直接对比中重复出现时按无序对去重，家族规模不虚增。
+- 缺少预注册信息时退化为「全部进探索层」并显式提示，不虚报层级判定；同一 p 值不会被更宽松的层级「洗白」成确证结论。
+- 结果随 `result_extensions.hierarchical_multiplicity` 落盘，终端输出 `[hierarchical-fwer]` 小节，Markdown 摘要新增「层级化多重比较」表。
+- 测试：`tests/_core_ResultAnalysisTests.py::HierarchicalMultiplicityTests`（层级归属、混杂排除、全因子效应归层、缺预注册降级、去重）。
 
 ## 三、实施原则
 

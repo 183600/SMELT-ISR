@@ -609,5 +609,290 @@ class ComparisonAnalysisExtensionTests(unittest.TestCase):
             self.assertIn("result_extensions", payload)
 
 
+class ParetoFrontierExtensionTests(unittest.TestCase):
+    """判定指标 × 成本平面的帕累托前沿分析。"""
+
+    def _cell(self, label, mode, metric, performance, flops):
+        return _cell(
+            label,
+            mode,
+            {metric: [performance] * 3},
+            costs=(
+                {
+                    "flops_per_forward": {
+                        "mean": flops,
+                        "std": 0.0,
+                    }
+                }
+                if flops is not None
+                else {}
+            ),
+        )
+
+    def test_dominated_cell_is_flagged_with_dominator(self):
+        aggregates = [
+            self._cell("mode=local_base", "local_base", "val_loss", 2.0, 100.0),
+            self._cell("mode=A", "A", "val_loss", 1.9, 100.0),
+            self._cell("mode=B", "B", "val_loss", 1.95, 300.0),
+            self._cell("mode=B_early", "B_early", "val_loss", 2.2, 80.0),
+        ]
+        report = experiment._pareto_frontier_report(
+            aggregates, "val_loss", higher_is_better=False
+        )
+        self.assertTrue(report["available"])
+        self.assertEqual(report["cost_basis"], "flops_per_forward")
+        self.assertEqual(
+            sorted(report["frontier_cells"]),
+            ["mode=A", "mode=B_early"],
+        )
+        self.assertEqual(
+            sorted(report["dominated_cells"]),
+            ["mode=B", "mode=local_base"],
+        )
+        by_cell = {
+            point["cell"]: point for point in report["points"]
+        }
+        self.assertEqual(by_cell["mode=B"]["dominated_by"], "mode=A")
+        self.assertTrue(report["hypervolume"] > 0.0)
+
+    def test_higher_is_better_direction_is_normalized(self):
+        aggregates = [
+            self._cell("mode=base", "base", "val_token_accuracy", 0.70, 100.0),
+            self._cell("mode=A", "A", "val_token_accuracy", 0.75, 200.0),
+            self._cell("mode=C", "C", "val_token_accuracy", 0.65, 200.0),
+        ]
+        report = experiment._pareto_frontier_report(
+            aggregates, "val_token_accuracy", higher_is_better=True
+        )
+        # A 精度最高（贵）；base 最便宜：两者都在前沿；
+        # C 精度更低且不比 base 便宜 → 被支配。
+        self.assertEqual(
+            sorted(report["frontier_cells"]),
+            ["mode=A", "mode=base"],
+        )
+        by_cell = {point["cell"]: point for point in report["points"]}
+        self.assertEqual(by_cell["mode=C"]["dominated_by"], "mode=base")
+        # 报告保留原指标值，不做方向翻转。
+        self.assertAlmostEqual(by_cell["mode=A"]["performance"], 0.75)
+
+    def test_incomplete_cost_measurements_disable_analysis(self):
+        aggregates = [
+            self._cell("mode=base", "base", "val_loss", 2.0, 100.0),
+            self._cell("mode=A", "A", "val_loss", 1.9, None),
+        ]
+        report = experiment._pareto_frontier_report(
+            aggregates, "val_loss", higher_is_better=False
+        )
+        self.assertFalse(report["available"])
+        self.assertTrue(report["note"])
+
+    def test_extension_block_carries_pareto_and_csv_export(self):
+        rows = []
+        for mode, offset in (("A", 0.0), ("B", 0.5)):
+            for seed in (41, 42, 43):
+                rows.append(
+                    {
+                        "run": f"{mode}{seed}",
+                        "mode": mode,
+                        "seed": seed,
+                        "val_loss": 3.0 - offset + (seed % 3) * 0.05,
+                        "flops_per_forward": 100.0,
+                        "protocol": {
+                            "comparison_family": "neural",
+                            "data_sha256": "sha-abc",
+                        },
+                        "protocol_recorded_keys": [],
+                    }
+                )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            report = experiment.print_comparison_analysis(
+                rows, factors=["mode"], metric="val_loss"
+            )
+        extensions = report["result_extensions"]
+        self.assertIn("pareto_frontier", extensions)
+        self.assertIn("hierarchical_multiplicity", extensions)
+        text = output.getvalue()
+        self.assertIn("[pareto]", text)
+        self.assertIn("[hierarchical-fwer]", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "contrasts.csv"
+            experiment.write_comparison_csv_files(csv_path, report)
+            pareto_path = Path(tmp) / "contrasts.pareto.csv"
+            self.assertTrue(pareto_path.is_file())
+            header = pareto_path.read_text(encoding="utf-8").splitlines()[0]
+            for column in (
+                "cell",
+                "performance",
+                "cost_basis",
+                "on_frontier",
+                "dominated_by",
+            ):
+                self.assertIn(column, header.split(","))
+
+
+class HierarchicalMultiplicityTests(unittest.TestCase):
+    """主/次/探索三层级的多重比较控制。"""
+
+    @staticmethod
+    def _contrast(baseline, variant, p, *, confounded=False, factor=None):
+        return {
+            "baseline": baseline,
+            "variant": variant,
+            "factor": factor,
+            "p_value": p,
+            "confounded": confounded,
+        }
+
+    def test_layers_follow_preregistration_not_p_values(self):
+        contrasts = [
+            self._contrast("local_base", "mode=A", 0.01),
+            self._contrast("local_base", "mode=B", 0.20),
+            self._contrast("mode=A", "mode=B", 0.008),
+            # mode=C 未登记假设：涉及它的对比只能进探索层。
+            self._contrast("mode=A", "mode=C", 0.04),
+        ]
+        reference = [self._contrast("dense", "mode=A", 0.03)]
+        alignment = {
+            "checks": [
+                {"baseline": "local_base", "variant": "mode=A"},
+                {"baseline": "dense", "variant": "mode=A"},
+            ]
+        }
+        aggregates = [
+            {"label": "mode=A", "keys": {"mode": "A"}},
+            {"label": "mode=B", "keys": {"mode": "B"}},
+            {"label": "mode=C", "keys": {"mode": "C"}},
+        ]
+        registry = {
+            "cells": [
+                {"mode": "A", "hypotheses": ["h1"]},
+                {"mode": "B", "hypotheses": ["h2"]},
+            ]
+        }
+        report = experiment._hierarchical_multiplicity_report(
+            contrasts,
+            reference,
+            alignment=alignment,
+            registry=registry,
+            factorial=None,
+            aggregates=aggregates,
+            metric="val_loss",
+        )
+        layers = report["layers"]
+        self.assertEqual(layers["primary"]["method"], "holm")
+        self.assertAlmostEqual(layers["primary"]["alpha"], 0.05)
+        self.assertEqual(layers["primary"]["family_size"], 2)
+        self.assertEqual(layers["secondary"]["family_size"], 2)
+        self.assertAlmostEqual(layers["secondary"]["alpha"], 0.025)
+        self.assertEqual(layers["exploratory"]["method"], "bh_fdr")
+        self.assertAlmostEqual(layers["exploratory"]["alpha"], 0.10)
+        self.assertEqual(layers["exploratory"]["family_size"], 1)
+        # p=0.20 在次要层（Holm α=0.025）不显著，且不允许被
+        # 更宽松的探索层口径「洗白」成结论。
+        secondary_labels = {
+            entry["label"]: entry
+            for entry in layers["secondary"]["entries"]
+        }
+        self.assertFalse(
+            secondary_labels["local_base→mode=B"]["significant"]
+        )
+        assignments = {
+            entry["label"]: entry["layer"]
+            for entry in report["assignments"]
+        }
+        self.assertEqual(
+            assignments["local_base→mode=A"], "primary"
+        )
+        self.assertEqual(
+            assignments["local_base→mode=B"], "secondary"
+        )
+        self.assertEqual(assignments["mode=A→mode=B"], "secondary")
+        self.assertEqual(assignments["mode=A→mode=C"], "exploratory")
+
+    def test_confounded_contrasts_are_excluded_from_all_layers(self):
+        contrasts = [
+            self._contrast(
+                "local_base", "mode=A", 0.01, confounded=True
+            ),
+        ]
+        report = experiment._hierarchical_multiplicity_report(
+            contrasts,
+            [],
+            alignment=None,
+            registry=None,
+            factorial=None,
+            aggregates=[],
+            metric="val_loss",
+        )
+        self.assertEqual(report["excluded"][0]["label"], "local_base→mode=A")
+        for layer in report["layers"].values():
+            self.assertEqual(layer["family_size"], 0)
+
+    def test_factorial_effects_land_in_secondary_layer(self):
+        factorial = {
+            "effects": [
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "delayed_merge",
+                    "p_value": 0.04,
+                }
+            ]
+        }
+        report = experiment._hierarchical_multiplicity_report(
+            [],
+            [],
+            alignment=None,
+            registry=None,
+            factorial=factorial,
+            aggregates=[],
+            metric="val_loss",
+        )
+        secondary = report["layers"]["secondary"]
+        self.assertEqual(secondary["family_size"], 1)
+        self.assertEqual(
+            secondary["entries"][0]["label"],
+            "A vs local_base/delayed_merge",
+        )
+
+    def test_missing_preregistration_downgrades_to_exploratory(self):
+        report = experiment._hierarchical_multiplicity_report(
+            [self._contrast("a", "b", 0.01)],
+            [],
+            alignment=None,
+            registry=None,
+            factorial=None,
+            aggregates=[],
+            metric="val_loss",
+        )
+        self.assertEqual(report["layers"]["primary"]["family_size"], 0)
+        self.assertEqual(
+            report["layers"]["exploratory"]["family_size"], 1
+        )
+        self.assertTrue(
+            any("预注册" in text for text in report["advisories"])
+        )
+
+    def test_duplicate_contrasts_are_counted_once(self):
+        # 同一对比同时出现在单因子与基线直接对比里（方向相反）
+        # 不得重复计入家族规模。
+        contrasts = [self._contrast("local_base", "mode=A", 0.01)]
+        reference = [self._contrast("local_base", "mode=A", 0.01)]
+        report = experiment._hierarchical_multiplicity_report(
+            contrasts,
+            reference,
+            alignment=None,
+            registry=None,
+            factorial=None,
+            aggregates=[],
+            metric="val_loss",
+        )
+        total = sum(
+            layer["family_size"]
+            for layer in report["layers"].values()
+        )
+        self.assertEqual(total, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

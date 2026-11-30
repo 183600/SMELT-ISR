@@ -2137,6 +2137,477 @@ def _extrapolation_risk_report(
     }
 
 
+# 帕累托前沿分析的成本基准优先级：FLOPs 是结构确定量、跨环境
+# 可比，参数量次之；计时字段受硬件/负载影响，只作最后回退并在
+# 报告里注明「仅同一环境内可比」。
+_PARETO_COST_BASIS: Tuple[str, ...] = (
+    "flops_per_forward",
+    "n_params",
+    "latency_ms_per_forward",
+)
+
+
+def _pareto_frontier_report(
+    aggregates: Sequence[Dict[str, object]],
+    metric: str,
+    higher_is_better: bool,
+) -> Dict[str, object]:
+    """各实验单元在「判定指标 × 成本」平面上的帕累托前沿分析。
+
+    结果分析阶段只看「涨了多少」不足以支撑选型：一个方案即便
+    显著更优，若成本倍数更大，也可能在精度/效率平面上被支配。
+    这里以聚合后的判定指标均值为一维、效率测量均值为另一维，
+    计算帕累托最优集与超体积（HV），并把每个被支配单元的
+    支配者显式列出（``[pareto-dominated]``）。
+
+    方向处理：性能统一折算为「越小越好」后参与支配判定
+    （higher_is_better 指标取相反数）；报告保留原始方向字段，
+    下游绘图可直接使用原值。
+
+    成本基准按 ``_PARETO_COST_BASIS`` 优先级选取：全部单元都有
+    FLOPs 测量时用 FLOPs，否则回退参数量/计时；任一单元缺所选
+    成本测量即判 ``available=False``，不能拿不完整的成本集冒充
+    完整前沿。
+    """
+    report: Dict[str, object] = {
+        "schema": "smelt-isr/pareto-frontier/v1",
+        "available": False,
+        "metric": metric,
+        "higher_is_better": bool(higher_is_better),
+        "cost_basis": None,
+        "n_cells": 0,
+        "points": [],
+        "frontier_cells": [],
+        "dominated_cells": [],
+        "hypervolume": None,
+        "reference_point": None,
+        "note": None,
+    }
+    if metric not in COMPARISON_METRIC_KEYS:
+        report["note"] = f"未知判定指标: {metric}"
+        return report
+
+    performance_values: List[float] = []
+    cost_values: List[float] = []
+    cell_labels: List[str] = []
+    performance_cis: List[Optional[Dict[str, object]]] = []
+    for aggregate in aggregates:
+        if not isinstance(aggregate, dict):
+            continue
+        performance = _finite_float(
+            aggregate.get(f"{metric}_mean")
+        )
+        if performance is None:
+            continue
+        costs = _as_dict(aggregate.get("costs"))
+        cost_entry = _as_dict(costs.get("flops_per_forward"))
+        cost = _finite_float(cost_entry.get("mean"))
+        performance_values.append(performance)
+        cost_values.append(cost if cost is not None else float("nan"))
+        cell_labels.append(str(aggregate.get("label")))
+        ci = _as_dict(aggregate.get("ci95")).get(metric)
+        performance_cis.append(
+            {
+                "low": _finite_float(ci.get("low")),
+                "high": _finite_float(ci.get("high")),
+            }
+            if isinstance(ci, dict)
+            else None
+        )
+
+    if not performance_values:
+        report["note"] = "没有可用的判定指标均值，无法做帕累托分析"
+        return report
+
+    cost_basis = "flops_per_forward"
+    if any(math.isnan(value) for value in cost_values):
+        for candidate in _PARETO_COST_BASIS[1:]:
+            fallback: List[float] = []
+            for aggregate in aggregates:
+                if not isinstance(aggregate, dict):
+                    continue
+                performance = _finite_float(
+                    aggregate.get(f"{metric}_mean")
+                )
+                if performance is None:
+                    continue
+                entry = _as_dict(
+                    _as_dict(aggregate.get("costs")).get(candidate)
+                )
+                value = _finite_float(entry.get("mean"))
+                fallback.append(
+                    value if value is not None else float("nan")
+                )
+            if fallback and not any(
+                math.isnan(value) for value in fallback
+            ):
+                cost_basis = candidate
+                cost_values = fallback
+                break
+        else:
+            report["note"] = (
+                "没有一种成本字段在全部实验单元上都有测量，"
+                "不完整的成本集无法构成帕累托前沿"
+            )
+            return report
+
+    if len(performance_values) < 2:
+        report["available"] = True
+        report["cost_basis"] = cost_basis
+        report["n_cells"] = 1
+        report["points"] = [
+            {
+                "cell": cell_labels[0],
+                "performance": performance_values[0],
+                "cost": cost_values[0],
+                "on_frontier": True,
+                "dominated_by": None,
+                "performance_ci95": performance_cis[0],
+            }
+        ]
+        report["frontier_cells"] = list(cell_labels)
+        report["note"] = (
+            "只有一个实验单元有完整测量：它平凡地位于前沿上，"
+            "没有可比较的权衡"
+        )
+        return report
+
+    # 方向统一为「越小越好」后再做支配判定；higher_is_better
+    # 指标取相反数，报告字段保留原值。
+    oriented_performance = [
+        -value if higher_is_better else value
+        for value in performance_values
+    ]
+    frontier_indices = _pareto_frontier(
+        oriented_performance,
+        cost_values,
+        minimize_performance=True,
+        minimize_cost=True,
+    )
+    frontier_set = set(frontier_indices)
+
+    # 超体积参考点取观测到的最差性能与最大成本：HV 度量的是
+    # 前沿相对「最差点」覆盖的权衡面积，只用于同指标同成本口径
+    # 内的横向比较，不跨实验比较。
+    reference_performance = max(oriented_performance)
+    reference_cost = max(cost_values)
+    hypervolume = _hypervolume(
+        [oriented_performance[index] for index in frontier_indices],
+        [cost_values[index] for index in frontier_indices],
+        ref_performance=reference_performance,
+        ref_cost=reference_cost,
+    )
+
+    points: List[Dict[str, object]] = []
+    for index, label in enumerate(cell_labels):
+        dominated_by = None
+        if index not in frontier_set:
+            for front_index in frontier_indices:
+                if (
+                    oriented_performance[front_index]
+                    <= oriented_performance[index]
+                    and cost_values[front_index] <= cost_values[index]
+                ):
+                    dominated_by = cell_labels[front_index]
+                    break
+        points.append(
+            {
+                "cell": label,
+                "performance": performance_values[index],
+                "cost": cost_values[index],
+                "on_frontier": index in frontier_set,
+                "dominated_by": dominated_by,
+                "performance_ci95": performance_cis[index],
+            }
+        )
+
+    note = (
+        "帕累托前沿只描述「判定指标 × 成本」的权衡，不构成统计"
+        "显著性证据；被支配方案（[pareto-dominated]）要么给出明确"
+        "权衡理由，要么不应作为推荐方案"
+    )
+    if cost_basis == "latency_ms_per_forward":
+        note += "；成本基准是推理计时，受硬件影响，仅在同一环境内可比"
+    report.update(
+        {
+            "available": True,
+            "cost_basis": cost_basis,
+            "n_cells": len(points),
+            "points": points,
+            "frontier_cells": [
+                cell_labels[index] for index in frontier_indices
+            ],
+            "dominated_cells": [
+                point["cell"]
+                for point in points
+                if not point["on_frontier"]
+            ],
+            "hypervolume": hypervolume,
+            "reference_point": {
+                "performance_worst": performance_values[
+                    oriented_performance.index(reference_performance)
+                ],
+                "cost_max": reference_cost,
+                "note": "HV 参考点=最差观测性能×最大观测成本（原指标方向）",
+            },
+            "note": note,
+        }
+    )
+    return report
+
+
+# 层级化多重比较的层级定义：主假设层（预注册主指标上的对比，
+# Holm，α=0.05）、次要假设层（登记了假设但未预注册方向的对比
+# 与全因子消融效应，Holm，α=0.025）、探索层（其余对比，BH-FDR，
+# q=0.10）。层级在分析前由「预注册/假设登记」决定，不由 p 值
+# 大小决定，避免把不利的对比降级到宽松层。
+_HIERARCHICAL_LAYER_ALPHAS: Dict[str, float] = {
+    "primary": 0.05,
+    "secondary": 0.025,
+    "exploratory": 0.10,
+}
+
+
+def _hierarchical_multiplicity_report(
+    contrasts: Sequence[Dict[str, object]],
+    reference: Sequence[Dict[str, object]],
+    *,
+    alignment: Optional[Dict[str, object]] = None,
+    registry: Optional[Dict[str, object]] = None,
+    factorial: Optional[Dict[str, object]] = None,
+    aggregates: Sequence[Dict[str, object]] = (),
+    metric: str,
+) -> Dict[str, object]:
+    """主/次/探索三层级的多重比较控制（层级化 FWER/FDR）。
+
+    现有 Holm/BH 校正在单一指标家族内进行；当分析同时覆盖
+    预注册主假设、次要假设与探索性对比时，把它们放进同一个
+    家族会惩罚主假设（过保守），不加区分又会鼓励 p-hacking。
+    这里按**分析前可知**的信息把对比分层：
+
+    - ``primary``：出现在预注册对齐核对（--primary-metric /
+      --hypothesis-direction / --hypothesis-min-effect）中的
+      对比；Holm，α=0.05；
+    - ``secondary``：未预注册方向、但变体实验单元在训练前登记
+      了科学假设（--hypothesis）的对比，以及全因子消融的
+      主效应/交互；Holm，α=0.025；
+    - ``exploratory``：其余对比（无假设登记的排列组合、事后
+      追加的对比）；BH-FDR，q=0.10，只作假设生成，不得作为
+      确证性结论。
+
+    混杂（confounded）对比的 p 值不检验任何东西，不进入任何
+    层级，单独列出。同一对比可能同时出现在单因子与基线直接
+    对比里（方向相反）；按无序对比双方去重，保留先出现的身份。
+
+    ``alignment`` / ``registry`` / ``factorial`` 缺省为 None 时
+    退化为「全部进探索层」，并显式提示缺少预注册信息，不虚报
+    层级判定。
+    """
+    report: Dict[str, object] = {
+        "schema": "smelt-isr/hierarchical-multiplicity/v1",
+        "available": True,
+        "metric": metric,
+        "layers": {
+            name: {
+                "alpha": alpha,
+                "method": (
+                    "holm" if name in ("primary", "secondary") else "bh_fdr"
+                ),
+                "family_size": 0,
+                "entries": [],
+                "n_significant": 0,
+            }
+            for name, alpha in _HIERARCHICAL_LAYER_ALPHAS.items()
+        },
+        "excluded": [],
+        "assignments": [],
+        "advisories": [],
+    }
+    advisory_list = report["advisories"]  # type: ignore[union-attr]
+    layers: Dict[str, Dict[str, object]] = report["layers"]  # type: ignore[assignment]
+
+    # 预注册对比身份（对齐核对里出现过的 baseline/variant 对）。
+    preregistered: set = set()
+    if isinstance(alignment, dict):
+        for check in alignment.get("checks") or []:
+            if not isinstance(check, dict):
+                continue
+            preregistered.add(
+                (
+                    str(check.get("baseline")),
+                    str(check.get("variant")),
+                )
+            )
+
+    # 登记了假设的实验单元模式：contrast 的 variant 是单元标签
+    # （如 "mode=A, k1=2"），通过聚合单元的 keys['mode'] 映射回
+    # 模式名，再核对假设登记。缺聚合信息时跳过（不误判）。
+    label_modes: Dict[str, object] = {}
+    for aggregate in aggregates:
+        if not isinstance(aggregate, dict):
+            continue
+        keys = _as_dict(aggregate.get("keys"))
+        if "mode" in keys:
+            label_modes[str(aggregate.get("label"))] = keys.get("mode")
+    hypothesized_modes: set = set()
+    if isinstance(registry, dict):
+        for cell in registry.get("cells") or []:
+            if not isinstance(cell, dict):
+                continue
+            if cell.get("hypotheses"):
+                hypothesized_modes.add(str(cell.get("mode")))
+
+    def _contrast_layer(contrast: Dict[str, object]) -> Optional[str]:
+        if contrast.get("confounded"):
+            return None
+        identity = (
+            str(contrast.get("baseline")),
+            str(contrast.get("variant")),
+        )
+        if identity in preregistered:
+            return "primary"
+        variant_label = str(contrast.get("variant"))
+        variant_mode = label_modes.get(variant_label)
+        if (
+            variant_mode is not None
+            and str(variant_mode) in hypothesized_modes
+        ):
+            return "secondary"
+        if contrast.get("factor") is not None and contrast.get(
+            "design"
+        ) is not None:
+            # 全因子消融的主效应/交互由套件设计预注册。
+            return "secondary"
+        return "exploratory"
+
+    seen: set = set()
+    for family_name, family_contrasts in (
+        ("single_factor", contrasts),
+        ("baseline", reference),
+    ):
+        for contrast in family_contrasts:
+            if not isinstance(contrast, dict):
+                continue
+            baseline = contrast.get("baseline")
+            variant = contrast.get("variant")
+            factor = contrast.get("factor")
+            key = (
+                tuple(sorted((str(baseline), str(variant)))),
+                str(factor),
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            label = f"{baseline}→{variant}"
+            p_value = _finite_probability(contrast.get("p_value"))
+            layer = _contrast_layer(contrast)
+            if layer is None:
+                report["excluded"].append(  # type: ignore[union-attr]
+                    {
+                        "label": label,
+                        "family": family_name,
+                        "reason": "confounded_unattributable",
+                        "note": "混杂对比的 p 值不可归因，不参与任何层级的多重校正",
+                    }
+                )
+                continue
+            entry: Dict[str, object] = {
+                "label": label,
+                "family": family_name,
+                "layer": layer,
+                "p_value": p_value,
+                "adjusted_p": None,
+                "significant": False,
+            }
+            layers[layer]["entries"].append(entry)  # type: ignore[union-attr]
+            report["assignments"].append(  # type: ignore[union-attr]
+                {"label": label, "family": family_name, "layer": layer}
+            )
+
+    # 全因子消融效应单独入次要假设层（它们没有 baseline/variant
+    # 身份，用 design + effect_name）。
+    if isinstance(factorial, dict):
+        for effect in factorial.get("effects") or []:
+            if not isinstance(effect, dict):
+                continue
+            if effect.get("confounded"):
+                report["excluded"].append(  # type: ignore[union-attr]
+                    {
+                        "label": (
+                            f"{effect.get('design')}"
+                            f"/{effect.get('effect_name')}"
+                        ),
+                        "family": "factorial",
+                        "reason": "confounded_unattributable",
+                        "note": "混杂的全因子效应不参与多重校正",
+                    }
+                )
+                continue
+            p_value = _finite_probability(effect.get("p_value"))
+            layers["secondary"]["entries"].append(  # type: ignore[union-attr]
+                {
+                    "label": (
+                        f"{effect.get('design')}"
+                        f"/{effect.get('effect_name')}"
+                    ),
+                    "family": "factorial",
+                    "layer": "secondary",
+                    "p_value": p_value,
+                    "adjusted_p": None,
+                    "significant": False,
+                }
+            )
+            report["assignments"].append(  # type: ignore[union-attr]
+                {
+                    "label": (
+                        f"{effect.get('design')}"
+                        f"/{effect.get('effect_name')}"
+                    ),
+                    "family": "factorial",
+                    "layer": "secondary",
+                }
+            )
+
+    # 逐层做校正并回填 adjusted_p / significant。每层用自己的
+    # alpha 与方法；层内家族规模只计入本层成员。
+    for name, layer_report in layers.items():
+        entries = layer_report["entries"]  # type: ignore[union-attr]
+        alpha = float(layer_report["alpha"])  # type: ignore[arg-type]
+        p_values: List[Optional[float]] = [
+            entry.get("p_value") for entry in entries
+        ]
+        if name == "exploratory":
+            adjusted = _benjamini_hochberg(p_values)
+        else:
+            adjusted = _holm_bonferroni(p_values)
+        layer_report["family_size"] = sum(  # type: ignore[union-attr]
+            1 for value in p_values if value is not None
+        )
+        significant_count = 0
+        for entry, adjusted_p in zip(entries, adjusted):
+            entry["adjusted_p"] = adjusted_p
+            entry["significant"] = bool(
+                adjusted_p is not None and adjusted_p <= alpha
+            )
+            if entry["significant"]:
+                significant_count += 1
+        layer_report["n_significant"] = significant_count  # type: ignore[union-attr]
+
+    if not preregistered:
+        advisory_list.append(
+            "没有运行预注册主指标/方向（--primary-metric / "
+            "--hypothesis-direction）：主假设层为空，全部对比都"
+            "降级到次级/探索层；确证性结论只能来自训练前预注册"
+        )
+    n_exploratory = int(layers["exploratory"]["family_size"])  # type: ignore[arg-type]
+    if n_exploratory:
+        advisory_list.append(
+            f"探索层有 {n_exploratory} 个对比按 BH-FDR q=0.10 校正："
+            "该层结论只作假设生成，不能写入确证性结论"
+        )
+    return report
+
+
 def build_result_analysis_extensions(
     rows: List[Dict[str, object]],
     aggregates: List[Dict[str, object]],
@@ -2144,6 +2615,9 @@ def build_result_analysis_extensions(
     reference: List[Dict[str, object]],
     metric: str,
     group_keys: List[str],
+    hypothesis_alignment: Optional[Dict[str, object]] = None,
+    hypothesis_registry: Optional[Dict[str, object]] = None,
+    factorial_effects: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     """把结果分析层面的稳健性诊断合成为一个可落盘的扩展块。
 
@@ -2158,7 +2632,11 @@ def build_result_analysis_extensions(
     - ``routing_specialization_fdr``：路由专家分离的 BH-FDR 与
       跨种子一致性（见 ``_routing_specialization_fdr``）；
     - ``extrapolation_risk``：评估集未见标签占比带来的外推风险
-      （见 ``_extrapolation_risk_report``）。
+      （见 ``_extrapolation_risk_report``）；
+    - ``pareto_frontier``：判定指标 × 成本平面上的帕累托前沿与
+      超体积（见 ``_pareto_frontier_report``）；
+    - ``hierarchical_multiplicity``：主/次/探索三层级的多重比较
+      控制（见 ``_hierarchical_multiplicity_report``）。
 
     这些字段全部是**追加**的：既有键名与含义不变，老的下游脚本
     仍然可用。
@@ -2233,6 +2711,18 @@ def build_result_analysis_extensions(
 
     routing_fdr = _routing_specialization_fdr(rows, group_keys)
     extrapolation = _extrapolation_risk_report(rows)
+    pareto_report = _pareto_frontier_report(
+        aggregates, metric, higher_is_better
+    )
+    hierarchy_report = _hierarchical_multiplicity_report(
+        contrasts,
+        reference,
+        alignment=hypothesis_alignment,
+        registry=hypothesis_registry,
+        factorial=factorial_effects,
+        aggregates=aggregates,
+        metric=metric,
+    )
     return {
         "schema": "smelt-isr/result-analysis-extensions/v1",
         "metric": metric,
@@ -2254,6 +2744,8 @@ def build_result_analysis_extensions(
         "cost_efficiency": cost_entries,
         "routing_specialization_fdr": routing_fdr,
         "extrapolation_risk": extrapolation,
+        "pareto_frontier": pareto_report,
+        "hierarchical_multiplicity": hierarchy_report,
     }
 
 
