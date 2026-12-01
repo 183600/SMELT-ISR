@@ -319,7 +319,7 @@ def _MAIN_part_006():
         if test_evaluation_sealed(out_dir, getattr(args, 'test_ledger', None)):
             print('[test] 输出目录已有测试集评估记录/封条；测试集在该目录的运行中已解封过一次，拒绝重复评估。如需新的最终结论，请使用全新的 --out 目录，并在确认模型与超参数冻结后再加 --evaluate-test。')
         else:
-            test_audit = audit_data_splits(dataset, include_test=True)
+            test_audit = audit_data_splits(dataset, include_test=True, **data_methodology_audit_kwargs(args))
             print_data_audit(test_audit)
             leakage_blocked = not args.allow_data_leakage and (not enforce_data_leakage_gate(test_audit, 'test'))
             eval_duplicate_blocked = not args.allow_eval_duplicates and (not enforce_evaluation_duplicate_gate(test_audit, 'test'))

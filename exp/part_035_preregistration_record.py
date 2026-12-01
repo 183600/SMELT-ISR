@@ -207,6 +207,12 @@ def preregistration_data_error(
                 f"{actual} 与预注册 data.{key}={expected} 不一致"
             )
 
+    methodology_error = preregistration_methodology_extensions_error(
+        data.get("methodology_extensions"), args
+    )
+    if methodology_error is not None:
+        return methodology_error
+
     return None
 
 

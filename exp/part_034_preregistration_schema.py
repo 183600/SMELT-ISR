@@ -864,6 +864,57 @@ def preregistration_schema_error(
                 "是同义开关，不能给出相反的取值"
             )
 
+    methodology = data.get(
+        "methodology_extensions", _PREREGISTRATION_MISSING
+    )
+    if (
+        methodology is not _PREREGISTRATION_MISSING
+        and methodology is not None
+    ):
+        if not isinstance(methodology, dict):
+            return "data.methodology_extensions 必须是对象或 null"
+        unknown_methodology = sorted(
+            set(methodology)
+            - set(_DATA_METHODOLOGY_SETTING_DEFAULTS)
+            - {"time_order_manifest_used"}
+        )
+        if unknown_methodology:
+            return (
+                "data.methodology_extensions 含未知键: "
+                + ", ".join(unknown_methodology)
+            )
+        for key, value in methodology.items():
+            if key == "time_order_manifest_used":
+                if not isinstance(value, bool):
+                    return (
+                        "data.methodology_extensions."
+                        "time_order_manifest_used 必须是布尔值"
+                    )
+                continue
+            default = _DATA_METHODOLOGY_SETTING_DEFAULTS[key]
+            if isinstance(default, bool):
+                if not isinstance(value, bool):
+                    return (
+                        f"data.methodology_extensions.{key} "
+                        "必须是布尔值"
+                    )
+            elif isinstance(default, int):
+                if isinstance(value, bool) or not isinstance(
+                    value, int
+                ):
+                    return (
+                        f"data.methodology_extensions.{key} "
+                        "必须是整数"
+                    )
+            else:
+                if isinstance(value, bool) or not isinstance(
+                    value, (int, float)
+                ):
+                    return (
+                        f"data.methodology_extensions.{key} "
+                        "必须是数值"
+                    )
+
     processing = data.get("processing", _PREREGISTRATION_MISSING)
     if processing is not _PREREGISTRATION_MISSING:
         if not isinstance(processing, dict):

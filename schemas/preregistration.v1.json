@@ -155,6 +155,44 @@
           },
           "description": "训练集清洗协议。清洗会改变实际参与训练的字节范围，必须在训练前冻结。clean_train_against_test 与 allow_eval_content_for_cleaning 是同义开关，不能给出相反取值。"
         },
+        "methodology_extensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "data_methodology_audit": { "type": "boolean" },
+            "shift_null_permutations": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 512,
+              "description": "分布偏移零假设标定的置换次数，0=关闭；p 值分辨率 1/(B+1)。"
+            },
+            "shift_null_seed": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "零假设标定的置换种子（默认 20261129）。"
+            },
+            "train_drift_blocks": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64,
+              "description": "train 内部漂移扫描的等分块数，0=关闭，2..64 启用。"
+            },
+            "group_length_diagnostics": { "type": "boolean" },
+            "near_dup_threshold_sensitivity": { "type": "boolean" },
+            "near_dup_containment_audit": { "type": "boolean" },
+            "near_dup_sensitivity_margin": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1,
+              "description": "近重复敏感性近失带宽度，(0, 1)，默认 0.1。"
+            },
+            "time_order_manifest_used": {
+              "type": "boolean",
+              "description": "派生键：是否提供 --time-order-manifest（清单内容由 time_order_manifest_sha256 核对）。"
+            }
+          },
+          "description": "数据处理方法论审计的设计参数（只读诊断段：零假设标定、train 漂移扫描、群组长度诊断、近重复敏感性/包含度）。审计口径在训练/解封前冻结；未声明的键按默认值（全部关闭）核对，运行时启用未声明扩展会被拒绝。"
+        },
         "entity_manifest_sha256": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{64}$",

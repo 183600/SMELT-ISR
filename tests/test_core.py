@@ -17,6 +17,7 @@ from _core_RunAuditTests import RunAuditTests
 from _core_NearDuplicateDataTests import NearDuplicateDataTests
 from _core_DataPlanTests import DataPlanTests
 from _core_DataMethodologyTests import DataMethodologyTests
+from _core_DataMethodologyWiringTests import DataMethodologyWiringTests
 from _core_ProcessTests import ProcessTests
 from _core_PreregistrationTests import PreregistrationTests
 from _core_AnalysisImprovementTests import (
@@ -82,6 +83,7 @@ __all__ = [
     "CrossMetricConsistencyTests",
     "CurveMeanMetricTests",
     "DataMethodologyTests",
+    "DataMethodologyWiringTests",
     "DataPlanTests",
     "DesignPreflightTests",
     "DesignPreparationTests",

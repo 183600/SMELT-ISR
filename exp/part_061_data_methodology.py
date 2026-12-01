@@ -1,4 +1,6 @@
-# 数据处理科研方法扩展（2026-11-29 批次）。
+# 数据处理科研方法扩展（2026-11-29 批次；2026-12-01 批次追加
+# CLI 接线与预注册冻结，见文件末尾与
+# docs/data_processing_methodology_improvements_20261201.md）。
 #
 # 本批改进补齐既有数据审计的四个方法论盲区（详见
 # docs/data_processing_methodology_improvements_20261129.md）：
@@ -1143,3 +1145,341 @@ def crosscheck_time_order_manifest(
     else:
         section["ok"] = True
     return section
+
+
+# ============================================================
+# CLI 接线与预注册冻结（2026-12-01 批次）。
+#
+# 2026-11-29 批次的六个方法论扩展此前只能通过
+# audit_data_splits 的关键字参数在 Python 里启用，训练入口
+# 从未传入这些参数——审计段在真实运行中从未执行过。本批：
+#
+# 1. `data_methodology_effective_settings`：从 CLI 参数计算
+#    方法论扩展的生效设置（canonical 键、含默认值），是
+#    kwargs 构造与预注册核对的共同口径；
+# 2. `data_methodology_audit_kwargs`：把生效设置转成
+#    audit_data_splits 的关键字参数，主训练入口与测试集
+#    解封入口共用；
+# 3. `preregistration_methodology_extensions_error`：把
+#    data.methodology_extensions 与当前生效设置逐键核对，
+#    遵循清洗开关同一条「训练前冻结、不得事后改」的纪律。
+#
+# 约束不变：全部只读诊断；主开关只启用廉价只读段
+# （漂移/长度/近重复敏感性/包含度），计算更重的零假设
+# 标定仍需显式 --shift-null-permutations；显式命令行取值
+# 覆盖主开关推导值。
+# ============================================================
+
+# 主开关启用 train 漂移扫描时的默认块数：8 块在原型语料上
+# 足够暴露「块级非平稳」，又不会把块切得比典型群组还小。
+_DATA_METHODOLOGY_DEFAULT_TRAIN_DRIFT_BLOCKS = 8
+
+# 生效设置的 canonical 键与默认值（未启用时的取值）。
+# 预注册未声明的键按这里的默认值核对（与清洗开关同一
+# 「未声明按关闭/默认解释」的口径）；``time_order_manifest_used``
+# 不是 CLI 开关，由是否提供 --time-order-manifest 派生，
+# 单独处理。
+_DATA_METHODOLOGY_SETTING_DEFAULTS: Dict[str, object] = {
+    "data_methodology_audit": False,
+    "shift_null_permutations": 0,
+    "shift_null_seed": 20261129,
+    "train_drift_blocks": 0,
+    "group_length_diagnostics": False,
+    "near_dup_threshold_sensitivity": False,
+    "near_dup_containment_audit": False,
+    "near_dup_sensitivity_margin": 0.1,
+}
+
+_DATA_METHODOLOGY_KWARG_NAMES = (
+    "data_methodology_audit",
+    "shift_null_permutations",
+    "shift_null_seed",
+    "train_drift_blocks",
+    "group_length_diagnostics",
+    "near_dup_threshold_sensitivity",
+    "near_dup_containment_audit",
+    "near_dup_sensitivity_margin",
+)
+
+
+def _methodology_int_setting(
+    args,
+    attr: str,
+    *,
+    minimum: int,
+    maximum: int,
+    allow_zero: bool,
+) -> int:
+    value = getattr(args, attr, None)
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(
+            f"--{attr.replace('_', '-')} 必须是整数，收到 {value!r}"
+        )
+    if value == 0 and allow_zero:
+        return 0
+    if not minimum <= value <= maximum:
+        upper_note = (
+            f"或 0（显式关闭）" if allow_zero else ""
+        )
+        raise ValueError(
+            f"--{attr.replace('_', '-')} 必须落在 "
+            f"{minimum}..{maximum}{upper_note}，收到 {value}"
+        )
+    return value
+
+
+def data_methodology_effective_settings(args) -> Dict[str, object]:
+    """
+    从 CLI 参数计算方法论扩展的生效设置（canonical 键）。
+
+    返回字典包含 ``_DATA_METHODOLOGY_SETTING_DEFAULTS`` 的全部
+    键，取值规则：
+
+    - ``data_methodology_audit``（主开关）为真时，未显式给出
+      的 ``train_drift_blocks`` / ``group_length_diagnostics`` /
+      ``near_dup_threshold_sensitivity`` /
+      ``near_dup_containment_audit`` 被推导为启用（漂移块数取
+      ``_DATA_METHODOLOGY_DEFAULT_TRAIN_DRIFT_BLOCKS``）；
+      显式命令行取值始终优先（例如主开关 + ``--train-drift-blocks 0``
+      表示开启其余段、显式关闭漂移扫描）。
+    - ``shift_null_permutations`` 只由显式
+      ``--shift-null-permutations`` 启用：置换零标定在大型
+      语料上是最贵的一段，不随主开关自动开启。
+    - ``time_order_manifest_used`` 由 ``args.time_order_evidence``
+      （data_protocol_cli_setup 解析的清单证据）派生，不是
+      CLI 布尔开关。
+
+    非法取值（非整数、越界、margin 出 (0,1)）在这里直接抛
+    ValueError，让错误在训练入口早期暴露，而不是等到审计
+    深处的调用点。
+    """
+    master = bool(getattr(args, "data_methodology_audit", False))
+
+    explicit_drift = getattr(args, "train_drift_blocks", None)
+    if explicit_drift is None:
+        drift_blocks = (
+            _DATA_METHODOLOGY_DEFAULT_TRAIN_DRIFT_BLOCKS
+            if master
+            else 0
+        )
+    else:
+        drift_blocks = _methodology_int_setting(
+            args,
+            "train_drift_blocks",
+            minimum=2,
+            maximum=64,
+            allow_zero=True,
+        )
+
+    permutations = _methodology_int_setting(
+        args,
+        "shift_null_permutations",
+        minimum=1,
+        maximum=_SHIFT_NULL_MAX_PERMUTATIONS,
+        allow_zero=True,
+    )
+
+    seed = getattr(args, "shift_null_seed", None)
+    if seed is None:
+        seed = _DATA_METHODOLOGY_SETTING_DEFAULTS["shift_null_seed"]
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError(
+            "--shift-null-seed 必须是整数，收到 "
+            f"{seed!r}"
+        )
+
+    margin = getattr(args, "near_dup_sensitivity_margin", None)
+    if margin is None:
+        margin = _DATA_METHODOLOGY_SETTING_DEFAULTS[
+            "near_dup_sensitivity_margin"
+        ]
+    try:
+        margin_value = float(margin)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError(
+            "--near-dup-sensitivity-margin 必须是数值"
+        ) from error
+    if not math.isfinite(margin_value) or not 0.0 < margin_value < 1.0:
+        raise ValueError(
+            "--near-dup-sensitivity-margin 必须落在 (0, 1)，"
+            f"收到 {margin!r}"
+        )
+
+    return {
+        "data_methodology_audit": master,
+        "shift_null_permutations": permutations,
+        "shift_null_seed": int(seed),
+        "train_drift_blocks": int(drift_blocks),
+        "group_length_diagnostics": bool(
+            getattr(args, "group_length_diagnostics", False)
+        )
+        or master,
+        "near_dup_threshold_sensitivity": bool(
+            getattr(args, "near_dup_threshold_sensitivity", False)
+        )
+        or master,
+        "near_dup_containment_audit": bool(
+            getattr(args, "near_dup_containment_audit", False)
+        )
+        or master,
+        "near_dup_sensitivity_margin": margin_value,
+        "time_order_manifest_used": (
+            getattr(args, "time_order_evidence", None) is not None
+        ),
+    }
+
+
+def data_methodology_audit_kwargs(args) -> Dict[str, object]:
+    """
+    把生效设置转成 ``audit_data_splits`` 的方法论扩展 kwargs。
+
+    只包含已启用的键：未启用的段完全不进入审计（返回值里
+    不会出现对应段键，与「未启用的段完全不出现」的既有约定
+    一致）。``time_order_manifest`` 透传已解析的时间清单证据，
+    使 ``time_manifest_crosscheck`` 交叉核对在真实运行中执行。
+    """
+    settings = data_methodology_effective_settings(args)
+    kwargs: Dict[str, object] = {}
+    if int(settings["shift_null_permutations"]) > 0:
+        kwargs["shift_null_permutations"] = int(
+            settings["shift_null_permutations"]
+        )
+        kwargs["shift_null_seed"] = int(settings["shift_null_seed"])
+    if int(settings["train_drift_blocks"]) >= 2:
+        kwargs["train_drift_blocks"] = int(
+            settings["train_drift_blocks"]
+        )
+    if settings["group_length_diagnostics"]:
+        kwargs["group_length_diagnostics"] = True
+    near_dup_enabled = bool(
+        settings["near_dup_threshold_sensitivity"]
+        or settings["near_dup_containment_audit"]
+    )
+    if settings["near_dup_threshold_sensitivity"]:
+        kwargs["near_dup_sensitivity"] = True
+    if settings["near_dup_containment_audit"]:
+        kwargs["near_dup_containment"] = True
+    if near_dup_enabled:
+        kwargs["near_dup_sensitivity_margin"] = float(
+            settings["near_dup_sensitivity_margin"]
+        )
+    evidence = getattr(args, "time_order_evidence", None)
+    if evidence is not None:
+        kwargs["time_order_manifest"] = evidence
+    return kwargs
+
+
+def preregistration_methodology_extensions_error(
+    declared: object,
+    args,
+) -> Optional[str]:
+    """
+    核对预注册 ``data.methodology_extensions`` 与当前生效设置。
+
+    与清洗开关同一纪律：审计设计参数（置换次数、漂移块数、
+    敏感性 margin）在训练/解封前冻结，看到结果后再改等于
+    事后选择审计口径。未声明的键按
+    ``_DATA_METHODOLOGY_SETTING_DEFAULTS`` 的默认值解释，
+    因此「预注册完全未声明 + 运行时启用任何扩展」也会被
+    拒绝，不能通过漏写字段绕过冻结。
+
+    ``shift_null_seed`` 只在置换标定启用时核对（关闭时的
+    种子不影响任何计算，比较它会制造无意义的冲突）；
+    ``near_dup_sensitivity_margin`` 只在任一近重复扩展启用时
+    核对；``time_order_manifest_used`` 是派生键，声明取值
+    必须与「是否提供 --time-order-manifest」一致（清单内容
+    本身已由 time_order_manifest_sha256 单独核对）。
+    """
+    if declared is None:
+        declared = {}
+    if not isinstance(declared, dict):
+        return "data.methodology_extensions 必须是对象或 null"
+    unknown = sorted(
+        set(declared)
+        - set(_DATA_METHODOLOGY_SETTING_DEFAULTS)
+        - {"time_order_manifest_used"}
+    )
+    if unknown:
+        return (
+            "data.methodology_extensions 含未知键: "
+            + ", ".join(unknown)
+        )
+    for key, value in declared.items():
+        default = _DATA_METHODOLOGY_SETTING_DEFAULTS.get(key)
+        if key == "time_order_manifest_used":
+            if not isinstance(value, bool):
+                return (
+                    "data.methodology_extensions."
+                    "time_order_manifest_used 必须是布尔值"
+                )
+            continue
+        if isinstance(default, bool):
+            if not isinstance(value, bool):
+                return (
+                    f"data.methodology_extensions.{key} "
+                    "必须是布尔值"
+                )
+            continue
+        if isinstance(default, int) and not isinstance(
+            default, bool
+        ):
+            if isinstance(value, bool) or not isinstance(
+                value, int
+            ):
+                return (
+                    f"data.methodology_extensions.{key} "
+                    "必须是整数"
+                )
+            continue
+        # 浮点键（margin）
+        if isinstance(value, bool) or not isinstance(
+            value, (int, float)
+        ):
+            return f"data.methodology_extensions.{key} 必须是数值"
+
+    settings = data_methodology_effective_settings(args)
+    shift_null_on = int(settings["shift_null_permutations"]) > 0
+    near_dup_on = bool(
+        settings["near_dup_threshold_sensitivity"]
+        or settings["near_dup_containment_audit"]
+    )
+    for key, default in _DATA_METHODOLOGY_SETTING_DEFAULTS.items():
+        if key == "shift_null_seed" and not shift_null_on:
+            continue
+        if key == "near_dup_sensitivity_margin" and not near_dup_on:
+            continue
+        expected = declared.get(key, default)
+        actual = settings[key]
+        if isinstance(default, float):
+            try:
+                same = math.isclose(
+                    float(expected),
+                    float(actual),
+                    rel_tol=0.0,
+                    abs_tol=1e-12,
+                )
+            except (TypeError, ValueError, OverflowError):
+                same = False
+        else:
+            same = expected == actual
+        if not same:
+            return (
+                f"预注册 data.methodology_extensions.{key}="
+                f"{expected!r} 与当前生效设置 {actual!r} 不一致："
+                "审计设计参数必须在训练/解封前冻结，不能在看到"
+                "结果后再改；未声明的键按默认值 "
+                f"{default!r} 核对"
+            )
+    if "time_order_manifest_used" in declared:
+        expected_used = bool(declared["time_order_manifest_used"])
+        actual_used = bool(settings["time_order_manifest_used"])
+        if expected_used != actual_used:
+            return (
+                "预注册 data.methodology_extensions."
+                f"time_order_manifest_used={expected_used} 与当前 "
+                f"{actual_used} 不一致：是否提供时间清单是时间"
+                "切分证据的一部分，不能在看到结果后再改"
+            )
+    return None

@@ -174,6 +174,7 @@ _PREREGISTRATION_DATA_OPTIONAL_FIELDS = (
     "group_separator",
     "cleaning",
     "processing",
+    "methodology_extensions",
     "entity_manifest_sha256",
     "time_order_manifest_sha256",
 )

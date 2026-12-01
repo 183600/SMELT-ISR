@@ -3,6 +3,133 @@ from __future__ import annotations
 import hashlib
 
 
+def print_methodology_section_summaries(
+    report: Dict[str, object],
+) -> List[str]:
+    """
+    方法论扩展段的一行摘要（不打印，返回字符串列表）。
+
+    段键与 audit_data_splits 返回值顶层的
+    ``methodology_sections`` 展开键一致；段未启用时完全不
+    出现在 report 里，这里也保持沉默，让「没打印 = 没启用」
+    与「没打印 = 干净」不会混淆。
+    """
+    lines: List[str] = []
+
+    calibration = report.get("shift_null_calibration")
+    if isinstance(calibration, dict):
+        pairs = calibration.get("pairs") or {}
+        exceeded = 0
+        for pair_report in pairs.values():
+            if not isinstance(pair_report, dict):
+                continue
+            for summary in pair_report.values():
+                if (
+                    isinstance(summary, dict)
+                    and summary.get("exceeds_null_p99")
+                ):
+                    exceeded += 1
+        lines.append(
+            "[data]   方法论扩展 shift_null_calibration: "
+            f"pairs={len(pairs)}, "
+            f"permutations={calibration.get('permutations')}, "
+            f"超过零分布 p99 的统计量={exceeded}"
+        )
+
+    drift = report.get("train_drift")
+    if isinstance(drift, dict):
+        if drift.get("available"):
+            lines.append(
+                "[data]   方法论扩展 train_drift: "
+                f"blocks={drift.get('n_blocks')}, "
+                f"max_pairwise_js={_format_finite(drift.get('max_pairwise_js'))} "
+                f"({drift.get('max_pair')}), "
+                f"first_vs_last_js={_format_finite(drift.get('first_vs_last_js'))}"
+            )
+        else:
+            lines.append(
+                "[data]   方法论扩展 train_drift: 不可用"
+                f"（{drift.get('reason')}）"
+            )
+
+    lengths = report.get("group_length_diagnostics")
+    if isinstance(lengths, dict):
+        if lengths.get("available"):
+            splits_summary = lengths.get("splits") or {}
+            imbalance = ", ".join(
+                f"{split}:max/median={info.get('max_over_median')}"
+                for split, info in splits_summary.items()
+                if isinstance(info, dict)
+                and info.get("max_over_median") is not None
+            )
+            lines.append(
+                "[data]   方法论扩展 group_length_diagnostics: "
+                + (
+                    imbalance
+                    if imbalance
+                    else "无群组长度失衡数据"
+                )
+            )
+        else:
+            lines.append(
+                "[data]   方法论扩展 group_length_diagnostics: "
+                f"不可用（{lengths.get('reason')}）"
+            )
+
+    sensitivity = report.get("near_dup_threshold_sensitivity")
+    if isinstance(sensitivity, dict):
+        if sensitivity.get("available") is False:
+            lines.append(
+                "[data]   方法论扩展 near_dup_threshold_sensitivity: "
+                f"不可用（{sensitivity.get('reason')}）"
+            )
+        else:
+            near_miss = sensitivity.get("near_miss_band") or {}
+            flagged_map = sensitivity.get("flagged_by_jaccard")
+            flagged_total = (
+                flagged_map.get("all")
+                if isinstance(flagged_map, dict)
+                else None
+            )
+            lines.append(
+                "[data]   方法论扩展 near_dup_threshold_sensitivity: "
+                f"threshold={sensitivity.get('threshold')}, "
+                f"flagged={flagged_total}, "
+                f"near_miss_pairs={near_miss.get('pairs')}, "
+                f"near_miss_train_groups="
+                f"{near_miss.get('train_groups_affected')}"
+            )
+
+    containment = report.get("near_dup_containment")
+    if isinstance(containment, dict):
+        if containment.get("available") is False:
+            lines.append(
+                "[data]   方法论扩展 near_dup_containment: "
+                f"不可用（{containment.get('reason')}）"
+            )
+        else:
+            lines.append(
+                "[data]   方法论扩展 near_dup_containment: "
+                f"containment_only_pairs="
+                f"{containment.get('containment_only_pairs')}"
+                f"（threshold={containment.get('threshold')}）"
+            )
+
+    crosscheck = report.get("time_manifest_crosscheck")
+    if isinstance(crosscheck, dict):
+        status = crosscheck.get("ok")
+        lines.append(
+            "[data]   方法论扩展 time_manifest_crosscheck: ok="
+            f"{status}"
+            + (
+                f", violations={len(crosscheck.get('violations') or [])}"
+                if crosscheck.get("violations")
+                else ""
+            )
+        )
+
+    return lines
+
 
 def print_data_audit(report: Dict[str, object]) -> None:
     """打印数据审计摘要与全部警告。"""
@@ -299,6 +426,9 @@ def print_data_audit(report: Dict[str, object]) -> None:
             )
 
     violation_set = set(report.get("violations", []))
+
+    for summary_line in print_methodology_section_summaries(report):
+        print(summary_line)
 
     for warning in report.get("warnings", []):
         # 致命问题在下面以「严重」单独打印，避免重复两遍。

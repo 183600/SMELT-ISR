@@ -42,6 +42,14 @@ def _MAIN_part_000():
     parser.add_argument('--near-duplicate-audit', action='store_true', help='只读近重复审计（需要 --group-separator）：不删除任何数据。data_audit.near_duplicates 报告与 val（解封时含 test）或更早 train 近似的训练群组；data_audit.evaluation_near_duplicates 另报告 val/test 内部与 val↔test 的近重复评估群组、独立簇数与有效群组数，用于判断 bootstrap/选型的有效样本是否被近重复内容虚增。两处都给出最佳匹配位置、Jaccard 值与哈希/草图口径。用于先看清重复程度再决定是否启用 --drop-train-near-duplicate-groups')
     parser.add_argument('--near-duplicate-threshold', type=float, default=_NEAR_DUP_DEFAULT_THRESHOLD, metavar='JACCARD', help=f'近重复判定的 Jaccard 阈值（0, 1]，默认 {_NEAR_DUP_DEFAULT_THRESHOLD}；相似度按完整 shingle 集合精确复核，草图只用于候选生成。阈值决定删除比例，必须与清洗开关一起写入预注册')
     parser.add_argument('--near-duplicate-shingle-bytes', type=int, default=_NEAR_DUP_DEFAULT_SHINGLE_BYTES, metavar='BYTES', help=f'近重复相似度的字节 shingle 长度，默认 {_NEAR_DUP_DEFAULT_SHINGLE_BYTES}；越短越敏感于局部改写、候选越多，越长越接近整段复制检测。允许 1..{_NEAR_DUP_MAX_SHINGLE_BYTES}')
+    parser.add_argument('--data-methodology-audit', action='store_true', help='数据处理方法论审计（只读，默认关闭）：启用廉价的只读诊断段——train 内部 K 块漂移扫描（默认 8 块）、群组长度分布诊断、近重复阈值敏感性披露与包含度审计（需 --group-separator；默认只对照 val，--evaluate-test 解封时含 test），并把已解析的时间清单与语料群组数交叉核对。全部证据只进 data_audit 对应段与 warnings，不改变任何硬门/清洗行为。零假设标定计算较重，需另显式 --shift-null-permutations')
+    parser.add_argument('--shift-null-permutations', type=int, default=None, metavar='B', help='分布偏移零假设标定的重分次数（0 或不传 = 关闭）：把 train/val(/test) 观测混合后随机重分 B 次，给出语料特异的 JS 零分布与 p 值，与固定阈值互为补充。上限 512（p 值分辨率 1/(B+1)）；大语料混合池超上限时按固定种子下采样并披露')
+    parser.add_argument('--shift-null-seed', type=int, default=20261129, metavar='SEED', help='零假设标定的置换种子（默认 20261129）：每个配对×统计量用 sha256 派生的确定性子种子，同输入永远得到同一零分布')
+    parser.add_argument('--train-drift-blocks', type=int, default=None, metavar='K', help='train 内部漂移扫描的等分块数（0 = 显式关闭）：默认关闭；--data-methodology-audit 时默认 8。有效训练内容按字节等分为 K 块做两两字节 JS，检测不跨 split 边界的内部非平稳；允许 0 或 2..64')
+    parser.add_argument('--group-length-diagnostics', action='store_true', help='群组长度分布诊断（只读）：每 split 的长度分位数、max/median 不均衡比与前 10%% 字节占比；等字节切分/分块清洗/群组 bootstrap 都隐含「群组长度不极端失衡」，该段把假设变成可见证据')
+    parser.add_argument('--near-dup-threshold-sensitivity', action='store_true', help='近重复阈值敏感性披露（只读，需 --group-separator）：基于候选对的精确 Jaccard 报告阈值附近近失带与翻转表；预注册冻结的阈值若近失带非空，结论应披露「换一个同样合理的阈值会翻转多少配对」')
+    parser.add_argument('--near-dup-containment-audit', action='store_true', help='包含度审计（只读，需 --group-separator）：containment=|A∩B|/min(|A|,|B|)，找出「短内容整体嵌入长文档、Jaccard 被并集稀释」的转载/摘录型泄露候选（Jaccard 口径对其盲视）；只报告证据，不删除')
+    parser.add_argument('--near-dup-sensitivity-margin', type=float, default=0.1, metavar='MARGIN', help='近重复敏感性近失带宽度（默认 0.1）：Jaccard 落在 [threshold-margin, threshold) 的配对视为「换一个同样合理的阈值就可能翻转」；允许 (0, 1)')
     parser.add_argument('--clean-train-against-test', action='store_true', help='允许训练集去重/共享块清洗读取 test 内容（默认禁止）：默认只对照 val 与更早 train 群组，test 保持尘封，train/test 重复留到解封时由泄露门拦截；显式开启会让训练样本集合依赖 test，该事实写入 config.json 并参与受控协议核对')
     parser.add_argument('--drop-train-corrupt-groups', action='store_true', help='训练集标签噪声清洗（需要 --group-separator）：只从 train 中整组剔除包含非法 UTF-8 或 NUL 字节的群组，被剔除的字节不进入训练窗口、n-gram/参考基线或分布审计；val/test 的字节与切分位置完全不变。用于实际清洗标签噪声，而不只是拒绝或告警')
     parser.add_argument('--drop-train-corrupt-bytes', action='store_true', help='训练集标签噪声清洗（无 --group-separator 的连续字节流）：只从 train 中剔除非法 UTF-8 与 NUL 字节本身，被剔除的字节不进入训练窗口、n-gram/参考基线或分布审计；val/test 的字节与切分位置完全不变。有群组边界时请改用 --drop-train-corrupt-groups 以保持群组完整')
@@ -953,6 +961,10 @@ def _MAIN_part_003():
         group_separator_bytes, time_evidence = data_protocol_cli_setup(args)
     except ValueError as error:
         parser.error(str(error))
+    try:
+        data_methodology_audit_kwargs(args)
+    except ValueError as error:
+        parser.error(f'数据处理方法论审计参数无效: {error}')
     args.cost_profile = mode_cost_profile(cfg)
     protocol_state = {'lr_schedule': str(getattr(args, 'lr_schedule', 'cosine')), 'batch_size': int(args.batch_size), 'steps': int(args.steps), 'stable_steps': int(args.steps if getattr(args, 'wsd_stable_steps', None) is None else args.wsd_stable_steps), 'document_masks': bool(cfg.document_masks), 'save_at_steps': list(getattr(args, 'save_at_steps', None) or [])}
     args.paper_protocol_state = protocol_state
@@ -1081,7 +1093,7 @@ def _MAIN_part_004():
         seed_overlap = tuning_seed_overlap_report([{'run': str(out_dir), 'mode': cfg.mode, 'seed': args.seed, 'baseline_tuning': baseline_tuning_record}])
         for advisory in seed_overlap['advisories']:
             print('[baseline-tuning] [warn] ' + str(advisory))
-    data_audit = audit_data_splits(dataset, include_test=False, cache_scans=args.evaluate_test)
+    data_audit = audit_data_splits(dataset, include_test=False, cache_scans=args.evaluate_test, **data_methodology_audit_kwargs(args))
     print_data_audit(data_audit)
     if not args.allow_data_leakage and (not enforce_data_leakage_gate(data_audit, 'train/val')):
         raise SystemExit('跨 split 泄露检查未通过：请先清洗数据（用 --group-separator/--deduplicate-train-groups 去掉重复内容），或确认不是泄露后显式传 --allow-data-leakage。')
