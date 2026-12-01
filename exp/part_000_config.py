@@ -404,6 +404,8 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     假装相等：报告同时给出 ``measurement`` 与实际测量的
     比例（见 ``measure_efficiency``）。
     """
+    if cfg.mode not in cfg.ALL_MODES:
+        raise ValueError(f"未知 mode: {cfg.mode}")
     layers = int(cfg.n_layers)
     middle = int(cfg.middle_end - cfg.middle_start)
     pre = int(cfg.middle_start)
