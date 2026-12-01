@@ -15,6 +15,7 @@ from .part_023_factorial_helpers import (
     _finite_float,
     _row_factor_value,
     _mean,
+    check_controlled_variables,
 )
 from .part_028_contrasts import _apply_multiple_comparison_correction
 from .part_021_comparison import compare_runs
@@ -176,6 +177,7 @@ def run_multi_scale_ablation(
         scales=scales,
         ablation_modes=ablation_modes,
         equivalence_margin=equivalence_margin,
+        metric=getattr(args, "compare_metric", "val_loss"),
     )
 
     return analysis
@@ -186,6 +188,7 @@ def analyze_multi_scale_ablation(
     scales: List[Dict[str, object]],
     ablation_modes: Optional[List[str]] = None,
     equivalence_margin: Optional[float] = None,
+    metric: str = "val_loss",
 ) -> Dict[str, object]:
     """
     Analyze multi-scale ablation results.
@@ -232,14 +235,19 @@ def analyze_multi_scale_ablation(
         aggregates = aggregate_runs(scale_rows, group_keys)
 
         # Factorial effects
-        factorial = factorial_effects(aggregates, group_keys, args.compare_metric, equivalence_margin)
+        factorial = factorial_effects(aggregates, group_keys, metric, equivalence_margin)
 
         # Mechanism controls
         mechanism = mechanism_control_report(
             aggregates,
             group_keys,
-            args.compare_metric,
+            metric,
             equivalence_margin=equivalence_margin,
+            controlled_variables=check_controlled_variables(
+                scale_rows, factors
+            ),
+            expected_modes=coverage.get("expected_delayed_modes"),
+            rows=scale_rows,
         )
 
         # Component verdicts

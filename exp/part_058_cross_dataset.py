@@ -13,7 +13,11 @@ from .part_029_ablation import (
 )
 from .part_031_ablation_coverage import ablation_coverage
 from .part_030_factorial import _DELAYED_MERGE_MODES
-from .part_023_factorial_helpers import _finite_float, _stable_factor_key
+from .part_023_factorial_helpers import (
+    _finite_float,
+    _stable_factor_key,
+    check_controlled_variables,
+)
 from .part_027_aggregation import metric_higher_is_better
 from .part_025_statistics import paired_t_test, welch_t_test, cohens_d
 
@@ -168,7 +172,14 @@ def analyze_cross_dataset_results(
         aggregates = aggregate_runs(ds_rows, ["mode", "balance_coef"])
         factorial = factorial_effects(aggregates, ["mode", "balance_coef"], metric)
         mechanism = mechanism_control_report(
-            aggregates, ["mode", "balance_coef"], metric
+            aggregates,
+            ["mode", "balance_coef"],
+            metric,
+            controlled_variables=check_controlled_variables(
+                ds_rows, ["mode", "balance_coef"]
+            ),
+            expected_modes=coverage.get("expected_delayed_modes"),
+            rows=ds_rows,
         )
 
         verdicts = None

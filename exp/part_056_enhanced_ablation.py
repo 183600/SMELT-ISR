@@ -16,7 +16,12 @@ from .part_030_factorial import (
     _DELAYED_MERGE_MODES,
     _ABLATION_STRUCTURAL_KEYS,
 )
-from .part_023_factorial_helpers import _stable_factor_key, _finite_float, _row_factor_value
+from .part_023_factorial_helpers import (
+    _stable_factor_key,
+    _finite_float,
+    _row_factor_value,
+    check_controlled_variables,
+)
 from .part_028_contrasts import factor_contrasts
 from .part_027_aggregation import metric_higher_is_better
 
@@ -290,6 +295,11 @@ def analyze_extended_ablation(
             group_keys,
             base_config.get("compare_metric", "val_loss"),
             equivalence_margin=equivalence_margin,
+            controlled_variables=check_controlled_variables(
+                ext_rows, factors
+            ),
+            expected_modes=coverage.get("expected_delayed_modes"),
+            rows=ext_rows,
         )
 
         verdicts = None
