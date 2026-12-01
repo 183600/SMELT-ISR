@@ -193,12 +193,28 @@ def _permutation_null_for_pair(
     重分在观测层做（H0 下两侧观测可交换），因此 unigram 对
     字节观测重分、bigram/conditional 对二元组观测重分。
     """
+    # 按真实样本量比例分配重分的两侧：零分布描述的是
+    # 「同样规模的两侧在 H0 下能看到多大的 JS」。比例必须
+    # 用下采样前的原始两侧规模计算——混合池超上限被下采样
+    # 后，pooled 总量不再反映两侧的真实比例；用下采样后的
+    # 总量去乘原始一侧规模，会把一侧挤到 0（两侧都达到上限
+    # 时 n_left 被钳到 total，另一侧为空），零分布坍缩成
+    # 全 0，观测 JS 恒「超过 p99」，在大型语料上制造系统性
+    # 假阳性。
+    original_left = int(left_values.numel())
+    original_right = int(right_values.numel())
     pooled = torch.cat([left_values, right_values])
     pooled = _subsample_pooled(pooled, generator)
     total = int(pooled.numel())
-    # 按真实样本量比例分配重分的两侧：零分布描述的是
-    # 「同样规模的两侧在 H0 下能看到多大的 JS」。
-    n_left = int(round(total * (left_values.numel() / max(total, 1))))
+    n_left = int(
+        round(
+            total
+            * (
+                original_left
+                / max(original_left + original_right, 1)
+            )
+        )
+    )
     n_left = min(max(n_left, 0), total)
     null_values: List[float] = []
     for _ in range(permutations):

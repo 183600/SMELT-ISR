@@ -532,3 +532,60 @@ class DataMethodologyTests(unittest.TestCase):
             )
         for key, value in baseline.items():
             self.assertEqual(value, extended[key])
+
+    # ------------------------------------------------------------------
+    # 置换零标定：下采样路径的比例保持
+    # ------------------------------------------------------------------
+
+    def test_permutation_null_keeps_split_ratio_when_subsampled(self):
+        # 混合池超上限被下采样时，重分的两侧比例必须按原始
+        # 规模计算；否则一侧被挤到 0，零分布坍缩成全 0，
+        # 观测 JS 恒「超过 p99」（大型语料上的系统性假阳性）。
+        generator = torch.Generator()
+        generator.manual_seed(1234)
+        left = torch.randint(0, 256, (600,), dtype=torch.int64)
+        right = torch.randint(0, 256, (1200,), dtype=torch.int64)
+        original_cap = experiment._SHIFT_NULL_MAX_POOLED
+        experiment._SHIFT_NULL_MAX_POOLED = 700
+        try:
+            null_values, subsampled = (
+                experiment._permutation_null_for_pair(
+                    left,
+                    right,
+                    "unigram",
+                    4,
+                    generator,
+                )
+            )
+        finally:
+            experiment._SHIFT_NULL_MAX_POOLED = original_cap
+        self.assertTrue(subsampled)
+        self.assertEqual(len(null_values), 4)
+        # 两侧都非空：零分布不应全部坍缩为 0（两侧同分布时
+        # JS 会很小，但不会恒等于 0）。
+        self.assertTrue(any(value > 0.0 for value in null_values))
+
+    def test_permutation_null_both_sides_at_cap_not_collapsed(self):
+        # 两侧各自超过上限（历史上会得到 n_left=total、另一侧
+        # 为空 → 全 0 零分布）时，零分布必须仍然描述两侧。
+        generator = torch.Generator()
+        generator.manual_seed(4321)
+        left = torch.randint(0, 256, (600,), dtype=torch.int64)
+        right = torch.randint(0, 256, (600,), dtype=torch.int64)
+        original_cap = experiment._SHIFT_NULL_MAX_POOLED
+        experiment._SHIFT_NULL_MAX_POOLED = 500
+        try:
+            null_values, subsampled = (
+                experiment._permutation_null_for_pair(
+                    left,
+                    right,
+                    "unigram",
+                    4,
+                    generator,
+                )
+            )
+        finally:
+            experiment._SHIFT_NULL_MAX_POOLED = original_cap
+        self.assertTrue(subsampled)
+        self.assertEqual(len(null_values), 4)
+        self.assertTrue(any(value > 0.0 for value in null_values))
