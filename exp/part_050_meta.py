@@ -254,12 +254,6 @@ def meta_analyze(
         )
     weights_fixed = [1.0 / v for v in clean_variances]
     total_weight = sum(weights_fixed)
-    if total_weight <= 0.0 or not math.isfinite(total_weight):
-        # 逆方差权重之和在数学上恒正（每个方差都是有限正数），
-        # 走到这里只能是方差大到权重下溢的异常输入，按严格
-        # 校验口径拒绝，而不是用 max(total_weight, 1) 把汇总
-        # 静默地拉向 0（Σw<1 时除以 1 会同时错估 θ̂ 与 se）。
-        raise ValueError("套件方差过大：逆方差权重之和不可用")
     theta_fixed = sum(
         w * y for w, y in zip(weights_fixed, clean_effects)
     ) / total_weight
@@ -284,19 +278,15 @@ def meta_analyze(
     se_random = math.sqrt(1.0 / total_weight_random)
     i_squared = max(0.0, (q_value - df) / q_value) if q_value > 0 else 0.0
     h_squared = q_value / df if df > 0 else float("inf")
-    t_random = (
+    z_random = (
         theta_random / se_random if se_random > 0 else None
     )
     t_critical = _meta_t_critical_975(df)
     prediction_half_width = t_critical * math.sqrt(
         se_random * se_random + tau_squared
     )
-    # 随机效应汇总的置信区间和 p 值使用 t 分布（df = k−1）而非正态近似。
-    # 正态近似在套件数较少时严重低估不确定性（如 k=3 时 z_{0.975}=1.96
-    # 而 t_{0.975,2}=4.30），导致置信区间过窄、p 值偏小、假阳性率膨胀。
-    # 参见 Hartung & Knapp (2001), IntHout et al. (2014)。
-    if t_random is not None and df >= 1:
-        pooled_p_two_sided = 2.0 * _meta_student_t_sf(abs(t_random), df)
+    if z_random is not None:
+        pooled_p_two_sided = 2.0 * _meta_normal_sf(abs(z_random))
     else:
         pooled_p_two_sided = None
     return {
@@ -315,9 +305,9 @@ def meta_analyze(
         "random_dl": {
             "estimate": theta_random,
             "se": se_random,
-            "ci95_low": theta_random - t_critical * se_random,
-            "ci95_high": theta_random + t_critical * se_random,
-            "t": t_random,
+            "ci95_low": theta_random - _META_Z_975 * se_random,
+            "ci95_high": theta_random + _META_Z_975 * se_random,
+            "z": z_random,
             "p_value_two_sided": pooled_p_two_sided,
             "tau_squared": tau_squared,
             "tau": math.sqrt(tau_squared),
@@ -443,6 +433,3 @@ def format_meta_summary(result: Dict[str, object]) -> str:
         )
     lines.append("  " + str(result.get("note")))
     return "\n".join(lines)
-
-
-

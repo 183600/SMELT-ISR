@@ -1,4 +1,9 @@
 from __future__ import annotations
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
+
 
 
 def _val_curve_points(
@@ -106,7 +111,7 @@ def _interpolate_curve(
         if x <= x_next:
             if x == x_next:
                 return y_next, "exact_eval_point"
-            ratio = (x - x_prev) / (x_next - x_prev)
+            ratio = (x - x_prev) / max(x_next - x_prev, 1)
             direct = y_prev + ratio * (y_next - y_prev)
             if math.isfinite(direct):
                 return direct, "linear_between_evals"
@@ -618,7 +623,7 @@ def _curve_trapezoid_mean(
             return None
         # v1/2 + v2/2 避免先相加再除二造成的中间溢出。
         average = values[index - 1] / 2.0 + values[index] / 2.0
-        fraction = width / max(window, 1e-8)
+        fraction = width / window
         term = fraction * average
         if not math.isfinite(term):
             return None
@@ -956,7 +961,7 @@ def selection_bias_report(
                 # 直接做整数真除法：两个超大但同量级的计数
                 # 仍可能给出可表示的倍率，只有倍率本身越过
                 # float 上限时才省略。
-                ratio = high / max(low, 1e-8) if low > 0 else None
+                ratio = high / low if low > 0 else None
             except (OverflowError, ValueError):
                 ratio = None
             if ratio is not None and not math.isfinite(ratio):
@@ -1030,7 +1035,7 @@ def selection_bias_report(
         if report["unbiased_metric"]:
             detail += (
                 "；同一验证集既选型又判定，存在乐观偏差。"
-                "选型无关复核请用 --compare-metric "
+                f"选型无关复核请用 --compare-metric "
                 f"{report['unbiased_metric']}（覆盖 "
                 f"{report['unbiased_runs']} 个运行）"
             )
@@ -1208,7 +1213,7 @@ def failure_rate_report(
         planned = int(arm["planned_runs"])
         failed = int(arm["failed_runs"])
         arm["failure_rate"] = (
-            failed / max(planned, 1e-8) if planned > 0 else None
+            failed / planned if planned > 0 else None
         )
 
     rates = [

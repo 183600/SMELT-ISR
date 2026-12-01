@@ -1,18 +1,71 @@
 from __future__ import annotations
 
 import hashlib
-import math
-from typing import Optional
 
-from ._helpers import (
-    _finite_float,
-    _finite_values,
-    _format_factor_value,
-    _mean,
-    _row_factor_value,
-    _sample_std,
-    _stable_factor_key,
-)
+
+
+def _stable_factor_key(value):
+    """
+    把因子值转换成可哈希、可比较的稳定表示。
+
+    正常因子值来自 JSON（标量、列表、字典），但旧配置/手工
+    编辑的计划可能混入 set 或其它不可哈希对象。后者若原样
+    返回，会让 ``planned_comparisons_for_plan`` 等把稳定键
+    放进 set/dict 的地方抛 TypeError；这里统一降级为可哈希
+    且确定性的表示。
+    """
+    if isinstance(value, (list, tuple)):
+        return tuple(_stable_factor_key(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        # set 本身无序；排序后再转 tuple，保证同一集合在不同
+        # 进程/插入顺序下得到同一个因子键。
+        return (
+            "set",
+            tuple(
+                sorted(
+                    (_stable_factor_key(item) for item in value),
+                    key=repr,
+                )
+            ),
+        )
+    if isinstance(value, dict):
+        # 键可能是损坏记录里的混合类型；按 repr 排序而不是让
+        # Python 直接比较 int/str 而抛 TypeError。
+        return tuple(
+            sorted(
+                (
+                    (key, _stable_factor_key(item))
+                    for key, item in value.items()
+                ),
+                key=lambda pair: repr(pair[0]),
+            )
+        )
+    if isinstance(value, bool):
+        return ("bool", value)
+    if isinstance(value, int):
+        # 保留整数本身而不是转成 float：2**53 以上的相邻整数
+        # 转 float 后会折成同一个值，两个不同的因子水平会被
+        # 静默合并到同一实验单元（或同一种子被当成伪重复）。
+        return ("number", value)
+    if isinstance(value, float):
+        # 整数值的 float 与同值 int 必须仍属于同一个因子水平；
+        # 转成精确整数可同时保留 int/float 等价性与大整数精度。
+        if math.isfinite(value) and value.is_integer():
+            return ("number", int(value))
+        if math.isnan(value):
+            # float('nan') != float('nan') 且不同对象的 hash 不同；
+            # 原样返回会让同一损坏/手工配置里的 NaN 因子水平被
+            # 拆成多个不可复现的桶。所有 NaN 统一成稳定的哨兵。
+            return ("nonfinite", "nan")
+        return ("number", value)
+    try:
+        hash(value)
+    except TypeError:
+        # 自定义不可哈希对象无法保留身份；使用稳定表示作为
+        # 兜底，至少不让整份计划/报告崩溃。
+        return ("unhashable", repr(value))
+    return ("value", value)
+
 
 
 def _factor_sort_rank(value):
@@ -41,6 +94,35 @@ def _factor_sort_rank(value):
     if isinstance(value, str):
         return (2, 0.0, value)
     return (4, 0.0, repr(value))
+
+
+
+def _row_factor_value(
+    row: Dict[str, object],
+    key: str,
+):
+    """
+    读取因子值：优先行级字段（mode/k1/k2/seed/...），
+    回退到受控变量协议（lr/batch_size/...）。
+    """
+    if key in row:
+        return row.get(key)
+
+    protocol = row.get("protocol") or {}
+    if isinstance(protocol, dict):
+        return protocol.get(key)
+
+    return None
+
+
+
+def _format_factor_value(value) -> str:
+    if value is None:
+        return "None"
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
+
 
 
 def cross_family_protocol_check(
@@ -438,6 +520,42 @@ def check_run_provenance(
 
 
 
+def _finite_values(values: List[float]) -> Optional[List[float]]:
+    """把数值列表统一转成有限 float；任一值不可用则返回 None。
+
+    报告/分析函数会读取手工修复或旧版本写下的 JSON，其中可能
+    含超过 float 范围的整数。集中在这里转换，避免 ``sum`` 的
+    真除法或 ``float()`` 在单个坏值上让整份报告崩溃。
+    """
+    numeric: List[float] = []
+    for value in values:
+        number = _finite_float(value)
+        if number is None:
+            return None
+        numeric.append(number)
+    return numeric
+
+
+
+def _mean(values: List[float]) -> Optional[float]:
+    """有限数值的算术平均；用缩放求和避免大数值溢出。"""
+    numeric = _finite_values(values)
+    if not numeric:
+        return None
+    # 正常量级走原公式，保持历史结果的逐位一致性；只有直接
+    # 求和溢出/非有限时才退回缩放计算。
+    direct = sum(numeric) / max(len(numeric), 1)
+    if math.isfinite(direct):
+        return direct
+    scale = max(abs(value) for value in numeric)
+    if scale == 0.0:
+        return 0.0
+    total = math.fsum(value / scale for value in numeric)
+    result = (total / max(len(numeric), 1)) * scale
+    return result if math.isfinite(result) else None
+
+
+
 def _median(values: List[float]) -> Optional[float]:
     """中位数（偶数个观测取中间两者的平均）。"""
     numeric = _finite_values(values)
@@ -452,6 +570,54 @@ def _median(values: List[float]) -> Optional[float]:
         return direct
     # 两个同号 1e308 直接相加会溢出：各自折半后再相加。
     return ordered[middle - 1] / 2.0 + ordered[middle] / 2.0
+
+
+
+def _sample_std(values: List[float]) -> Optional[float]:
+    """
+    样本标准差（ddof=1）；少于 2 个观测或结果超出 float 范围时
+    返回 None。
+
+    正常量级先用原公式（保持历史结果一致）；平方溢出时再按
+    最大绝对值缩放计算，避免 ``(value - mean) ** 2`` 抛
+    OverflowError。
+    """
+    numeric = _finite_values(values)
+    if numeric is None or len(numeric) < 2:
+        return None
+    try:
+        mean = (sum(numeric) / max(len(numeric), 1)) if numeric else float("nan")
+        variance = sum(
+            (value - mean) ** 2 for value in numeric
+        ) / (len(numeric) - 1)
+        direct = math.sqrt(max(0.0, variance))
+    except OverflowError:
+        direct = None
+    # direct == 0 只有在观测完全相等时才是真零标准差：极小但
+    # 非零的差值在平方时会下溢为 0，必须同样回退到缩放计算，
+    # 否则 1e-200 量级的种子间波动会被报告成零方差。
+    if (
+        direct is not None
+        and math.isfinite(direct)
+        and (
+            direct > 0.0
+            or all(value == numeric[0] for value in numeric)
+        )
+    ):
+        return direct
+
+    scale = max(abs(value) for value in numeric)
+    if scale == 0.0:
+        return 0.0
+    normalized = [value / scale for value in numeric]
+    mean = (math.fsum(normalized) / max(len(normalized), 1)) if normalized else float("nan")
+    variance = math.fsum(
+        (value - mean) ** 2 for value in normalized
+    ) / (len(normalized) - 1)
+    if not math.isfinite(variance) or variance < 0.0:
+        return None
+    result = math.sqrt(variance) * scale
+    return result if math.isfinite(result) else None
 
 
 
@@ -588,7 +754,7 @@ def _log_gamma_ratio_stirling(z: float, delta: float) -> float:
     """log Γ(z+δ)-log Γ(z)，用于大 z 且 0 ≤ δ ≤ z。"""
     return (
         (z + delta - 0.5) * math.log1p(delta / z)
-        + delta * math.log(max(z, 1e-10))
+        + delta * math.log(z)
         - delta
         + _stirling_log_gamma_correction(z + delta)
         - _stirling_log_gamma_correction(z)
@@ -624,7 +790,7 @@ def _log_beta_front(a: float, b: float) -> float:
         if 1 <= b <= 1024.0 and b == int(b):
             return (
                 math.fsum(
-                    math.log(max(a + index, 1e-10))
+                    math.log(a + index)
                     for index in range(int(b))
                 )
                 - math.lgamma(b)
@@ -632,7 +798,7 @@ def _log_beta_front(a: float, b: float) -> float:
         if 1 <= a <= 1024.0 and a == int(a):
             return (
                 math.fsum(
-                    math.log(max(b + index, 1e-10))
+                    math.log(b + index)
                     for index in range(int(a))
                 )
                 - math.lgamma(a)
@@ -672,10 +838,6 @@ def _regularized_incomplete_beta(
         return 1.0
 
     log_beta = _log_beta_front(a, b)
-    # x∈(0,1) 已由前两端的早期返回保证，不可再对 x 做 1e-10 下限截断：
-    # 极小上尾（如 df=0.5、t≈4.24e7 时 x≈2.78e-16）会被截断后导致
-    # log_x 相对误差放大，进而把上尾高估数十倍；极小 x 下的对数
-    # 下溢由 log_front<-745 的 front=0 分支兜底。
     log_x = math.log(x)
     log_front = log_beta + a * log_x + b * math.log1p(-x)
     if log_front < -745.0:
@@ -774,7 +936,7 @@ def _two_sided_t_p_value(t: float, df: float) -> Optional[float]:
             - math.lgamma(a)
             - math.lgamma(0.5)
         )
-        log_p = log_beta + a * log_x - math.log(max(a, 1e-10))
+        log_p = log_beta + a * log_x - math.log(a)
         if log_p >= 0.0:
             return 1.0
         if log_p < -745.0:
@@ -857,10 +1019,10 @@ def _paired_t_test(
     # 直接做 mean / se 会抛 ZeroDivisionError；该写法对公共尺度
     # 不变，也不改变正常量级的逐位结果。
     try:
-        t = (mean / std) * math.sqrt(max(0.0, n))
+        t = (mean / std) * math.sqrt(n)
     except (OverflowError, ZeroDivisionError):
         t = None
-    se = std / math.sqrt(max(0.0, n))
+    se = std / math.sqrt(n)
     if t is None or not math.isfinite(t):
         return {
             "test": "paired_t",
@@ -1098,7 +1260,7 @@ def _paired_difference_diagnostics(
             "n": n,
             "mean": mean,
         }
-    scale = math.sqrt(max(0.0, m2))
+    scale = math.sqrt(m2)
     m3 = math.fsum((c / scale) ** 3 for c in centered) / max(n, 1)
     m4 = math.fsum((c / scale) ** 4 for c in centered) / max(n, 1)
     skewness = m3
@@ -1159,6 +1321,7 @@ def _paired_difference_diagnostics(
 
 
 def _wilcoxon_signed_rank_test(
+# TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
     differences: List[float],
 ) -> Dict[str, object]:
     """
@@ -1190,6 +1353,7 @@ def _wilcoxon_signed_rank_test(
     if n < _MIN_SEEDS_FOR_STATS:
         return {
             "test": "wilcoxon_signed_rank",
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             "p_value": None,
             "method": "degenerate_all_zero",
             "n_effective": n,
@@ -1272,6 +1436,7 @@ def _wilcoxon_signed_rank_test(
         if variance <= 0.0:
             return {
                 "test": "wilcoxon_signed_rank",
+                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "p_value": None,
                 "method": "degenerate_ties",
                 "n_effective": n,
@@ -1297,6 +1462,7 @@ def _wilcoxon_signed_rank_test(
 
     return {
         "test": "wilcoxon_signed_rank",
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         "p_value": p_value,
         "method": method,
         "n_effective": n,
@@ -1410,7 +1576,6 @@ def _cliffs_delta_bootstrap_ci(
         return {"available": False, "reason": "unrepresentable_bounds"}
     return {
         "available": True,
-        "point": point,
         "low": low,
         "high": high,
         "replicates": replicates,

@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from exp.part_022_comparison_protocol import _DEFAULT_EQUIVALENCE_MARGIN
-from exp.part_025_statistics import _JZS_DEFAULT_PRIOR_SCALE
-
 
 
 def imbalance_metric_advisory(
@@ -66,7 +63,7 @@ def imbalance_metric_advisory(
 
     if max_majority >= _IMBALANCE_EXTREME_MAJORITY:
         chance_text = (
-            "，macro PR-AUC 的随机水平≈平均 prevalence"
+            f"，macro PR-AUC 的随机水平≈平均 prevalence"
             f"≈{chance_mean:.4f}"
             if chance_mean is not None
             else ""
@@ -159,7 +156,7 @@ def imbalance_metric_advisory(
             )
             report["pr_auc_worst_run"] = best_run
             report["advisories"].append(
-                "PR-AUC 的随机水平不是 0 而是≈平均 prevalence"
+                f"PR-AUC 的随机水平不是 0 而是≈平均 prevalence"
                 f"（{chance_mean:.4f}）：当前最差运行 {best_run} "
                 f"的 {metric}={best_value:.4f}，高出随机水平 "
                 + (
@@ -1234,7 +1231,7 @@ def resolve_preregistered_baseline(
         report["consistent"] = True
         report["ok"] = True
         report["advisories"].append(
-            "未显式传 --compare-baseline，采用训练前预注册的"
+            f"未显式传 --compare-baseline，采用训练前预注册的"
             f"对照基线 {declared}（--hypothesis-baseline）"
         )
     elif baseline_mode == declared:
@@ -1266,382 +1263,6 @@ def resolve_preregistered_baseline(
         )
         if report["ok"] is True:
             report["ok"] = None
-    return report
-
-
-_BLINDING_MAPPING_SCHEMA = "smelt-isr/blinding-mapping/v1"
-
-
-def _blinding_mapping_digest(payload: Dict[str, object]) -> str:
-    """
-    盲分析映射文件的完整性摘要。
-
-    摘要覆盖 ``unblindings`` 与 ``file_sha256`` 之外的**全部**
-    字段：分配关系（run → 盲标签）在冻结后不可再改动；解盲
-    记录是事后追加的留痕，不参与摘要，否则每次解盲都会作废
-    上一次的完整性核对。
-    """
-    import hashlib as _hashlib
-
-    digest_payload = {
-        key: value
-        for key, value in payload.items()
-        if key not in ("unblindings", "file_sha256")
-    }
-    canonical = json.dumps(
-        digest_payload,
-        ensure_ascii=False,
-        sort_keys=True,
-    )
-    return _hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-
-def blind_analysis_plan(
-    run_paths: Sequence[object],
-    mapping_path: Path,
-    *,
-    analyst: Optional[str] = None,
-    note: Optional[str] = None,
-) -> Dict[str, object]:
-    """
-    生成盲分析映射（--blind-analysis 的可复用入口）。
-
-    分析期 p-hacking 的一个主要来源是「知道哪个标签是自己提的
-    方案」：看到 A/B 两组结果时，分析者会不自觉地给自己的方案
-    更宽松的解读（事后换指标、放宽等价界、挑选对照基线）。
-    盲分析把「生成结论」与「命名方案」拆开：
-
-    1. 本函数先把每个运行目录映射成匿名编号（``run_001``…），
-       把模式名哈希成 ``mode_<8hex>``，映射关系连同随机盐写入
-       ``mapping_path``（schema ``smelt-isr/blinding-mapping/v1``）；
-    2. 分析阶段用 :func:`apply_blind_labels` 把对比行匿名化后
-       再跑 ``--compare``，报告里只有盲标签；
-    3. 结论定稿后用 :func:`unblind_analysis` 解盲，时间戳与
-       操作者随映射文件留痕，解盲后的报告必须原样引用盲分析
-       阶段的统计量，不允许重新挑选口径。
-
-    映射文件的完整性摘要（``file_sha256``）覆盖分配关系与盐；
-    冻结后改动分配关系会被 :func:`load_blind_mapping` 拒绝。
-    """
-    import hashlib as _hashlib
-    import secrets as _secrets
-
-    paths = [str(Path(path)) for path in run_paths]
-    if not paths:
-        raise ValueError("盲分析至少需要一个运行目录")
-    if len(set(paths)) != len(paths):
-        raise ValueError("盲分析的运行目录列表存在重复项")
-    seen_ids: Dict[str, str] = {}
-    assignments: List[Dict[str, object]] = []
-    salt = _secrets.token_hex(16)
-    for index, run in enumerate(sorted(paths), start=1):
-        blind_run_id = f"run_{index:03d}"
-        if blind_run_id in seen_ids:
-            raise ValueError(
-                f"盲标签分配冲突: {blind_run_id}"
-            )
-        seen_ids[blind_run_id] = run
-        mode = None
-        config_path = Path(run) / "config.json"
-        try:
-            with open(config_path, encoding="utf-8") as handle:
-                config = json.load(handle)
-            args_config = config.get("args")
-            if isinstance(args_config, dict):
-                raw_mode = args_config.get("mode")
-                if isinstance(raw_mode, str):
-                    mode = raw_mode
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            mode = None
-        mode_key = mode if mode is not None else ""
-        blind_mode = (
-            "mode_"
-            + _hashlib.sha256(
-                f"{salt}:{mode_key}".encode("utf-8")
-            ).hexdigest()[:8]
-        )
-        assignments.append(
-            {
-                "run": run,
-                "mode": mode,
-                "blind_run_id": blind_run_id,
-                "blind_mode": blind_mode,
-            }
-        )
-    payload: Dict[str, object] = {
-        "schema": _BLINDING_MAPPING_SCHEMA,
-        "created_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
-        "analyst": analyst,
-        "note": note,
-        "salt": salt,
-        "assignments": assignments,
-        "unblindings": [],
-    }
-    payload["file_sha256"] = _blinding_mapping_digest(payload)
-    _atomic_json_write(Path(mapping_path), payload)
-    print(
-        f"[blinding] 盲分析映射已写入 {mapping_path}"
-        f"（{len(assignments)} 个运行；file_sha256="
-        f"{payload['file_sha256'][:12]}…）"
-    )
-    print(
-        "[blinding] 分析阶段请用 apply_blind_labels(rows, "
-        "mapping_path) 匿名化后再做 --compare；结论定稿前不得"
-        "查看本映射，解盲用 unblind_analysis 留痕"
-    )
-    return payload
-
-
-def _atomic_json_write(path: Path, payload: Dict[str, object]) -> None:
-    """原子写出 JSON：先写临时文件再 os.replace，失败不留半截文件。"""
-    import os as _os
-    import tempfile as _tempfile
-
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path: Optional[Path] = None
-    try:
-        with _tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=str(path.parent),
-            prefix=path.name + ".",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
-            json.dump(
-                _json_safe(payload),
-                handle,
-                ensure_ascii=False,
-                indent=2,
-                sort_keys=True,
-            )
-            handle.write("\n")
-            handle.flush()
-            _os.fsync(handle.fileno())
-        _os.replace(temp_path, path)
-        temp_path = None
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-
-
-def load_blind_mapping(mapping_path: Path) -> Dict[str, object]:
-    """
-    读取并校验盲分析映射文件。
-
-    校验内容：schema、分配关系与盐的完整性摘要（冻结后被改动
-    即拒绝）、盲标签唯一性。任何校验失败抛 ``ValueError``，
-    解盲流程必须基于未篡改的映射进行。
-    """
-    path = Path(mapping_path)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            payload = json.load(handle)
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"无法读取盲分析映射 {path}: {error}") from error
-    if not isinstance(payload, dict):
-        raise ValueError(f"盲分析映射 {path} 顶层必须是 JSON 对象")
-    if payload.get("schema") != _BLINDING_MAPPING_SCHEMA:
-        raise ValueError(
-            f"盲分析映射 {path} 的 schema 不是 "
-            f"{_BLINDING_MAPPING_SCHEMA}: {payload.get('schema')}"
-        )
-    assignments = payload.get("assignments")
-    if not isinstance(assignments, list) or not assignments:
-        raise ValueError(f"盲分析映射 {path} 没有有效的分配关系")
-    for entry in assignments:
-        if not isinstance(entry, dict):
-            raise ValueError(
-                f"盲分析映射 {path} 的分配条目必须是对象"
-            )
-    expected = _blinding_mapping_digest(payload)
-    recorded = payload.get("file_sha256")
-    if recorded != expected:
-        raise ValueError(
-            f"盲分析映射 {path} 的完整性摘要不匹配（分配关系或"
-            "盐在冻结后被改动）：解盲必须基于未被篡改的映射"
-        )
-    blind_run_ids = [
-        str(entry.get("blind_run_id")) for entry in assignments
-    ]
-    if len(set(blind_run_ids)) != len(blind_run_ids):
-        raise ValueError(
-            f"盲分析映射 {path} 的盲运行编号不唯一"
-        )
-    return payload
-
-
-def apply_blind_labels(
-    rows: List[Dict[str, object]],
-    mapping_path: Path,
-) -> List[Dict[str, object]]:
-    """
-    按 :func:`blind_analysis_plan` 生成的映射匿名化对比行。
-
-    返回**新的**行列表（不改动传入的 rows）：每行的 ``run``
-    替换成盲编号、``mode`` 替换成盲模式，并写入 ``blinding``
-    标记（含映射摘要），供 ``--compare`` 的 ``[blinding]``
-    小节判定「本轮分析是否在盲标签上进行」。
-
-    确定性基线（ngram）的识别依赖模式名，匿名化会掩盖它；
-    这里在匿名化前把原行的确定性判定（``deterministic`` 标志
-    或 ``mode == 'ngram'``）固化到盲行上，保证伪重复折叠、
-    确定性冲突检测等逻辑在盲分析下行为不变。
-
-    只匿名化 ``run`` / ``mode`` 两个字段：``hypothesis`` 等自由
-    文本若包含方案名，仍会在报告里泄露身份——这类措辞应在
-    预注册阶段固定为不指名方案的写法（见 ``blinding_status_report``
-    的提示）。映射里没有的运行会抛 ``ValueError``，不允许
-    「部分盲」的分析。
-    """
-    mapping = load_blind_mapping(mapping_path)
-    by_run = {
-        str(entry.get("run")): entry
-        for entry in mapping.get("assignments") or []
-        if isinstance(entry, dict)
-    }
-    blinded: List[Dict[str, object]] = []
-    for row in rows:
-        if not isinstance(row, dict):
-            blinded.append(row)
-            continue
-        run = str(row.get("run"))
-        entry = by_run.get(run)
-        if entry is None:
-            raise ValueError(
-                f"运行 {run} 不在盲分析映射中：盲分析要求全部"
-                "参与对比的运行都被匿名化，不允许部分盲"
-            )
-        blind_row = dict(row)
-        blind_row["run"] = str(entry.get("blind_run_id"))
-        blind_row["mode"] = str(entry.get("blind_mode"))
-        deterministic = bool(row.get("deterministic")) or (
-            str(row.get("mode")) == "ngram"
-        )
-        blind_row["deterministic"] = deterministic
-        blind_row["blinding"] = {
-            "enabled": True,
-            "blind_run_id": blind_row["run"],
-            "blind_mode": blind_row["mode"],
-            "mapping_sha256": mapping.get("file_sha256"),
-            "blinded_at": mapping.get("created_utc"),
-        }
-        blinded.append(blind_row)
-    return blinded
-
-
-def unblind_analysis(
-    mapping_path: Path,
-    *,
-    analyst: Optional[str] = None,
-    conclusion: Optional[str] = None,
-) -> Dict[str, object]:
-    """
-    解盲并留痕：向映射文件追加一条解盲记录后写回。
-
-    解盲记录（时间戳、操作者、结论说明）只追加、不覆盖；映射
-    的完整性摘要不覆盖 ``unblindings``，因此追加解盲记录不会
-    作废分配关系的校验。重复解盲是允许的（例如先内部评审再
-    写作），但每次都会留下记录——报告应引用第一次解盲的时间。
-    """
-    mapping = load_blind_mapping(mapping_path)
-    record: Dict[str, object] = {
-        "unblinded_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
-        "analyst": analyst,
-        "conclusion": conclusion,
-        "mapping_sha256": mapping.get("file_sha256"),
-    }
-    unblindings = mapping.get("unblindings")
-    if not isinstance(unblindings, list):
-        unblindings = []
-    unblindings.append(record)
-    mapping["unblindings"] = unblindings
-    _atomic_json_write(Path(mapping_path), mapping)
-    print(
-        f"[blinding] 已解盲并记录: {mapping_path}"
-        f"（第 {len(unblindings)} 次解盲，{record['unblinded_utc']}）"
-    )
-    return record
-
-
-def blinding_status_report(
-    rows: List[Dict[str, object]],
-) -> Dict[str, object]:
-    """
-    判定本轮对比分析是否在盲标签上进行，并给出解读边界。
-
-    ``--compare`` 本身不感知盲分析：分析者用
-    :func:`apply_blind_labels` 匿名化对比行后再进入分析流程，
-    各行携带 ``blinding`` 标记。该报告把「是否盲分析」写进
-    ``comparison_analysis.json``：
-
-    - 全部行都有标记 → ``applied=True``：结论中的 run/mode 都是
-      盲标签，报告不得在解盲前指名具体方案；
-    - 部分行有标记 → 混合状态，显式告警（部分盲等于没盲）；
-    - 全部无标记 → 提示未启用盲分析及其风险，不判罚。
-    """
-    markers: List[Dict[str, object]] = []
-    for row in rows:
-        marker = row.get("blinding") if isinstance(row, dict) else None
-        if isinstance(marker, dict) and marker.get("enabled"):
-            markers.append(marker)
-    n_rows = len(rows)
-    n_blinded = len(markers)
-    applied = n_blinded > 0 and n_blinded == n_rows
-    digests = sorted(
-        {
-            str(marker.get("mapping_sha256"))
-            for marker in markers
-            if marker.get("mapping_sha256")
-        }
-    )
-    report: Dict[str, object] = {
-        "applied": applied,
-        "n_rows": n_rows,
-        "n_blinded_rows": n_blinded,
-        "mapping_sha256": digests[0] if len(digests) == 1 else digests,
-        "mixed": 0 < n_blinded < n_rows,
-        "advisories": [],
-    }
-    advisory_list = report["advisories"]  # type: ignore[union-attr]
-    if report["mixed"]:
-        advisory_list.append(
-            f"[warn] 部分运行匿名化（{n_blinded}/{n_rows}）：混合"
-            "盲分析等于没有盲分析，解盲结论不可信；请把全部参与"
-            "对比的运行一起匿名化后重新分析"
-        )
-    elif applied:
-        advisory_list.append(
-            f"本轮对比在盲标签上进行（{n_blinded} 个运行，映射 "
-            f"{report['mapping_sha256'] if isinstance(report['mapping_sha256'], str) else '多份映射'}"
-            "）：结论中的 run/mode 均为盲标签；解盲前报告不得"
-            "指名具体方案，解盲时间与操作者见映射文件的 "
-            "unblindings 记录"
-        )
-        if len(digests) > 1:
-            advisory_list.append(
-                "[warn] 本轮运行来自多份不同的盲分析映射：不能"
-                "当作同一次盲分析解读"
-            )
-    else:
-        advisory_list.append(
-            "本轮分析未启用盲分析（全部运行使用真实标签）："
-            "分析期偏好（事后换指标/放宽等价界/挑基线）无法被"
-            "排除；确证性结论建议在冻结分析计划后用 "
-            "blind_analysis_plan + apply_blind_labels 复核，或"
-            "在预注册中声明豁免理由"
-        )
-        advisory_list.append(
-            "盲分析只匿名化 run/mode：hypothesis 等自由文本若"
-            "包含方案名（如「方案 A 更优」）仍会泄露身份；此类"
-            "措辞应在预注册阶段固定为不指名方案的写法"
-        )
     return report
 
 
@@ -1718,12 +1339,12 @@ def _metric_multiplicity_report(
         report["ok"] = True
     return report
 
-def print_comparison_analysis(rows: List[Dict[str, object]], factors: Optional[List[str]]=None, baseline_mode: Optional[str]=None, metric: str='val_loss', ablation_modes: Optional[List[str]]=None, equivalence_margin: Optional[float]=_DEFAULT_EQUIVALENCE_MARGIN, allow_partial_ablation: bool=False, common_step: Optional[float]=None, bayesian: bool=False, bayesian_prior_scale: float=_JZS_DEFAULT_PRIOR_SCALE, meta_analysis: bool=False) -> Dict[str, object]:
+def print_comparison_analysis(rows: List[Dict[str, object]], factors: Optional[List[str]]=None, baseline_mode: Optional[str]=None, metric: str='val_loss', ablation_modes: Optional[List[str]]=None, equivalence_margin: Optional[float]=_DEFAULT_EQUIVALENCE_MARGIN, allow_partial_ablation: bool=False, common_step: Optional[float]=None, bayesian: bool=False, bayesian_prior_scale: float=_JZS_DEFAULT_PRIOR_SCALE) -> Dict[str, object]:
     from exp._runner import run_isolated
     from exp import _manifest
     _root = os.path.dirname(os.path.abspath(__file__))
     _paths = [os.path.join(_root, 'exp', 'analysisflow', _name) for _name in _manifest.PA_PARTS]
-    return run_isolated(_paths, globals(), _manifest.PA_OWNED, _manifest.PA_ENTRY, {'rows': rows, 'factors': factors, 'baseline_mode': baseline_mode, 'metric': metric, 'ablation_modes': ablation_modes, 'equivalence_margin': equivalence_margin, 'allow_partial_ablation': allow_partial_ablation, 'common_step': common_step, 'bayesian': bool(bayesian), 'bayesian_prior_scale': float(bayesian_prior_scale), 'meta_analysis': bool(meta_analysis)})
+    return run_isolated(_paths, globals(), _manifest.PA_OWNED, _manifest.PA_ENTRY, {'rows': rows, 'factors': factors, 'baseline_mode': baseline_mode, 'metric': metric, 'ablation_modes': ablation_modes, 'equivalence_margin': equivalence_margin, 'allow_partial_ablation': allow_partial_ablation, 'common_step': common_step, 'bayesian': bool(bayesian), 'bayesian_prior_scale': float(bayesian_prior_scale)})
 
 
 
@@ -1772,106 +1393,7 @@ def write_comparison_report_file(
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
     print(f"[report] 对比分析已写入 {path}")
-    # 人类可读摘要：与 JSON 同目录同名的 .md 文件。JSON 是完整
-    # 证据结构，Markdown 是同一份证据的可读视图（只转述，不重算）。
-    # 摘要写入失败不应影响 JSON 报告。
-    try:
-        write_comparison_report_markdown(path.with_suffix(".md"), analysis)
-    except Exception as _exc:
-        import logging as _logging; _logging.warning(
-            "Suppressed exception in part_036_checks.py:1404 "
-            "(Markdown summary write failed; JSON report is unaffected): %s", _exc)
-    # 负结果注册表：把未显著且未等价的对比追加写入
-    # null_results_registry.jsonl，防止「文件柜效应」（只报显著结果、
-    # 隐藏零结果）。注册表写入失败不应阻断主报告落盘。
-    try:
-        _write_null_results_registry(path.parent, analysis)
-    except Exception as _exc:
-        import logging as _logging; _logging.warning(
-            "Suppressed exception in part_036_checks.py:1411 "
-            "(Null results registry write failed; main report is unaffected): %s", _exc)
     return path
-
-
-def _null_result_reason(
-    contrast: Dict[str, object], alpha: float = 0.05
-) -> str:
-    """
-    判定负结果（未显著且未等价）的原因：
-
-    - underpowered：观测效应的功效低于 80%（种子不足，应加种子）；
-    - not_equivalent：TOST 未通过（点估计在等价界内但精度不足）；
-    - not_significant：未发现显著差异（既非显著也非等价）。
-    """
-    significant = bool(contrast.get("significant"))
-    equivalent = bool(contrast.get("equivalent"))
-    if significant or equivalent:
-        return ""
-    power_at_effect = contrast.get("power_at_effect")
-    if isinstance(power_at_effect, (int, float)) and power_at_effect < 0.8:
-        return "underpowered"
-    tost_p_value = contrast.get("tost_p_value")
-    if isinstance(tost_p_value, (int, float)) and tost_p_value > alpha:
-        return "not_equivalent"
-    return "not_significant"
-
-
-def _write_null_results_registry(
-    out_dir: Path, analysis: Dict[str, object]
-) -> None:
-    """
-    将对比分析中的负结果（未显著且未等价）追加写入
-    out_dir/null_results_registry.jsonl，防止「文件柜效应」。
-
-    每行一个 JSON 对象，含对比指标、族、基线/变体臂、效应量、
-    显著性/等价性判定、功效/MDE/所需种子、原因等，供元分析与
-    零结果显性归档复用。空结果集时不写入。
-    """
-    import datetime
-    import json
-    import uuid
-
-    contrasts = analysis.get("contrasts") or []
-    if not isinstance(contrasts, list):
-        return
-    registry_path = out_dir / "null_results_registry.jsonl"
-    registry_path.parent.mkdir(parents=True, exist_ok=True)
-    rows = []
-    for c in contrasts:
-        if not isinstance(c, dict):
-            continue
-        significant = bool(c.get("significant"))
-        equivalent = bool(c.get("equivalent"))
-        if significant or equivalent:
-            continue
-        rows.append(
-            {
-                "registry_id": str(uuid.uuid4()),
-                "generated_at": datetime.datetime.now().isoformat(
-                    timespec="seconds"
-                ),
-                "metric": c.get("metric"),
-                "family": c.get("family"),
-                "baseline": c.get("baseline"),
-                "variant": c.get("variant"),
-                "effect": c.get("effect") if c.get("effect") is not None else c.get("delta"),
-                "significant": significant,
-                "equivalent": equivalent,
-                "tost_p_value": c.get("tost_p_value"),
-                "holm_p": c.get("holm_p"),
-                "power_at_effect": c.get("power_at_effect"),
-                "mde_80": c.get("mde_80"),
-                "seeds_to_detect": c.get("seeds_to_detect"),
-                "reason": _null_result_reason(c),
-                "n_pairs": c.get("n_pairs"),
-                "failure_rate": c.get("failure_rate"),
-            }
-        )
-    if not rows:
-        return
-    with open(registry_path, "a", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 
@@ -1880,329 +1402,13 @@ def write_comparison_report(
     analysis: Dict[str, object],
 ) -> Path:
     """
-    把对比分析写入 out_dir/comparison_analysis.json，并自动生成
-    结构化结论卡片（JSON + Markdown + index）至 out_dir/conclusions/。
-    结论卡片生成失败不影响主 JSON 报告。
+    把对比分析写入 out_dir/comparison_analysis.json。
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    json_path = write_comparison_report_file(
+    return write_comparison_report_file(
         out_dir / "comparison_analysis.json",
         analysis,
     )
-    try:
-        write_conclusion_cards(out_dir / "conclusions", analysis)
-    except Exception as _exc:  # 结论卡片是派生产物，不得阻塞主报告
-        print(
-            f"[report][warn] 结论卡片生成失败（不影响 comparison_analysis.json）: {_exc}"
-        )
-    return json_path
-
-
-
-def write_comparison_report_markdown(
-    path: Path,
-    analysis: Dict[str, object],
-) -> Path:
-    """把对比分析写成人类可读的 Markdown 摘要（--compare-report-md）。
-
-    JSON 报告是完整但嵌套的证据结构，适合机器复核；Markdown
-    摘要给出同一份证据的可读视图：判定指标、每个对比的效应/
-    显著性/等价性/功效/脆弱性/裁决/效率权衡，以及数据、代码、
-    环境指纹与所有警告标记。
-
-    摘要只做**转述**，不重算统计量：数字全部来自 analysis 载荷，
-    因此与 JSON 报告逐位一致。写文件失败不影响 JSON 报告。
-    """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    metric = str(analysis.get("metric", "val_loss"))
-    extensions = _as_dict(analysis.get("result_extensions"))
-    verdicts = _as_dict(extensions.get("result_verdicts"))
-    fingerprints = _as_dict(extensions.get("fingerprints"))
-    lines: List[str] = []
-    lines.append(f"# SMELT-ISR 对比分析摘要（{metric}）")
-    lines.append("")
-    lines.append(
-        f"- 判定指标：`{metric}`（"
-        + ("越高越好" if metric_higher_is_better(metric) else "越低越好")
-        + "）"
-    )
-    lines.append(f"- 分析运行数：{analysis.get('n_runs')}")
-    blinding = _as_dict(analysis.get("blinding_status"))
-    if blinding:
-        lines.append(
-            "- 盲分析："
-            + (
-                "已启用（结论标签为盲标签，解盲记录见映射文件）"
-                if blinding.get("applied")
-                else "混合（部分运行匿名化）"
-                if blinding.get("mixed")
-                else "未启用"
-            )
-        )
-    lines.append(
-        "- 生成时间："
-        + datetime.datetime.now().isoformat(timespec="seconds")
-    )
-    lines.append("")
-
-    if fingerprints:
-        lines.append("## 追溯指纹")
-        lines.append("")
-        lines.append("| 键 | 取值 |")
-        lines.append("| --- | --- |")
-        for key in sorted(fingerprints):
-            if key in ("note", "consistent"):
-                continue
-            value = fingerprints.get(key)
-            if isinstance(value, (list, tuple)):
-                shown = "<br>".join(str(item) for item in value)
-            else:
-                shown = str(value)
-            lines.append(f"| {key} | {shown} |")
-        if fingerprints.get("consistent") is False:
-            lines.append("")
-            lines.append(
-                "> [warn] 同一指纹键出现多个取值：该轮对比涉及多份"
-                "数据/代码/环境，结论不能整体归因。"
-            )
-        lines.append("")
-
-    verdict_counts = _as_dict(verdicts.get("verdict_counts"))
-    if verdict_counts:
-        lines.append("## 裁决分布")
-        lines.append("")
-        for key in sorted(verdict_counts):
-            lines.append(f"- `{key}`：{verdict_counts[key]}")
-        lines.append("")
-
-    lines.append("## 对比明细")
-    lines.append("")
-    header = (
-        "| 对比 | Δ | Holm p | 显著 | 等价 | 功效 | 脆弱性 | "
-        "裁决 | 建议 |"
-    )
-    lines.append(header)
-    lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
-    families = (
-        ("单因子", "contrasts"),
-        ("基线直接", "reference_contrasts"),
-    )
-    for label, key in families:
-        entries = analysis.get(key)
-        if not isinstance(entries, list):
-            continue
-        for contrast in entries:
-            if not isinstance(contrast, dict):
-                continue
-            if contrast.get("confounded"):
-                lines.append(
-                    f"| {label} {contrast.get('baseline')}→"
-                    f"{contrast.get('variant')} | - | - | 混杂 | - | - "
-                    "| - | confounded | fix_protocol |"
-                )
-                continue
-            verdict = _as_dict(contrast.get("result_verdict"))
-            fragility = _as_dict(contrast.get("fragility"))
-            lines.append(
-                "| {label} {baseline}→{variant} | {delta} | {p} | "
-                "{sig} | {eq} | {power} | {frag} | {verdict} | "
-                "{action} |".format(
-                    label=label,
-                    baseline=contrast.get("baseline"),
-                    variant=contrast.get("variant"),
-                    delta=_format_finite(
-                        contrast.get("delta"), '+.4f'
-                    ),
-                    p=_format_finite(
-                        contrast.get("p_value_holm"), '.3g'
-                    ),
-                    sig="是" if contrast.get("significant") else "否",
-                    eq="是" if contrast.get("equivalent") else "否",
-                    power=_format_finite(
-                        contrast.get("power_at_effect"), '.0%'
-                    ),
-                    frag=str(fragility.get("verdict") or "-"),
-                    verdict=str(verdict.get("verdict") or "-"),
-                    action=str(verdict.get("action") or "none"),
-                )
-            )
-    lines.append("")
-
-    extensions_result = _as_dict(extensions.get("result_verdicts"))
-    entries = extensions_result.get("entries")
-    if isinstance(entries, list) and entries:
-        lines.append("## 裁决理由与标记")
-        lines.append("")
-        for entry in entries:
-            if not isinstance(entry, dict):
-                continue
-            markers = []
-            if entry.get("cross_metric_divergent"):
-                markers.append("[metric-divergence]")
-            if entry.get("cost_inefficient"):
-                markers.append("[cost-inefficient]")
-            elif entry.get("cost_unproven"):
-                markers.append("[cost-unproven]")
-            marker_text = (" " + " ".join(markers)) if markers else ""
-            lines.append(
-                f"### {entry.get('label')} → "
-                f"`{entry.get('verdict')}`{marker_text}"
-            )
-            for reason in entry.get("reasons") or []:
-                lines.append(f"- {reason}")
-            lines.append("")
-
-    cost_entries = extensions.get("cost_efficiency")
-    if isinstance(cost_entries, list) and cost_entries:
-        lines.append("## 精度/效率权衡")
-        lines.append("")
-        lines.append(
-            "| 对比 | 成本口径 | 成本倍率 | 相对增益 | 增益/额外成本 | 判定 |"
-        )
-        lines.append("| --- | --- | --- | --- | --- | --- |")
-        for entry in cost_entries:
-            if not isinstance(entry, dict) or not entry.get("available"):
-                continue
-            flag = "ok"
-            if entry.get("cost_inefficient"):
-                flag = "[cost-inefficient]"
-            elif entry.get("cost_unproven"):
-                flag = "[cost-unproven]"
-            lines.append(
-                "| {label} | {basis} | {ratio} | {gain} | {gpc} | "
-                "{flag} |".format(
-                    label=entry.get("label"),
-                    basis=entry.get("basis"),
-                    ratio=_format_finite(entry.get("cost_ratio"), '.2f'),
-                    gain=_format_finite(
-                        entry.get("relative_gain"), '+.2%'
-                    ),
-                    gpc=_format_finite(
-                        entry.get("gain_per_cost"), '+.3f'
-                    ),
-                    flag=flag,
-                )
-            )
-        lines.append("")
-
-    extrapolation = _as_dict(extensions.get("extrapolation_risk"))
-    if extrapolation.get("extrapolation_risk"):
-        lines.append("## 外推风险")
-        lines.append("")
-        lines.append(
-            f"- [extrapolation-risk] "
-            f"{extrapolation.get('n_affected')} 个运行/split 的未见标签"
-            f" token 占比超过阈值 "
-            f"{_format_finite(extrapolation.get('threshold'), '.2%')}"
-        )
-        lines.append(
-            "- 未见标签的 NLL 含不可约外推误差：覆盖率不同的两臂不能"
-            "直接比较指标。"
-        )
-        lines.append("")
-
-    pareto = _as_dict(extensions.get("pareto_frontier"))
-    if pareto.get("available"):
-        lines.append("## 帕累托前沿（判定指标 × 成本）")
-        lines.append("")
-        lines.append(
-            f"- 成本口径：`{pareto.get('cost_basis')}`；"
-            f"超体积 HV={_format_finite(pareto.get('hypervolume'), '.4g')}"
-            "（仅同指标同成本口径内可比）。"
-        )
-        lines.append("")
-        lines.append("| 单元 | 判定指标 | 成本 | 前沿 | 被支配于 |")
-        lines.append("| --- | --- | --- | --- | --- |")
-        for point in pareto.get("points") or []:
-            if not isinstance(point, dict):
-                continue
-            lines.append(
-                "| {cell} | {perf} | {cost} | {front} | {dom} |".format(
-                    cell=point.get("cell"),
-                    perf=_format_finite(point.get("performance")),
-                    cost=_format_finite(point.get("cost"), '.3e'),
-                    front="是" if point.get("on_frontier") else "否",
-                    dom=point.get("dominated_by") or "-",
-                )
-            )
-        lines.append("")
-        lines.append(
-            "> [pareto-dominated] 被支配方案要么给出明确权衡理由，"
-            "要么不应作为推荐方案。"
-        )
-        lines.append("")
-
-    hierarchy = _as_dict(extensions.get("hierarchical_multiplicity"))
-    hierarchy_layers = _as_dict(hierarchy.get("layers"))
-    if any(
-        _as_dict(hierarchy_layers.get(name)).get("family_size")
-        for name in ("primary", "secondary", "exploratory")
-    ):
-        lines.append("## 层级化多重比较")
-        lines.append("")
-        lines.append(
-            "| 层级 | α | 方法 | 家族规模 | 校正后显著 |"
-        )
-        lines.append("| --- | --- | --- | --- | --- |")
-        for name in ("primary", "secondary", "exploratory"):
-            layer = _as_dict(hierarchy_layers.get(name))
-            lines.append(
-                "| {name} | {alpha} | {method} | {size} | {sig} |".format(
-                    name=name,
-                    alpha=_format_finite(layer.get("alpha"), 'g'),
-                    method=layer.get("method"),
-                    size=layer.get("family_size"),
-                    sig=f"{layer.get('n_significant')}/{layer.get('family_size')}",
-                )
-            )
-        lines.append("")
-        lines.append(
-            "> 层级由训练前声明（预注册/假设登记）决定，不由 p 值"
-            "决定；探索层结论只作假设生成。"
-        )
-        lines.append("")
-
-    lines.append("## 解读边界")
-    lines.append("")
-    lines.append(
-        "- 显著性以家族内 Holm 校正后的 p 值为准；不显著 ≠ 等价。"
-    )
-    lines.append(
-        "- 脆弱性、缺失界与功效是描述性敏感性分析，不替代主检验；"
-        "「显著」若依赖少数种子，应增加独立种子或调查异常运行。"
-    )
-    lines.append(
-        "- 跨指标综合效应量按同源指标族汇总，正号表示变体整体更优；"
-        "它用于防止只挑单个指标下结论。"
-    )
-    lines.append(
-        "- 本摘要由 JSON 报告转述，不重算统计量；数字与 "
-        "`comparison_analysis.json` 逐位一致。"
-    )
-    lines.append("")
-
-    text = "\n".join(lines)
-    temp_path: Optional[Path] = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=str(path.parent),
-            prefix=path.name + ".",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp_path, path)
-        temp_path = None
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-    print(f"[report-md] 对比分析摘要已写入 {path}")
-    return path
 
 
 
@@ -2243,7 +1449,9 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "randomization_p_value",
     "wilcoxon_p_value",
     "wilcoxon_method",
+    # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
     "wilcoxon_rank_biserial",
+    # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
     "delta_over_noise",
     "hedges_g",
     "cohens_dz",
@@ -2267,21 +1475,6 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "equivalence_margin_abs",
     "verdict",
     "cost_verdict",
-    # 结果分析扩展列（只增不改）：跨指标一致性、机器可读裁决
-    # 与精度/效率联合判定。
-    "result_verdict",
-    "result_verdict_action",
-    "cross_metric_consistent",
-    "cross_metric_divergent",
-    "cross_metric_composite_cliffs_delta",
-    "cross_metric_composite_cliffs_delta_iqr",
-    "cross_metric_divergent_families",
-    "cost_inefficient",
-    "cost_unproven",
-    "gain_per_cost",
-    "gain_per_cost_ci95_low",
-    "gain_per_cost_ci95_high",
-    "cost_ratio",
 )
 
 _COMPARISON_CSV_AGGREGATE_COLUMNS = (
@@ -2301,21 +1494,6 @@ _COMPARISON_CSV_AGGREGATE_COLUMNS = (
     "n_params_mean",
     "flops_per_forward_mean",
     "latency_ms_per_forward_mean",
-)
-
-# 帕累托前沿表（path.pareto.csv）的稳定列名；仅当分析结果
-# 携带可用的 pareto_frontier 扩展时随 --compare-csv 写出。
-_COMPARISON_CSV_PARETO_COLUMNS = (
-    "cell",
-    "metric",
-    "higher_is_better",
-    "performance",
-    "performance_ci95_low",
-    "performance_ci95_high",
-    "cost_basis",
-    "cost",
-    "on_frontier",
-    "dominated_by",
 )
 
 
@@ -2350,18 +1528,6 @@ def _comparison_contrast_row(
     dz_ci = _as_dict(contrast.get("cohens_dz_ci95"))
     gz_ci = _as_dict(contrast.get("hedges_gz_ci95"))
     cliff_ci = _as_dict(contrast.get("cliffs_delta_ci95"))
-    result_verdict = _as_dict(contrast.get("result_verdict"))
-    cross_metric = _as_dict(contrast.get("cross_metric_summary"))
-    cost_efficiency = _as_dict(contrast.get("cost_efficiency"))
-    gain_per_cost_ci = cost_efficiency.get("gain_per_cost_ci95")
-    gain_per_cost_low = None
-    gain_per_cost_high = None
-    if (
-        isinstance(gain_per_cost_ci, (list, tuple))
-        and len(gain_per_cost_ci) == 2
-    ):
-        gain_per_cost_low = gain_per_cost_ci[0]
-        gain_per_cost_high = gain_per_cost_ci[1]
     row: Dict[str, object] = {
         "family": family,
         "cells": contrast.get("cells"),
@@ -2401,9 +1567,13 @@ def _comparison_contrast_row(
             "randomization_p_value"
         ),
         "wilcoxon_p_value": contrast.get("wilcoxon_p_value"),
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         "wilcoxon_method": contrast.get("wilcoxon_method"),
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         "wilcoxon_rank_biserial": contrast.get(
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             "wilcoxon_rank_biserial"
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         ),
         "delta_over_noise": contrast.get("delta_over_noise"),
         "hedges_g": contrast.get("hedges_g"),
@@ -2440,29 +1610,6 @@ def _comparison_contrast_row(
         ),
         "verdict": contrast.get("verdict"),
         "cost_verdict": contrast.get("cost_verdict"),
-        "result_verdict": result_verdict.get("verdict"),
-        "result_verdict_action": result_verdict.get("action"),
-        "cross_metric_consistent": contrast.get(
-            "cross_metric_consistent"
-        ),
-        "cross_metric_divergent": contrast.get(
-            "cross_metric_divergent"
-        ),
-        "cross_metric_composite_cliffs_delta": cross_metric.get(
-            "composite_cliffs_delta"
-        ),
-        "cross_metric_composite_cliffs_delta_iqr": cross_metric.get(
-            "composite_cliffs_delta_iqr"
-        ),
-        "cross_metric_divergent_families": cross_metric.get(
-            "divergent_families"
-        ),
-        "cost_inefficient": cost_efficiency.get("cost_inefficient"),
-        "cost_unproven": cost_efficiency.get("cost_unproven"),
-        "gain_per_cost": cost_efficiency.get("gain_per_cost"),
-        "gain_per_cost_ci95_low": gain_per_cost_low,
-        "gain_per_cost_ci95_high": gain_per_cost_high,
-        "cost_ratio": cost_efficiency.get("cost_ratio"),
     }
     return row
 
@@ -2562,10 +1709,7 @@ def write_comparison_csv_files(
     - ``path``：对比表（单因子对比、--compare-baseline 直接
       对比与全因子主效应/交互，family 列区分来源）；
     - ``path.aggregates.csv``（自动派生）：各实验单元的
-      Mean ± Std 与 95% CI；
-    - ``path.pareto.csv``（自动派生，仅有完整「判定指标 ×
-      成本」测量时写出）：各实验单元在精度/效率平面上的
-      帕累托前沿归属与被支配关系，供权衡可视化。
+      Mean ± Std 与 95% CI。
 
     导出只读分析结果，不重算统计量；混杂对比只写身份列，
     统计列留空，避免下游把不可归因的对比当成有效检验。
@@ -2616,48 +1760,7 @@ def write_comparison_csv_files(
     )
     print(f"[compare-csv] 对比表已写入 {path}")
     print(f"[compare-csv] 聚合表已写入 {aggregates_path}")
-    written: List[Path] = [path, aggregates_path]
-    extensions = _as_dict(analysis.get("result_extensions"))
-    pareto = _as_dict(extensions.get("pareto_frontier"))
-    if pareto.get("available"):
-        pareto_rows: List[Dict[str, object]] = []
-        performance_ci: Dict[str, object] = {}
-        for point in pareto.get("points") or []:
-            if not isinstance(point, dict):
-                continue
-            ci = point.get("performance_ci95")
-            performance_ci = ci if isinstance(ci, dict) else {}
-            pareto_rows.append(
-                {
-                    "cell": point.get("cell"),
-                    "metric": pareto.get("metric"),
-                    "higher_is_better": pareto.get(
-                        "higher_is_better"
-                    ),
-                    "performance": point.get("performance"),
-                    "performance_ci95_low": performance_ci.get(
-                        "low"
-                    ),
-                    "performance_ci95_high": performance_ci.get(
-                        "high"
-                    ),
-                    "cost_basis": pareto.get("cost_basis"),
-                    "cost": point.get("cost"),
-                    "on_frontier": bool(point.get("on_frontier")),
-                    "dominated_by": point.get("dominated_by"),
-                }
-            )
-        pareto_path = path.with_name(
-            path.stem + ".pareto" + path.suffix
-        )
-        _comparison_csv_write(
-            pareto_path,
-            _COMPARISON_CSV_PARETO_COLUMNS,
-            pareto_rows,
-        )
-        print(f"[compare-csv] 帕累托表已写入 {pareto_path}")
-        written.append(pareto_path)
-    return written
+    return [path, aggregates_path]
 
 
 

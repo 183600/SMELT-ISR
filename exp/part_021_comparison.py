@@ -1,26 +1,9 @@
 from __future__ import annotations
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
 
-from pathlib import Path
-from typing import Dict, Optional, Tuple
-
-# 共同步数派生指标的常量（后缀、基础指标集合、曲线均值指标名）
-# 由 part_019_diagnostics 唯一定义；这里直接复用共享命名空间，
-# 避免同一组常量在多个 part 各抄一份后逐渐漂移。
-
-
-def _final_metric(
-    final_record: Optional[Dict[str, object]],
-    key: str,
-) -> Optional[object]:
-    """从 final 记录中取单个字段；无 final 记录或缺字段时返回 None。
-
-    统一入口避免 compare_runs 里 20 余处重复的
-    ``final_record.get(key) if final_record is not None else None``，
-    且对旧/损坏记录的行为与原写法逐位一致。
-    """
-    if final_record is None:
-        return None
-    return final_record.get(key)
 
 
 def bad_case_comparison_report(
@@ -218,7 +201,7 @@ def bad_case_comparison_report(
             error_rate = None
             if tokens > 0:
                 try:
-                    ratio = wrong / max(tokens, 1e-8)
+                    ratio = wrong / tokens
                 except OverflowError:
                     # 损坏记录可能让 wrong 远大于 tokens；无法
                     # 表示的错误率按缺失处理。
@@ -528,15 +511,6 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         row["routing_interventions_available"] = isinstance(
             interventions, dict
         )
-        # 标签覆盖：训练集从未出现的字节类在评估 token 中的占比。
-        # 它决定指标里有多少是**不可约的外推误差**（字节级 LM
-        # 只能靠上下文降低已见标签的 NLL）。对比分析用它标注
-        # 外推风险：覆盖率不同的两臂不能直接比指标。
-        row["label_coverage"] = _as_dict(
-            _as_dict(config_payload.get("data_audit")).get(
-                "label_coverage"
-            )
-        ) or None
         for key in _ROUTING_ROW_FIELDS:
             row[key] = None
         if isinstance(routing, dict):
@@ -726,64 +700,126 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
                 # 不进入跨运行比较。
                 bad_case_record = record
 
-        row["val_loss"] = _final_metric(final_record, "val_loss")
-        row["val_ppl"] = _final_metric(final_record, "val_ppl")
-        row["val_bits_per_byte"] = _final_metric(final_record, "val_bits_per_byte")
+        row["val_loss"] = (
+            final_record.get("val_loss")
+            if final_record is not None
+            else None
+        )
+        row["val_ppl"] = (
+            final_record.get("val_ppl")
+            if final_record is not None
+            else None
+        )
+        row["val_bits_per_byte"] = (
+            final_record.get("val_bits_per_byte")
+            if final_record is not None
+            else None
+        )
         # 类平衡似然（macro NLL）：频率加权的 val_loss 之外，
         # 不平衡场景下必须有一份按类等权的似然口径。
-        row["val_macro_nll"] = _final_metric(final_record, "val_macro_nll")
-        row["val_macro_nll_chance"] = _final_metric(
-            final_record, "val_macro_nll_chance"
+        row["val_macro_nll"] = (
+            final_record.get("val_macro_nll")
+            if final_record is not None
+            else None
         )
-        row["val_macro_nll_classes"] = _final_metric(
-            final_record, "val_macro_nll_classes"
+        row["val_macro_nll_chance"] = (
+            final_record.get("val_macro_nll_chance")
+            if final_record is not None
+            else None
         )
-        row["val_token_accuracy"] = _final_metric(
-            final_record, "val_token_accuracy"
+        row["val_macro_nll_classes"] = (
+            final_record.get("val_macro_nll_classes")
+            if final_record is not None
+            else None
+        )
+        row["val_token_accuracy"] = (
+            final_record.get("val_token_accuracy")
+            if final_record is not None
+            else None
         )
         # micro F1 与 token accuracy 口径一致，但在 COMPARISON_
         # METRIC_KEYS 中被 --compare-metric 接受；缺这一行会让
         # val_micro_f1 的跨运行对比永远报「缺指标」。
-        row["val_micro_f1"] = _final_metric(final_record, "val_micro_f1")
-        row["val_macro_f1"] = _final_metric(final_record, "val_macro_f1")
-        row["val_weighted_f1"] = _final_metric(final_record, "val_weighted_f1")
+        row["val_micro_f1"] = (
+            final_record.get("val_micro_f1")
+            if final_record is not None
+            else None
+        )
+        row["val_macro_f1"] = (
+            final_record.get("val_macro_f1")
+            if final_record is not None
+            else None
+        )
+        row["val_weighted_f1"] = (
+            final_record.get("val_weighted_f1")
+            if final_record is not None
+            else None
+        )
         # precision / recall（macro 与 weighted 口径）：假设以
         # 「召回率/精确率」判定时必须有对应指标可供对比。
-        row["val_precision_macro"] = _final_metric(
-            final_record, "val_precision_macro"
+        row["val_precision_macro"] = (
+            final_record.get("val_precision_macro")
+            if final_record is not None
+            else None
         )
-        row["val_precision_weighted"] = _final_metric(
-            final_record, "val_precision_weighted"
+        row["val_precision_weighted"] = (
+            final_record.get("val_precision_weighted")
+            if final_record is not None
+            else None
         )
-        row["val_recall_macro"] = _final_metric(final_record, "val_recall_macro")
-        row["val_recall_weighted"] = _final_metric(
-            final_record, "val_recall_weighted"
+        row["val_recall_macro"] = (
+            final_record.get("val_recall_macro")
+            if final_record is not None
+            else None
         )
-        row["val_pr_auc_macro"] = _final_metric(final_record, "val_pr_auc_macro")
+        row["val_recall_weighted"] = (
+            final_record.get("val_recall_weighted")
+            if final_record is not None
+            else None
+        )
+        row["val_pr_auc_macro"] = (
+            final_record.get("val_pr_auc_macro")
+            if final_record is not None
+            else None
+        )
         # PR-AUC 随机水平（纳入类平均 prevalence）：不平衡下
         # PR-AUC 必须相对它解读，而不是当准确率看。
-        row["val_pr_auc_macro_chance"] = _final_metric(
-            final_record, "val_pr_auc_macro_chance"
+        row["val_pr_auc_macro_chance"] = (
+            final_record.get("val_pr_auc_macro_chance")
+            if final_record is not None
+            else None
         )
         # PR-AUC lift = 绝对值 - 随机水平，是跨 prevalence
         # 可直接比较的一等口径；旧运行没有该字段时保持 None，
         # 不根据 chance 静默重算（最终指标可能来自旧评估）。
-        row["val_pr_auc_macro_lift"] = _final_metric(
-            final_record, "val_pr_auc_macro_lift"
+        row["val_pr_auc_macro_lift"] = (
+            final_record.get("val_pr_auc_macro_lift")
+            if final_record is not None
+            else None
         )
-        row["val_roc_auc_macro"] = _final_metric(
-            final_record, "val_roc_auc_macro"
+        row["val_roc_auc_macro"] = (
+            final_record.get("val_roc_auc_macro")
+            if final_record is not None
+            else None
         )
         # 多数类参考 accuracy（= 评估集中最高频类的 support 占比）：
         # 类别不平衡提示用，判断 accuracy/micro 口径是否被常数
         # 预测主导。
-        row["val_majority_accuracy"] = _final_metric(
-            final_record, "val_majority_accuracy"
+        row["val_majority_accuracy"] = (
+            final_record.get("val_majority_accuracy")
+            if final_record is not None
+            else None
         )
-        row["val_classes_present"] = _final_metric(
-            final_record, "val_classes_present"
+        row["val_classes_present"] = (
+            final_record.get("val_classes_present")
+            if final_record is not None
+            else None
         )
-        row["curve_status"] = _final_metric(curve_record, "status")
+        row["curve_status"] = (
+            curve_record.get("status")
+            if curve_record is not None
+            else None
+        )
         # 曲线诊断数值：只看 status 只能知道「是否过拟合」，
         # 看不到过拟合多严重、最优点多早、泛化 gap 多大。
         # 这些字段直接来自 analyze_training_curve 的落盘结果，
@@ -871,15 +907,35 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             # execution_status 区分「训练期崩溃」与「NaN/发散」。
             row["numerical_status"] = "failed"
             row["numerical_integrity_ok"] = False
-        row["early_stopped"] = _final_metric(final_record, "early_stopped")
+        row["early_stopped"] = (
+            final_record.get("early_stopped")
+            if final_record is not None
+            else None
+        )
         # 实际有效训练长度与选型结果：受控变量检查必须核对
         # 「实际训练了多久」而不只是计划步数，且 final/test
         # 指标是否来自验证集选型的模型要能从 final 记录恢复
         # （config 顶层记录可能因崩溃缺失）。
-        row["trained_steps"] = _final_metric(final_record, "trained_steps")
-        row["optimizer_steps"] = _final_metric(final_record, "optimizer_steps")
-        row["end_step"] = _final_metric(final_record, "selected_step")
-        row["selected_model"] = _final_metric(final_record, "selected_model")
+        row["trained_steps"] = (
+            final_record.get("trained_steps")
+            if final_record is not None
+            else None
+        )
+        row["optimizer_steps"] = (
+            final_record.get("optimizer_steps")
+            if final_record is not None
+            else None
+        )
+        row["end_step"] = (
+            final_record.get("selected_step")
+            if final_record is not None
+            else None
+        )
+        row["selected_model"] = (
+            final_record.get("selected_model")
+            if final_record is not None
+            else None
+        )
 
         protocol = row.get("protocol")
         if isinstance(protocol, dict):

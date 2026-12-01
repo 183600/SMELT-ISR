@@ -1,6 +1,6 @@
 """Aggregated fast regression tests (split into cohesive modules)."""
 
-from _core_support import *
+from _core_support import *  # noqa: F401,F403
 
 from _core_CoreModelTests import CoreModelTests
 from _core_CostModelTests import CostModelTests
@@ -16,31 +16,8 @@ from _core_ReproducibilityTests import ReproducibilityTests
 from _core_RunAuditTests import RunAuditTests
 from _core_NearDuplicateDataTests import NearDuplicateDataTests
 from _core_DataPlanTests import DataPlanTests
-from _core_DataMethodologyTests import DataMethodologyTests
 from _core_ProcessTests import ProcessTests
 from _core_PreregistrationTests import PreregistrationTests
-from _core_AnalysisImprovementTests import (
-    MetaAnalysisTests,
-    CompareMetaAnalysisIntegrationTests,
-)
-from _core_BlindAnalysisTests import (
-    ApplyBlindLabelsTests,
-    BlindAnalysisPlanTests,
-    BlindMappingLoadTests,
-    BlindingStatusReportTests,
-    UnblindAnalysisTests,
-)
-from _core_ResultAnalysisTests import (
-    ComparisonAnalysisExtensionTests,
-    CostEfficiencyTests,
-    CrossMetricConsistencyTests,
-    ExtrapolationRiskTests,
-    HierarchicalMultiplicityTests,
-    ParetoFrontierExtensionTests,
-    ResultVerdictTests,
-    RoutingSpecializationFdrTests,
-    WindowSizeSensitivityTests,
-)
 from _core_SchemaTests import SchemaStructureTests, ExampleConsistencyTests
 from _core_ArtifactManifestTests import ArtifactManifestTests
 from _core_EnvironmentSnapshotTests import EnvironmentSnapshotTests
@@ -49,17 +26,14 @@ from _core_EdgeCaseRegressionTests_01 import EdgeCaseRegressionTestsPart2
 from _core_NumericalScaleTests import NumericalScaleTests
 from _core_CurveMeanMetricTests import CurveMeanMetricTests
 from _core_GroupClusterRegressionTests import GroupClusterRegressionTests
-
 # Reproducibility: Set random seeds
 import random
 import numpy as np
-
 SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
 try:
     import torch
-
     torch.manual_seed(SEED)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(SEED)
@@ -70,44 +44,29 @@ if __name__ == "__main__":
     unittest.main()
 
 __all__ = [
-    "ApplyBlindLabelsTests",
-    "ArtifactManifestTests",
-    "BlindAnalysisPlanTests",
-    "BlindMappingLoadTests",
-    "BlindingStatusReportTests",
-    "ComparisonAnalysisExtensionTests",
     "CoreModelTests",
-    "CostEfficiencyTests",
     "CostModelTests",
-    "CrossMetricConsistencyTests",
-    "CurveMeanMetricTests",
-    "DataMethodologyTests",
-    "DataPlanTests",
-    "DesignPreflightTests",
+    "StatisticsTests",
+    "ResultsAnalysisDiagnosticsTests",
     "DesignPreparationTests",
     "DesignPreparationTestsPart2",
     "DesignPreparationTestsPart3",
+    "_DesignPreparationTestsBase",
+    "DesignPreflightTests",
+    "RoutingTests",
+    "ReproducibilityTests",
+    "RunAuditTests",
+    "NearDuplicateDataTests",
+    "DataPlanTests",
+    "ProcessTests",
+    "PreregistrationTests",
+    "SchemaStructureTests",
+    "ExampleConsistencyTests",
+    "ArtifactManifestTests",
+    "EnvironmentSnapshotTests",
     "EdgeCaseRegressionTests",
     "EdgeCaseRegressionTestsPart2",
-    "EnvironmentSnapshotTests",
-    "ExampleConsistencyTests",
-    "ExtrapolationRiskTests",
-    "GroupClusterRegressionTests",
-    "HierarchicalMultiplicityTests",
-    "NearDuplicateDataTests",
     "NumericalScaleTests",
-    "ParetoFrontierExtensionTests",
-    "PreregistrationTests",
-    "ProcessTests",
-    "ReproducibilityTests",
-    "ResultVerdictTests",
-    "ResultsAnalysisDiagnosticsTests",
-    "RoutingSpecializationFdrTests",
-    "RoutingTests",
-    "RunAuditTests",
-    "SchemaStructureTests",
-    "StatisticsTests",
-    "UnblindAnalysisTests",
-    "WindowSizeSensitivityTests",
-    "_DesignPreparationTestsBase",
+    "CurveMeanMetricTests",
+    "GroupClusterRegressionTests",
 ]

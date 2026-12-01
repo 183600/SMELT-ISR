@@ -1,30 +1,5 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
-
-# 本 part 不再重复定义以下共享名字，统一复用共享命名空间里的
-# 权威实现（重复定义会在 exec 组合时静默覆盖权威版本）：
-#   * _COMMON_STEP_* / _CURVE_MEAN_METRIC —— part_019_diagnostics
-#   * _common_step_metric_name / _common_step_metric_base —— part_019_diagnostics
-#   * _factor_sort_rank                  —— part_023_factorial_helpers
-#   * _stable_factor_key / _row_factor_value / _finite_float /
-#     _finite_values / _mean / _sample_std —— exp._helpers
-
-_DELAYED_MERGE_MODES: Tuple[str, ...] = ("A", "B")
-
-_DELAYED_MERGE_MECHANISM_CONTROLS: Dict[str, str] = {
-    "A": "local_base_k2",
-    "B": "B_early",
-}
-
-_ABLATION_STRUCTURAL_KEYS: Tuple[str, ...] = (
-    "k1",
-    "k2",
-    "top_k",
-    "residual_scale",
-)
-
-_COST_RATIO_MATERIAL = 1.5
 
 
 def ablation_coverage(
@@ -634,7 +609,7 @@ def ablation_coverage(
             or baseline_params <= 0.0
         ):
             continue
-        parameter_ratio = variant_params / max(baseline_params, 1e-8)
+        parameter_ratio = variant_params / baseline_params
         if not math.isfinite(parameter_ratio):
             report["capacity_parity"].append({
                 "delayed_mode": mode,
@@ -1123,11 +1098,7 @@ _TRIVIAL_REFERENCE_FIELDS: Dict[str, str] = {
     "val_loss_at_common_step": "unigram_loss",
     # 时均验证损失与 val_loss 同单位：unigram 的验证曲线是
     # 常数，因此其窗口均值仍是同一个 unigram_loss 稻草人。
-    # 注意：此处必须使用字符串字面量而非变量引用，因为本文件可能被
-    # ``from .part_031_ablation_coverage import ...`` 方式直接导入，
-    # 此时 _CURVE_MEAN_METRIC（定义在 part_019_diagnostics.py 中）
-    # 不在本模块命名空间内。
-    "val_loss_curve_mean_to_common_step": "unigram_loss",
+    _CURVE_MEAN_METRIC: "unigram_loss",
     "val_ppl": "unigram_loss",
     "val_bits_per_byte": "unigram_loss",
     # 类平衡似然：稻草人参考是同口径的 unigram macro NLL
@@ -1158,29 +1129,8 @@ _TRIVIAL_REFERENCE_FIELDS: Dict[str, str] = {
 # 共同步数派生指标与原始周期指标同单位，稻草人参考沿用同一
 # unigram 字段（例如 val_macro_f1_at_common_step 对应
 # unigram_macro_f1）；否则基线守卫会在派生指标上静默失效。
-# 注意：此处必须使用本地定义而非跨 part 变量引用，因为本文件可能被
-# ``from .part_031_ablation_coverage import ...`` 方式直接导入，
-# 此时 _COMMON_STEP_BASE_METRICS / _common_step_metric_name
-# （定义在 part_019_diagnostics.py 中）不在本模块命名空间内。
-_LOCAL_COMMON_STEP_BASE_METRICS: Tuple[str, ...] = (
-    "val_loss",
-    "val_ppl",
-    "val_bits_per_byte",
-    "val_macro_nll",
-    "val_token_accuracy",
-    "val_micro_f1",
-    "val_macro_f1",
-    "val_weighted_f1",
-    "val_precision_macro",
-    "val_precision_weighted",
-    "val_recall_macro",
-    "val_recall_weighted",
-    "val_pr_auc_macro",
-    "val_pr_auc_macro_lift",
-    "val_roc_auc_macro",
-)
-for _base_metric in _LOCAL_COMMON_STEP_BASE_METRICS:
-    _derived_metric = _base_metric + "_at_common_step"
+for _base_metric in _COMMON_STEP_BASE_METRICS:
+    _derived_metric = _common_step_metric_name(_base_metric)
     if (
         _derived_metric is not None
         and _derived_metric not in _TRIVIAL_REFERENCE_FIELDS
@@ -1241,7 +1191,7 @@ def _trivial_reference_value(
     if base_metric == "val_ppl":
         return math.exp(min(value, 80.0))
     if base_metric == "val_bits_per_byte":
-        return value / math.log(max(2.0, 1e-10))
+        return value / math.log(2.0)
     return value
 
 

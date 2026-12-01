@@ -530,7 +530,7 @@ def build_pilot_power_evidence(
                 and denominator > 0.0
             ):
                 try:
-                    paired_sd_relative = paired_sd / max(denominator, 1e-8)
+                    paired_sd_relative = paired_sd / denominator
                 except OverflowError:
                     paired_sd_relative = None
                 if (
@@ -549,7 +549,7 @@ def build_pilot_power_evidence(
             ):
                 try:
                     paired_sd_relative_upper = (
-                        paired_sd_upper / max(denominator, 1e-8)
+                        paired_sd_upper / denominator
                     )
                 except OverflowError:
                     paired_sd_relative_upper = None
@@ -861,7 +861,7 @@ def build_pilot_power_evidence(
     ):
         try:
             observed_over_declared = (
-                observed_sd_relative / max(declared_sd, 1e-8)
+                observed_sd_relative / declared_sd
             )
         except OverflowError:
             observed_over_declared = None
@@ -1607,7 +1607,7 @@ def plan_pilot_size(
       的 UCB 会不会把设计推到种子不够」。
     - 脱落率判据（``attrition_planning``）：每单元 n 个运行、
       观测失败数按声明脱落率的保守上取整时，Clopper-Pearson
-      精确上界折算后的启动种子数 ``ceil(required / max(1 - ucb, 1e-12))``
+      精确上界折算后的启动种子数 ``ceil(required / (1-ucb))``
       不得超过计划启动种子数。计划没有预留脱落余量时判据
       不可满足，如实报告而不是放宽公式。
 
@@ -1697,7 +1697,7 @@ def plan_pilot_size(
         )
         if quantile is None or quantile <= 0.0:
             continue
-        multiplier = math.sqrt(max(degrees / quantile, 0.0))
+        multiplier = math.sqrt(degrees / quantile)
         implied = _plan_at_sd(declared_sd * multiplier)
         sd_rows.append({
             "pilot_pairs": n_pairs,
@@ -1744,7 +1744,7 @@ def plan_pilot_size(
         "ucb 是「每单元 n 个运行、失败数按声明脱落率保守上"
         "取整」时 Clopper-Pearson 精确单侧上界；"
         "implied_required_seeds_with_attrition 按 "
-        "ceil(required / max(1 - ucb, 1e-12)) 折算"
+        "ceil(required / (1 - ucb)) 折算"
     )
     if required_at_declared is None:
         attrition_note = (
@@ -1798,7 +1798,7 @@ def plan_pilot_size(
         if attrition_achievable:
             attrition_note = (
                 attrition_note
-                + "；判据为 ucb ≤ 计划余量 "
+                + f"；判据为 ucb ≤ 计划余量 "
                 f"{attrition_slack:.4g}（= 1 - "
                 f"{required_at_declared}/{planned_seeds_value}）"
             )

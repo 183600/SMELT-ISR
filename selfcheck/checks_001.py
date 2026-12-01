@@ -1,9 +1,4 @@
 from __future__ import annotations
-import random
-import tempfile
-import torch
-import exp
-from exp import *
 
 def _selfcheck_top_55671_0039():
     global batch_mismatched, broken_name, broken_probe, changed_repeat, expert_ids, healthy_probe, loss_mismatch, mismatched, name, parameter, probe_model, probe_result, repeated_metrics, same_repeat, zero_name, zero_probe
@@ -60,7 +55,6 @@ def _selfcheck_top_55671_0039():
 def _selfcheck_top_55802_0040():
     global _GlobalRngDependentDataset, expected_next, failed_metrics, loaded_payload, metadata, numpy_payload, original_forward, poisoned_forward, poisoned_metrics, rng_dependent_metrics, rng_dir, rng_path
     if np is not None:
-        # NOTE: consider making this seed configurable via argparse/config
         np.random.seed(123)
         np.random.rand(3)
         numpy_payload = _numpy_rng_state_payload()
@@ -852,7 +846,7 @@ def _selfcheck_top_58213_0060():
     global boot_b, class_id, constant_boot, degenerate_boot, degenerate_support, perfect_boot, perfect_predicted, perfect_support, perfect_tp, point_loss, row, shuffled_totals, trend_boot, trend_pred, trend_rho, trend_sup, trend_tokens, trend_totals, trend_tp
     boot_b = _bootstrap_eval_intervals(loss_totals, token_totals, tp_per_window, predicted_per_window, support_per_window, replicates=300, seed=12345)
     assert boot_a == boot_b
-    point_loss = float(loss_totals.sum() / token_totals.sum().clamp_min(1))
+    point_loss = float(loss_totals.sum() / token_totals.sum())
     assert boot_a['bootstrap_windows'] == windows
     assert boot_a['bootstrap_replicates'] == 300
     assert float(boot_a['loss_ci95_low']) <= point_loss <= float(boot_a['loss_ci95_high'])
@@ -906,7 +900,7 @@ def _selfcheck_top_58355_0061():
     assert float(trend_boot['window_ci_inflation']) > 1.0
     trend_effective = float(trend_boot['window_effective_windows'])
     assert 1.0 <= trend_effective < 8.0
-    assert float(trend_boot['loss_ci95_low']) <= float(trend_totals.sum() / trend_tokens.sum().clamp_min(1)) <= float(trend_boot['loss_ci95_high'])
+    assert float(trend_boot['loss_ci95_low']) <= float(trend_totals.sum() / trend_tokens.sum()) <= float(trend_boot['loss_ci95_high'])
     trend_width = float(trend_boot['loss_ci95_high']) - float(trend_boot['loss_ci95_low'])
     shuffled_boot = _bootstrap_eval_intervals(shuffled_totals, trend_tokens, trend_tp, trend_pred, trend_sup, replicates=200, seed=11)
     assert float(shuffled_boot['window_ci_inflation']) == 1.0

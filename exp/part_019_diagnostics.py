@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import math
 
-from ._helpers import _finite_float
-
 
 _NONFINITE_CHECKLIST = [
     "1) 数据：批次内是否存在 NaN/Inf 或越界 token"
@@ -148,19 +146,18 @@ def diagnose_non_finite(
     ):
         was_training = model.training
         try:
+            model.eval()
+            probe_use_amp = (
+                amp_dtype is not None
+                and x.is_cuda
+            )
             with torch.no_grad():
-                model.eval()
-                probe_use_amp = (
-                    amp_dtype is not None
-                    and x.is_cuda
-                )
-                with torch.no_grad():
-                    with torch.autocast(
-                        device_type="cuda",
-                        dtype=amp_dtype,
-                        enabled=probe_use_amp,
-                    ):
-                        probe = model(x)
+                with torch.autocast(
+                    device_type="cuda",
+                    dtype=amp_dtype,
+                    enabled=probe_use_amp,
+                ):
+                    probe = model(x)
             probe_logits = probe.get("logits")
             if probe_logits is not None:
                 logits = probe_logits
@@ -872,14 +869,13 @@ def measure_efficiency(
     training_timing_summary = _timing_summary([])
 
     try:
-        with torch.no_grad():
-            model.eval()
+        model.eval()
 
-            # 纯推理测量不回流训练图，与 evaluate 一致使用
-            # inference_mode。
-            with torch.no_grad(), torch.inference_mode(), autocast:
-                for _ in range(max(0, warmup)):
-                    model(x, y)
+        # 纯推理测量不回流训练图，与 evaluate 一致使用
+        # inference_mode。
+        with torch.inference_mode(), autocast:
+            for _ in range(max(0, warmup)):
+                model(x, y)
 
         if device.type == "cuda":
             torch.cuda.synchronize(device)
@@ -1235,6 +1231,23 @@ def _is_deterministic_run(row: Dict[str, object]) -> bool:
     if bool(row.get("deterministic")):
         return True
     return str(row.get("mode")) == "ngram"
+
+
+
+def _finite_float(value: object) -> Optional[float]:
+    """把数值/布尔以外的有限数值转成 float，否则返回 None。"""
+    if isinstance(value, bool):
+        return None
+    try:
+        numeric = float(value)
+    except (OverflowError, TypeError, ValueError):
+        # JSON 允许任意大整数；float(10**400) 会溢出。分析
+        # 管线应把这种值当作不可用，而不是让整份报告崩溃。
+        return None
+    if not math.isfinite(numeric):
+        return None
+    return numeric
+
 
 
 def _format_finite(

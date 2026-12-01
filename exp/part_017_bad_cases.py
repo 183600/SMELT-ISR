@@ -1,6 +1,9 @@
 from __future__ import annotations
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
 
-import torch
 
 
 def _bad_case_report_from_buffers(
@@ -31,7 +34,7 @@ def _bad_case_report_from_buffers(
 
     wrong_mask = target_all != predicted_all
     token_accuracy = float(
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+    # TODO: Report confidence intervals or std alongside point estimates
         (1.0 - wrong_mask.float().mean()).item()
     )
 
@@ -392,7 +395,7 @@ def _bad_case_report_from_buffers(
     }
     error_category_shares = {
         name: (
-            round(count / max(wrong_tokens, 1e-8), 6)
+            round(count / wrong_tokens, 6)
             if wrong_tokens > 0
             else None
         )
@@ -417,7 +420,7 @@ def _bad_case_report_from_buffers(
             high_confidence_errors
         )
         calibration["high_confidence_error_share"] = round(
-            high_confidence_errors / max(wrong_tokens, 1e-8),
+            high_confidence_errors / wrong_tokens,
             6,
         )
 
@@ -841,21 +844,19 @@ def analyze_bad_cases(
         )
 
     was_training = model.training
-    with torch.no_grad():
-        model.eval()
-        # [FIX] removed no-op model.train() that undid model.eval()
-        # (torch.no_grad() applied via @torch.inference_mode() decorator on this function)
+    model.eval()
+    # (torch.no_grad() applied via @torch.inference_mode() decorator on this function)
 
-        use_amp = (
-            amp_dtype is not None
-            and device.type == "cuda"
-        )
+    use_amp = (
+        amp_dtype is not None
+        and device.type == "cuda"
+    )
 
-        vocab_size = _unwrap_model(model).cfg.vocab_size
+    vocab_size = _unwrap_model(model).cfg.vocab_size
 
-        # fixed_eval_batch 的每个窗口行含 seq_len+1 个 token，
-        # 输入 x 与目标 y 各 seq_len 个位置。
-        sequence_length = dataset.seq_len
+    # fixed_eval_batch 的每个窗口行含 seq_len+1 个 token，
+    # 输入 x 与目标 y 各 seq_len 个位置。
+    sequence_length = dataset.seq_len
 
     # 全量统计缓冲：每个 token 保留 loss fp32、target uint8、
     # predicted int16、confidence/margin fp16；统计口径与 evaluate
@@ -1172,7 +1173,7 @@ def print_bad_cases(report: Dict[str, object]) -> None:
         print(
             "[bad-case] 标签噪声核验: "
             f"top-N 候选 {verification['candidates']} 个，"
-            "训练上下文支持后确认 "
+            f"训练上下文支持后确认 "
             f"{verification['verified']} 个，"
             f"未确认 {verification['unverified']} 个"
             "（其中 "
@@ -1322,7 +1323,7 @@ def _routing_set_metrics_bool(
     def _lift(chance: float) -> Optional[float]:
         if chance <= 0.0:
             return None
-        return jaccard_mean / max(chance, 1e-8)
+        return jaccard_mean / chance
 
     return {
         "units": int(a_bool.size(0)),

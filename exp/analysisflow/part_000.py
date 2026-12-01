@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 def _PA_part_000():
-    global _cost_text, _n_text, _stat, adequacy, aggregate, aggregates, alignment, arm, attrition_summary, autocorrelated_splits, balance_scale, baseline_mode, baseline_preregistration, blinding_status, cell, check, common_step, common_step_sensitivity, component_verdicts, compute_matched, compute_parity_failed, contrasts, controlled, cost_header, cost_rows, coverage, cross_violations, current_derived, curve_mean, delta, delta_text, design_violations, details, deterministic_cells, deterministic_conflict_cells, direction, direction_text, distinct, duplicate_seed_cells, effects, entry, factorial, factorial_balance_scale, factorial_compute_matched, factorial_coverage, factorial_fragility, factors, failure_rates, fragility_summary, group_keys, guard, header, high, higher_is_better, hypotheses, imbalance, item, key, line, low, margin_preregistration, matched_coverage, mean, mechanism, metric_multiplicity, message, metric_columns, metric_report, mismatch, missing_efficiency_cells, numeric, numerical_failures, order_audit, p_holm, p_text, parts, present_routing_fields, provenance, randomness, rate, rate_text, ratio, ratio_text, reference, resolved_baseline, routing_header, routing_summary_fields, row, rq_text, scale_guard_report, scale_tiers, selection_bias, selection_metric_mismatch, short, single_factor_design, tier, timing_ci_lines, tuning_seed_overlap, underpowered, value, values_text, violation
+    global _cost_text, _n_text, _stat, adequacy, aggregate, aggregates, alignment, arm, attrition_summary, autocorrelated_splits, balance_scale, baseline_mode, baseline_preregistration, cell, check, common_step, common_step_sensitivity, component_verdicts, compute_matched, compute_parity_failed, contrasts, controlled, cost_header, cost_rows, coverage, cross_violations, current_derived, curve_mean, delta, delta_text, design_violations, details, deterministic_cells, deterministic_conflict_cells, direction, direction_text, distinct, duplicate_seed_cells, effects, entry, factorial, factorial_balance_scale, factorial_compute_matched, factorial_coverage, factorial_fragility, factors, failure_rates, fragility_summary, group_keys, guard, header, high, higher_is_better, hypotheses, imbalance, item, key, line, low, margin_preregistration, matched_coverage, mean, mechanism, metric_multiplicity, message, metric_columns, metric_report, mismatch, missing_efficiency_cells, numeric, numerical_failures, order_audit, p_holm, p_text, parts, present_routing_fields, provenance, randomness, rate, rate_text, ratio, ratio_text, reference, resolved_baseline, routing_header, routing_summary_fields, row, rq_text, scale_guard_report, scale_tiers, selection_bias, selection_metric_mismatch, short, single_factor_design, tier, timing_ci_lines, tuning_seed_overlap, underpowered, value, values_text, violation
     '\n    打印完整的对比分析：受控变量检查、按种子聚合的\n    Mean ± Std、单因子显著性检验（含多重比较校正与效应量\n    95% 置信区间）、80% 功效的最小可检出效应（MDE）与\n    TOST 等价性检验，以及消融覆盖检查。\n\n    ``ablation_modes`` 声明本轮消融必须覆盖的延迟合并方案\n    （--suite-ablation --ablation-modes）；为 None 且运行集\n    涉及延迟合并时默认核对项目声明的全部方案（A、B）。\n    ``allow_partial_ablation`` 显式允许阶段性部分消融，但报告\n    仍记录 ``partial`` 与未覆盖方案，不会把部分覆盖说成完整。\n\n    ``equivalence_margin`` 是相对基线均值的等价界比例\n    （--equivalence-margin，默认 1%）：报告用 TOST 区分\n    「证据支持无实质差异」与「未发现显著差异（不确定）」，\n    并把 MDE 与观测效应所需的种子数列出；为 None 时只做\n    显著性检验（不推荐，不显著会被误读为等价）。\n\n    返回结构化结果，供写入汇总报告。\n    '
     if factors is None:
         factors = list(DEFAULT_COMPARISON_FACTORS)
@@ -73,11 +73,6 @@ def _PA_part_000():
             factorial_fragility = [effect for effect in effects if isinstance(effect, dict)]
     fragility_summary = _fragility_summary(list(contrasts) + list(reference) + factorial_fragility, label='combined')
     attrition_summary = _attrition_bounds_summary(list(contrasts) + list(reference) + factorial_fragility, label='combined')
-    blinding_status = blinding_status_report(rows)
-    print()
-    print('[blinding] 盲分析状态：分析期偏好（事后换指标 / 放宽等价界 / 挑基线）无法靠事后审计排除，只能在分析前用匿名标签阻断')
-    for message in blinding_status.get('advisories', []):
-        print(f'  {message}')
     print()
     print('[controlled] 受控变量检查：除声明因子外，优化器 / 学习率 / 训练轮数 / 数据增强等协议项必须逐项一致')
     print('  声明因子: ' + ', '.join(factors))
@@ -405,6 +400,7 @@ def _PA_part_001():
             assumption_reasons.append(f"两臂方差比={_format_finite(assumption_variance.get('variance_ratio'), '.1f')}（F 检验 p={_format_finite(assumption_variance.get('p_value'), '.3f')}）；合并标准差口径的 hedges_g 解读受影响（Welch 检验本身不受影响）")
         assumption_t_p = _finite_float(assumption_entry.get('p_value'))
         assumption_w_p = _finite_float(assumption_entry.get('wilcoxon_p_value'))
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         if assumption_t_p is not None and assumption_w_p is not None and (assumption_t_p <= _SIGNIFICANCE_LEVEL) != (assumption_w_p <= _SIGNIFICANCE_LEVEL):
             assumption_reasons.append(f"配对 t（p={_format_finite(assumption_t_p)}）与 Wilcoxon 符号秩（p={_format_finite(assumption_w_p)}）在 0.05 水平上结论不一致；请检查逐种子差值（paired_differences）是否有单点驱动")
         if assumption_reasons:
@@ -712,7 +708,7 @@ def _PA_part_001():
         print('  OK：各运行的有效路由宽度与均衡强度一致')
 
 def _PA_part_002():
-    global _bad_value, _curve_value, _delta_text, advisory, aggregate, bad_case_comparison, bad_header, bad_run_width, bayesian_entries, bayesian_summary, blocker, category_names, component, cost_efficiency_entries, curve_diagnostics, curve_header, curve_run_width, design, divergent_entries, effect, entry, extrapolation_report, flag, hierarchy_report, item, mechanism, meta_analysis, metric_multiplicity, min_runs, pareto_report, p_text, p_value, pairs_text, payloads, persistent, ranges, reason, result_extensions, rho, rho_text, routing_fdr_report, routing_intervention_comparison, shares, short_names, verdict_entries, warning
+    global _bad_value, _curve_value, _delta_text, advisory, aggregate, bad_case_comparison, bad_header, bad_run_width, bayesian_entries, bayesian_summary, blocker, category_names, component, curve_diagnostics, curve_header, curve_run_width, design, effect, entry, flag, item, mechanism, metric_multiplicity, min_runs, p_text, p_value, pairs_text, payloads, persistent, ranges, reason, rho, rho_text, routing_intervention_comparison, shares, short_names, warning
     if factorial['designs'] or factorial['incomplete_designs']:
         print()
         print('[factorial] 全因子效应（按共同种子配对；主效应/交互同属一个检验家族，做 Holm 校正）')
@@ -903,143 +899,5 @@ def _PA_part_002():
         for message in bayesian_summary.get('advisories', []):
             print(f'  [note] {message}')
         print('  ' + str(bayesian_summary.get('note')))
-    # 结果分析扩展：跨指标一致性、机器可读裁决、精度/效率联合
-    # 判定、路由专家分离的 BH-FDR、外推风险标记、帕累托前沿与
-    # 层级化多重比较。全部是追加字段，不改变既有判定。
-    result_extensions = build_result_analysis_extensions(
-        rows,
-        aggregates,
-        contrasts,
-        reference,
-        metric,
-        group_keys,
-        hypothesis_alignment=alignment,
-        hypothesis_registry=hypotheses,
-        factorial_effects=factorial,
-    )
-    verdict_entries = result_extensions.get('result_verdicts', {}).get('entries', [])
-    divergent_entries = [
-        contrast for contrast in list(contrasts) + list(reference)
-        if isinstance(contrast, dict) and contrast.get('cross_metric_divergent')
-    ]
-    cost_efficiency_entries = result_extensions.get('cost_efficiency') or []
-    routing_fdr_report = result_extensions.get('routing_specialization_fdr') or {}
-    extrapolation_report = result_extensions.get('extrapolation_risk') or {}
-    pareto_report = result_extensions.get('pareto_frontier') or {}
-    hierarchy_report = result_extensions.get('hierarchical_multiplicity') or {}
-    print()
-    print('[cross-metric] 跨指标一致性与综合秩效应量（同一对比在所有可用的最终评估点指标上重算；方向统一折算为「变体相对基线是改善还是变差」）')
-    if not divergent_entries:
-        print('  OK：没有对比出现「显著指标方向相反」的分歧')
-    for contrast in divergent_entries:
-        cross_summary = contrast.get('cross_metric_summary') or {}
-        print(f'''  [metric-divergence] {contrast.get('baseline')}→{contrast.get('variant')}: 族方向 {cross_summary.get('family_directions')}；分歧族 {cross_summary.get('divergent_families')}''')
-    for contrast in list(contrasts) + list(reference):
-        if not isinstance(contrast, dict):
-            continue
-        cross_summary = contrast.get('cross_metric_summary') or {}
-        composite = cross_summary.get('composite_cliffs_delta')
-        if composite is None:
-            continue
-        composite_iqr = cross_summary.get('composite_cliffs_delta_iqr')
-        iqr_text = '' if composite_iqr is None else '，IQR ' + _format_finite(composite_iqr, '+.3f')
-        print(f'''  {contrast.get('baseline')}→{contrast.get('variant')}: 综合 Cliff's δ（{cross_summary.get('composite_n_families')} 个指标族）= {_format_finite(composite, '+.3f')}{iqr_text}（正号=变体整体更优）''')
-    print()
-    print('[hierarchical-fwer] 层级化多重比较：主假设层（预注册对比，Holm α=0.05）/ 次要假设层（登记假设的对比与全因子消融，Holm α=0.025）/ 探索层（其余，BH-FDR q=0.10）；层级由训练前声明决定，不由 p 值决定')
-    hierarchy_layers = hierarchy_report.get('layers') or {}
-    hierarchy_excluded = hierarchy_report.get('excluded') or []
-    for layer_name in ('primary', 'secondary', 'exploratory'):
-        layer_info = hierarchy_layers.get(layer_name) or {}
-        alpha = layer_info.get('alpha')
-        method = layer_info.get('method')
-        size = layer_info.get('family_size') or 0
-        n_sig = layer_info.get('n_significant') or 0
-        print(f'''  {layer_name}: α={_format_finite(alpha, 'g')}（{method}），家族 m={size}，校正后显著 {n_sig}/{size}''')
-        for hierarchy_entry in layer_info.get('entries') or []:
-            marker = ' [significant]' if hierarchy_entry.get('significant') else ''
-            adjusted = hierarchy_entry.get('adjusted_p')
-            adjusted_text = _format_finite(adjusted, '.3g') if isinstance(adjusted, (int, float)) else 'NA'
-            print(f'''    {hierarchy_entry.get('label')}: p={_format_finite(hierarchy_entry.get('p_value'), '.3g')}，{method} 校正 p={adjusted_text}{marker}''')
-    for excluded_entry in hierarchy_excluded:
-        print(f'''  [excluded] {excluded_entry.get('label')}: {excluded_entry.get('reason')}（{excluded_entry.get('note')}）''')
-    for message in hierarchy_report.get('advisories') or []:
-        print(f'  [warn] {message}')
-    print()
-    print('[verdict] 结果裁决（把显著性/脆弱性/缺失界/功效/等价性合成为机器可读判定；不替代人工审阅）')
-    verdict_counts = result_extensions.get('result_verdicts', {}).get('verdict_counts', {})
-    print('  判定分布: ' + ', '.join((f'{key}={value}' for key, value in sorted(verdict_counts.items()))))
-    for verdict_entry in verdict_entries:
-        marker = ''
-        if verdict_entry.get('cross_metric_divergent'):
-            marker += ' [metric-divergence]'
-        if verdict_entry.get('cost_inefficient'):
-            marker += ' [cost-inefficient]'
-        elif verdict_entry.get('cost_unproven'):
-            marker += ' [cost-unproven]'
-        action = verdict_entry.get('action')
-        action_text = '' if action in (None, 'none') else f'；建议 {action}'
-        print(f'''  [{verdict_entry.get('verdict')}] {verdict_entry.get('label')}{marker}{action_text}''')
-        for reason in verdict_entry.get('reasons') or []:
-            print(f'      - {reason}')
-    print()
-    print('[cost-efficiency] 精度增益与效率代价的联合判定（gain_per_cost = 相对增益 / 额外成本倍率（cost_ratio − 1）；区间整体 ≤1 记 [cost-inefficient]、跨 1 记 [cost-unproven]；成本 ≥1.5× 才构成取舍问题）')
-    available_cost_entries = [entry for entry in cost_efficiency_entries if entry.get('available')]
-    if not available_cost_entries:
-        print('  无可用效率测量，无法做精度/效率联合判定')
-    for cost_entry in available_cost_entries:
-        marker = ''
-        if cost_entry.get('cost_inefficient'):
-            marker = ' [cost-inefficient]'
-        elif cost_entry.get('cost_unproven'):
-            marker = ' [cost-unproven]'
-        print(f'''  {cost_entry.get('label')}: {cost_entry.get('basis')} ×{_format_finite(cost_entry.get('cost_ratio'), '.2f')}，相对增益 {_format_finite(cost_entry.get('relative_gain'), '+.2%')}，增益/额外成本 {_format_finite(cost_entry.get('gain_per_cost'), '+.3f')}{marker}''')
-    print()
-    if pareto_report.get('available'):
-        print(f'''[pareto] 判定指标 × 成本（{pareto_report.get('cost_basis')}）的帕累托前沿（{pareto_report.get('n_cells')} 个实验单元；超体积 HV={_format_finite(pareto_report.get('hypervolume'), '.4g')}，仅同指标同成本口径内可比）''')
-        for pareto_point in pareto_report.get('points') or []:
-            if pareto_point.get('on_frontier'):
-                print(f'''  {pareto_point.get('cell')}: {_format_finite(pareto_point.get('performance'))} @ {_format_finite(pareto_point.get('cost'), '.3e')} → 前沿''')
-            else:
-                print(f'''  [pareto-dominated] {pareto_point.get('cell')}: {_format_finite(pareto_point.get('performance'))} @ {_format_finite(pareto_point.get('cost'), '.3e')} → 被 {pareto_point.get('dominated_by')} 支配（要么给出明确权衡理由，要么不应作为推荐方案）''')
-    else:
-        print('[pareto] 无可用的「判定指标 × 成本」完整测量，无法做帕累托前沿分析: ' + str(pareto_report.get('note') or '未知原因'))
-    if pareto_report.get('note'):
-        print('  ' + str(pareto_report.get('note')))
-    if routing_fdr_report.get('available'):
-        print()
-        print('[routing-fdr] 路由专家分离的 BH-FDR 校正（运行内 E 个专家为一个族；实验单元内按种子一致性汇总）')
-        for cell_summary in routing_fdr_report.get('cells') or []:
-            consensus = ', '.join(cell_summary.get('consensus_specialized_experts') or []) or '无'
-            print(f'''  {cell_summary.get('cell')}: 共识专门化专家 {cell_summary.get('n_consensus_specialized_experts')}/{cell_summary.get('n_experts')}（{consensus}）''')
-        print('  ' + str(routing_fdr_report.get('note')))
-    if extrapolation_report.get('available'):
-        print()
-        print('[extrapolation] 评估集未见标签占比（不可约外推误差）')
-        if extrapolation_report.get('extrapolation_risk'):
-            print(f'''  [extrapolation-risk] {extrapolation_report.get('n_affected')} 个运行/split 的未见标签 token 占比超过 {_format_finite(extrapolation_report.get('threshold'), '.2%')}：覆盖率不同的两臂不能直接比较指标''')
-        unknown_coverage_runs = extrapolation_report.get('runs_without_coverage_record') or []
-        if unknown_coverage_runs:
-            print(f'''  [note] 以下 {len(unknown_coverage_runs)} 个运行缺少标签覆盖记录，无法核对外推风险''')
-    # 跨对比随机效应元分析（--meta-analysis 显式开启；默认关闭时不计算、
-    # 不打印、不落盘，避免额外开销与「事后挑选证据口径」的嫌疑）。
-    meta_analysis_result = None
-    if meta_analysis:
-        try:
-            meta_analysis_result = meta_analyze_contrasts(
-                list(contrasts) + list(reference)
-            )
-        except ValueError as error:
-            meta_analysis_result = {
-                'schema': 'smelt-isr/meta-analysis/v1',
-                'available': False,
-                'reason': str(error),
-            }
-    if isinstance(meta_analysis_result, dict) and meta_analysis_result.get('available', True):
-        print()
-        print('[meta] 跨对比随机效应元分析（DerSimonian-Laird；汇总同一效应在多个运行/套件中的估计；混杂与缺标准误的对比已剔除，不修复系统性偏差）')
-        print(format_meta_summary(meta_analysis_result))
-    elif meta_analysis_result is not None:
-        print()
-        print('[meta] 跨对比随机效应元分析不可用：' + str(meta_analysis_result.get('reason', '未知原因')))
-    raise _SC_RETURN({'factors': factors, 'metric': metric, 'controlled': controlled, 'single_factor_design': single_factor_design, 'provenance': provenance, 'numerical_failures': numerical_failures, 'failure_rates': failure_rates, 'scale_guard': scale_guard_report, 'hypothesis_registry': hypotheses, 'hypothesis_alignment': alignment, 'aggregates': aggregates, 'duplicate_seed_cells': duplicate_seed_cells, 'deterministic_conflict_cells': deterministic_conflict_cells, 'contrasts': contrasts, 'reference_contrasts': reference, 'baseline_preregistration': baseline_preregistration, 'baseline_adequacy': adequacy, 'tuning_seed_overlap': tuning_seed_overlap, 'selection_metric_mismatch': selection_metric_mismatch, 'metric_multiplicity': metric_multiplicity, 'imbalance_advisory': imbalance, 'ablation_coverage': coverage, 'balance_scale': balance_scale, 'factorial_effects': factorial, 'factorial_common_step_sensitivity': common_step_sensitivity, 'ablation_component_verdicts': component_verdicts, 'mechanism_controls': mechanism, 'factorial_effects_compute_matched': factorial_compute_matched, 'missing_efficiency_cells': missing_efficiency_cells, 'curve_diagnostics': curve_diagnostics, 'bad_case_comparison': bad_case_comparison, 'routing_intervention_comparison': routing_intervention_comparison, 'compute_matched': compute_matched, 'common_step': common_step, 'curve_mean': curve_mean, 'selection_bias': selection_bias, 'run_order': order_audit, 'equivalence_margin': equivalence_margin, 'equivalence_margin_preregistration': margin_preregistration, 'target_power': _TARGET_POWER, 'power_equivalence': equivalence_entries, 'fragility_summary': fragility_summary, 'attrition_bounds_summary': attrition_summary, 'bayesian_analysis': (bayesian_summary if bayesian else None), 'meta_analysis': meta_analysis_result, 'result_extensions': result_extensions, 'blinding_status': blinding_status, 'n_runs': len(rows)})
+    raise _SC_RETURN({'factors': factors, 'metric': metric, 'controlled': controlled, 'single_factor_design': single_factor_design, 'provenance': provenance, 'numerical_failures': numerical_failures, 'failure_rates': failure_rates, 'scale_guard': scale_guard_report, 'hypothesis_registry': hypotheses, 'hypothesis_alignment': alignment, 'aggregates': aggregates, 'duplicate_seed_cells': duplicate_seed_cells, 'deterministic_conflict_cells': deterministic_conflict_cells, 'contrasts': contrasts, 'reference_contrasts': reference, 'baseline_preregistration': baseline_preregistration, 'baseline_adequacy': adequacy, 'tuning_seed_overlap': tuning_seed_overlap, 'selection_metric_mismatch': selection_metric_mismatch, 'metric_multiplicity': metric_multiplicity, 'imbalance_advisory': imbalance, 'ablation_coverage': coverage, 'balance_scale': balance_scale, 'factorial_effects': factorial, 'factorial_common_step_sensitivity': common_step_sensitivity, 'ablation_component_verdicts': component_verdicts, 'mechanism_controls': mechanism, 'factorial_effects_compute_matched': factorial_compute_matched, 'missing_efficiency_cells': missing_efficiency_cells, 'curve_diagnostics': curve_diagnostics, 'bad_case_comparison': bad_case_comparison, 'routing_intervention_comparison': routing_intervention_comparison, 'compute_matched': compute_matched, 'common_step': common_step, 'curve_mean': curve_mean, 'selection_bias': selection_bias, 'run_order': order_audit, 'equivalence_margin': equivalence_margin, 'equivalence_margin_preregistration': margin_preregistration, 'target_power': _TARGET_POWER, 'power_equivalence': equivalence_entries, 'fragility_summary': fragility_summary, 'attrition_bounds_summary': attrition_summary, 'bayesian_analysis': (bayesian_summary if bayesian else None), 'n_runs': len(rows)})
 

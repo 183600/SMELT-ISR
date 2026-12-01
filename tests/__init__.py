@@ -1,1 +1,0 @@
-# SMELT-ISR test suite

@@ -1,10 +1,7 @@
 from __future__ import annotations
-import math
 import random
-import tempfile
-import torch
 import exp
-from exp import *
+from exp import Config, set_seed
 
 def _selfcheck_top_51350_0001():
     global common, grad, gradients, key, mode, model, named_dense, named_dense_state, named_moe, named_moe_state, named_shared, ordered_moe, result, x, y
@@ -410,12 +407,12 @@ def _selfcheck_top_52478_0015():
     assert int(auc_metrics['val_auc_tokens_available']) == int(auc_metrics['val_auc_tokens_evaluated'])
     assert float(auc_metrics['val_auc_coverage_fraction']) == 1.0
     assert auc_metrics['val_auc_sampling'] == 'full'
-    auc_cap_before = exp._AUC_MAX_TOKENS
-    exp._AUC_MAX_TOKENS = 8
+    auc_cap_before = _SC_BASE['_AUC_MAX_TOKENS']
+    _SC_BASE['_AUC_MAX_TOKENS'] = 8
     try:
         capped_auc_metrics = evaluate(eval_model, eval_dataset, 2, 1, eval_device, compute_auc=True)
     finally:
-        exp._AUC_MAX_TOKENS = auc_cap_before
+        _SC_BASE['_AUC_MAX_TOKENS'] = auc_cap_before
     assert capped_auc_metrics['val_auc_sampling'] == 'uniform_stride'
     assert int(capped_auc_metrics['val_auc_tokens_evaluated']) == 8
     assert int(capped_auc_metrics['val_auc_tokens_available']) > 8
@@ -442,7 +439,7 @@ def _selfcheck_top_52613_0016():
             manual_losses = torch.nn.functional.cross_entropy(manual_logits.reshape(-1, 256).float(), manual_target, reduction='none')
             manual_class_sums.index_add_(0, manual_target, manual_losses.to(torch.float64))
             manual_counts.index_add_(0, manual_target, torch.ones_like(manual_losses, dtype=torch.float64))
-    manual_weighted = float(manual_class_sums.sum() / manual_counts.sum().clamp_min(1))
+    manual_weighted = float(manual_class_sums.sum() / manual_counts.sum())
     assert abs(manual_weighted - float(val_metrics['val_loss'])) < 0.0001 * max(1.0, abs(manual_weighted))
     manual_balanced = class_balanced_loss_metrics(manual_class_sums, manual_counts, 256)
     assert abs(float(manual_balanced['macro_nll']) - float(val_metrics['val_macro_nll'])) < 0.0001 * max(1.0, abs(manual_weighted))
@@ -871,12 +868,12 @@ def _selfcheck_top_53881_0025():
     assert int(ngram_auc['val_auc_tokens_evaluated']) == ngram_auc_available
     assert float(ngram_auc['val_auc_coverage_fraction']) == 1.0
     assert ngram_auc['val_auc_sampling'] == 'full'
-    ngram_auc_cap_before = exp._AUC_MAX_TOKENS
-    exp._AUC_MAX_TOKENS = 8
+    ngram_auc_cap_before = _SC_BASE['_AUC_MAX_TOKENS']
+    _SC_BASE['_AUC_MAX_TOKENS'] = 8
     try:
         ngram_capped_auc = _ngram_extended_metrics(cleaned_ngram, ngram_boot_windows, alpha=1.0, order=2, split='val', include_auc=True, bootstrap_replicates=0)
     finally:
-        exp._AUC_MAX_TOKENS = ngram_auc_cap_before
+        _SC_BASE['_AUC_MAX_TOKENS'] = ngram_auc_cap_before
     assert ngram_capped_auc['val_auc_sampling'] == 'uniform_stride'
     assert int(ngram_capped_auc['val_auc_tokens_evaluated']) == 8
     assert int(ngram_capped_auc['val_auc_tokens_available']) > 8
@@ -1361,16 +1358,14 @@ def _selfcheck_top_55379_0037():
     assert torch.equal(first_draw[1], second_draw[1])
     if np is not None:
         assert first_draw[2] == second_draw[2]
-    assert exp._LAST_SEED_MANIFEST is not None
-    assert exp._LAST_SEED_MANIFEST['seed'] == 2024
-    assert exp._LAST_SEED_MANIFEST['torch_initial_seed'] == 2024
+    assert _LAST_SEED_MANIFEST is not None
+    assert _LAST_SEED_MANIFEST['seed'] == 2024
+    assert _LAST_SEED_MANIFEST['torch_initial_seed'] == 2024
     if torch.cuda.is_available():
-        assert exp._LAST_SEED_MANIFEST['cuda_initial_seeds']
-        assert all((seed_value == 2024 for seed_value in exp._LAST_SEED_MANIFEST['cuda_initial_seeds']))
-        # NOTE: consider making this seed configurable via argparse/config
+        assert _LAST_SEED_MANIFEST['cuda_initial_seeds']
+        assert all((seed_value == 2024 for seed_value in _LAST_SEED_MANIFEST['cuda_initial_seeds']))
         torch.manual_seed(2024)
         first_cuda = torch.rand(4, device='cuda')
-        # NOTE: consider making this seed configurable via argparse/config
         torch.manual_seed(2024)
         second_cuda = torch.rand(4, device='cuda')
         assert torch.equal(first_cuda, second_cuda)
@@ -1406,7 +1401,7 @@ def _selfcheck_top_55519_0038():
     saved_tf32_matmul = torch.backends.cuda.matmul.allow_tf32
     saved_tf32_cudnn = torch.backends.cudnn.allow_tf32
     saved_matmul_precision = torch.get_float32_matmul_precision() if hasattr(torch, 'get_float32_matmul_precision') else None
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+    # TODO: Report confidence intervals or std alongside point estimates
     try:
         configure_cuda_precision(False)
         assert torch.backends.cuda.matmul.allow_tf32 is False

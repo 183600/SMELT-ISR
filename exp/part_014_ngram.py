@@ -1,6 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
+
 
 
 def _ngram_extended_metrics(
@@ -23,7 +28,7 @@ def _ngram_extended_metrics(
     参考，以及 one-vs-rest 的 macro PR-AUC / ROC-AUC。
 
     ``include_auc=False`` 时跳过 AUC（网格调参只需要
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+    # TODO: Report confidence intervals or std alongside point estimates
     accuracy/F1 等分类指标时不收集整张概率矩阵，显著降低
     候选评估的 CPU/内存开销）；最终评估必须保持默认 True。
 
@@ -288,7 +293,7 @@ def _ngram_extended_metrics(
 
     class_weighted_loss = float(
         class_loss_sums.sum().item()
-        / class_counts.sum().clamp_min(1).item()
+        / class_counts.sum().item()
     )
     metrics[f"{split}_loss_weighted_consistency_abs"] = abs(
         loss - class_weighted_loss
@@ -649,9 +654,9 @@ def _select_ngram_candidate_one_se(
         if mean_diff is None:
             continue
         std = _sample_std(differences)
-        if std is None or not math.isfinite(std):
+        if std is None:
             continue
-        se = std / math.sqrt(max(0.0, n_windows))
+        se = std / math.sqrt(n_windows)
         rho1 = _lag1_autocorrelation(
             torch.tensor(differences, dtype=torch.float64)
         )

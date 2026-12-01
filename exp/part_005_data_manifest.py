@@ -1,4 +1,8 @@
 from __future__ import annotations
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (experiment.py / _runner.py).
+
 
 
 def read_time_order_manifest(

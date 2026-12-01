@@ -451,15 +451,6 @@ def write_run_config(
         except OSError:
             previous_mode = 0o644
 
-    # 将 seed 环境快照信息并入 run_metadata，以便 config.json
-    # 与 environment.json 共享同一份种子来源记录，便于复现核对。
-    seed_manifest = (
-        dict(_LAST_SEED_MANIFEST)
-        if _LAST_SEED_MANIFEST is not None
-        else None
-    )
-    run_metadata["seed_manifest"] = seed_manifest
-
     temp_path: Optional[Path] = None
     try:
         with tempfile.NamedTemporaryFile(
