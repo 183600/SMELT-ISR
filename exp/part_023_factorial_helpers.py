@@ -1056,7 +1056,18 @@ def _paired_difference_diagnostics(
 
     标记为 ``questionable`` 时，t 检验的 p 值应与符号翻转 /
     Wilcoxon 结论一起读；本诊断不改变任何判定。
+
+    若输入包含非有限值（NaN/Inf），直接返回 "invalid_values"，不做过滤。
     """
+    def _has_nonfinite(seq):
+        return any(not (isinstance(v, (int, float)) and math.isfinite(v)) for v in seq)
+
+    if _has_nonfinite(differences):
+        return {
+            "available": False,
+            "reason": "invalid_values",
+        }
+
     values = _finite_values(differences)
     if values is None:
         return {
@@ -1333,7 +1344,15 @@ def _cliffs_delta(
 
     常规解读阈值（Romano et al., 2006）：|δ|<0.147 可忽略，
     <0.33 小，<0.474 中等，否则大；阈值只是约定，不是判定。
+
+    若任一输入包含非有限值（NaN/Inf），直接返回 None，不做过滤。
     """
+    def _has_nonfinite(seq):
+        return any(not (isinstance(v, (int, float)) and math.isfinite(v)) for v in seq)
+
+    if _has_nonfinite(values_a) or _has_nonfinite(values_b):
+        return None
+
     finite_a = _finite_values(values_a)
     finite_b = _finite_values(values_b)
     if not finite_a or not finite_b:
