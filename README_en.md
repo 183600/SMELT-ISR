@@ -6,7 +6,7 @@
 
 ## 📖 Power Allocation Application
 
-See `算力申请.md` for the power allocation application materials. The document contains GPU/CPU/memory resource specifications and time estimates for the experiment, which are formal materials for approval review. It is independent of the code implementation and experimental results in this repository. When running experiments, please ensure they comply with the resource limits specified in the application.
+See `算力申请.md` for the power allocation application materials. The document lists GPU/CPU/memory/storage specifications and time estimates for the experiment, and is a formal material for approval review. It is independent of the code implementation and experimental results in this repository. When reading, follow the resource specifications and time plan therein; before running experiments, ensure the resources used do not exceed the limits specified in the application.
 
 ## 📖 Table of contents
 
