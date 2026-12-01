@@ -414,6 +414,124 @@ class DataPlanTests(unittest.TestCase):
             [],
         )
 
+    def test_preregistration_block_freezes_methodology_extensions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus = self._write_corpus(root)
+            args = self._args(
+                corpus,
+                data_methodology_audit=True,
+                shift_null_permutations=8,
+                shift_null_seed=7,
+                train_drift_blocks=4,
+                near_dup_sensitivity_margin=0.15,
+            )
+            plan = self._plan(args)
+            block = plan["preregistration_data_block"]
+            extensions = block["methodology_extensions"]
+            self.assertTrue(extensions["data_methodology_audit"])
+            self.assertEqual(extensions["shift_null_permutations"], 8)
+            self.assertEqual(extensions["shift_null_seed"], 7)
+            self.assertEqual(extensions["train_drift_blocks"], 4)
+            self.assertTrue(extensions["group_length_diagnostics"])
+            self.assertTrue(extensions["near_dup_threshold_sensitivity"])
+            self.assertTrue(extensions["near_dup_containment_audit"])
+            self.assertAlmostEqual(
+                extensions["near_dup_sensitivity_margin"], 0.15
+            )
+            self.assertFalse(extensions["time_order_manifest_used"])
+            # 计划生成的子块必须能通过训练入口的冻结核对。
+            self.assertIsNone(
+                experiment.preregistration_methodology_extensions_error(
+                    extensions, args
+                )
+            )
+
+    def test_preregistration_block_without_methodology_flags_writes_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            corpus = self._write_corpus(root)
+            args = self._args(corpus)
+            plan = self._plan(args)
+            extensions = plan["preregistration_data_block"][
+                "methodology_extensions"
+            ]
+            self.assertFalse(extensions["data_methodology_audit"])
+            self.assertEqual(extensions["shift_null_permutations"], 0)
+            self.assertEqual(extensions["train_drift_blocks"], 0)
+            self.assertIsNone(
+                experiment.preregistration_methodology_extensions_error(
+                    extensions, args
+                )
+            )
+
+    def test_data_plan_differences_flags_methodology_extensions(self):
+        declared = {
+            "sha256": "a" * 64,
+            "split_policy": "contiguous",
+            "val_fraction": 0.1,
+            "test_fraction": 0.1,
+            "group_separator": "<|doc|>",
+            "methodology_extensions": {
+                "data_methodology_audit": True,
+                "train_drift_blocks": 8,
+                "shift_null_permutations": 8,
+                "time_order_manifest_used": True,
+            },
+        }
+        expected = {
+            "sha256": "a" * 64,
+            "split_policy": "contiguous",
+            "val_fraction": 0.1,
+            "test_fraction": 0.1,
+            "group_separator": "<|doc|>",
+            "methodology_extensions": {
+                "data_methodology_audit": True,
+                "train_drift_blocks": 4,
+                "time_order_manifest_used": False,
+            },
+        }
+        differences = experiment.data_plan_differences(declared, expected)
+        fields = [difference["field"] for difference in differences]
+        self.assertEqual(
+            fields,
+            [
+                "data.methodology_extensions.shift_null_permutations",
+                "data.methodology_extensions.time_order_manifest_used",
+                "data.methodology_extensions.train_drift_blocks",
+            ],
+        )
+        # 双方声明一致的块自比较为空。
+        self.assertEqual(
+            experiment.data_plan_differences(expected, expected),
+            [],
+        )
+
+    def test_data_plan_differences_flags_unknown_methodology_key(self):
+        declared = {
+            "sha256": "a" * 64,
+            "split_policy": "contiguous",
+            "val_fraction": 0.1,
+            "test_fraction": 0.1,
+            "group_separator": "<|doc|>",
+            "methodology_extensions": {"shift_null_buckets": 4},
+        }
+        expected = {
+            "sha256": "a" * 64,
+            "split_policy": "contiguous",
+            "val_fraction": 0.1,
+            "test_fraction": 0.1,
+            "group_separator": "<|doc|>",
+        }
+        differences = experiment.data_plan_differences(declared, expected)
+        fields = [difference["field"] for difference in differences]
+        self.assertEqual(
+            fields,
+            [
+                "data.methodology_extensions.shift_null_buckets",
+            ],
+        )
+
     def test_data_plan_includes_time_order_and_isolation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

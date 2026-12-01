@@ -37,6 +37,29 @@ def data_plan_cleaning_block(args: object) -> Dict[str, object]:
 
 
 
+def data_plan_methodology_extensions_block(args: object) -> Dict[str, object]:
+    """
+    把本次实际生效的方法论审计口径整理成可冻结的对象。
+
+    字段名与预注册 ``data.methodology_extensions`` 完全一致：
+    canonical 键逐项列出（未启用也写默认值，与清洗开关同一
+    「漏写按默认核对、不能靠漏写绕过冻结」的口径），并附
+    派生键 ``time_order_manifest_used``。取值来自
+    ``data_methodology_effective_settings``——与训练入口
+    ``preregistration_methodology_extensions_error`` 的核对
+    口径是同一个函数，避免「计划里写的协议」和「训练时
+    核对的协议」漂移。
+    """
+    settings = data_methodology_effective_settings(args)
+    block: Dict[str, object] = {}
+    for key in _DATA_METHODOLOGY_SETTING_DEFAULTS:
+        block[key] = settings[key]
+    block["time_order_manifest_used"] = bool(
+        settings["time_order_manifest_used"]
+    )
+    return block
+
+
 def data_plan_preregistration_block(
     args: object,
     dataset: object,
@@ -48,7 +71,9 @@ def data_plan_preregistration_block(
     群组分隔符与命令行不一致、清洗开关漏写（漏写按 false
     核对，会在训练入口被拒绝）。这里直接从真实语料与真实
     命令行口径生成，避免「文件里写的协议」和「实际跑的协议」
-    两套。
+    两套。``methodology_extensions`` 同理：主开关/显式标志的
+    生效组合逐键写出（未启用也写默认值），否则按本计划粘出的
+    预注册在训练入口会被方法论扩展冻结核对拒绝。
     """
     block: Dict[str, object] = {
         "sha256": str(getattr(dataset, "data_sha256", "")),
@@ -64,6 +89,9 @@ def data_plan_preregistration_block(
         "processing": build_data_processing_record(dataset)[
             "protocol"
         ],
+        "methodology_extensions": (
+            data_plan_methodology_extensions_block(args)
+        ),
     }
     for key, attribute in (
         ("entity_manifest_sha256", "entity_manifest"),
@@ -1025,6 +1053,93 @@ def data_plan_differences(
                 ),
             }
         )
+
+    # 方法论扩展冻结口径：与训练入口
+    # preregistration_methodology_extensions_error 同一口径——
+    # canonical 键未声明按默认值核对，float 键按数值比较；
+    # time_order_manifest_used 是派生键，只在两侧都声明时比较
+    # （预注册侧未声明时训练入口也不核对）。
+    declared_methodology = declared.get("methodology_extensions")
+    if declared_methodology is None:
+        declared_methodology = {}
+    if not isinstance(declared_methodology, dict):
+        differences.append(
+            {
+                "field": "data.methodology_extensions",
+                "declared": declared.get("methodology_extensions"),
+                "expected": expected.get("methodology_extensions"),
+                "reason": "data.methodology_extensions 必须是对象",
+            }
+        )
+        declared_methodology = {}
+    expected_methodology = expected.get("methodology_extensions")
+    if not isinstance(expected_methodology, dict):
+        expected_methodology = {}
+    for key in sorted(set(declared_methodology) | set(expected_methodology)):
+        if key == "time_order_manifest_used":
+            if (
+                key in declared_methodology
+                and key in expected_methodology
+                and bool(declared_methodology[key])
+                != bool(expected_methodology[key])
+            ):
+                differences.append(
+                    {
+                        "field": (
+                            "data.methodology_extensions."
+                            "time_order_manifest_used"
+                        ),
+                        "declared": declared_methodology.get(key),
+                        "expected": expected_methodology.get(key),
+                        "reason": (
+                            "是否提供时间清单是时间切分证据的一部分，"
+                            "不能在冻结后更改"
+                        ),
+                    }
+                )
+            continue
+        if (
+            key not in _DATA_METHODOLOGY_SETTING_DEFAULTS
+        ):
+            differences.append(
+                {
+                    "field": f"data.methodology_extensions.{key}",
+                    "declared": declared_methodology.get(key),
+                    "expected": expected_methodology.get(key),
+                    "reason": (
+                        "data.methodology_extensions 含未知键；"
+                        "审计设计参数只能按 canonical 键冻结"
+                    ),
+                }
+            )
+            continue
+        default = _DATA_METHODOLOGY_SETTING_DEFAULTS[key]
+        declared_value = declared_methodology.get(key, default)
+        expected_value = expected_methodology.get(key, default)
+        if isinstance(default, float):
+            try:
+                same = math.isclose(
+                    float(declared_value),
+                    float(expected_value),
+                    rel_tol=0.0,
+                    abs_tol=1e-12,
+                )
+            except (TypeError, ValueError, OverflowError):
+                same = False
+        else:
+            same = declared_value == expected_value
+        if not same:
+            differences.append(
+                {
+                    "field": f"data.methodology_extensions.{key}",
+                    "declared": declared_value,
+                    "expected": expected_value,
+                    "reason": (
+                        "方法论审计设计参数不一致：审计口径必须在"
+                        "训练/解封前冻结，不能在看到结果后再改"
+                    ),
+                }
+            )
 
     for key in (
         "entity_manifest_sha256",
