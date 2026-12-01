@@ -166,11 +166,30 @@ def _stable_factor_key(value):  # noqa: PLR0911
         )
     if isinstance(value, bool):
         return ("bool", value)
+    # numpy 整数标量（np.int8, np.int64 等）不是 Python int 子类，
+    # 但语义上是整数；统一归一化为 ("number", int(value))。
+    if type(value).__module__ == 'numpy' and type(value).__name__.startswith('int'):
+        return ("number", int(value))
+    # numpy 无符号整数标量（np.uint8, np.uint64 等）。
+    if type(value).__module__ == 'numpy' and type(value).__name__.startswith('uint'):
+        return ("number", int(value))
     if isinstance(value, int):
         # 保留整数本身而不是转成 float：2**53 以上的相邻整数
         # 转 float 后会折成同一个值，两个不同的因子水平会被
         # 静默合并到同一实验单元（或同一种子被当成伪重复）。
         return ("number", value)
+    # numpy 浮点标量（np.float16, np.float32, np.float64 等）。
+    # np.float64 是 Python float 子类，会被下面的 isinstance(float) 捕获；
+    # 其它精度不是，需显式归一化。
+    if type(value).__module__ == 'numpy' and type(value).__name__.startswith('float'):
+        fval = float(value)
+        if math.isfinite(fval) and fval.is_integer():
+            return ("number", int(fval))
+        if math.isnan(fval):
+            return ("nonfinite", "nan")
+        if not math.isfinite(fval):
+            return ("nonfinite", "inf" if fval > 0 else "-inf")
+        return ("number", fval)
     if isinstance(value, float):
         # 整数值的 float 与同值 int 必须仍属于同一个因子水平；
         # 转成精确整数可同时保留 int/float 等价性与大整数精度。
@@ -186,6 +205,9 @@ def _stable_factor_key(value):  # noqa: PLR0911
             # 避免不同对象的 hash 不同导致同一因子水平被拆分。
             return ("nonfinite", "inf" if value > 0 else "-inf")
         return ("number", value)
+    # numpy 布尔标量（np.bool_）。
+    if type(value).__module__ == 'numpy' and type(value).__name__ == 'bool':
+        return ("bool", bool(value))
     try:
         hash(value)
     except TypeError:
