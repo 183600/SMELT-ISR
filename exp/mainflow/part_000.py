@@ -141,6 +141,8 @@ def _MAIN_part_001():
     parser.add_argument('--eval-bootstrap-block', type=int, default=1, metavar='N', help='评估窗口 bootstrap 的重采样单位：1=逐窗口 i.i.d.（默认，可能低估序列相关的不确定性）；N>1 时使用长度为 N 的循环移动块 bootstrap（连续窗口成块重采样，部分吸收局部自相关）。按文档/来源做 cluster bootstrap 仍是更合适的选择；本选项只缓解窗口级近似')
     parser.add_argument('--equivalence-margin', type=float, default=_DEFAULT_EQUIVALENCE_MARGIN, metavar='REL', help=f'等价性检验（TOST）的等价界，相对基线均值的比例（默认 {_DEFAULT_EQUIVALENCE_MARGIN:g}，即 1%%）：「不显著」只能说明未发现差异，不等于无差异；报告在预先声明的等价界内给出 TOST 判定，以及 80%% 功效下的最小可检出效应（MDE）与所需种子数，避免把功效不足误读成方法等价。若要把等价性作为研究主张，必须在预注册 power 中设 plan_equivalence=true 并在顶层声明该界，设计预检会同时检查 TOST 功效；命令行默认值不能代替声明')
     parser.add_argument('--plan-design', action='store_true', help='不训练：按 --seeds/--suite-modes/--suite-ablation 只生成并打印 design_plan.json（运行清单、随机化区组顺序、先验功效、解析 token 预算），供冻结/预注册前检查设计是否可执行；正式运行时同一份计划由子进程逐项核对')
+    parser.add_argument('--design-readiness', action='store_true', help='不训练：只读聚合设计就绪度预检（hypothesis/preregistration/data/statistical_design/compute_budget/pilot_calibration/source_and_environment 七道门），每道门复用训练入口的同一批检查函数，给出 pass/warn/fail 与建议动作；fail 表示按当前参数启动会被既有硬门拒绝，以非零状态码退出。设计计划写入临时目录核对，不在运行目录留下文件')
+    parser.add_argument('--readiness-report', type=str, default=None, metavar='FILE', help='配合 --design-readiness：把完整就绪度报告写入指定 JSON 文件（默认只打印），可作为「开跑前已就绪」的证据随设计材料归档')
     parser.add_argument('--design-pilot-runs', nargs='+', default=None, metavar='RUN', help='试点/先前运行目录（必须包含失败目录）：从相同 seed 的配对差值估计实际种子间 sd，并按处理单元估计脱落率，与预注册 power 的 expected_seed_sd_relative / expected_attrition_rate 对照。观测值更大时设计计划按观测值强制重算功效并写入 pilot_evidence；仍不足则在第一个子进程前拒绝。需配合 --preregistration 与 --seeds/--plan-design')
     parser.add_argument('--write-data-plan', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_plan.json（语料/切分/清洗指纹、split 边界与隔离记录），并打印可直接粘进预注册的 data 块与 metadata.data_plan_id。用于冻结预注册前固定数据协议；同一冻结路径拒绝被不同内容的计划覆盖')
     parser.add_argument('--check-data-plan', type=str, default=None, metavar='PLAN_FILE', help='不训练：把冻结的 data_plan.json 与 --preregistration 声明的 data 块、以及当前语料/命令行口径三方逐项核对（内容与 plan_id 一致性、训练入口同一数据核对口径）；不一致时以非零状态码退出。需配合 --preregistration 与 --data')
@@ -330,7 +332,7 @@ def _MAIN_part_001():
             raise SystemExit(1)
         print('[data-plan] 核对通过：当前语料/命令行与预注册声明的数据协议一致，可把预注册文件与数据计划一起冻结归档')
         raise _SC_RETURN(None)
-    if args.preregistration is not None:
+    if args.preregistration is not None and (not args.design_readiness):
         if any((flag for flag in (args.compare is not None, args.final_test_comparison is not None, args.sanity_only, args.statistical_baseline, args.suite_baseline_tuning))):
             parser.error('--preregistration 只适用于神经训练/多种子确证运行：--compare / --final-test-comparison / --sanity-only / --statistical-baseline / --suite-baseline-tuning 不执行预注册的训练协议')
         try:
@@ -364,11 +366,22 @@ def _MAIN_part_001():
         prereg_power = None
         if isinstance(getattr(args, 'preregistration_record', None), dict):
             prereg_power = args.preregistration_record.get('power')
+        elif args.design_readiness and args.preregistration is not None:
+            try:
+                prereg_power = load_preregistration(args.preregistration)[0].get('power')
+            except ValueError:
+                prereg_power = None
         if not isinstance(prereg_power, dict):
             parser.error('--design-pilot-runs 需要预注册文件包含 power 块：没有 expected_seed_sd_relative / expected_attrition_rate 就没有可对照的先验声明')
         missing_pilot = [path for path in args.design_pilot_runs if not _path_is_dir(path)]
         if missing_pilot:
             parser.error('--design-pilot-runs 的试点运行目录不存在: ' + ', '.join(missing_pilot))
+    if args.readiness_report is not None and not args.design_readiness:
+        parser.error('--readiness-report 只能配合 --design-readiness 使用：它保存的是只读就绪度报告，不参与训练')
+    if args.design_readiness:
+        readiness_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--write-data-plan', args.write_data_plan is not None), ('--check-data-plan', args.check_data_plan is not None)) if active]
+        if readiness_conflicts:
+            parser.error('--design-readiness 是只读就绪度预检，不能与以下训练/评估/只读入口同时使用: ' + ', '.join(readiness_conflicts))
     if args.wsd_stable_steps is not None and args.wsd_stable_steps < 0:
         parser.error('--wsd-stable-steps 不能为负')
     if args.wsd_stable_steps is not None:
@@ -490,9 +503,9 @@ def _MAIN_part_001():
             parser.error('--sanity-only 不能与 --seeds 同时使用')
         if args.evaluate_test:
             parser.error('--evaluate-test 不能与 --seeds 同时使用（多种子套件会对测试集重复解封，让测试集退化为选择指标；请在模型与超参数冻结后，改用全新目录对单个最终运行评估一次测试集）')
-        if args.data is None and (not args.plan_design):
+        if args.data is None and (not args.plan_design) and (not args.design_readiness):
             parser.error('--seeds 需要 --data')
-        if args.out is None:
+        if args.out is None and (not args.design_readiness):
             parser.error('--seeds 需要 --out')
     if (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and args.seeds is None:
         parser.error('--suite-modes / --suite-ablation / --suite-baseline-tuning 必须配合 --seeds 使用（关键实验至少 3~5 个种子）')
@@ -524,7 +537,7 @@ def _MAIN_part_001():
             parser.error('--ablation-modes 未覆盖项目声明的延迟合并方案 ' + ', '.join(omitted_modes) + '：只跑部分方案不能支撑「全部创新点各自有用」。如确需阶段性部分消融，请显式加 --allow-partial-ablation（报告会记录 partial 与未覆盖方案）')
     if args.allow_underpowered and (not (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning)):
         parser.error('--allow-underpowered 只适用于种子套件（--suite-modes / --suite-ablation / --suite-baseline-tuning）')
-    if args.seeds is not None and (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and (len(args.seeds) < _MIN_SEEDS_FOR_STATS) and (not args.allow_underpowered) and (not getattr(args, 'plan_design', False)):
+    if args.seeds is not None and (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and (len(args.seeds) < _MIN_SEEDS_FOR_STATS) and (not args.allow_underpowered) and (not getattr(args, 'plan_design', False)) and (not args.design_readiness):
         parser.error(f'关键套件（--suite-modes / --suite-ablation / --suite-baseline-tuning）至少需要 {_MIN_SEEDS_FOR_STATS} 个不同随机种子才能支撑统计结论；种子太少时 Mean ± Std 与显著性检验不可信。冒烟/调试请显式加 --allow-underpowered（豁免会记录进报告），正式实验请用 3~5 个种子')
     if args.statistical_baseline and args.resume is not None:
         parser.error('--statistical-baseline 不能与 --resume 同时使用（统计基线没有可恢复的训练状态，检查点会被静默忽略）')
@@ -564,10 +577,10 @@ def _MAIN_part_002():
         if args.resume is not None:
             parser.error('--baseline-tuning-from 不能与 --resume 同时使用（恢复训练的学习率由检查点决定，调参来源已记录在原运行的 config.json）')
     hypothesis_error = hypothesis_check_error(args)
-    if hypothesis_error is not None:
+    if hypothesis_error is not None and (not args.design_readiness):
         parser.error(hypothesis_error)
     preregistration_error = hypothesis_preregistration_error(args)
-    if preregistration_error is not None:
+    if preregistration_error is not None and (not args.design_readiness):
         parser.error(preregistration_error)
     if args.final_test_comparison is not None:
         invalid = [path for path in args.final_test_comparison if not _path_is_dir(path)]
@@ -585,7 +598,7 @@ def _MAIN_part_002():
     if args.allow_preregistration_coverage_deviation and args.compare_preregistration is None:
         parser.error('--allow-preregistration-coverage-deviation 需要 --compare-preregistration：单独使用会让覆盖门静默失效')
     if args.compare is not None:
-        compare_conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--design-pilot-runs', args.design_pilot_runs is not None)) if active]
+        compare_conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--design-pilot-runs', args.design_pilot_runs is not None), ('--design-readiness', bool(args.design_readiness))) if active]
         if compare_conflicts:
             parser.error('--compare 是只读对比入口，不能与以下训练/评估参数同时使用（否则会被静默忽略）: ' + ', '.join(compare_conflicts))
         invalid_compare_paths = [path for path in args.compare if not _path_is_dir(path)]
@@ -636,7 +649,7 @@ def _MAIN_part_002():
                 print('[conclusions] [warn] 以下混杂对比未生成卡片（无法归因）: ' + '; '.join(f"{item['baseline']}→{item['variant']}" for item in cards_report['skipped_confounded']))
         raise _SC_RETURN(None)
     if args.plan_design:
-        conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--final-test-comparison', args.final_test_comparison is not None)) if active]
+        conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--final-test-comparison', args.final_test_comparison is not None), ('--design-readiness', bool(args.design_readiness))) if active]
         if conflicts:
             parser.error('--plan-design 只做设计预检，不能与以下训练/评估参数同时使用: ' + ', '.join(conflicts))
         if args.seeds is None:
@@ -654,6 +667,21 @@ def _MAIN_part_002():
         for item in plan:
             print(f'''  {int(item['order_index']):>3}. 区组 {item.get('block')} 内第 {item.get('position_in_block')} 个: {item.get('label')}（mode={item.get('mode')}, seed={item.get('seed')}）''')
         print('[design] 注意：--plan-design 不加载数据，数据指纹/切分协议仍会在正式训练入口核对；确认计划后把该 design_plan.json 与预注册文件一起冻结')
+        raise _SC_RETURN(None)
+    if args.design_readiness:
+        readiness_payload = build_design_readiness_report(args)
+        print_design_readiness(readiness_payload)
+        if args.readiness_report is not None:
+            try:
+                readiness_report_path = Path(args.readiness_report)
+                if readiness_report_path.parent != Path(''):
+                    readiness_report_path.parent.mkdir(parents=True, exist_ok=True)
+                readiness_report_path.write_text(json.dumps(_json_safe(readiness_payload), ensure_ascii=False, indent=2), encoding='utf-8')
+            except OSError as error:
+                parser.error(f'--readiness-report 无法写入: {error}')
+            print(f'[readiness] 报告已写入 {args.readiness_report}')
+        if readiness_payload.get('verdict') != 'ready':
+            raise SystemExit(1)
         raise _SC_RETURN(None)
     if args.data is None:
         parser.error('--data 必填（除非使用 --compare/--plan-design）')

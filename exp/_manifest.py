@@ -68,6 +68,7 @@ CORE_PARTS = [
     'part_059_sequential_testing.py',
     'part_060_cross_metric.py',
     'part_061_data_methodology.py',
+    'part_062_design_readiness.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',
@@ -110,7 +111,7 @@ MAIN_OWNED = {
     'param', 'param_groups', 'parsed_factors', 'parser', 'payload_val_loss', 'pending_records', 'pending_scalars', 'pilot_conflicts',
     'plan', 'plan_root', 'prefetched_batch', 'prereg_power', 'preregistration_error', 'preregistration_payload', 'preregistration_sha256', 'previous_status',
     'prior_analysis', 'prior_flags', 'prior_numerical_stop', 'prior_status', 'prior_training_peak_mb', 'probe', 'protocol_state', 'provenance_error',
-    'provided', 'python_rng_state', 'reason', 'recent_grad_norms', 'records', 'reference_baselines', 'reference_window', 'repeat_index',
+    'provided', 'python_rng_state', 'readiness_conflicts', 'readiness_payload', 'readiness_report_path', 'reason', 'recent_grad_norms', 'records', 'reference_baselines', 'reference_window', 'repeat_index',
     'repeated_result', 'report', 'report_path', 'repro_archive', 'reproducibility', 'restore_error', 'restored_mode_error', 'restored_seed_error', 'result',
     'rng_payload', 'routing_probe', 'routing_report', 'run_metadata', 'run_sanity', 'same_run_dir', 'sanity_record', 'sanity_reports',
     'sanity_result', 'sanity_run_metadata', 'sanity_tracking', 'save_at_steps', 'saved_allow_tf32', 'saved_args', 'saved_base_lr', 'saved_batch',
