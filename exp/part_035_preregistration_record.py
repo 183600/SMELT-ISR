@@ -1670,6 +1670,117 @@ def preregistration_analysis_coverage(
                             "actual": actual,
                         }
                     )
+            # 方法论审计扩展的冻结口径：与训练入口
+            # preregistration_methodology_extensions_error 同一口径
+            # （canonical 键未声明按默认核对；种子只在置换标定
+            # 启用时核对，margin 只在近重复扩展启用时核对；
+            # time_order_manifest_used 是派生键，只在预注册声明
+            # 时核对），否则旧版本训练入口漏核对的运行会在
+            # 分析期被静默放行。
+            declared_methodology = data.get(
+                "methodology_extensions"
+            )
+            if declared_methodology is None:
+                declared_methodology = {}
+            if not isinstance(declared_methodology, dict):
+                data_mismatches.append(
+                    {
+                        "run": label,
+                        "field": "methodology_extensions",
+                        "declared": declared_methodology,
+                        "actual": None,
+                    }
+                )
+                declared_methodology = {}
+            for key in sorted(
+                set(declared_methodology)
+                - set(_DATA_METHODOLOGY_SETTING_DEFAULTS)
+                - {"time_order_manifest_used"}
+            ):
+                data_mismatches.append(
+                    {
+                        "run": label,
+                        "field": (
+                            "methodology_extensions." + key
+                        ),
+                        "declared": declared_methodology.get(
+                            key
+                        ),
+                        "actual": None,
+                    }
+                )
+            for key, default in (
+                _DATA_METHODOLOGY_SETTING_DEFAULTS.items()
+            ):
+                if key == "shift_null_seed" and not int(
+                    protocol.get("shift_null_permutations") or 0
+                ):
+                    continue
+                if key == (
+                    "near_dup_sensitivity_margin"
+                ) and not (
+                    protocol.get("near_dup_threshold_sensitivity")
+                    or protocol.get("near_dup_containment_audit")
+                ):
+                    continue
+                expected = declared_methodology.get(key, default)
+                actual = protocol.get(key)
+                if actual is None:
+                    # 运行记录损坏/无法回读：标为缺记录，
+                    # 不静默当成默认值。
+                    data_mismatches.append(
+                        {
+                            "run": label,
+                            "field": (
+                                "methodology_extensions."
+                                + key
+                            ),
+                            "declared": expected,
+                            "actual": actual,
+                        }
+                    )
+                    continue
+                if isinstance(default, float):
+                    same = _coverage_float_equal(
+                        actual, expected
+                    )
+                else:
+                    same = actual == expected
+                if not same:
+                    data_mismatches.append(
+                        {
+                            "run": label,
+                            "field": (
+                                "methodology_extensions."
+                                + key
+                            ),
+                            "declared": expected,
+                            "actual": actual,
+                        }
+                    )
+            if "time_order_manifest_used" in (
+                declared_methodology
+            ):
+                expected_used = bool(
+                    declared_methodology[
+                        "time_order_manifest_used"
+                    ]
+                )
+                actual_used = bool(
+                    protocol.get("time_order_manifest_used")
+                )
+                if expected_used != actual_used:
+                    data_mismatches.append(
+                        {
+                            "run": label,
+                            "field": (
+                                "methodology_extensions."
+                                "time_order_manifest_used"
+                            ),
+                            "declared": expected_used,
+                            "actual": actual_used,
+                        }
+                    )
         if data_mismatches:
             errors.append(
                 f"{len(data_mismatches)} 处运行数据协议与预注册不一致："

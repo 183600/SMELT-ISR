@@ -577,7 +577,7 @@ def build_comparison_protocol(
     之外逐项一致，避免把「换了优化器、调了学习率或训练更久」
     误当成方法本身的收益。
     """
-    return {
+    protocol = {
         "comparison_family": "neural",
         # 模型模式是结构差异本身；默认作为实验因子，但一旦
         # 因子列表没有它，就必须按受控变量核对。
@@ -789,6 +789,103 @@ def build_comparison_protocol(
             args, "selection_metric", "val_loss"
         ),
     }
+    # 方法论审计扩展（只读诊断）的设计参数：训练入口把它们
+    # 冻结在预注册 data.methodology_extensions 并逐键核对；
+    # 分析期的覆盖核对必须能从运行记录回读同一口径。旧运行
+    # 没有这些 CLI 键时按默认值回填（与训练入口「未声明按
+    # 默认核对」的口径一致），time_order_manifest_used 由
+    # 是否提供时间清单派生。
+    protocol.update(
+        _methodology_protocol_entries(
+            getattr(args, "data_methodology_audit", False),
+            getattr(args, "shift_null_permutations", None),
+            getattr(args, "shift_null_seed", None),
+            getattr(args, "train_drift_blocks", None),
+            getattr(args, "group_length_diagnostics", False),
+            getattr(
+                args, "near_dup_threshold_sensitivity", False
+            ),
+            getattr(args, "near_dup_containment_audit", False),
+            getattr(
+                args, "near_dup_sensitivity_margin", None
+            ),
+            getattr(args, "time_order_evidence", None),
+        )
+    )
+    return protocol
+
+
+def _methodology_protocol_entries(
+    master,
+    shift_null_permutations,
+    shift_null_seed,
+    train_drift_blocks,
+    group_length_diagnostics,
+    near_dup_threshold_sensitivity,
+    near_dup_containment_audit,
+    near_dup_sensitivity_margin,
+    time_order_evidence,
+) -> Dict[str, object]:
+    """从运行 args 计算方法论扩展的生效设置（协议键）。
+
+    非法取值（旧记录被手工改坏等）按「未核对」处理：返回
+    全 None 的键集合，由覆盖核对标记为缺记录，而不是把
+    坏记录静默当成默认值放行。
+    """
+    settings = {
+        key: None
+        for key in _DATA_METHODOLOGY_SETTING_DEFAULTS
+    }
+    settings["time_order_manifest_used"] = (
+        time_order_evidence is not None
+    )
+    if shift_null_permutations is None and not master:
+        # 旧运行没有这些键：全部按默认（关闭）回填。
+        settings.update(
+            {
+                key: value
+                for key, value in (
+                    _DATA_METHODOLOGY_SETTING_DEFAULTS.items()
+                )
+            }
+        )
+        settings["shift_null_seed"] = settings.get(
+            "shift_null_seed"
+        )
+        return settings
+    try:
+        namespace = argparse.Namespace(
+            data_methodology_audit=bool(master),
+            shift_null_permutations=shift_null_permutations,
+            shift_null_seed=shift_null_seed,
+            train_drift_blocks=train_drift_blocks,
+            group_length_diagnostics=bool(
+                group_length_diagnostics
+            ),
+            near_dup_threshold_sensitivity=bool(
+                near_dup_threshold_sensitivity
+            ),
+            near_dup_containment_audit=bool(
+                near_dup_containment_audit
+            ),
+            near_dup_sensitivity_margin=(
+                near_dup_sensitivity_margin
+            ),
+            time_order_evidence=time_order_evidence,
+        )
+        settings.update(
+            data_methodology_effective_settings(namespace)
+        )
+    except (ValueError, TypeError):
+        return {
+            key: None
+            for key in _DATA_METHODOLOGY_SETTING_DEFAULTS
+        } | {
+            "time_order_manifest_used": (
+                time_order_evidence is not None
+            )
+        }
+    return settings
 
 
 
