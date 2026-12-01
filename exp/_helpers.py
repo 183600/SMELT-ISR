@@ -332,7 +332,7 @@ def _finite_float(value: object) -> Optional[float]:
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     try:
-        f = float(value)
+        f = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError, OverflowError):
         return None
     return f if math.isfinite(f) else None
