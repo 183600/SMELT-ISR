@@ -67,6 +67,8 @@ except ImportError:
 
 # 分配器与 cuBLAS 确定性工作区配置必须在任何 CUDA 上下文创建
 # 之前生效。放在模块导入时设置，训练入口与自测入口都覆盖到。
+# 这些环境变量影响 GPU 内存碎片整理与浮点归约的确定性行为，
+# 若在启动前未设置，跨运行复现可能因 cuBLAS 工作区配置差异而异。
 os.environ.setdefault(
     "PYTORCH_CUDA_ALLOC_CONF",
     "expandable_segments:True",
@@ -75,7 +77,8 @@ os.environ.setdefault(
 
 # use_deterministic_algorithms 下 cuBLAS 需要显式的工作区配置
 #（PyTorch 官方要求 :4096:8 或 :16:8），否则结果可能不可复现
-# 并触发告警。
+# 并触发告警。该配置必须在 PyTorch/CUDA 上下文创建前生效，
+# 因此置于模块导入级别而非 set_seed() 之中。
 os.environ.setdefault(
     "CUBLAS_WORKSPACE_CONFIG",
     ":4096:8",
