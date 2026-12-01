@@ -152,13 +152,22 @@ def _binom_upper_bound(k, n, alpha):
     """Clopper-Pearson 单侧上界：P(X >= k | p) <= alpha。
 
     返回上界 p；若无法计算返回 None。
+
+    k=0 时，P(X >= 0 | p) = 1 对所有 p 成立，但 Clopper-Pearson 上界
+    来自互补事件：由 P(X = 0 | p) = (1-p)^n = alpha 解得
+    p_upper = 1 - alpha^(1/n)，这等价于 Beta(alpha; 1, n)。
+    但文档定义的语义是 P(X >= k | p) <= alpha，对 k=0 即
+    P(X >= 0 | p) = 1 <= alpha 无解（alpha < 1），因此上界恒为 1.0。
+    若实际意图为"观察到 0 次成功时，对 p 的单侧上界"（即
+    P(X = 0 | p) <= alpha → p >= 1 - alpha^(1/n)），应使用
+    scipy.stats.beta.ppf(1 - alpha, 1, n) = 1 - alpha^(1/n)。
+    这里保持与 k > 0 分支相同的 Beta 分位数公式，使口径一致。
     """
     if n <= 0 or k < 0 or k > n:
         return None
-    if k == 0:
-        return 1.0 - alpha ** (1.0 / n)
     import scipy.stats as st
-    return st.beta.ppf(1.0 - alpha, k, n - k + 1)
+    # 统一用 Beta 分位数公式：k=0 时 Beta(1-alpha; 1, n) = 1 - alpha^(1/n)
+    return st.beta.ppf(1.0 - alpha, max(k, 1), n - max(k, 1) + 1)
 
 
 def _wilcoxon_signed_rank(diffs):
@@ -218,39 +227,54 @@ def _exact_sign_test(positive, negative):
 
 
 def _holm_correction(p_values):
-    """Holm-Bonferroni 校正。
+    """Holm-Bonferroni 校正（step-down）。
 
     输入原始 p 值列表；返回校正后 p 值列表（同阶）。
+    单调性在排序序（升序 p）上以 cummax 执行，确保较小原始 p 值
+    对应不超过较大原始 p 值的校正后 p 值，然后映射回原顺序。
     """
     if not p_values:
         return []
     indexed = sorted((p, i) for i, p in enumerate(p_values))
     m = len(indexed)
+    sorted_adjusted = [0.0] * m
+    for rank, (p, _) in enumerate(indexed):
+        sorted_adjusted[rank] = min(1.0, p * (m - rank))
+    # 在排序序（升序 p）上执行 cummax，保证 step-down 单调性
+    for rank in range(1, m):
+        if sorted_adjusted[rank] < sorted_adjusted[rank - 1]:
+            sorted_adjusted[rank] = sorted_adjusted[rank - 1]
+    # 映射回原始顺序
     corrected = [0.0] * m
-    for rank, (p, i) in enumerate(indexed):
-        corrected[i] = min(1.0, p * (m - rank))
-    for i in range(1, m):
-        if corrected[i] < corrected[i - 1]:
-            corrected[i] = corrected[i - 1]
+    for rank, (_, i) in enumerate(indexed):
+        corrected[i] = sorted_adjusted[rank]
     return corrected
 
 
 def _bh_correction(p_values):
-    """Benjamini-Hochberg FDR 校正。
+    """Benjamini-Hochberg FDR 校正（step-up）。
 
     输入原始 p 值列表；返回校正后 q 值列表（同阶）。
+    单调性在排序序（升序 p）上以 cummin（从最大秩到最小秩）执行，
+    确保较小原始 p 值对应不超过较大原始 p 值的校正后 q 值，然后映射回原顺序。
     """
     if not p_values:
         return []
     indexed = sorted((p, i) for i, p in enumerate(p_values))
     m = len(indexed)
-    corrected = [0.0] * m
-    for rank, (p, i) in enumerate(reversed(indexed)):
+    sorted_adjusted = [0.0] * m
+    for rank in range(m):
+        p = indexed[rank][0]
         q = p * m / (rank + 1)
-        corrected[i] = min(1.0, q)
-    for i in range(m - 2, -1, -1):
-        if corrected[i] > corrected[i + 1]:
-            corrected[i] = corrected[i + 1]
+        sorted_adjusted[rank] = min(1.0, q)
+    # 在排序序上从最大秩到最小秩执行 cummin，保证 step-up 单调性
+    for rank in range(m - 2, -1, -1):
+        if sorted_adjusted[rank] > sorted_adjusted[rank + 1]:
+            sorted_adjusted[rank] = sorted_adjusted[rank + 1]
+    # 映射回原始顺序
+    corrected = [0.0] * m
+    for rank, (_, i) in enumerate(indexed):
+        corrected[i] = sorted_adjusted[rank]
     return corrected
 
 
