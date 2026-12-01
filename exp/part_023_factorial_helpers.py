@@ -441,7 +441,7 @@ def check_run_provenance(
 def _median(values: List[float]) -> Optional[float]:
     """中位数（偶数个观测取中间两者的平均）。"""
     numeric = _finite_values(values)
-    if not numeric:
+    if not numeric or len(numeric) != len(values):
         return None
     ordered = sorted(numeric)
     middle = len(ordered) // 2
@@ -822,7 +822,7 @@ def _paired_t_test(
         return {"test": "insufficient_seeds"}
 
     values = _finite_values(differences)
-    if values is None:
+    if values is None or len(values) != len(differences):
         return {"test": "invalid_values"}
     # 用带缩放的均值：直接 sum 对合法的 1e308 会溢出成 inf，
     # 让 effect 字段（以及后续落盘）丢失真实点估计。正常量级
@@ -924,7 +924,7 @@ def _paired_sign_flip_test(
         return {"test": "insufficient_seeds"}
 
     values = _finite_values(differences)
-    if values is None:
+    if values is None or len(values) != len(differences):
         return {"test": "invalid_values"}
 
     # 符号翻转统计量对公共尺度不变：大数值先按最大绝对值缩放到

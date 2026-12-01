@@ -769,7 +769,7 @@ def _timing_summary(
     # 处理，保留 n 并让各统计量为 None。
     numeric = _finite_values(list(timings))
     count = len(timings)
-    if numeric is None:
+    if numeric is None or len(numeric) != count:
         return {
             "n": count,
             "mean": None,

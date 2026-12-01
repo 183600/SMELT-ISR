@@ -250,7 +250,7 @@ def _clean_window_differences(
         if not isinstance(values, list):
             continue
         numeric = _finite_values(values)
-        if numeric is None or not numeric:
+        if numeric is None or not numeric or len(numeric) != len(values):
             continue
         cleaned[int(seed)] = numeric
     # 先清理键再排序：损坏 JSON 可能混入字符串/None 等不可比较
@@ -1214,7 +1214,7 @@ def _paired_result_fragility(
             "min_seeds": _MIN_SEEDS_FOR_STATS,
         }
     numeric = _finite_values(differences)
-    if numeric is None:
+    if numeric is None or len(numeric) != len(differences):
         return {
             "available": False,
             "reason": "non_finite_differences",

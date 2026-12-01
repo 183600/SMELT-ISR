@@ -326,6 +326,8 @@ def _welch_t_test(
     numeric_b = _finite_values(values_b)
     if numeric_a is None or numeric_b is None:
         return {"test": "invalid_values"}
+    if len(numeric_a) != len(values_a) or len(numeric_b) != len(values_b):
+        return {"test": "invalid_values"}
     values_a = numeric_a
     values_b = numeric_b
     max_abs = max(

@@ -8,19 +8,36 @@ def _sample_std(values):
     if n < 2:
         return None
     try:
-        mean = sum(values) / n
+        mean = sum(v / n for v in values)
     except OverflowError:
         return None
-    try:
-        var = sum((x - mean) ** 2 for x in values) / (n - 1)
-    except OverflowError:
-        return None
-    if not math.isfinite(var) or var < 0:
-        return None
-    try:
-        return math.sqrt(var)
-    except (OverflowError, ValueError):
-        return None
+    max_abs = max(abs(x - mean) for x in values)
+    if max_abs == 0.0:
+        return 0.0
+    # 缩放避免溢出/下溢
+    if max_abs > 1.0e150 or max_abs < 1.0e-150:
+        scale = max_abs
+        try:
+            var = sum(((x - mean) / scale) ** 2 for x in values) / (n - 1)
+        except OverflowError:
+            return None
+        if not math.isfinite(var) or var < 0:
+            return None
+        try:
+            return math.sqrt(var) * scale
+        except (OverflowError, ValueError):
+            return None
+    else:
+        try:
+            var = sum((x - mean) ** 2 for x in values) / (n - 1)
+        except OverflowError:
+            return None
+        if not math.isfinite(var) or var < 0:
+            return None
+        try:
+            return math.sqrt(var)
+        except (OverflowError, ValueError):
+            return None
 
 
 def _bootstrap_ci(values, replicates, alpha, stat_fn):
@@ -460,11 +477,10 @@ def _mean(values: List[float]) -> Optional[float]:
     if not values:
         return None
     try:
-        total = sum(values)
         n = len(values)
         if n == 0:
             return None
-        m = total / n
+        m = sum(v / n for v in values)
         return m if math.isfinite(m) else None
     except (TypeError, ValueError, OverflowError):
         return None
