@@ -10,6 +10,7 @@
 #   make test          全量回归（unittest discover，与 CI/循环测试门一致）
 #   make test-cov      运行测试并生成覆盖率报告
 #   make self-test     结构自测（含同种子逐位复现检查）
+#   make repro-check   可复现性验证（seed 一致性、deterministic 检查、tracking-header 字段核对）
 #   make docker-build  构建 Docker 镜像
 #   make docker-run    运行 Docker 容器（CPU）
 #   make docker-run-gpu 运行 Docker 容器（GPU，需 nvidia-container-toolkit）
@@ -48,6 +49,9 @@ test-cov:
 
 self-test:
 	$(PYTHON) experiment.py --self-test
+
+repro-check:
+	$(PYTHON) -m pytest tests/_core_ReproducibilityTests.py tests/_core_EnvironmentSnapshotTests.py -x -q
 
 docker-build:
 	docker build -t $(DOCKER_IMAGE) .

@@ -11,6 +11,13 @@
 
 FROM nvidia/cuda:12.4.1-devel-ubuntu22.04
 
+LABEL org.opencontainers.image.title="SMELT-ISR" \
+      org.opencontainers.image.description="Delayed-merge routing experiments on the SMELT sparse MoE Transformer" \
+      org.opencontainers.image.version="0.1.0" \
+      org.opencontainers.image.source="https://github.com/sysml-org/SMELT-ISR" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.authors="SMELT-ISR Team"
+
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
