@@ -15,6 +15,7 @@ def audit_data_splits(
     near_dup_containment: bool = False,
     near_dup_sensitivity_margin: float = 0.1,
     time_order_manifest: Optional[Dict[str, object]] = None,
+    domain_manifest: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     """
     数据审计：值域校验、文本完整性、分布偏移与重复窗口检测。
@@ -72,7 +73,13 @@ def audit_data_splits(
       ``near_dup_containment`` 段）；需要群组分隔符，
       默认只对照 val，解封（include_test=True）后含 test；
     - ``time_order_manifest`` 传入已解析的时间清单时交叉核对
-      清单记录数与语料群组数（``time_manifest_crosscheck`` 段）。
+      清单记录数与语料群组数（``time_manifest_crosscheck`` 段）；
+    - ``domain_manifest`` 传入已解析的领域清单时做按领域分层
+      的子群体偏移审计（``subpopulation_shift`` 段，2026-12-02
+      批次）：逐领域 × split 字节占比、域内 train↔val 字节
+      JS、长度分桶构成差与域内未见字节值。全局 JS 对「子群
+      体间偏移」盲视；本段补上子群视角。需要群组分隔符；
+      默认只对照 val，解封（include_test=True）后含 test。
 
     扩展段发现的证据只进入 ``warnings``（提示性）与各自段内
     字段，不改变任何硬门行为；新段键只增不改。
@@ -1091,6 +1098,15 @@ def audit_data_splits(
         )
         violations.extend(crosscheck.get("violations", []))
         methodology_sections["time_manifest_crosscheck"] = crosscheck
+
+    if domain_manifest is not None:
+        subpopulation = build_subpopulation_shift(
+            dataset,
+            domain_manifest,
+            include_test=include_test,
+        )
+        warnings.extend(subpopulation.pop("warnings", []))
+        methodology_sections["subpopulation_shift"] = subpopulation
 
     return {
         "max_windows": max_windows,

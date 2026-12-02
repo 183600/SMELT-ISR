@@ -1204,6 +1204,7 @@ _DATA_METHODOLOGY_SETTING_DEFAULTS: Dict[str, object] = {
     "near_dup_threshold_sensitivity": False,
     "near_dup_containment_audit": False,
     "near_dup_sensitivity_margin": 0.1,
+    "subpopulation_shift_audit": False,
 }
 
 _DATA_METHODOLOGY_KWARG_NAMES = (
@@ -1215,6 +1216,7 @@ _DATA_METHODOLOGY_KWARG_NAMES = (
     "near_dup_threshold_sensitivity",
     "near_dup_containment_audit",
     "near_dup_sensitivity_margin",
+    "subpopulation_shift_audit",
 )
 
 
@@ -1256,7 +1258,8 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
     - ``data_methodology_audit``（主开关）为真时，未显式给出
       的 ``train_drift_blocks`` / ``group_length_diagnostics`` /
       ``near_dup_threshold_sensitivity`` /
-      ``near_dup_containment_audit`` 被推导为启用（漂移块数取
+      ``near_dup_containment_audit`` /
+      ``subpopulation_shift_audit`` 被推导为启用（漂移块数取
       ``_DATA_METHODOLOGY_DEFAULT_TRAIN_DRIFT_BLOCKS``）；
       显式命令行取值始终优先（例如主开关 + ``--train-drift-blocks 0``
       表示开启其余段、显式关闭漂移扫描）。
@@ -1341,6 +1344,10 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
         )
         or master,
         "near_dup_sensitivity_margin": margin_value,
+        "subpopulation_shift_audit": bool(
+            getattr(args, "subpopulation_shift_audit", False)
+        )
+        or master,
         "time_order_manifest_used": (
             getattr(args, "time_order_evidence", None) is not None
         ),
@@ -1354,7 +1361,9 @@ def data_methodology_audit_kwargs(args) -> Dict[str, object]:
     只包含已启用的键：未启用的段完全不进入审计（返回值里
     不会出现对应段键，与「未启用的段完全不出现」的既有约定
     一致）。``time_order_manifest`` 透传已解析的时间清单证据，
-    使 ``time_manifest_crosscheck`` 交叉核对在真实运行中执行。
+    使 ``time_manifest_crosscheck`` 交叉核对在真实运行中执行；
+    ``domain_manifest`` 透传已解析的领域清单证据，使
+    ``subpopulation_shift`` 分层审计在真实运行中执行。
     """
     settings = data_methodology_effective_settings(args)
     kwargs: Dict[str, object] = {}
@@ -1380,6 +1389,10 @@ def data_methodology_audit_kwargs(args) -> Dict[str, object]:
     if near_dup_enabled:
         kwargs["near_dup_sensitivity_margin"] = float(
             settings["near_dup_sensitivity_margin"]
+        )
+    if settings["subpopulation_shift_audit"]:
+        kwargs["domain_manifest"] = getattr(
+            args, "domain_manifest_evidence", None
         )
     evidence = getattr(args, "time_order_evidence", None)
     if evidence is not None:

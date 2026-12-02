@@ -69,6 +69,9 @@ CORE_PARTS = [
     'part_060_cross_metric.py',
     'part_061_data_methodology.py',
     'part_062_design_readiness.py',
+    'part_063_data_card.py',
+    'part_064_subpopulation_shift.py',
+    'part_065_data_lineage.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',
