@@ -52,6 +52,8 @@ def _load_experiment():
         sys.path.insert(0, root_str)
         inserted = True
     try:
+        # Ensure module entry exists before executing code to avoid KeyError
+        sys.modules["smelt_experiment"] = types.ModuleType("smelt_experiment")
         spec = importlib.util.spec_from_file_location("smelt_experiment", path)
         module = importlib.util.module_from_spec(spec)
         sys.modules["smelt_experiment"] = module
