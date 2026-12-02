@@ -9,15 +9,18 @@ description = "Delayed-merge routing experiments on the SMELT sparse MoE Transfo
 readme = "README.md"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
+dependencies = [
+    "numpy>=1.24",
+    "torch>=2.2",
+]
+
+# TOML 1.0 不允许在内联表的花括号之间换行（否则整个文件解析失败，
+# pytest/ruff/mypy 都读不到配置）；项目 URL 用子表表达。
 [project.urls]
 Homepage = "https://github.com/sysml-org/SMELT-ISR"
 Documentation = "https://smelt-isr.readthedocs.io/"
 Source = "https://github.com/sysml-org/SMELT-ISR"
 Tracker = "https://github.com/sysml-org/SMELT-ISR/issues"
-dependencies = [
-    "numpy>=1.24",
-    "torch>=2.2",
-]
 
 [project.optional-dependencies]
 # 开发与质量门工具（CI 的精确版本 pin 见 requirements-ci.txt）。
@@ -32,7 +35,7 @@ dev = [
 ]
 
 [tool.setuptools]
-packages = ["exp", "selfcheck"]
+packages = ["exp", "exp.analysis", "selfcheck"]
 py-modules = ["experiment"]
 
 [tool.setuptools.package-data]

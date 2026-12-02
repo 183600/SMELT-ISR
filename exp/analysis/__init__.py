@@ -1,0 +1,49 @@
+"""SMELT-ISR 结果分析扩展包。
+
+本包是 exec 组合的 ``exp/part_*.py`` 拆分文件之外的**独立可导入**
+模块：ruff 与 mypy 都会检查这里的代码（见 ``pyproject.toml``），
+因此新增的结果分析能力优先放在这里，而不是追加到拆分文件里。
+
+职责边界：
+
+- ``plan_coverage``：分析计划覆盖审计——回答「这份结论是用什么
+  方法得到的、缺了哪些方法学保障」。
+- ``extensions``：已实现但此前无法从 CLI 触达的纯分析扩展
+  （元分析、序贯检验、负对照）。
+- ``blinding``：盲分析映射的匿名化与解盲留痕入口。
+"""
+
+from .blinding import apply_blind_analysis, unblind_and_record
+from .extensions import (
+    NEGATIVE_CONTROLS_SCHEMA,
+    SEQUENTIAL_SCHEMA,
+    compute_sequential_boundaries,
+    format_meta_summary,
+    format_negative_controls_summary,
+    format_sequential_summary,
+    run_meta_analysis,
+    run_negative_controls,
+    run_sequential_analysis,
+)
+from .plan_coverage import (
+    ANALYSIS_COVERAGE_SCHEMA,
+    analysis_plan_coverage,
+    format_coverage_summary,
+)
+
+__all__ = [
+    "ANALYSIS_COVERAGE_SCHEMA",
+    "NEGATIVE_CONTROLS_SCHEMA",
+    "SEQUENTIAL_SCHEMA",
+    "analysis_plan_coverage",
+    "apply_blind_analysis",
+    "compute_sequential_boundaries",
+    "format_coverage_summary",
+    "format_meta_summary",
+    "format_negative_controls_summary",
+    "format_sequential_summary",
+    "run_meta_analysis",
+    "run_negative_controls",
+    "run_sequential_analysis",
+    "unblind_and_record",
+]
