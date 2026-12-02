@@ -1,1 +1,3 @@
-from . import helper; print('helper imported')
+from . import helper as _helper  # noqa: F401
+
+print("helper imported")
