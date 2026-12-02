@@ -200,22 +200,56 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     """Wilcoxon 符号秩检验（双侧）。
 
     diffs: 配对差分序列。零差分被丢弃；返回 (statistic, p_two_sided)。
+    与 scipy.stats.wilcoxon 口径一致：统计量为 min(W+, W-)，正态近似路径
+    使用 tie-corrected variance。
     """
     nz = [d for d in diffs if d != 0]
     if len(nz) < _MIN_SAMPLES:
         return (0, 1.0)
     abs_diffs = [abs(d) for d in nz]
     ranks = _midranks(abs_diffs)
-    stat = sum(r for d, r in zip(nz, ranks, strict=False) if d > 0)
+    w_plus = sum(r for d, r in zip(nz, ranks, strict=False) if d > 0)
     n = len(nz)
+    total_rank = sum(ranks)
+    w_minus = total_rank - w_plus
+    # scipy convention: statistic = min(W+, W-)
+    stat = min(w_plus, w_minus)
     if n <= _WILCOXON_EXACT_THRESHOLD:
         dist = st.wilcoxon(nz, zero_method="pratt", alternative="two-sided")
         return (stat, dist.pvalue)
     mu = n * (n + 1) / 4.0
-    sigma = math.sqrt(n * (n + 1) * (2 * n + 1) / 24.0)
+    # Tie-corrected variance: subtract sum(t_j*(t_j^2-1))/48 for each tie group
+    tie_groups = _tie_group_sizes(abs_diffs)
+    base_var = n * (n + 1) * (2 * n + 1) / 24.0
+    tie_correction = sum(t * (t * t - 1) for t in tie_groups) / 48.0
+    variance = base_var - tie_correction
+    if variance <= 0.0:
+        # Degenerate case: all values tied — no meaningful test
+        return (stat, 1.0)
+    sigma = math.sqrt(variance)
+    # scipy uses z = (stat - mu) / sigma without continuity correction for
+    # consistency with the exact path; we match that convention here.
     z = (stat - mu) / sigma
     p = 2 * st.norm.sf(abs(z))
     return (stat, p)
+
+
+def _tie_group_sizes(values: list[float]) -> list[int]:
+    """从排序后的值序列中提取 tie group 的大小（仅返回 size > 1 的组）。"""
+    if not values:
+        return []
+    sorted_vals = sorted(values)
+    groups = []
+    i = 0
+    while i < len(sorted_vals):
+        j = i
+        while j < len(sorted_vals) and sorted_vals[j] == sorted_vals[i]:
+            j += 1
+        group_size = j - i
+        if group_size > 1:
+            groups.append(group_size)
+        i = j
+    return groups
 
 
 def _midranks(values: list[float]) -> list[float]:
