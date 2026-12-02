@@ -1,11 +1,26 @@
+import contextlib
 import math
-from typing import List, Optional
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
+
+try:
+    import scipy.stats as st
+except ImportError:
+    st = None
+
+_MIN_SAMPLES = 2
+_OVERFLOW_THRESHOLD_HIGH = 1.0e150
+_OVERFLOW_THRESHOLD_LOW = 1.0e-150
+_WILCOXON_EXACT_THRESHOLD = 25
 
 
-def _sample_std(values):
+def _sample_std(values: list[float]) -> float | None:
     """样本标准差（n-1 分母）；溢出或非有限返回 None。"""
     n = len(values)
-    if n < 2:
+    if n < _MIN_SAMPLES:
         return None
     try:
         mean = sum(v / n for v in values)
@@ -14,39 +29,39 @@ def _sample_std(values):
     max_abs = max(abs(x - mean) for x in values)
     if max_abs == 0.0:
         return 0.0
+
+    result: float | None = None
     # 缩放避免溢出/下溢
-    if max_abs > 1.0e150 or max_abs < 1.0e-150:
+    if max_abs > _OVERFLOW_THRESHOLD_HIGH or max_abs < _OVERFLOW_THRESHOLD_LOW:
         scale = max_abs
         try:
             var = sum(((x - mean) / scale) ** 2 for x in values) / (n - 1)
         except OverflowError:
-            return None
-        if not math.isfinite(var) or var < 0:
-            return None
-        try:
-            return math.sqrt(var) * scale
-        except (OverflowError, ValueError):
-            return None
+            var = None
+        if var is not None and math.isfinite(var) and var >= 0:
+            with contextlib.suppress(OverflowError, ValueError):
+                result = math.sqrt(var) * scale
     else:
         try:
             var = sum((x - mean) ** 2 for x in values) / (n - 1)
         except OverflowError:
-            return None
-        if not math.isfinite(var) or var < 0:
-            return None
-        try:
-            return math.sqrt(var)
-        except (OverflowError, ValueError):
-            return None
+            var = None
+        if var is not None and math.isfinite(var) and var >= 0:
+            with contextlib.suppress(OverflowError, ValueError):
+                result = math.sqrt(var)
+
+    return result
 
 
-def _bootstrap_ci(values, replicates, alpha, stat_fn):
+def _bootstrap_ci(
+    values: list[float], replicates: int, alpha: float, stat_fn
+) -> tuple[float, float] | None:
     """非参数 bootstrap 置信区间（百分位法）。
 
     返回 (low, high)。输入应已是配对差分或单样本统计量序列。
     """
     n = len(values)
-    if n < 2 or replicates <= 0:
+    if n < _MIN_SAMPLES or replicates <= 0:
         return None
     rng = __import__("random").Random(0)
     stats = []
@@ -61,12 +76,12 @@ def _bootstrap_ci(values, replicates, alpha, stat_fn):
     return (stats[lo], stats[hi])
 
 
-def _trapezoid_mean(x, y):
+def _trapezoid_mean(x: list[float], y: list[float]) -> float | None:
     """梯形积分求曲线下面积，再除以 x 跨度得到时均值。
 
     x, y 同长；x 严格单调递增；返回 None 表示无法计算。
     """
-    if len(x) < 2 or len(x) != len(y):
+    if len(x) < _MIN_SAMPLES or len(x) != len(y):
         return None
     area = 0.0
     for i in range(len(x) - 1):
@@ -101,35 +116,43 @@ def _common_step_interpolate(runs, target_step):
     return out
 
 
-def _linear_effect_common_seeds(control, treatment):
+def _linear_effect_common_seeds(
+    control: list[float], treatment: list[float]
+) -> tuple[float, float, float, float] | None:
     """配对种子的线性效应估计（均值差 + 标准误 + t 值 + p 值）。
 
     control, treatment: 同长序列，对应同一随机种子的配对观测。
     返回 (mean_diff, se, t_stat, p_two_sided)；若样本量不足返回 None。
     """
     n = len(control)
-    if n < 2 or n != len(treatment):
+    if n < _MIN_SAMPLES or n != len(treatment):
         return None
-    diffs = [t - c for c, t in zip(control, treatment)]
+    diffs = [t - c for c, t in zip(control, treatment, strict=False)]
     mean_diff = sum(diffs) / n
     var = sum((d - mean_diff) ** 2 for d in diffs) / (n - 1)
     se = math.sqrt(var / n)
     if se == 0:
-        return (mean_diff, 0.0, float("inf") if mean_diff != 0 else 0.0, 0.0 if mean_diff != 0 else 1.0)
+        return (
+            mean_diff,
+            0.0,
+            float("inf") if mean_diff != 0 else 0.0,
+            0.0 if mean_diff != 0 else 1.0,
+        )
     t_stat = mean_diff / se
-    import scipy.stats as st
     p = 2 * st.t.sf(abs(t_stat), df=n - 1)
     return (mean_diff, se, t_stat, p)
 
 
-def _linear_effect_no_common_seed(control, treatment):
+def _linear_effect_no_common_seed(
+    control: list[float], treatment: list[float]
+) -> tuple[float, float, float, float] | None:
     """非配对种子的线性效应估计（Welch t 检验）。
 
     control, treatment: 两个独立样本序列。
     返回 (mean_diff, se, t_stat, p_two_sided)；若样本量不足返回 None。
     """
     n1, n2 = len(control), len(treatment)
-    if n1 < 2 or n2 < 2:
+    if n1 < _MIN_SAMPLES or n2 < _MIN_SAMPLES:
         return None
     mean1 = sum(control) / n1
     mean2 = sum(treatment) / n2
@@ -138,17 +161,21 @@ def _linear_effect_no_common_seed(control, treatment):
     se = math.sqrt(var1 / n1 + var2 / n2)
     mean_diff = mean2 - mean1
     if se == 0:
-        return (mean_diff, 0.0, float("inf") if mean_diff != 0 else 0.0, 0.0 if mean_diff != 0 else 1.0)
+        return (
+            mean_diff,
+            0.0,
+            float("inf") if mean_diff != 0 else 0.0,
+            0.0 if mean_diff != 0 else 1.0,
+        )
     t_stat = mean_diff / se
     df = (var1 / n1 + var2 / n2) ** 2 / (
         (var1 / n1) ** 2 / (n1 - 1) + (var2 / n2) ** 2 / (n2 - 1)
     )
-    import scipy.stats as st
     p = 2 * st.t.sf(abs(t_stat), df=max(1.0, df))
     return (mean_diff, se, t_stat, p)
 
 
-def _binom_upper_bound(k, n, alpha):
+def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     """Clopper-Pearson 单侧上界：P(X >= k | p) <= alpha。
 
     返回上界 p；若无法计算返回 None。
@@ -165,25 +192,23 @@ def _binom_upper_bound(k, n, alpha):
     """
     if n <= 0 or k < 0 or k > n:
         return None
-    import scipy.stats as st
     # 统一用 Beta 分位数公式：k=0 时 Beta(1-alpha; 1, n) = 1 - alpha^(1/n)
     return st.beta.ppf(1.0 - alpha, max(k, 1), n - max(k, 1) + 1)
 
 
-def _wilcoxon_signed_rank(diffs):
+def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     """Wilcoxon 符号秩检验（双侧）。
 
     diffs: 配对差分序列。零差分被丢弃；返回 (statistic, p_two_sided)。
     """
     nz = [d for d in diffs if d != 0]
-    if len(nz) < 2:
+    if len(nz) < _MIN_SAMPLES:
         return (0, 1.0)
     abs_diffs = [abs(d) for d in nz]
     ranks = _midranks(abs_diffs)
-    stat = sum(r for d, r in zip(nz, ranks) if d > 0)
+    stat = sum(r for d, r in zip(nz, ranks, strict=False) if d > 0)
     n = len(nz)
-    import scipy.stats as st
-    if n <= 25:
+    if n <= _WILCOXON_EXACT_THRESHOLD:
         dist = st.wilcoxon(nz, zero_method="pratt", alternative="two-sided")
         return (stat, dist.pvalue)
     mu = n * (n + 1) / 4.0
@@ -193,7 +218,7 @@ def _wilcoxon_signed_rank(diffs):
     return (stat, p)
 
 
-def _midranks(values):
+def _midranks(values: list[float]) -> list[float]:
     """平均秩（处理 ties）。
 
     返回与 values 同长的秩序列（1-based）。
@@ -212,7 +237,7 @@ def _midranks(values):
     return ranks
 
 
-def _exact_sign_test(positive, negative):
+def _exact_sign_test(positive: int, negative: int) -> tuple[float, float]:
     """精确符号检验（双侧）。
 
     返回 (p_value, resolution)。resolution = 1 / 2**n 表示最小可区分 p 值。
@@ -226,7 +251,7 @@ def _exact_sign_test(positive, negative):
     return (min(1.0, p), 1.0 / (2**n))
 
 
-def _holm_correction(p_values):
+def _holm_correction(p_values: list[float]) -> list[float]:
     """Holm-Bonferroni 校正（step-down）。
 
     输入原始 p 值列表；返回校正后 p 值列表（同阶）。
@@ -242,8 +267,7 @@ def _holm_correction(p_values):
         sorted_adjusted[rank] = min(1.0, p * (m - rank))
     # 在排序序（升序 p）上执行 cummax，保证 step-down 单调性
     for rank in range(1, m):
-        if sorted_adjusted[rank] < sorted_adjusted[rank - 1]:
-            sorted_adjusted[rank] = sorted_adjusted[rank - 1]
+        sorted_adjusted[rank] = max(sorted_adjusted[rank], sorted_adjusted[rank - 1])
     # 映射回原始顺序
     corrected = [0.0] * m
     for rank, (_, i) in enumerate(indexed):
@@ -251,7 +275,7 @@ def _holm_correction(p_values):
     return corrected
 
 
-def _bh_correction(p_values):
+def _bh_correction(p_values: list[float]) -> list[float]:
     """Benjamini-Hochberg FDR 校正（step-up）。
 
     输入原始 p 值列表；返回校正后 q 值列表（同阶）。
@@ -269,8 +293,7 @@ def _bh_correction(p_values):
         sorted_adjusted[rank] = min(1.0, q)
     # 在排序序上从最大秩到最小秩执行 cummin，保证 step-up 单调性
     for rank in range(m - 2, -1, -1):
-        if sorted_adjusted[rank] > sorted_adjusted[rank + 1]:
-            sorted_adjusted[rank] = sorted_adjusted[rank + 1]
+        sorted_adjusted[rank] = min(sorted_adjusted[rank], sorted_adjusted[rank + 1])
     # 映射回原始顺序
     corrected = [0.0] * m
     for rank, (_, i) in enumerate(indexed):
@@ -278,7 +301,7 @@ def _bh_correction(p_values):
     return corrected
 
 
-def _cliffs_delta(x, y):
+def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
     """Cliff's δ 效应量（非参数）。
 
     返回 (-1, 1) 之间的值；0 表示无差异，正值表示 y 倾向于大于 x。
@@ -297,7 +320,12 @@ def _cliffs_delta(x, y):
     return (greater - less) / (n1 * n2)
 
 
-def _attrition_bounds(observed_control, observed_treatment, missing_control, missing_treatment):
+def _attrition_bounds(
+    observed_control: list[float],
+    observed_treatment: list[float],
+    missing_control: int,
+    missing_treatment: int,
+) -> tuple[float, float] | None:
     """计算缺失敏感性界（部分识别）。
 
     假设缺失结果落在已观测联合范围内。返回 (lower, upper)；若无界返回 None。
@@ -319,7 +347,7 @@ def _attrition_bounds(observed_control, observed_treatment, missing_control, mis
     return (lower, upper)
 
 
-def _finite_float(value: object) -> Optional[float]:
+def _finite_float(value: object) -> float | None:
     """转换为有限浮点数；无法转换、溢出或非有限时返回 None。"""
     if isinstance(value, bool):
         return None
@@ -338,67 +366,70 @@ def _finite_float(value: object) -> Optional[float]:
     return f if math.isfinite(f) else None
 
 
-def _safe_ratio(num, denom):
+def _safe_ratio(num: float, denom: float) -> float | None:
     """安全除法：分母为 0 或任一为非有限时返回 None。"""
     if not math.isfinite(num) or not math.isfinite(denom) or denom == 0:
         return None
     return num / denom
 
 
-def _json_safe(obj):
+def _json_safe(obj) -> object:
     """把对象递归转成 JSON 可序列化形式（处理 set、numpy、NaN/Inf 等）。"""
     if obj is None or isinstance(obj, (bool, int, str)):
-        return obj
-    if isinstance(obj, float):
+        result = obj
+    elif isinstance(obj, float):
         if math.isnan(obj):
-            return "NaN"
-        if obj == float("inf"):
-            return "Infinity"
-        if obj == float("-inf"):
-            return "-Infinity"
-        return obj
-    if isinstance(obj, dict):
-        return {str(k): _json_safe(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_json_safe(x) for x in obj]
-    if isinstance(obj, set):
-        return [_json_safe(x) for x in sorted(obj, key=repr)]
-    return _json_safe_numpy(obj)
+            result = "NaN"
+        elif obj == float("inf"):
+            result = "Infinity"
+        elif obj == float("-inf"):
+            result = "-Infinity"
+        else:
+            result = obj
+    elif isinstance(obj, dict):
+        result = {str(k): _json_safe(v) for k, v in obj.items()}
+    elif isinstance(obj, (list, tuple)):
+        result = [_json_safe(x) for x in obj]
+    elif isinstance(obj, set):
+        result = [_json_safe(x) for x in sorted(obj, key=repr)]
+    else:
+        result = _json_safe_numpy(obj)
+    return result
 
 
-def _json_safe_numpy(obj):
-    try:
-        import numpy as np
+def _json_safe_numpy(obj) -> object:
+    if np is not None:
         if isinstance(obj, np.ndarray):
             return _json_safe(obj.tolist())
         if isinstance(obj, (np.integer, np.floating)):
             return _json_safe(obj.item())
         if isinstance(obj, np.bool_):
             return bool(obj)
-    except Exception:
-        pass
     return str(obj)
 
 
-def _normalize_numpy(value):
+def _normalize_numpy(value) -> tuple[str, object] | None:
     vtype = type(value)
     vname = vtype.__name__
 
-    if vname.startswith('int') or vname.startswith('uint'):
+    if vname.startswith("int") or vname.startswith("uint"):
         return ("number", int(value))
-    if vname.startswith('float'):
+    if vname.startswith("float"):
         fval = float(value)
         if math.isfinite(fval):
             if fval.is_integer():
                 return ("number", int(fval))
             return ("number", fval)
-        return ("nonfinite", "nan" if math.isnan(fval) else ("inf" if fval > 0 else "-inf"))
-    if vname == 'bool':
+        return (
+            "nonfinite",
+            "nan" if math.isnan(fval) else ("inf" if fval > 0 else "-inf"),
+        )
+    if vname == "bool":
         return ("bool", bool(value))
     return None
 
 
-def _normalize_number(value):
+def _normalize_number(value) -> tuple[str, object] | None:
     if isinstance(value, int):
         return ("number", value)
     if isinstance(value, float):
@@ -450,7 +481,7 @@ def _stable_factor_key(value):
     vmodule = vtype.__module__
     result = None
 
-    if vmodule == 'numpy':
+    if vmodule == "numpy":
         result = _normalize_numpy(value)
 
     if result is None:
@@ -484,7 +515,7 @@ def _row_factor_value(
     return None
 
 
-def _finite_values(values: List[object]) -> Optional[List[float]]:
+def _finite_values(values: list[object]) -> list[float] | None:
     """提取有限浮点数列表；无有限值或输入非序列时返回 None。"""
     if not isinstance(values, (list, tuple)):
         return None
@@ -496,7 +527,7 @@ def _finite_values(values: List[object]) -> Optional[List[float]]:
     return out if out else None
 
 
-def _mean(values: List[float]) -> Optional[float]:
+def _mean(values: list[float]) -> float | None:
     """计算均值；空列表或非有限结果返回 None。"""
     if not values:
         return None
