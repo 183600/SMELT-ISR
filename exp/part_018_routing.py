@@ -1,7 +1,15 @@
 from __future__ import annotations
 
 import hashlib
+import math
+from typing import Dict, List, Optional, Tuple
 
+import torch
+import torch.nn as nn
+
+from ._helpers import _finite_float
+from .part_011_metrics import _percentile_interval
+from .part_019_diagnostics import _as_dict, _format_finite
 
 
 class RoutingProbe:
