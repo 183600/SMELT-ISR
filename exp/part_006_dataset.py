@@ -1613,7 +1613,7 @@ def recommend_cleaning(
 
     # 2. 群组级异常值：单一字节占比极高的群组
     if dataset.group_separator is not None:
-        degenerate_stats = _plan_train_degenerate_cleaning(
+        _, degenerate_stats = _plan_train_degenerate_cleaning(
             raw,
             dataset.group_separator,
             n_train,
@@ -1638,7 +1638,7 @@ def recommend_cleaning(
 
     # 3. 退化字节运行（无群组时）
     if dataset.group_separator is None:
-        degenerate_run_stats = _plan_train_degenerate_run_cleaning(
+        _, degenerate_run_stats = _plan_train_degenerate_run_cleaning(
             raw,
             n_train,
             _AUDIT_DEGENERATE_RUN_MIN_BYTES,
@@ -1688,7 +1688,7 @@ def recommend_cleaning(
 
     # 5. 跨 split 共享块
     if dataset.group_separator is not None:
-        shared_chunk_stats = _plan_train_shared_chunk_cleaning(
+        _, shared_chunk_stats = _plan_train_shared_chunk_cleaning(
             raw,
             dataset.group_separator,
             n_train,
@@ -1717,15 +1717,8 @@ def recommend_cleaning(
 
         group_stats = _plan_train_group_health_audit(raw, dataset.group_separator, n_train, [])
         if group_stats.get("available", False):
-            train_groups = group_stats["splits"]["train"]["groups"]
-            max_over_median = max(
-                (
-                    group_stats["splits"][split]["max_over_median"]
-                    for split in group_stats["splits"]
-                    if group_stats["splits"][split].get("groups")
-                ),
-                default=0.0,
-            )
+            train_groups = group_stats.get("groups", 0)
+            max_over_median = group_stats.get("max_over_median", 0.0)
             report["recommendations"].append(
                 {
                     "issue": "group_imbalance",
@@ -1983,7 +1976,7 @@ def recommend_cleaning(
 
     # 2. 群组级异常值：单一字节占比极高的群组
     if dataset.group_separator is not None:
-        degenerate_stats = _plan_train_degenerate_cleaning(
+        _, degenerate_stats = _plan_train_degenerate_cleaning(
             raw,
             dataset.group_separator,
             n_train,
@@ -2008,7 +2001,7 @@ def recommend_cleaning(
 
     # 3. 退化字节运行（无群组时）
     if dataset.group_separator is None:
-        degenerate_run_stats = _plan_train_degenerate_run_cleaning(
+        _, degenerate_run_stats = _plan_train_degenerate_run_cleaning(
             raw,
             n_train,
             _AUDIT_DEGENERATE_RUN_MIN_BYTES,
@@ -2058,7 +2051,7 @@ def recommend_cleaning(
 
     # 5. 跨 split 共享块
     if dataset.group_separator is not None:
-        shared_chunk_stats = _plan_train_shared_chunk_cleaning(
+        _, shared_chunk_stats = _plan_train_shared_chunk_cleaning(
             raw,
             dataset.group_separator,
             n_train,
@@ -2087,15 +2080,8 @@ def recommend_cleaning(
 
         group_stats = _plan_train_group_health_audit(raw, dataset.group_separator, n_train, [])
         if group_stats.get("available", False):
-            train_groups = group_stats["splits"]["train"]["groups"]
-            max_over_median = max(
-                (
-                    group_stats["splits"][split]["max_over_median"]
-                    for split in group_stats["splits"]
-                    if group_stats["splits"][split].get("groups")
-                ),
-                default=0.0,
-            )
+            train_groups = group_stats.get("groups", 0)
+            max_over_median = group_stats.get("max_over_median", 0.0)
             report["recommendations"].append(
                 {
                     "issue": "group_imbalance",
