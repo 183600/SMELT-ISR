@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 # 共同步数派生指标的常量（后缀、基础指标集合、曲线均值指标名）
 # 由 part_019_diagnostics 唯一定义；这里直接复用共享命名空间，

@@ -1,5 +1,41 @@
 from __future__ import annotations
 
+import argparse
+import codecs
+import hashlib
+import json
+import os
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple, Union
+
+import torch
+
+from .part_022_comparison_protocol import _MIN_SEEDS_FOR_STATS
+from .part_033_preregistration_core import preregistration_power_plan
+from .part_034_preregistration_schema import (
+    load_preregistration,
+    preregistration_frozen_commit_status,
+    preregistration_apply,
+)
+from .part_035_preregistration_record import hypothesis_preregistration_error
+from .part_042_checkpoint_tracking import hypothesis_check_error
+from .part_037_environment_probe import _git_output
+from .part_049_data_plan import load_data_plan
+from .part_043_order_sweep import (
+    order_sweep_plan,
+    planned_comparisons_for_plan,
+    planned_contrast_types_for_plan,
+)
+from .part_042_checkpoint_tracking import build_sweep_plan, resolve_run_order
+from .part_045_design_plan import write_design_plan
+from .part_047_baseline_tuning_provenance import design_budget_gate_error
+from .part_049_data_plan import data_protocol_cli_setup
+from .part_037_environment_probe import _script_sha256, _source_tree_sha256
+from ._helpers import _json_safe
+from .part_037_environment_probe import _determinism_environment
+
 
 # ============================================================
 # 设计就绪度预检（stage-gate readiness gate）

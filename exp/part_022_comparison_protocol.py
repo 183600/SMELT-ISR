@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .part_021_comparison import COMPARISON_PROTOCOL_KEYS
+
 
 _LOWER_IS_BETTER_METRICS = {
     "val_loss",

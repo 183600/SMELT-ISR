@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 
+from .part_021_comparison import COMPARISON_PROTOCOL_KEYS
+
 
 
 def load_tracking_provenance(
