@@ -1,0 +1,3726 @@
+{
+  "findings": [
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/_helpers.py",
+      "line": 15,
+      "description": "Exact float comparison: if max_abs == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/_helpers.py",
+      "line": 188,
+      "description": "P-value without correction: return (stat, dist.pvalue)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/_helpers.py",
+      "line": 218,
+      "description": "P-value without correction: \u8fd4\u56de (p_value, resolution)\u3002resolution = 1 / 2**n \u8868\u793a\u6700\u5c0f\u53ef\u533a\u5206 p \u503c\u3002",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/_helpers.py",
+      "line": 236,
+      "description": "P-value without correction: if not p_values:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/_helpers.py",
+      "line": 238,
+      "description": "P-value without correction: indexed = sorted((p, i) for i, p in enumerate(p_values))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/_helpers.py",
+      "line": 261,
+      "description": "P-value without correction: if not p_values:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/_helpers.py",
+      "line": 263,
+      "description": "P-value without correction: indexed = sorted((p, i) for i, p in enumerate(p_values))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "code-quality",
+      "file": "exp/_helpers.py",
+      "line": 378,
+      "description": "Bare except: except Exception:",
+      "fix": "Log exception"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/part_000_config.py",
+      "line": 93,
+      "description": "Seed config without default: _PYTHONHASHSEED_AT_START = os.environ.get(\"PYTHONHASHSEED\")",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/part_000_config.py",
+      "line": 97,
+      "description": "Seed config without default: _PYTHONHASHSEED_WARNED = False",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/part_000_config.py",
+      "line": 103,
+      "description": "Seed config without default: _LAST_SEED_MANIFEST: Optional[Dict[str, object]] = None",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_001_paper.py",
+      "line": 556,
+      "description": "Possible data leakage: \u6570\u636e\u6307\u7eb9\u4e0d\u540c\u610f\u5473\u7740 train/val/test \u7684\u5207\u5206\u5185\u5bb9\u5df2\u7ecf\u53d8\u5316\uff0c",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_001_paper.py",
+      "line": 679,
+      "description": "Possible data leakage: + \"\uff09\uff1a\u6574\u4f53\u6570\u636e sha256 \u867d\u76f8\u540c\uff0c\u4f46 train/val/test \u7684\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_001_paper.py",
+      "line": 752,
+      "description": "Possible data leakage: \"\u68c0\u67e5\u70b9\u4e0e\u5f53\u524d train/val/test \u8fb9\u754c\uff0c\u62d2\u7edd\u7eed\u8dd1\uff1b\u8bf7\u4fee\u590d\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_001_paper.py",
+      "line": 796,
+      "description": "Possible data leakage: \"resume \u65f6\u5e8f\u9694\u79bb\u8bb0\u5f55\u5df2\u53d8\u5316\uff1atrain/val/test \u7684\u987a\u5e8f\u3001\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 602,
+      "description": "Possible data leakage: \u7684\u6700\u5c0f\u5355\u4f4d\uff0c\u7edd\u4e0d\u5141\u8bb8\u8de8 train/val/test \u8fb9\u754c\u3002",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 672,
+      "description": "Possible data leakage: # `--clean-train-against-test` \u4e0e",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 678,
+      "description": "Possible data leakage: \"clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 686,
+      "description": "Possible data leakage: getattr(args, \"clean_train_against_test\", False)",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 694,
+      "description": "Possible data leakage: setattr(args, \"clean_train_against_test\", effective)",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 708,
+      "description": "Possible data leakage: ``clean_train_against_test`` \u952e\u5b58\u5728\u5c31\u5ffd\u7565",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 716,
+      "description": "Possible data leakage: \"clean_train_against_test\" in saved_args",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 720,
+      "description": "Possible data leakage: saved_args.get(\"clean_train_against_test\", False)",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 999,
+      "description": "Possible data leakage: \"drop train groups duplicated in val/test or earlier \"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 1000,
+      "description": "Possible data leakage: \"in train; val/test untouched\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 1065,
+      "description": "Possible data leakage: \u628a\u540d\u4e49\u5207\u5206\u4f4d\u7f6e\u5438\u9644\u5230\u7fa4\u7ec4\u8fb9\u754c\uff1atrain/val/test \u7684\u5206\u754c\u70b9\u90fd\u662f",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 1163,
+      "description": "Possible data leakage: \"\u8bed\u6599\u6309\u7fa4\u7ec4\u5206\u9694\u7b26\u5212\u5206\u540e\uff0c\u65e0\u6cd5\u540c\u65f6\u4fdd\u8bc1 train/val/test \"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 1186,
+      "description": "Possible data leakage: order = (\"train\", \"val\", \"test\")",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_004_model_data.py",
+      "line": 1208,
+      "description": "Possible data leakage: # test=[60,70) \u4f1a\u88ab\u7b97\u6210 0\uff0c\u800c train\u2229val \u5b9e\u9645\u4e3a 10 \u5b57\u8282\uff09\u3002",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 25,
+      "description": "Possible data leakage: train/val/test \u4efb\u610f\u4e24\u4fa7\u4e4b\u95f4\u90fd\u4e0d\u5171\u4eab\u534a\u4e2a\u7fa4\u7ec4\uff1b",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 26,
+      "description": "Possible data leakage: - \u8bad\u7ec3\u671f\u95f4 test \u4fdd\u6301\u5c18\u5c01\uff1a\u8bad\u7ec3\u5faa\u73af\u53ea\u8bbf\u95ee train\uff0c\u5468\u671f\u6027\u9a8c\u8bc1",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 32,
+      "description": "Possible data leakage: fit\uff0c\u518d transform val/test\uff0c\u7981\u6b62\u5728\u5212\u5206\u524d\u7528\u5168\u91cf\u6570\u636e\u7edf\u8ba1\u3002",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 60,
+      "description": "Possible data leakage: clean_train_against_test: bool = False,",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 63,
+      "description": "Possible data leakage: # \u4e24\u4e2a\u5165\u53e3\u540d\u90fd\u4fdd\u7559\uff1a\u8fdc\u7a0b\u5206\u652f\u7684 clean_train_against_test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 66,
+      "description": "Possible data leakage: include_test_in_cleaning or clean_train_against_test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 245,
+      "description": "Possible data leakage: # include_test_in_cleaning \u4e0e clean_train_against_test \u662f",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 248,
+      "description": "Possible data leakage: self.clean_train_against_test = bool(",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 251,
+      "description": "Possible data leakage: if self.clean_train_against_test and not (",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 257,
+      "description": "Possible data leakage: \"clean_train_against_test \u9700\u8981\u540c\u65f6\u542f\u7528 \"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 282,
+      "description": "Possible data leakage: n_train = len(tokens) - n_val - n_test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 306,
+      "description": "Possible data leakage: (\"train\", \"val\", \"test\"),",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 386,
+      "description": "Possible data leakage: # \u7684\u51b3\u5b9a\u3002\u663e\u5f0f clean_train_against_test \u624d\u6062\u590d\u65e7\u884c\u4e3a\uff0c",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 391,
+      "description": "Possible data leakage: if self.clean_train_against_test:",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 609,
+      "description": "Possible data leakage: self.clean_train_against_test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 1098,
+      "description": "Possible data leakage: batch() \u53ea\u5141\u8bb8 train/val\uff1btest \u53ea\u80fd\u7ecf\u6b64\u5904\u7684\u56fa\u5b9a\u7a97\u53e3\u8bc4\u4f30",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_006_dataset.py",
+      "line": 1548,
+      "description": "Possible data leakage: clean_train_against_test=_clean_against_test_effective(args),",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 24,
+      "description": "Possible data leakage: - \u4e09\u6bb5\u5207\u5206\u8fb9\u754c\u8fde\u7eed\u3001\u957f\u5ea6\u4e0e\u5b57\u8282\u603b\u6570\u4e00\u81f4\uff0ctrain/val/test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 405,
+      "description": "Possible data leakage: (\"train\", \"val\", \"test\"),",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 518,
+      "description": "Possible data leakage: # train/val(/test) \u5b57\u8282\u5206\u5e03 JS \u8ddd\u79bb\u8d85\u8fc7\u8be5\u503c\u65f6\u62a5\u5206\u5e03\u504f\u79fb\u8b66\u544a\u3002",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_008_data_audit.py",
+      "line": 89,
+      "description": "Possible data leakage: (\"train\", \"test\"),",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_009_data_cleaning.py",
+      "line": 235,
+      "description": "Possible data leakage: \"against val/test or earlier train; val/test untouched\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_009_data_cleaning.py",
+      "line": 238,
+      "description": "Possible data leakage: \"against val/test or earlier train; read-only\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_009_data_cleaning.py",
+      "line": 784,
+      "description": "Possible data leakage: \u53ea\u770b train\uff0c\u4e14\u8df3\u8fc7\u5df2\u88ab\u6e05\u6d17\u5254\u9664\u7684\u7fa4\u7ec4\uff1bval/test \u4e0d\u53c2\u4e0e\u7edf\u8ba1\u3002",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_009_data_cleaning.py",
+      "line": 912,
+      "description": "Possible data leakage: (\"train\", \"test\"),",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_010_data_gates.py",
+      "line": 28,
+      "description": "Possible data leakage: train\u2194val\uff08\u53ef\u9009\u5305\u542b train\u2194test\u3001val\u2194test\uff09\u4e4b\u95f4\u7684 JS",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_010_data_gates.py",
+      "line": 565,
+      "description": "Possible data leakage: (\"train\", \"test\"),",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_010_data_gates.py",
+      "line": 675,
+      "description": "Possible data leakage: (\"train\", \"test\"),",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_010_data_gates.py",
+      "line": 743,
+      "description": "Possible data leakage: \"train: \u8bad\u7ec3\u96c6\u6e05\u6d17\u5bf9\u7167\u4e86 test \u5185\u5bb9\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_010_data_gates.py",
+      "line": 744,
+      "description": "Possible data leakage: \"\uff08\u663e\u5f0f\u5f00\u542f --clean-train-against-test\uff09\uff1a\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_011_metrics.py",
+      "line": 841,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_011_metrics.py",
+      "line": 852,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_011_metrics.py",
+      "line": 866,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_011_metrics.py",
+      "line": 883,
+      "description": "Exact float comparison: if se == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_011_metrics.py",
+      "line": 884,
+      "description": "Exact float comparison: if mean == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_011_metrics.py",
+      "line": 885,
+      "description": "P-value without correction: result[\"p_value\"] = 1.0",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_011_metrics.py",
+      "line": 889,
+      "description": "P-value without correction: result[\"p_value\"] = 0.0",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_011_metrics.py",
+      "line": 903,
+      "description": "P-value without correction: result[\"p_value\"] = _two_sided_t_p_value(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/part_013_evaluation.py",
+      "line": 1404,
+      "description": "Interpolation without method specified: def _interpolate_log_probs(",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/part_013_evaluation.py",
+      "line": 1451,
+      "description": "Interpolation without method specified: interpolated = (",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/part_013_evaluation.py",
+      "line": 1456,
+      "description": "Interpolation without method specified: row[positions] = interpolated.log()",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/part_013_evaluation.py",
+      "line": 1458,
+      "description": "Interpolation without method specified: probability[positions] = interpolated",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/part_013_evaluation.py",
+      "line": 1477,
+      "description": "Interpolation without method specified: return self._interpolate_log_probs(",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_015_statistical_baseline.py",
+      "line": 918,
+      "description": "Possible data leakage: \"clean_train_against_test\": bool(",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_015_statistical_baseline.py",
+      "line": 921,
+      "description": "Possible data leakage: \"clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_015_statistical_baseline.py",
+      "line": 985,
+      "description": "Possible data leakage: # ngram \u4e0e\u795e\u7ecf\u8fd0\u884c\u662f\u5426\u771f\u7684\u770b\u5230\u540c\u4e00\u7ec4 train/val/test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_017_bad_cases.py",
+      "line": 622,
+      "description": "P-value without correction: top_values, predicted = logits.max(dim=-1)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_017_bad_cases.py",
+      "line": 623,
+      "description": "P-value without correction: confidence = (top_values - log_normalizer).exp()",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_017_bad_cases.py",
+      "line": 936,
+      "description": "P-value without correction: top_values, predicted = logits.max(dim=-1)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_017_bad_cases.py",
+      "line": 938,
+      "description": "P-value without correction: top_values - log_normalizer",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_019_diagnostics.py",
+      "line": 721,
+      "description": "Exact float comparison: or right == 0.0",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_021_comparison.py",
+      "line": 1143,
+      "description": "Possible data leakage: \"clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_021_comparison.py",
+      "line": 1149,
+      "description": "Possible data leakage: # \u7fa4\u7ec4\u5438\u9644\u3001\u6e05\u6d17\u5b9e\u73b0\u6216\u5207\u5206\u4ee3\u7801\u53d8\u5316\u90fd\u4f1a\u6539\u53d8 train/val/test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_021_comparison.py",
+      "line": 1206,
+      "description": "Possible data leakage: # \u795e\u7ecf\u8fd0\u884c\u4e0e ngram \u5fc5\u987b\u770b\u5230\u540c\u4e00\u7ec4 train/val/test \u5b57\u8282\u6bb5\uff1b",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_021_comparison.py",
+      "line": 1223,
+      "description": "Possible data leakage: \"clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_022_comparison_protocol.py",
+      "line": 714,
+      "description": "Possible data leakage: \"clean_train_against_test\": _clean_against_test_effective(",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_022_comparison_protocol.py",
+      "line": 1152,
+      "description": "Possible data leakage: \"clean_train_against_test\": (",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 721,
+      "description": "P-value without correction: def _two_sided_t_p_value(t: float, df: float) -> Optional[float]:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 835,
+      "description": "Exact float comparison: if std == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 836,
+      "description": "Exact float comparison: if mean == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 841,
+      "description": "P-value without correction: \"p_value\": 1.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 850,
+      "description": "P-value without correction: \"p_value\": 0.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 869,
+      "description": "P-value without correction: \"p_value\": 0.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 878,
+      "description": "P-value without correction: \"p_value\": _two_sided_t_p_value(abs(t), float(n - 1)),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 948,
+      "description": "P-value without correction: \"p_value\": 1.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 966,
+      "description": "P-value without correction: p_value = count / permutations",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 988,
+      "description": "P-value without correction: p_value = (count + 1) / (replicates + 1)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1016,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1204,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1269,
+      "description": "P-value without correction: p_value = count / permutations",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1286,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1304,
+      "description": "P-value without correction: p_value = math.erfc(z_value / math.sqrt(2.0))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1311,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1473,
+      "description": "P-value without correction: \"p_value\": 1.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1480,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1498,
+      "description": "P-value without correction: p_value = 2.0 * min(cdf, 1.0 - cdf)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1499,
+      "description": "P-value without correction: p_value = max(0.0, min(1.0, p_value))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1506,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1509,
+      "description": "P-value without correction: if p_value < _SIGNIFICANCE_LEVEL",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 26,
+      "description": "P-value without correction: p \u503c\uff08`window_p_value_ar1`\uff09\uff0c\u539f\u59cb p \u503c\u4fdd\u7559\u4f5c\u5bf9\u7167\uff1b",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 128,
+      "description": "Exact float comparison: sum(1 for value in loss_differences if value == 0.0)",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 146,
+      "description": "P-value without correction: \"window_p_value\": test.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 148,
+      "description": "P-value without correction: \"window_randomization_p_value\": randomization.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 149,
+      "description": "P-value without correction: \"p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 159,
+      "description": "P-value without correction: \"window_p_value_ar1\": ar1_test.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 511,
+      "description": "Exact float comparison: if scale == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 609,
+      "description": "Exact float comparison: if value != 0.0 and result == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1125,
+      "description": "P-value without correction: p_value = 1.0",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1135,
+      "description": "P-value without correction: p_value = min(1.0, 2.0 * tail)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1147,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1150,
+      "description": "P-value without correction: n > 0 and p_value <= alpha_value",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1191,
+      "description": "P-value without correction: - ``max_leave_one_out_p_value``\uff1a\u5220\u9664\u4efb\u4e00\u79cd\u5b50\u540e\u7684\u6700\u5927 p\uff1b",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1233,
+      "description": "P-value without correction: base_p = base_test.get(\"p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1237,
+      "description": "P-value without correction: \"reason\": \"no_p_value\",",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1264,
+      "description": "P-value without correction: reduced_p = reduced_test.get(\"p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1271,
+      "description": "P-value without correction: \"p_value\": reduced_p,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1279,
+      "description": "P-value without correction: float(entry[\"p_value\"])",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1281,
+      "description": "P-value without correction: if entry.get(\"p_value\") is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1310,
+      "description": "P-value without correction: min_deletions_p_value: Optional[float] = None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1334,
+      "description": "P-value without correction: reduced_p = reduced_test.get(\"p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1346,
+      "description": "P-value without correction: min_deletions_p_value = float(reduced_p)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1398,
+      "description": "P-value without correction: \"max_leave_one_out_p_value\": max_loo_p,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1404,
+      "description": "P-value without correction: \"min_seed_deletions_p_value\": min_deletions_p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 7,
+      "description": "P-value without correction: from .part_023_factorial_helpers import _two_sided_t_p_value",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 104,
+      "description": "P-value without correction: # \u4e0d\u80fd\u62ff max_leave_one_out_p_value\uff08\u5355\u5220\u6700\u5927\u503c\uff09",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 106,
+      "description": "P-value without correction: \"fragility_index_p_value\": fragility.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 107,
+      "description": "P-value without correction: \"min_seed_deletions_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 112,
+      "description": "P-value without correction: \"sign_test_p_value\": (",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 114,
+      "description": "P-value without correction: \"p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 117,
+      "description": "P-value without correction: \"max_leave_one_out_p_value\": fragility.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 118,
+      "description": "P-value without correction: \"max_leave_one_out_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 232,
+      "description": "P-value without correction: f\"p={float(entry['fragility_index_p_value']):.4f}\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 234,
+      "description": "P-value without correction: entry.get(\"fragility_index_p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_025_statistics.py",
+      "line": 396,
+      "description": "Exact float comparison: if se_squared == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_025_statistics.py",
+      "line": 397,
+      "description": "Exact float comparison: if delta == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 402,
+      "description": "P-value without correction: \"p_value\": 1.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 411,
+      "description": "P-value without correction: \"p_value\": 0.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 460,
+      "description": "P-value without correction: \"p_value\": _two_sided_t_p_value(abs(t), df),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 505,
+      "description": "P-value without correction: p_high = _two_sided_t_p_value(high, df_value)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 522,
+      "description": "P-value without correction: p_mid = _two_sided_t_p_value(mid, df_value)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 622,
+      "description": "P-value without correction: and _finite_float(item.get(\"p_value\")) is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_025_statistics.py",
+      "line": 883,
+      "description": "Exact float comparison: if y == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_025_statistics.py",
+      "line": 1054,
+      "description": "Exact float comparison: if effect_value == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_025_statistics.py",
+      "line": 1180,
+      "description": "Exact float comparison: if weight == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 1342,
+      "description": "P-value without correction: two_sided = _two_sided_t_p_value(t, df)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "numerical-stability",
+      "file": "exp/part_025_statistics.py",
+      "line": 1731,
+      "description": "np.log() without epsilon: (0.5 * chi_df - 1.0) * np.log(max(y[positive_y], 1e-10))",
+      "fix": "Use np.log(x + eps)"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 2504,
+      "description": "P-value without correction: p_value = _finite_probability(contrast.get(\"p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 2520,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 2548,
+      "description": "P-value without correction: p_value = _finite_probability(effect.get(\"p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 2557,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_025_statistics.py",
+      "line": 2889,
+      "description": "Division by len() without zero-check: math.sqrt(sum(window_variances) / len(window_variances))",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_025_statistics.py",
+      "line": 2937,
+      "description": "Exact float comparison: or (subset_mean == 0.0 and full_mean == 0.0)",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 3126,
+      "description": "P-value without correction: p_value = _finite_float(test.get(\"p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 3150,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 3152,
+      "description": "P-value without correction: p_value is not None and p_value <= _SIGNIFICANCE_LEVEL",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 3711,
+      "description": "P-value without correction: p = np.array(p_values, dtype=float)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 3798,
+      "description": "P-value without correction: \"\"\"Paired t-test returning (t_stat, p_value).\"\"\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 3803,
+      "description": "P-value without correction: p_value = result.get(\"p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_025_statistics.py",
+      "line": 3804,
+      "description": "P-value without correction: return float(t_stat) if t_stat is not None else 0.0, float(p_value) if p_value is not None else 1.0",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_026_equivalence.py",
+      "line": 30,
+      "description": "Exact float comparison: if noncentrality == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_026_equivalence.py",
+      "line": 42,
+      "description": "Exact float comparison: if value == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_026_equivalence.py",
+      "line": 83,
+      "description": "Exact float comparison: if weight == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_026_equivalence.py",
+      "line": 93,
+      "description": "Exact float comparison: if weight == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 153,
+      "description": "P-value without correction: \"tost_p_value\": 0.0 if equivalent else 1.0,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 167,
+      "description": "P-value without correction: # _two_sided_t_p_value(t, df) returns P(|T| >= |t|).",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 170,
+      "description": "P-value without correction: two_sided = _two_sided_t_p_value(t_lower, df_value)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 184,
+      "description": "P-value without correction: \"tost_p_value\": max(p_lower, p_upper),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_026_equivalence.py",
+      "line": 220,
+      "description": "Exact float comparison: if weight == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_026_equivalence.py",
+      "line": 568,
+      "description": "Exact float comparison: if se_value == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_026_equivalence.py",
+      "line": 569,
+      "description": "Exact float comparison: if delta_value == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 892,
+      "description": "P-value without correction: float(tost[\"tost_p_value\"]) <= _SIGNIFICANCE_LEVEL",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 980,
+      "description": "P-value without correction: numeric = [_finite_probability(p) for p in p_values]",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 982,
+      "description": "P-value without correction: adjusted: List[Optional[float]] = [None] * len(p_values)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 1004,
+      "description": "P-value without correction: p_values: List[Optional[float]],",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 1015,
+      "description": "P-value without correction: numeric = [_finite_probability(p) for p in p_values]",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 1017,
+      "description": "P-value without correction: thresholds: List[Optional[float]] = [None] * len(p_values)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 1040,
+      "description": "P-value without correction: numeric = [_finite_probability(p) for p in p_values]",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_026_equivalence.py",
+      "line": 1042,
+      "description": "P-value without correction: adjusted: List[Optional[float]] = [None] * len(p_values)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 523,
+      "description": "P-value without correction: if randomization.get(\"p_value\") is not None:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 525,
+      "description": "P-value without correction: result[\"randomization_p_value\"] = randomization.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 526,
+      "description": "P-value without correction: \"p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 570,
+      "description": "P-value without correction: if wilcoxon.get(\"p_value\") is not None:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 571,
+      "description": "P-value without correction: result[\"wilcoxon_p_value\"] = wilcoxon.get(\"p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 640,
+      "description": "P-value without correction: \"p_value\": paired_result.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 641,
+      "description": "P-value without correction: \"randomization_p_value\": randomization.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_027_aggregation.py",
+      "line": 642,
+      "description": "P-value without correction: \"p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_027_aggregation.py",
+      "line": 933,
+      "description": "Exact float comparison: if scale == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_028_contrasts.py",
+      "line": 117,
+      "description": "Exact float comparison: elif ratio == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 238,
+      "description": "P-value without correction: - ``tost_p_value_holm`` / ``tost_p_value_bh`` \u4e0e",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 248,
+      "description": "P-value without correction: p_values: List[float] = []",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 252,
+      "description": "P-value without correction: p_value = _finite_probability(contrast.get(\"p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 281,
+      "description": "P-value without correction: contrast[\"p_value_holm\"] = holm_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 282,
+      "description": "P-value without correction: contrast[\"p_value_bh\"] = bh_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 387,
+      "description": "P-value without correction: contrast[\"randomization_p_value_holm\"] = holm_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 388,
+      "description": "P-value without correction: contrast[\"randomization_p_value_bh\"] = bh_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 391,
+      "description": "P-value without correction: float(contrast[\"randomization_p_value\"])",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 437,
+      "description": "P-value without correction: contrast[\"tost_p_value_holm\"] = holm_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 438,
+      "description": "P-value without correction: contrast[\"tost_p_value_bh\"] = bh_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 571,
+      "description": "P-value without correction: p_values: List[float] = []",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 581,
+      "description": "P-value without correction: p_value = 1.0",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 588,
+      "description": "P-value without correction: p_value = max(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1025,
+      "description": "P-value without correction: test_p_value = _finite_float(test.get(\"p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1027,
+      "description": "P-value without correction: test_p_value is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1028,
+      "description": "P-value without correction: and test_p_value <= _SIGNIFICANCE_LEVEL",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1078,
+      "description": "P-value without correction: \"wilcoxon_p_value\": test.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1080,
+      "description": "P-value without correction: \"wilcoxon_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1113,
+      "description": "P-value without correction: \"p_value\": test.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1114,
+      "description": "P-value without correction: \"randomization_p_value\": test.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1115,
+      "description": "P-value without correction: \"randomization_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1404,
+      "description": "P-value without correction: \"p_value\": result.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1405,
+      "description": "P-value without correction: \"randomization_p_value\": randomization.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1406,
+      "description": "P-value without correction: \"p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1424,
+      "description": "P-value without correction: \"wilcoxon_p_value\": wilcoxon.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1468,
+      "description": "Exact float comparison: if scale == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1483,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_029_ablation.py",
+      "line": 169,
+      "description": "Exact float comparison: level = \"off\" if balance == 0.0 else \"on\"",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 356,
+      "description": "P-value without correction: \"p_value\": result.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 357,
+      "description": "P-value without correction: \"randomization_p_value\": result.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 358,
+      "description": "P-value without correction: \"randomization_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 381,
+      "description": "P-value without correction: \"wilcoxon_p_value\": result.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 382,
+      "description": "P-value without correction: \"wilcoxon_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 555,
+      "description": "P-value without correction: if effect.get(\"p_value\") is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 572,
+      "description": "P-value without correction: float(effect[\"p_value\"]) <= _SIGNIFICANCE_LEVEL",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 635,
+      "description": "P-value without correction: item[\"randomization_p_value_holm\"] = (",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 668,
+      "description": "P-value without correction: float(item[\"tost_p_value\"])",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 676,
+      "description": "P-value without correction: item[\"tost_p_value_holm\"] = holm_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 677,
+      "description": "P-value without correction: item[\"tost_p_value_bh\"] = bh_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_029_ablation.py",
+      "line": 1614,
+      "description": "P-value without correction: \"p_value_holm\": effect.get(\"p_value_holm\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 285,
+      "description": "P-value without correction: p_values = [",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 286,
+      "description": "P-value without correction: entry.get(\"window_p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 289,
+      "description": "P-value without correction: and isinstance(entry.get(\"window_p_value\"), (int, float))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 291,
+      "description": "P-value without correction: if p_values:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 296,
+      "description": "P-value without correction: for value in p_values",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 299,
+      "description": "P-value without correction: ar1_p_values = []",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 305,
+      "description": "P-value without correction: value = entry.get(\"window_p_value_ar1\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 307,
+      "description": "P-value without correction: ar1_p_values.append(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 311,
+      "description": "P-value without correction: ar1_p_values.append(\"\u6709\u6548\u7a97\u53e3\u4e0d\u8db3\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 312,
+      "description": "P-value without correction: if ar1_p_values:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 314,
+      "description": "P-value without correction: \"AR(1) \u6821\u6b63 p: \" + \", \".join(ar1_p_values)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 391,
+      "description": "P-value without correction: p_value = contrast.get(\"p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 392,
+      "description": "P-value without correction: p_holm = contrast.get(\"p_value_holm\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 408,
+      "description": "P-value without correction: p_value_number = _finite_float(p_value)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 409,
+      "description": "P-value without correction: if p_value is None:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 412,
+      "description": "P-value without correction: p_text = f\"p={_format_finite(p_value)}\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 418,
+      "description": "P-value without correction: and p_value_number is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 419,
+      "description": "P-value without correction: and abs(p_holm_number - p_value_number) > 1e-9",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 423,
+      "description": "P-value without correction: \"randomization_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 427,
+      "description": "P-value without correction: \"randomization_p_value_holm\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 499,
+      "description": "P-value without correction: partial_p = partial.get(\"p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 592,
+      "description": "P-value without correction: contrast.get(\"randomization_p_value\") is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 622,
+      "description": "P-value without correction: \"min_seed_deletions_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 659,
+      "description": "P-value without correction: f\"{_format_finite(sign_test.get('p_value'))}\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 660,
+      "description": "P-value without correction: if isinstance(sign_test.get(\"p_value\"), (int, float))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 692,
+      "description": "P-value without correction: tost_holm = contrast.get(\"tost_p_value_holm\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 1026,
+      "description": "P-value without correction: p_value = _finite_float(result.get(\"p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 1028,
+      "description": "P-value without correction: p_value is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 1029,
+      "description": "P-value without correction: and p_value <= _SIGNIFICANCE_LEVEL",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 1126,
+      "description": "P-value without correction: \"wilcoxon_p_value\": result.get(\"wilcoxon_p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 1146,
+      "description": "P-value without correction: \"p_value\": result.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 1147,
+      "description": "P-value without correction: \"randomization_p_value\": result.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_030_factorial.py",
+      "line": 1148,
+      "description": "P-value without correction: \"randomization_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_031_ablation_coverage.py",
+      "line": 140,
+      "description": "Exact float comparison: cell_key = (mode, \"off\" if balance == 0.0 else \"on\")",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 361,
+      "description": "P-value without correction: \"p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 376,
+      "description": "P-value without correction: for key in (\"p_value\", \"se\", \"df\"):",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 380,
+      "description": "P-value without correction: p_value = ngram_comparison[\"p_value\"]",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 383,
+      "description": "P-value without correction: if isinstance(p_value, (int, float)):",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 385,
+      "description": "P-value without correction: float(p_value) <= _SIGNIFICANCE_LEVEL",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 444,
+      "description": "P-value without correction: f\"{float(ngram_comparison['p_value']):.3f}\uff09\uff1a\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 451,
+      "description": "P-value without correction: f\"{float(ngram_comparison['p_value']):.3f}\uff09\uff1a\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_033_preregistration_core.py",
+      "line": 47,
+      "description": "Possible data leakage: \"clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_034_preregistration_schema.py",
+      "line": 862,
+      "description": "Possible data leakage: \"data.cleaning.clean_train_against_test \u4e0e \"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_034_preregistration_schema.py",
+      "line": 969,
+      "description": "Possible data leakage: \"\u5fc5\u987b\u662f\u65e0\u91cd\u590d\u7684 train/val/test \u5217\u8868\u4e14\u5305\u542b train\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 67,
+      "description": "Possible data leakage: # \u5b9e\u9645 train/val/test \u5b57\u8282\uff0c\u7ed5\u8fc7\u6570\u636e\u534f\u8bae\u6838\u5bf9\u3002",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 116,
+      "description": "Possible data leakage: \"clean_train_against_test \u4e0e \"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 128,
+      "description": "Possible data leakage: \"clean_train_against_test/\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 833,
+      "description": "P-value without correction: \"p_value_holm\": contrast.get(\"p_value_holm\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 929,
+      "description": "P-value without correction: p_value_margin = _t_cdf(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 932,
+      "description": "P-value without correction: if p_value_margin is not None:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 933,
+      "description": "P-value without correction: min_effect_p_value = (",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 934,
+      "description": "P-value without correction: 1.0 - float(p_value_margin)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 937,
+      "description": "P-value without correction: min_effect_p_value",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 956,
+      "description": "P-value without correction: \"p_value\": min_effect_p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 997,
+      "description": "P-value without correction: \"p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 1072,
+      "description": "P-value without correction: f\"{entry['p_value_holm']}\uff09\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 1093,
+      "description": "P-value without correction: f\"p={test_info.get('p_value')}\uff0c\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 1636,
+      "description": "Possible data leakage: protocol.get(\"clean_train_against_test\", False)",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 1646,
+      "description": "Possible data leakage: \"cleaning.clean_train_against_test\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 847,
+      "description": "P-value without correction: p_holm = effect.get(\"p_value_holm\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 850,
+      "description": "P-value without correction: elif effect.get(\"p_value\") is not None:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 851,
+      "description": "P-value without correction: p_text = f\"p={_format_finite(effect.get('p_value'))}\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 944,
+      "description": "P-value without correction: tost_holm = effect.get(\"tost_p_value_holm\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 995,
+      "description": "P-value without correction: ) and effect.get(\"p_value\") is not None:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 1813,
+      "description": "P-value without correction: tost_p_value = contrast.get(\"tost_p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 1814,
+      "description": "P-value without correction: if isinstance(tost_p_value, (int, float)) and tost_p_value > alpha:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 1860,
+      "description": "P-value without correction: \"tost_p_value\": c.get(\"tost_p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2017,
+      "description": "P-value without correction: contrast.get(\"p_value_holm\"), '.3g'",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2238,
+      "description": "P-value without correction: \"p_value\",",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2239,
+      "description": "P-value without correction: \"p_value_holm\",",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2240,
+      "description": "P-value without correction: \"p_value_bh\",",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2243,
+      "description": "P-value without correction: \"randomization_p_value\",",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2244,
+      "description": "P-value without correction: \"wilcoxon_p_value\",",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2266,
+      "description": "P-value without correction: \"tost_p_value\",",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2395,
+      "description": "P-value without correction: \"p_value\": contrast.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2396,
+      "description": "P-value without correction: \"p_value_holm\": contrast.get(\"p_value_holm\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2397,
+      "description": "P-value without correction: \"p_value_bh\": contrast.get(\"p_value_bh\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2400,
+      "description": "P-value without correction: \"randomization_p_value\": contrast.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2401,
+      "description": "P-value without correction: \"randomization_p_value\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2403,
+      "description": "P-value without correction: \"wilcoxon_p_value\": contrast.get(\"wilcoxon_p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_036_checks.py",
+      "line": 2437,
+      "description": "P-value without correction: \"tost_p_value\": contrast.get(\"tost_p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_037_environment_probe.py",
+      "line": 99,
+      "description": "Exact float comparison: if finite_value == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_037_environment_probe.py",
+      "line": 108,
+      "description": "Exact float comparison: if squared == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_040_run_audit.py",
+      "line": 272,
+      "description": "Possible data leakage: for name in (\"train\", \"val\", \"test\")",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_043_order_sweep.py",
+      "line": 520,
+      "description": "Exact float comparison: if ratio == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_043_order_sweep.py",
+      "line": 588,
+      "description": "Exact float comparison: if x == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_043_order_sweep.py",
+      "line": 1081,
+      "description": "Possible data leakage: \"clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_043_order_sweep.py",
+      "line": 1306,
+      "description": "Possible data leakage: \"clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_044_pilot_power.py",
+      "line": 1360,
+      "description": "Possible data leakage: train_fraction = max(0.0, 1.0 - val_fraction - test_fraction)",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1120,
+      "description": "P-value without correction: p_value = None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1126,
+      "description": "P-value without correction: p_value = _two_sided_t_p_value(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1137,
+      "description": "P-value without correction: + (\"NA\" if p_value is None else f\"{p_value:.3f}\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1158,
+      "description": "P-value without correction: mode_p = _two_sided_t_p_value(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1175,
+      "description": "P-value without correction: \"p_value\": mode_p,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1193,
+      "description": "P-value without correction: \"detrended_p_value\": None,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1219,
+      "description": "P-value without correction: \"detrended_p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_046_baseline_tuning.py",
+      "line": 373,
+      "description": "P-value without correction: \"p_value\": paired_test.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_046_baseline_tuning.py",
+      "line": 382,
+      "description": "P-value without correction: paired_test.get(\"p_value\") is not None",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_046_baseline_tuning.py",
+      "line": 383,
+      "description": "P-value without correction: and float(paired_test[\"p_value\"])",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_049_data_plan.py",
+      "line": 393,
+      "description": "Possible data leakage: \"\u6ca1\u6709\u663e\u5f0f\u7fa4\u7ec4\u8fb9\u754c\u65f6\u65e0\u6cd5\u53ea\u6e05\u6d17 train \u800c\u4e0d\u6539\u52a8 val/test\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_049_data_plan.py",
+      "line": 406,
+      "description": "Possible data leakage: \"\u8fd1\u91cd\u590d\u6309\u7fa4\u7ec4\u5b9a\u4e49\uff0c\u6ca1\u6709\u663e\u5f0f\u7fa4\u7ec4\u8fb9\u754c\u65f6\u65e0\u6cd5\u53ea\u6e05\u6d17 train \u800c\u4e0d\u6539\u52a8 val/test\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_049_data_plan.py",
+      "line": 433,
+      "description": "Possible data leakage: if args.clean_train_against_test and (",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_049_data_plan.py",
+      "line": 441,
+      "description": "Possible data leakage: \"--clean-train-against-test \u9700\u8981\u4e0e --deduplicate-train-groups\u3001\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_049_data_plan.py",
+      "line": 448,
+      "description": "Possible data leakage: \"\u6ca1\u6709\u663e\u5f0f\u7fa4\u7ec4\u8fb9\u754c\u65f6\u65e0\u6cd5\u53ea\u6e05\u6d17 train \u800c\u4e0d\u6539\u52a8 val/test\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_049_data_plan.py",
+      "line": 462,
+      "description": "Possible data leakage: \"\u6ca1\u6709\u663e\u5f0f\u7fa4\u7ec4\u8fb9\u754c\u65f6\u65e0\u6cd5\u53ea\u6e05\u6d17 train \u800c\u4e0d\u6539\u52a8 val/test\"",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_049_data_plan.py",
+      "line": 973,
+      "description": "Possible data leakage: \"field\": \"data.cleaning.clean_train_against_test\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "low",
+      "category": "numerical-stability",
+      "file": "exp/part_050_meta.py",
+      "line": 45,
+      "description": "Exact float comparison: if value == 0.0:",
+      "fix": "Use np.isclose()"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_050_meta.py",
+      "line": 58,
+      "description": "P-value without correction: p_value = total * math.exp(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_050_meta.py",
+      "line": 61,
+      "description": "P-value without correction: return max(0.0, min(1.0, 1.0 - p_value))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_050_meta.py",
+      "line": 272,
+      "description": "P-value without correction: q_p_value = _meta_chi_square_sf(q_value, df)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_050_meta.py",
+      "line": 321,
+      "description": "P-value without correction: \"p_value_two_sided\": pooled_p_two_sided,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_050_meta.py",
+      "line": 328,
+      "description": "P-value without correction: \"p_value\": q_p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_050_meta.py",
+      "line": 427,
+      "description": "P-value without correction: f\"(df={heterogeneity.get('df')}, p={_format_finite(heterogeneity.get('p_value'), '.4f')}), \"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 200,
+      "description": "P-value without correction: \"p_value\": contrast.get(\"p_value\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 201,
+      "description": "P-value without correction: \"p_value_holm\": contrast.get(\"p_value_holm\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 209,
+      "description": "P-value without correction: \"randomization_p_value_holm\": contrast.get(",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 210,
+      "description": "P-value without correction: \"randomization_p_value_holm\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 216,
+      "description": "P-value without correction: \"tost_p_value_holm\": contrast.get(\"tost_p_value_holm\"),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 238,
+      "description": "P-value without correction: \"max_leave_one_out_p_value\": (",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 239,
+      "description": "P-value without correction: fragility.get(\"max_leave_one_out_p_value\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 306,
+      "description": "P-value without correction: f\"- \u663e\u8457\u6027\uff1ap={_format_finite(significance.get('p_value'))}\uff0c\"",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 96,
+      "description": "Division by len() without zero-check: sum(permuted[i]) / len(permuted[i]) -",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 97,
+      "description": "Division by len() without zero-check: sum(permuted[j]) / len(permuted[j])",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 107,
+      "description": "P-value without correction: p_value = (k_ge + 1) / (n_null + 1) if n_null > 0 else 1.0",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 116,
+      "description": "Division by len() without zero-check: sum((x - sum(null_distribution) / len(null_distribution)) ** 2",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 117,
+      "description": "Division by len() without zero-check: for x in null_distribution) / len(null_distribution)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 121,
+      "description": "P-value without correction: \"p_value\": p_value,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 189,
+      "description": "Division by len() without zero-check: baseline_mean = sum(baseline_values) / len(baseline_values)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 190,
+      "description": "Division by len() without zero-check: shuffle_mean = sum(results) / len(results)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 261,
+      "description": "Division by len() without zero-check: mean_val = sum(results) / len(results)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 397,
+      "description": "P-value without correction: p_val = result.get(\"p_value\", 1.0)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 431,
+      "description": "P-value without correction: exp_values = [_finite_float(r.get(metric)) for r in experimental_rows if _finite_float(r.get(metric)) is not None]",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 434,
+      "description": "P-value without correction: if len(exp_values) < 2 or len(null_values) < 2:",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 438,
+      "description": "Division by len() without zero-check: exp_mean = sum(exp_values) / len(exp_values)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 438,
+      "description": "P-value without correction: exp_mean = sum(exp_values) / len(exp_values)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 439,
+      "description": "Division by len() without zero-check: null_mean = sum(null_values) / len(null_values)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 442,
+      "description": "P-value without correction: t_stat, p_val = welch_t_test(exp_values, null_values)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 443,
+      "description": "P-value without correction: d = cohens_d(exp_values, null_values)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 451,
+      "description": "P-value without correction: \"p_value\": p_val,",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 511,
+      "description": "P-value without correction: print(f\"  p-value: {result.get('p_value'):.4f}\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 131,
+      "description": "Division by len() without zero-check: mean_val = sum(seed_results) / len(seed_results)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 312,
+      "description": "Division by len() without zero-check: mean_val = sum(seed_results) / len(seed_results)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 475,
+      "description": "Possible data leakage: \"For each fold i: use fold i as test, i+1 as val, rest as train\",",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 368,
+      "description": "Division by len() without zero-check: level: sum(vals) / len(vals)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 391,
+      "description": "Division by len() without zero-check: mode_marginal = {l: sum(v)/len(v) for l, v in mode_means.items()}",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "code-quality",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 157,
+      "description": "Bare except: except Exception:",
+      "fix": "Log exception"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 352,
+      "description": "Division by len() without zero-check: mean_effect = sum(effect_vals) / len(effect_vals)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 353,
+      "description": "Division by len() without zero-check: var_effect = sum((e - mean_effect) ** 2 for e in effect_vals) / len(effect_vals)",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 303,
+      "description": "P-value without correction: p_val = _finite_float(effect.get(\"p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 373,
+      "description": "P-value without correction: _finite_float(tost.get(\"tost_p_value\"))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 382,
+      "description": "P-value without correction: entry[\"tost_p_value\"] = tost_p",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 462,
+      "description": "P-value without correction: # p_value_holm\uff08\u4e0d\u5b58\u5728\u88f8 p_value \u952e\uff09\u3002",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 464,
+      "description": "P-value without correction: entry.get(\"p_value_holm\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_061_data_methodology.py",
+      "line": 164,
+      "description": "P-value without correction: p_value = (1 + exceed) / (1 + count)",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_061_data_methodology.py",
+      "line": 176,
+      "description": "P-value without correction: \"p_value\": round(p_value, 6),",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/part_061_data_methodology.py",
+      "line": 273,
+      "description": "Possible data leakage: \u5bf9\u6bcf\u4e2a\u89c2\u6d4b\u914d\u5bf9\uff08\u9ed8\u8ba4 train\u2194val\uff1b\u89e3\u5c01\u540e\u542b test \u7684\u914d\u5bf9\uff09\uff0c",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "exp/part_061_data_methodology.py",
+      "line": 673,
+      "description": "Division by len() without zero-check: \"mean\": round(total / len(ordered), 1),",
+      "fix": "Add guard"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 188,
+      "description": "P-value without correction: p_holm = check.get('p_value_holm')",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 405,
+      "description": "P-value without correction: assumption_reasons.append(f\"\u4e24\u81c2\u65b9\u5dee\u6bd4={_format_finite(assumption_variance.get('variance_ratio'), '.1f')}\uff08F \u68c0\u9a8c p={_format_finite(assumption_variance.get('p_value'), '.3f')}\uff09\uff1b\u5408\u5e76\u6807\u51c6\u5dee\u53e3\u5f84\u7684 hedges_g \u89e3\u8bfb\u53d7\u5f71\u54cd\uff08Welch \u68c0\u9a8c\u672c\u8eab\u4e0d\u53d7\u5f71\u54cd\uff09\")",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 406,
+      "description": "P-value without correction: assumption_t_p = _finite_float(assumption_entry.get('p_value'))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 407,
+      "description": "P-value without correction: assumption_w_p = _finite_float(assumption_entry.get('wilcoxon_p_value'))",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 441,
+      "description": "P-value without correction: deleted_p = entry.get('fragility_index_p_value')",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 495,
+      "description": "P-value without correction: equivalence_entries.append({'family': family, 'baseline': contrast.get('baseline'), 'variant': contrast.get('variant'), 'delta': contrast.get('delta'), 'significant': bool(contrast.get('significant')), 'mde_80': contrast.get('mde_80'), 'mde_80_relative': contrast.get('mde_80_relative'), 'power_at_effect': contrast.get('power_at_effect'), 'seeds_to_detect': contrast.get('seeds_to_detect'), 'n_pairs': contrast.get('n_pairs'), 'equivalence_margin_abs': contrast.get('equivalence_margin_abs'), 'tost_p_value': contrast.get('tost_p_value'), 'tost_p_value_holm': contrast.get('tost_p_value_holm'), 'equivalent_raw': contrast.get('equivalent_raw'), 'equivalent': contrast.get('equivalent'), 'equivalence_margin_needed': contrast.get('equivalence_margin_needed'), 'equivalence_margin_needed_relative': contrast.get('equivalence_margin_needed_relative'), 'equivalence_blocker': contrast.get('equivalence_blocker'), 'equivalence_seeds_to_achieve': contrast.get('equivalence_seeds_to_achieve')})",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 513,
+      "description": "P-value without correction: holm = entry.get('tost_p_value_holm')",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 728,
+      "description": "P-value without correction: if any((effect.get('tost_p_value_holm') is not None for effect in factorial['effects'])):",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 774,
+      "description": "P-value without correction: p_text = _format_finite(contrast.get('p_value_holm'), '.3g')",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 858,
+      "description": "P-value without correction: p_value = order_audit.get('detrended_p_value')",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 860,
+      "description": "P-value without correction: p_text = f'''{_format_finite(p_value, '.3f')}''' if isinstance(p_value, (int, float)) else 'NA'",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 962,
+      "description": "P-value without correction: print(f'''    {hierarchy_entry.get('label')}: p={_format_finite(hierarchy_entry.get('p_value'), '.3g')}\uff0c{method} \u6821\u6b63 p={adjusted_text}{marker}''')",
+      "fix": "Apply correction"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 316,
+      "description": "Interpolation without method specified: print(f'''  {str(item.get('run'))[:36]:<37} mode={str(item.get('mode')):<10} loss={_format_finite(item.get('value'))}{ratio_text} [{item['interpolation']}]''')",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 329,
+      "description": "Interpolation without method specified: print(f'''  {str(item.get('run'))[:36]:<37} mode={str(item.get('mode')):<10} loss={_format_finite(item.get('value'))}{ratio_text} [{item['interpolation']}]''')",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 335,
+      "description": "Interpolation without method specified: print(f'''  {str(item.get('run'))[:36]:<37} mode={str(item.get('mode')):<10} value={_format_finite(item.get('value'))} [{item['interpolation']}]''')",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "methodology",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 351,
+      "description": "Interpolation without method specified: print(f'''  {str(item.get('run'))[:36]:<37} mode={str(item.get('mode')):<10} mean_loss={_format_finite(item.get('value'))}{coverage_text} [start={item['start_interpolation']}, end={item['end_interpolation']}]''')",
+      "fix": "Specify interpolation method"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 24,
+      "description": "Seed config without default: if key == 'seed':",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 37,
+      "description": "Seed config without default: randomness = same_seed_randomness_check(rows)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 60,
+      "description": "Seed config without default: duplicate_seed_cells = [{'cell': aggregate['label'], 'n_runs': aggregate['n_runs'], 'duplicate_seeds': aggregate['duplicate_seeds']} for aggregate in aggregates if aggregate.get('duplicate_seeds')]",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 64,
+      "description": "Seed config without default: tuning_seed_overlap = tuning_seed_overlap_report(rows)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 147,
+      "description": "Seed config without default: print(f'''  [excluded] {item['run']}\uff08mode={item['mode']}, seed={item['seed']}\uff09 curve={item['curve_status']} nonfinite={item['nonfinite_events']} stop={item['numerical_stop']} polluted={item['numerical_polluted']} prior_stop={item['prior_numerical_stop']}''')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 227,
+      "description": "Seed config without default: seeds = int(aggregate.get('effective_seed_count', runs) or runs)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 228,
+      "description": "Seed config without default: return str(runs) if seeds == runs else f'{runs}({seeds})'",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 240,
+      "description": "Seed config without default: details = '; '.join((f'''{cell['cell']}\uff08\u79cd\u5b50 ''' + ', '.join((str(seed) for seed in cell['duplicate_seeds'])) + f''' \u5404\u51fa\u73b0\u591a\u6b21\uff0c\u5171 {cell['n_runs']} \u4e2a\u8fd0\u884c\uff09''' for cell in duplicate_seed_cells))",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 527,
+      "description": "Seed config without default: seeds_needed = entry.get('seeds_to_detect')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 528,
+      "description": "Seed config without default: seeds_text = ''",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 529,
+      "description": "Seed config without default: current_seeds = _current_seed_count(entry)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 531,
+      "description": "Seed config without default: seeds_text = f'\uff1b\u68c0\u51fa\u8be5\u6548\u5e94\u7ea6\u9700 {seeds_needed} \u4e2a\u79cd\u5b50\uff08\u5f53\u524d {_format_seed_count(current_seeds)} \u4e2a\uff09'",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 537,
+      "description": "Seed config without default: seeds_to_achieve = entry.get('equivalence_seeds_to_achieve')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 539,
+      "description": "Seed config without default: needed_text += f'\uff0c\u6216\u5728\u5f53\u524d\u79cd\u5b50\u6ce2\u52a8\u4e0b\u7ea6\u9700 {seeds_to_achieve} \u4e2a\u79cd\u5b50'",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 628,
+      "description": "Seed config without default: seeds_text = ', '.join((str(seed) for seed in entry['common_seeds']))",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 633,
+      "description": "Seed config without default: global_alignment = coverage.get('global_seed_alignment')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 635,
+      "description": "Seed config without default: seeds_text = ', '.join((str(seed) for seed in global_alignment.get('common_seeds', [])))",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 682,
+      "description": "Seed config without default: global_alignment_info = coverage.get('global_seed_alignment')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 683,
+      "description": "Seed config without default: global_seed_ok = bool(isinstance(global_alignment_info, dict) and global_alignment_info.get('applicable') and global_alignment_info.get('aligned'))",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 851,
+      "description": "Seed config without default: aggregate['eval_window_runs'] = [{'seed': entry.get('seed'), 'run': entry.get('run'), 'n_windows': entry.get('payload', {}).get('n_windows') if isinstance(entry.get('payload'), dict) else None, 'split': entry.get('payload', {}).get('split') if isinstance(entry.get('payload'), dict) else None} for entry in payloads if isinstance(entry, dict)]",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 41,
+      "description": "Possible data leakage: parser.add_argument('--drop-train-near-duplicate-groups', action='store_true', help='\u8bad\u7ec3\u96c6\u8fd1\u91cd\u590d\u6e05\u6d17\uff08\u9700\u8981 --group-separator\uff09\uff1a\u6309\u5b57\u8282 k-shingle \u96c6\u5408\u7684 Jaccard \u76f8\u4f3c\u5ea6\uff0c\u628a\u4e0e val \uff08\u9ed8\u8ba4\uff1b\u663e\u5f0f --clean-train-against-test \u65f6\u542b test\uff09\u6216\u66f4\u65e9 train \u7fa4\u7ec4\u76f8\u4f3c\u5ea6\u8fbe\u5230\u9608\u503c\u7684\u8bad\u7ec3\u7fa4\u7ec4\u6574\u7ec4\u5254\u9664\uff1b\u7cbe\u786e\u7fa4\u7ec4\u6307\u7eb9\u4e0e\u5185\u5bb9\u5b9a\u4e49\u5206\u5757\u6293\u4e0d\u5230\u7684\u6539\u5199/\u8f6c\u8f7d/\u8f7b\u5fae\u7f16\u8f91\u91cd\u590d\u4f1a\u88ab\u8fd9\u6761\u5185\u5bb9\u7ea7\u89c4\u5219\u53d1\u73b0\u3002val/test \u7684\u5b57\u8282\u3001\u5207\u5206\u4f4d\u7f6e\u4e0e\u6307\u7eb9\u5b8c\u5168\u4e0d\u53d8')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 42,
+      "description": "Possible data leakage: parser.add_argument('--near-duplicate-audit', action='store_true', help='\u53ea\u8bfb\u8fd1\u91cd\u590d\u5ba1\u8ba1\uff08\u9700\u8981 --group-separator\uff09\uff1a\u4e0d\u5220\u9664\u4efb\u4f55\u6570\u636e\u3002data_audit.near_duplicates \u62a5\u544a\u4e0e val\uff08\u89e3\u5c01\u65f6\u542b test\uff09\u6216\u66f4\u65e9 train \u8fd1\u4f3c\u7684\u8bad\u7ec3\u7fa4\u7ec4\uff1bdata_audit.evaluation_near_duplicates \u53e6\u62a5\u544a val/test \u5185\u90e8\u4e0e val\u2194test \u7684\u8fd1\u91cd\u590d\u8bc4\u4f30\u7fa4\u7ec4\u3001\u72ec\u7acb\u7c07\u6570\u4e0e\u6709\u6548\u7fa4\u7ec4\u6570\uff0c\u7528\u4e8e\u5224\u65ad bootstrap/\u9009\u578b\u7684\u6709\u6548\u6837\u672c\u662f\u5426\u88ab\u8fd1\u91cd\u590d\u5185\u5bb9\u865a\u589e\u3002\u4e24\u5904\u90fd\u7ed9\u51fa\u6700\u4f73\u5339\u914d\u4f4d\u7f6e\u3001Jaccard \u503c\u4e0e\u54c8\u5e0c/\u8349\u56fe\u53e3\u5f84\u3002\u7528\u4e8e\u5148\u770b\u6e05\u91cd\u590d\u7a0b\u5ea6\u518d\u51b3\u5b9a\u662f\u5426\u542f\u7528 --drop-train-near-duplicate-groups')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 45,
+      "description": "Possible data leakage: parser.add_argument('--data-methodology-audit', action='store_true', help='\u6570\u636e\u5904\u7406\u65b9\u6cd5\u8bba\u5ba1\u8ba1\uff08\u53ea\u8bfb\uff0c\u9ed8\u8ba4\u5173\u95ed\uff09\uff1a\u542f\u7528\u5ec9\u4ef7\u7684\u53ea\u8bfb\u8bca\u65ad\u6bb5\u2014\u2014train \u5185\u90e8 K \u5757\u6f02\u79fb\u626b\u63cf\uff08\u9ed8\u8ba4 8 \u5757\uff09\u3001\u7fa4\u7ec4\u957f\u5ea6\u5206\u5e03\u8bca\u65ad\u3001\u8fd1\u91cd\u590d\u9608\u503c\u654f\u611f\u6027\u62ab\u9732\u4e0e\u5305\u542b\u5ea6\u5ba1\u8ba1\uff08\u9700 --group-separator\uff1b\u9ed8\u8ba4\u53ea\u5bf9\u7167 val\uff0c--evaluate-test \u89e3\u5c01\u65f6\u542b test\uff09\uff0c\u5e76\u628a\u5df2\u89e3\u6790\u7684\u65f6\u95f4\u6e05\u5355\u4e0e\u8bed\u6599\u7fa4\u7ec4\u6570\u4ea4\u53c9\u6838\u5bf9\u3002\u5168\u90e8\u8bc1\u636e\u53ea\u8fdb data_audit \u5bf9\u5e94\u6bb5\u4e0e warnings\uff0c\u4e0d\u6539\u53d8\u4efb\u4f55\u786c\u95e8/\u6e05\u6d17\u884c\u4e3a\u3002\u96f6\u5047\u8bbe\u6807\u5b9a\u8ba1\u7b97\u8f83\u91cd\uff0c\u9700\u53e6\u663e\u5f0f --shift-null-permutations')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 46,
+      "description": "Possible data leakage: parser.add_argument('--shift-null-permutations', type=int, default=None, metavar='B', help='\u5206\u5e03\u504f\u79fb\u96f6\u5047\u8bbe\u6807\u5b9a\u7684\u91cd\u5206\u6b21\u6570\uff080 \u6216\u4e0d\u4f20 = \u5173\u95ed\uff09\uff1a\u628a train/val(/test) \u89c2\u6d4b\u6df7\u5408\u540e\u968f\u673a\u91cd\u5206 B \u6b21\uff0c\u7ed9\u51fa\u8bed\u6599\u7279\u5f02\u7684 JS \u96f6\u5206\u5e03\u4e0e p \u503c\uff0c\u4e0e\u56fa\u5b9a\u9608\u503c\u4e92\u4e3a\u8865\u5145\u3002\u4e0a\u9650 512\uff08p \u503c\u5206\u8fa8\u7387 1/(B+1)\uff09\uff1b\u5927\u8bed\u6599\u6df7\u5408\u6c60\u8d85\u4e0a\u9650\u65f6\u6309\u56fa\u5b9a\u79cd\u5b50\u4e0b\u91c7\u6837\u5e76\u62ab\u9732')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 53,
+      "description": "Possible data leakage: parser.add_argument('--clean-train-against-test', action='store_true', help='\u5141\u8bb8\u8bad\u7ec3\u96c6\u53bb\u91cd/\u5171\u4eab\u5757\u6e05\u6d17\u8bfb\u53d6 test \u5185\u5bb9\uff08\u9ed8\u8ba4\u7981\u6b62\uff09\uff1a\u9ed8\u8ba4\u53ea\u5bf9\u7167 val \u4e0e\u66f4\u65e9 train \u7fa4\u7ec4\uff0ctest \u4fdd\u6301\u5c18\u5c01\uff0ctrain/test \u91cd\u590d\u7559\u5230\u89e3\u5c01\u65f6\u7531\u6cc4\u9732\u95e8\u62e6\u622a\uff1b\u663e\u5f0f\u5f00\u542f\u4f1a\u8ba9\u8bad\u7ec3\u6837\u672c\u96c6\u5408\u4f9d\u8d56 test\uff0c\u8be5\u4e8b\u5b9e\u5199\u5165 config.json \u5e76\u53c2\u4e0e\u53d7\u63a7\u534f\u8bae\u6838\u5bf9')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 54,
+      "description": "Possible data leakage: parser.add_argument('--drop-train-corrupt-groups', action='store_true', help='\u8bad\u7ec3\u96c6\u6807\u7b7e\u566a\u58f0\u6e05\u6d17\uff08\u9700\u8981 --group-separator\uff09\uff1a\u53ea\u4ece train \u4e2d\u6574\u7ec4\u5254\u9664\u5305\u542b\u975e\u6cd5 UTF-8 \u6216 NUL \u5b57\u8282\u7684\u7fa4\u7ec4\uff0c\u88ab\u5254\u9664\u7684\u5b57\u8282\u4e0d\u8fdb\u5165\u8bad\u7ec3\u7a97\u53e3\u3001n-gram/\u53c2\u8003\u57fa\u7ebf\u6216\u5206\u5e03\u5ba1\u8ba1\uff1bval/test \u7684\u5b57\u8282\u4e0e\u5207\u5206\u4f4d\u7f6e\u5b8c\u5168\u4e0d\u53d8\u3002\u7528\u4e8e\u5b9e\u9645\u6e05\u6d17\u6807\u7b7e\u566a\u58f0\uff0c\u800c\u4e0d\u53ea\u662f\u62d2\u7edd\u6216\u544a\u8b66')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 55,
+      "description": "Possible data leakage: parser.add_argument('--drop-train-corrupt-bytes', action='store_true', help='\u8bad\u7ec3\u96c6\u6807\u7b7e\u566a\u58f0\u6e05\u6d17\uff08\u65e0 --group-separator \u7684\u8fde\u7eed\u5b57\u8282\u6d41\uff09\uff1a\u53ea\u4ece train \u4e2d\u5254\u9664\u975e\u6cd5 UTF-8 \u4e0e NUL \u5b57\u8282\u672c\u8eab\uff0c\u88ab\u5254\u9664\u7684\u5b57\u8282\u4e0d\u8fdb\u5165\u8bad\u7ec3\u7a97\u53e3\u3001n-gram/\u53c2\u8003\u57fa\u7ebf\u6216\u5206\u5e03\u5ba1\u8ba1\uff1bval/test \u7684\u5b57\u8282\u4e0e\u5207\u5206\u4f4d\u7f6e\u5b8c\u5168\u4e0d\u53d8\u3002\u6709\u7fa4\u7ec4\u8fb9\u754c\u65f6\u8bf7\u6539\u7528 --drop-train-corrupt-groups \u4ee5\u4fdd\u6301\u7fa4\u7ec4\u5b8c\u6574')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 56,
+      "description": "Possible data leakage: parser.add_argument('--drop-train-degenerate-groups', action='store_true', help=f'\u8bad\u7ec3\u96c6\u5f02\u5e38\u503c\u6e05\u6d17\uff08\u9700\u8981 --group-separator\uff09\uff1a\u53ea\u4ece train \u4e2d\u6574\u7ec4\u5254\u9664\u4f4e\u4fe1\u606f/\u9000\u5316\u7fa4\u7ec4\uff08\u957f\u5ea6 >= {_AUDIT_DEGENERATE_GROUP_MIN_BYTES}B \u4e14\u5355\u4e00\u5b57\u8282\u5360\u6bd4 >= {_AUDIT_DEGENERATE_GROUP_TOP_SHARE}\uff09\uff0c\u5982\u586b\u5145/\u91cd\u590d\u5b57\u7b26\u6c61\u67d3\uff1bval/test \u7684\u5b57\u8282\u4e0e\u5207\u5206\u4f4d\u7f6e\u5b8c\u5168\u4e0d\u53d8')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 57,
+      "description": "Possible data leakage: parser.add_argument('--drop-train-degenerate-runs', action='store_true', help=f'\u8bad\u7ec3\u96c6\u5f02\u5e38\u503c\u6e05\u6d17\uff08\u65e0 --group-separator \u7684\u8fde\u7eed\u5b57\u8282\u6d41\uff09\uff1a\u53ea\u4ece train \u4e2d\u5254\u9664\u957f\u5ea6 >= {_AUDIT_DEGENERATE_RUN_MIN_BYTES}B \u7684\u5355\u4e00\u5b57\u8282\u8fde\u7eed\u6bb5\uff08\u586b\u5145/\u91cd\u590d\u5b57\u7b26\u6c61\u67d3\uff09\uff0cval/test \u7684\u5b57\u8282\u4e0e\u5207\u5206\u4f4d\u7f6e\u5b8c\u5168\u4e0d\u53d8\uff1b\u6709\u7fa4\u7ec4\u8fb9\u754c\u65f6\u8bf7\u6539\u7528 --drop-train-degenerate-groups')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 859,
+      "description": "Possible data leakage: print('resume checkpoint predates --group-separator; \u5f53\u524d\u6309\u7fa4\u7ec4\u5207\u5206\uff0ctrain/val/test \u4f4d\u7f6e\u53ef\u80fd\u4e0e\u539f\u8fd0\u884c\u4e0d\u540c')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 894,
+      "description": "Possible data leakage: if saved_clean_test and (not (args.deduplicate_train_groups or args.drop_train_shared_chunks or args.drop_train_near_duplicate_groups)):",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 895,
+      "description": "Possible data leakage: print('resume checkpoint recorded test-dependent train cleaning, but the cleaning switches restored from the checkpoint are off; ignoring the stale flag')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 897,
+      "description": "Possible data leakage: if saved_clean_test != bool(args.clean_train_against_test):",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 898,
+      "description": "Possible data leakage: print(f'resume restored clean_train_against_test {bool(args.clean_train_against_test)} -> {saved_clean_test} (\u8bad\u7ec3\u96c6\u6e05\u6d17\u662f\u91c7\u6837\u8f68\u8ff9\u7684\u4e00\u90e8\u5206)')",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 899,
+      "description": "Possible data leakage: args.clean_train_against_test = saved_clean_test",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "high",
+      "category": "methodology",
+      "file": "exp/mainflow/part_000.py",
+      "line": 901,
+      "description": "Possible data leakage: elif bool(getattr(args, 'allow_eval_content_for_cleaning', False)) != bool(args.clean_train_against_test):",
+      "fix": "Ensure separation"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 133,
+      "description": "Seed config without default: parser.add_argument('--audit-strict', action='store_true', help='\u914d\u5408 --audit-run\uff1a\u628a\u53ef\u590d\u73b0\u6027\u8bc1\u636e\u4e0d\u8db3\u7684\u8b66\u544a\u4e5f\u5224\u4e3a\u5931\u8d25\uff08\u672a\u56fa\u5b9a PYTHONHASHSEED\u3001\u672a\u542f\u7528\u786e\u5b9a\u6027\u7b97\u5b50\u3001git \u5de5\u4f5c\u533a\u810f\u3001\u7f3a\u5c11 artifact_manifest \u7b49\uff09\uff0c\u7528\u4e8e\u6b63\u5f0f\u5f52\u6863\u524d\u7684\u786c\u95e8')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 143,
+      "description": "Seed config without default: parser.add_argument('--plan-design', action='store_true', help='\u4e0d\u8bad\u7ec3\uff1a\u6309 --seeds/--suite-modes/--suite-ablation \u53ea\u751f\u6210\u5e76\u6253\u5370 design_plan.json\uff08\u8fd0\u884c\u6e05\u5355\u3001\u968f\u673a\u5316\u533a\u7ec4\u987a\u5e8f\u3001\u5148\u9a8c\u529f\u6548\u3001\u89e3\u6790 token \u9884\u7b97\uff09\uff0c\u4f9b\u51bb\u7ed3/\u9884\u6ce8\u518c\u524d\u68c0\u67e5\u8bbe\u8ba1\u662f\u5426\u53ef\u6267\u884c\uff1b\u6b63\u5f0f\u8fd0\u884c\u65f6\u540c\u4e00\u4efd\u8ba1\u5212\u7531\u5b50\u8fdb\u7a0b\u9010\u9879\u6838\u5bf9')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 146,
+      "description": "Seed config without default: parser.add_argument('--design-pilot-runs', nargs='+', default=None, metavar='RUN', help='\u8bd5\u70b9/\u5148\u524d\u8fd0\u884c\u76ee\u5f55\uff08\u5fc5\u987b\u5305\u542b\u5931\u8d25\u76ee\u5f55\uff09\uff1a\u4ece\u76f8\u540c seed \u7684\u914d\u5bf9\u5dee\u503c\u4f30\u8ba1\u5b9e\u9645\u79cd\u5b50\u95f4 sd\uff0c\u5e76\u6309\u5904\u7406\u5355\u5143\u4f30\u8ba1\u8131\u843d\u7387\uff0c\u4e0e\u9884\u6ce8\u518c power \u7684 expected_seed_sd_relative / expected_attrition_rate \u5bf9\u7167\u3002\u89c2\u6d4b\u503c\u66f4\u5927\u65f6\u8bbe\u8ba1\u8ba1\u5212\u6309\u89c2\u6d4b\u503c\u5f3a\u5236\u91cd\u7b97\u529f\u6548\u5e76\u5199\u5165 pilot_evidence\uff1b\u4ecd\u4e0d\u8db3\u5219\u5728\u7b2c\u4e00\u4e2a\u5b50\u8fdb\u7a0b\u524d\u62d2\u7edd\u3002\u9700\u914d\u5408 --preregistration \u4e0e --seeds/--plan-design')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 154,
+      "description": "Seed config without default: parser.add_argument('--suite-modes', nargs='+', choices=sorted(Config.MODEL_MODES), default=None, metavar='MODE', help='\u914d\u5408 --seeds\uff1a\u628a\u540c\u4e00\u5957\u53d7\u63a7\u8bbe\u7f6e\u4f9d\u6b21\u5e94\u7528\u5230\u591a\u4e2a\u6a21\u5f0f\uff08\u8f93\u51fa <out>/<mode>_seed<SEED>\uff09\uff0c\u7528\u4e8e\u4e25\u683c\u63a7\u53d8\u91cf\u7684\u6a21\u5f0f\u5bf9\u6bd4')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 161,
+      "description": "Seed config without default: parser.add_argument('--suite-baseline-tuning', action='store_true', help='\u914d\u5408 --seeds\uff1a\u5bf9\u7b80\u5355\u57fa\u7ebf\uff08--baseline-tuning-mode\uff09\u505a\u9884\u6ce8\u518c\u7684\u5b66\u4e60\u7387\u7f51\u683c\u641c\u7d22\uff08--baseline-tuning-lrs\uff0c\u8bad\u7ec3\u914d\u7f6e\u56fa\u5b9a\uff09\uff0c\u5728 val \u4e0a\u9009 winner \u5e76\u5199\u51fa baseline_tuning.json\uff1b\u6ca1\u8c03\u8fc7\u53c2\u7684\u5f31\u57fa\u7ebf\u53ea\u80fd\u8bc1\u660e\u590d\u6742\u6a21\u578b\u6bd4\u7a3b\u8349\u4eba\u5f3a')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 170,
+      "description": "Seed config without default: parser.add_argument('--require-pythonhashseed', action='store_true', help='\u8981\u6c42\u8fdb\u7a0b\u542f\u52a8\u524d\u663e\u5f0f\u8bbe\u7f6e PYTHONHASHSEED\uff08set_seed \u7684 setdefault \u65e0\u6cd5\u8ffd\u6eaf\u5730\u56fa\u5b9a\u5f53\u524d\u89e3\u91ca\u5668\u7684\u54c8\u5e0c\u968f\u673a\u5316\uff09\uff1b\u672a\u8bbe\u7f6e\u65f6\u76f4\u63a5\u62a5\u9519\u9000\u51fa\uff0c\u7528\u4e8e\u4e25\u683c\u9010\u4f4d\u590d\u73b0\u7684\u6b63\u5f0f\u8fd0\u884c')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 395,
+      "description": "Seed config without default: hashseed_error = pythonhashseed_error(args.require_pythonhashseed)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 398,
+      "description": "Seed config without default: seed_message = seed_error(args.seed)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 490,
+      "description": "Seed config without default: if len(set(args.seeds)) != len(args.seeds):",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 493,
+      "description": "Seed config without default: seed_message = seed_error(seed)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 517,
+      "description": "Seed config without default: order_seed_message = seed_error(args.run_order_seed)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 923,
+      "description": "Seed config without default: saved_seed = saved_args.get('seed')",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 924,
+      "description": "Seed config without default: if isinstance(saved_seed, int) and (not isinstance(saved_seed, bool)) and (saved_seed != args.seed):",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 926,
+      "description": "Seed config without default: args.seed = saved_seed",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 964,
+      "description": "Seed config without default: restored_seed_error = _preregistration_restored_seed_error(args)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 1121,
+      "description": "Seed config without default: seed_overlap = tuning_seed_overlap_report([{'run': str(out_dir), 'mode': cfg.mode, 'seed': args.seed, 'baseline_tuning': baseline_tuning_record}])",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 1172,
+      "description": "Seed config without default: repeated_result = run_sanity_overfit(cfg, dataset, device, amp_dtype=amp_dtype, batch_size=args.sanity_batch_size, steps=args.sanity_steps, lr=args.sanity_lr, loss_threshold=args.sanity_loss_threshold, acc_threshold=args.sanity_acc_threshold, min_relative_improvement=args.sanity_min_loss_reduction, seed=args.seed, grad_checkpoint=args.grad_checkpoint, strict_determinism=args.strict_determinism)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 1214,
+      "description": "Seed config without default: set_seed(args.seed, strict_determinism=args.strict_determinism)",
+      "fix": "Set default seed"
+    },
+    {
+      "severity": "low",
+      "category": "reproducibility",
+      "file": "exp/mainflow/part_000.py",
+      "line": 1337,
+      "description": "Seed config without default: train_generator = torch.Generator().manual_seed(args.seed)",
+      "fix": "Set default seed"
+    }
+  ],
+  "total": 465,
+  "time": "2026-12-02 20:10 CST"
+}

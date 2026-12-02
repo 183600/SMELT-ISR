@@ -1,0 +1,841 @@
+{
+  "repo": "SMELT-ISR",
+  "total_findings": 104,
+  "real_bugs": 104,
+  "methodology": 0,
+  "time": "2026-12-02T20:11:28.810933",
+  "findings": [
+    {
+      "severity": "high",
+      "category": "security",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/__init__.py",
+      "line": 35,
+      "description": "Use of exec() - potential code injection risk",
+      "fix": "Replace with safe alternatives (ast.literal_eval for data, or explicit dispatch)"
+    },
+    {
+      "severity": "medium",
+      "category": "bug-hiding",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/_helpers.py",
+      "line": 378,
+      "description": "except Exception with only pass - errors silently ignored",
+      "fix": "At minimum log: `except Exception as e: logger.debug(f'...: {e}')`"
+    },
+    {
+      "severity": "high",
+      "category": "security",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/_runner.py",
+      "line": 69,
+      "description": "Use of exec() - potential code injection risk",
+      "fix": "Replace with safe alternatives (ast.literal_eval for data, or explicit dispatch)"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_001_paper.py",
+      "line": 256,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_001_paper.py",
+      "line": 102,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_011_metrics.py",
+      "line": 85,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_011_metrics.py",
+      "line": 109,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_018_routing.py",
+      "line": 1618,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_018_routing.py",
+      "line": 1909,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_018_routing.py",
+      "line": 1914,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 277,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 308,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 283,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 325,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 326,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 289,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 290,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 494,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_021_comparison.py",
+      "line": 853,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_021_comparison.py",
+      "line": 855,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 2889,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 2993,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 3399,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_027_aggregation.py",
+      "line": 1149,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_027_aggregation.py",
+      "line": 544,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_027_aggregation.py",
+      "line": 1111,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_028_contrasts.py",
+      "line": 409,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_028_contrasts.py",
+      "line": 686,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_029_ablation.py",
+      "line": 2199,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_029_ablation.py",
+      "line": 648,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_029_ablation.py",
+      "line": 1644,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_030_factorial.py",
+      "line": 602,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_030_factorial.py",
+      "line": 667,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_031_ablation_coverage.py",
+      "line": 1416,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_032_baseline_adequacy.py",
+      "line": 320,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_032_baseline_adequacy.py",
+      "line": 428,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_032_baseline_adequacy.py",
+      "line": 1336,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_032_baseline_adequacy.py",
+      "line": 447,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_032_baseline_adequacy.py",
+      "line": 569,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_032_baseline_adequacy.py",
+      "line": 760,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_034_preregistration_schema.py",
+      "line": 1240,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_035_preregistration_record.py",
+      "line": 1955,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_036_checks.py",
+      "line": 913,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_036_checks.py",
+      "line": 1252,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_036_checks.py",
+      "line": 891,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_036_checks.py",
+      "line": 1258,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_036_checks.py",
+      "line": 1267,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_036_checks.py",
+      "line": 1962,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 205,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 230,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 236,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 244,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 249,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 249,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 877,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 916,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 1070,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 1037,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 1113,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_044_pilot_power.py",
+      "line": 1024,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_044_pilot_power.py",
+      "line": 1188,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_045_design_plan.py",
+      "line": 317,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_045_design_plan.py",
+      "line": 360,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 1395,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 226,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 956,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 1265,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 117,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 851,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 1340,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_047_baseline_tuning_provenance.py",
+      "line": 802,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_052_conclusion_cards.py",
+      "line": 88,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_052_conclusion_cards.py",
+      "line": 89,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 189,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 190,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 261,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 438,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 439,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 114,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 116,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 96,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 97,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 116,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_055_sensitivity_analysis.py",
+      "line": 312,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_055_sensitivity_analysis.py",
+      "line": 131,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_056_enhanced_ablation.py",
+      "line": 368,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_056_enhanced_ablation.py",
+      "line": 391,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_058_cross_dataset.py",
+      "line": 352,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_058_cross_dataset.py",
+      "line": 353,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_058_cross_dataset.py",
+      "line": 441,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "potential-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_061_data_methodology.py",
+      "line": 673,
+      "description": "Division by len() result - potential ZeroDivisionError if empty",
+      "fix": "Add zero-check before division: `if len(x) > 0:`"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_062_design_readiness.py",
+      "line": 997,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_062_design_readiness.py",
+      "line": 732,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/part_062_design_readiness.py",
+      "line": 756,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/analysisflow/part_000.py",
+      "line": 600,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/analysisflow/part_000.py",
+      "line": 558,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/analysisflow/part_000.py",
+      "line": 571,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/analysisflow/part_000.py",
+      "line": 502,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/analysisflow/part_000.py",
+      "line": 561,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/analysisflow/part_000.py",
+      "line": 775,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/mainflow/part_000.py",
+      "line": 1179,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/mainflow/part_000.py",
+      "line": 624,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/mainflow/part_000.py",
+      "line": 1185,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    },
+    {
+      "severity": "medium",
+      "category": "python-bug",
+      "file": "/root/userdata/workspace/code-review/SMELT-ISR/exp/mainflow/part_000.py",
+      "line": 1191,
+      "description": "Using 'is' for value comparison instead of '==' - may fail for cached integers",
+      "fix": "Use == for value comparison, 'is' only for None/identity checks"
+    }
+  ]
+}
