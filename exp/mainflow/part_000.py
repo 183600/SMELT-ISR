@@ -1,5 +1,16 @@
 from __future__ import annotations
 
+from exp.analysis import (
+    analysis_plan_coverage,
+    apply_blind_analysis,
+    format_coverage_summary,
+    format_negative_controls_summary,
+    format_sequential_summary,
+    run_negative_controls,
+    run_sequential_analysis,
+    unblind_and_record,
+)
+
 def _MAIN_part_000():
     global parser, shift_flag, shift_label
     parser = argparse.ArgumentParser(description='SMELT-ISR 训练入口')
@@ -112,6 +123,16 @@ def _MAIN_part_000():
     parser.add_argument('--compare-preregistration', type=str, default=None, metavar='FILE', help='配合 --compare：把分析集合与训练前冻结的预注册文件逐项核对，包括声明的模式/种子单元是否齐全、每个运行落盘的预注册文件指纹与 study_id 是否一致、数据协议与代码树指纹是否仍是被冻结的版本，以及分析指标/基线/共同步数/等价界是否就是预注册值。发现偏离时以非零状态码退出，避免少传失败臂或事后换指标仍得到「显著」报告')
     parser.add_argument('--bayesian', action='store_true', help='配合 --compare：在频率派判定（Holm 校正 + TOST）之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1|D)、P(δ>0|D)、后验均值与 95%% HDI）。默认关闭：贝叶斯因子是证据强度的补充度量，不改变任何显著性/等价性判定.clamp_min(1e-10)；先验尺度是分析者选择，必须随结果一起声明')
     parser.add_argument('--bayesian-prior-scale', type=float, default=_JZS_DEFAULT_PRIOR_SCALE, metavar='R', help=f'--bayesian 的 Cauchy 先验尺度 r（默认 {_JZS_DEFAULT_PRIOR_SCALE:.4g}，即「中等」先验 Cauchy(0, 1/√2)）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。改变尺度会改变 BF 数值：正式分析应在训练前把先验尺度写进预注册，而不是看到数据后再挑')
+    parser.add_argument('--meta-analysis', action='store_true', help='配合 --compare：把本轮各对比的效应量与标准误做随机效应元分析（DerSimonian-Laird），给出汇总效应、异质性（τ²/I²/Cochran Q）与预测区间，量化不同套件之间的效应异质性。默认关闭：汇总只回答「跨套件是否一致」，不修复系统性偏差，且套件数少时 τ²/I² 只作描述性证据')
+    parser.add_argument('--blind-analysis', type=str, default=None, metavar='MAPPING.json', help='配合 --compare：用盲分析映射把参与对比的运行匿名化（run_001… 与哈希化模式名）后再做统计，阻断分析期偏好（事后换指标/放宽等价界/挑基线）。映射文件由 blind_analysis_plan 生成，完整性摘要被改动即拒绝；不允许部分盲（映射外的运行直接报错）')
+    parser.add_argument('--unblind-with', type=str, default=None, metavar='MAPPING.json', help='不训练：向盲分析映射追加一条解盲记录（时间戳、操作者、结论说明），用于结论定稿后的留痕。解盲记录只追加不覆盖，分配关系的完整性校验仍然有效；重复解盲允许但每次都留痕')
+    parser.add_argument('--unblind-analyst', type=str, default=None, metavar='NAME', help='配合 --unblind-with：记录本次解盲的操作者')
+    parser.add_argument('--unblind-conclusion', type=str, default=None, metavar='TEXT', help='配合 --unblind-with：记录本次解盲所对应的结论说明（引用盲分析阶段的统计量，不重新挑选口径）')
+    parser.add_argument('--sequential-testing', action='store_true', help='配合 --compare：若分析期间曾反复查看中间结果（每加一个种子就看一次），按查看次数做 α 花费校正（union bound，K 次查看下 FWER ≤ α），给出「未校正时显著、校正后不显著」的对比清单。默认关闭：只做过一次最终查看时不需要此校正')
+    parser.add_argument('--sequential-looks', type=int, default=None, metavar='K', help='配合 --sequential-testing：最终分析前查看过中间结果的次数 K（缺省取对比中出现过的不同种子数，即「每加一个种子查看一次」的保守假设）。K 越大校正越严')
+    parser.add_argument('--sequential-boundary', type=str, default='obrien_fleming', choices=('obrien_fleming', 'pocock'), help='配合 --sequential-testing：群体序贯边界的形状（默认 obrien_fleming：早期查看保守、末期宽松；pocock：各次查看同宽）。两种形状都经 union bound 标定，保证 K 次查看下 FWER ≤ α')
+    parser.add_argument('--negative-controls', action='store_true', help='配合 --compare：负对照校验——把判定指标在实验单元之间随机重排得到「无真实差异」时的零分布，并逐对比核对参数检验与配对置换检验的显著性是否一致。默认关闭；不一致说明结论依赖小样本正态近似')
+    parser.add_argument('--negative-control-permutations', type=int, default=1000, metavar='B', help='配合 --negative-controls：标签置换的重分次数 B（默认 1000；p 值分辨率 1/(B+1)）')
     parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定.clamp_min(1e-10)（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
     parser.add_argument('--export-repro-package', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把一个或多个运行目录的证据链（config/metrics/environment/comparison_analysis/routing、源码树内容指纹、git archive、依赖清单与复现命令样本）打包成自包含归档，供长期保存与跨机器复核；只读，不修改运行目录。配合 --repro-package-format 与 --repro-package-out')
     parser.add_argument('--repro-package-format', type=str, default='zip', choices=('zip', 'tar.gz'), help='--export-repro-package 的归档格式（默认 zip）')
@@ -217,6 +238,24 @@ def _MAIN_part_001():
         parser.error('--compare-preregistration 只能配合 --compare 使用：它核对的是只读对比分析是否覆盖预注册，不参与训练')
     if getattr(args, 'bayesian', False) and args.compare is None:
         parser.error('--bayesian 只能配合 --compare 使用：它是只读对比分析的贝叶斯补充证据，不参与训练')
+    if getattr(args, 'meta_analysis', False) and args.compare is None:
+        parser.error('--meta-analysis 只能配合 --compare 使用：它汇总的是只读对比分析的效应量，不参与训练')
+    if getattr(args, 'blind_analysis', None) is not None and args.compare is None:
+        parser.error('--blind-analysis 只能配合 --compare 使用：它匿名化的是只读对比分析的运行标签，不参与训练')
+    if getattr(args, 'sequential_testing', False) and args.compare is None:
+        parser.error('--sequential-testing 只能配合 --compare 使用：它校正的是只读对比分析的查看次数，不参与训练')
+    if getattr(args, 'negative_controls', False) and args.compare is None:
+        parser.error('--negative-controls 只能配合 --compare 使用：它校验的是只读对比分析的分析管线，不参与训练')
+    if getattr(args, 'blind_analysis', None) is not None and getattr(args, 'unblind_with', None) is not None:
+        parser.error('--blind-analysis 与 --unblind-with 不能同时使用：同一次分析不能既匿名化又解盲')
+    if getattr(args, 'sequential_looks', None) is not None and not getattr(args, 'sequential_testing', False):
+        parser.error('--sequential-looks 需要 --sequential-testing：单独使用会让校正静默失效')
+    if getattr(args, 'negative_control_permutations', 1000) is not None and int(getattr(args, 'negative_control_permutations', 1000)) <= 0 and getattr(args, 'negative_controls', False):
+        parser.error('--negative-control-permutations 必须是正整数')
+    if getattr(args, 'unblind_analyst', None) is not None and getattr(args, 'unblind_with', None) is None:
+        parser.error('--unblind-analyst 需要 --unblind-with：单独使用会让操作者信息无处记录')
+    if getattr(args, 'unblind_conclusion', None) is not None and getattr(args, 'unblind_with', None) is None:
+        parser.error('--unblind-conclusion 需要 --unblind-with：单独使用会让结论说明无处记录')
     if args.conclusion_cards is not None and args.compare is None:
         parser.error('--conclusion-cards 只能配合 --compare 使用：卡片合成的是只读对比分析的既有判定，不参与训练')
     if args.allow_preregistration_coverage_deviation and args.compare_preregistration is None:
@@ -241,6 +280,13 @@ def _MAIN_part_001():
             print(json.dumps(_json_safe(audit_report), ensure_ascii=False, indent=2))
         if not audit_report['ok']:
             raise SystemExit(1)
+        raise _SC_RETURN(None)
+    if getattr(args, 'unblind_with', None) is not None:
+        try:
+            unblind_record = unblind_and_record(args.unblind_with, analyst=getattr(args, 'unblind_analyst', None), conclusion=getattr(args, 'unblind_conclusion', None))
+        except (OSError, ValueError) as error:
+            parser.error(f'--unblind-with 失败: {error}')
+        print(f"[blinding] 已记录解盲：{args.unblind_with}（时间 {unblind_record.get('unblinded_utc')}，操作者 {unblind_record.get('analyst')}）")
         raise _SC_RETURN(None)
     environment_error = environment_mode_error(args)
     if environment_error is not None:
@@ -605,8 +651,15 @@ def _MAIN_part_002():
         if invalid_compare_paths:
             parser.error('--compare 的运行目录不存在或不是目录: ' + ', '.join(invalid_compare_paths))
         compare_rows = compare_runs(args.compare)
+        if getattr(args, 'blind_analysis', None) is not None:
+            try:
+                compare_rows = apply_blind_analysis(compare_rows, args.blind_analysis)
+            except (OSError, ValueError) as error:
+                parser.error(f'--blind-analysis 无法应用: {error}')
+            print('[blinding] 已按盲分析映射匿名化全部运行后再做统计；解盲前报告不得指名具体方案')
         print_comparison(compare_rows)
-        compare_analysis = print_comparison_analysis(compare_rows, factors=parse_factor_spec(args.compare_factors), baseline_mode=args.compare_baseline, metric=args.compare_metric, equivalence_margin=args.equivalence_margin, common_step=args.common_step, bayesian=bool(args.bayesian), bayesian_prior_scale=float(args.bayesian_prior_scale))
+        compare_analysis = print_comparison_analysis(compare_rows, factors=parse_factor_spec(args.compare_factors), baseline_mode=args.compare_baseline, metric=args.compare_metric, equivalence_margin=args.equivalence_margin, common_step=args.common_step, bayesian=bool(args.bayesian), bayesian_prior_scale=float(args.bayesian_prior_scale), meta_analysis=bool(getattr(args, 'meta_analysis', False)))
+        preregistration_coverage = compare_analysis.get('preregistration_coverage')
         if args.compare_preregistration is not None:
             try:
                 preregistration_payload, preregistration_sha256 = load_preregistration(args.compare_preregistration)
@@ -620,6 +673,7 @@ def _MAIN_part_002():
                 common_step_info = {}
             coverage = preregistration_analysis_coverage(compare_rows, preregistration_payload, file_sha256=preregistration_sha256, metric=compare_analysis.get('metric'), baseline_mode=baseline_info.get('baseline_mode'), common_step=common_step_info.get('target_step'), common_step_data_dependent=bool(common_step_info.get('target_step_data_dependent')), equivalence_margin=compare_analysis.get('equivalence_margin'))
             compare_analysis['preregistration_coverage'] = coverage
+            preregistration_coverage = coverage
             print_preregistration_analysis_coverage(coverage)
             coverage_ok = coverage.get('ok') is True
             if not coverage_ok:
@@ -627,6 +681,29 @@ def _MAIN_part_002():
                     raise SystemExit(1)
                 compare_analysis['preregistration_coverage_override'] = True
                 print('[prereg-coverage] [warn] 已显式允许偏离：报告会标记 override，不能作为确证结论')
+        compare_contrasts = list(compare_analysis.get('contrasts') or [])
+        compare_contrasts += list(compare_analysis.get('reference_contrasts') or [])
+        enabled_extensions = {
+            'meta_analysis': bool(getattr(args, 'meta_analysis', False)),
+            'sequential_testing': bool(getattr(args, 'sequential_testing', False)),
+            'negative_controls': bool(getattr(args, 'negative_controls', False)),
+            'blinding': bool(getattr(args, 'blind_analysis', None) is not None),
+            'bayesian': bool(getattr(args, 'bayesian', False)),
+        }
+        if enabled_extensions['sequential_testing']:
+            sequential_analysis = run_sequential_analysis(compare_contrasts, n_looks=getattr(args, 'sequential_looks', None), shape=str(getattr(args, 'sequential_boundary', 'obrien_fleming')))
+            compare_analysis['sequential_analysis'] = sequential_analysis
+            for line in format_sequential_summary(sequential_analysis):
+                print(line)
+        if enabled_extensions['negative_controls']:
+            negative_controls = run_negative_controls(compare_rows, compare_contrasts, metric=str(args.compare_metric), n_permutations=int(getattr(args, 'negative_control_permutations', 1000) or 1000))
+            compare_analysis['negative_controls'] = negative_controls
+            for line in format_negative_controls_summary(negative_controls):
+                print(line)
+        analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
+        compare_analysis['analysis_plan_coverage'] = analysis_coverage
+        for line in format_coverage_summary(analysis_coverage):
+            print(line)
         if args.compare_report is not None:
             try:
                 write_comparison_report_file(Path(args.compare_report), compare_analysis)

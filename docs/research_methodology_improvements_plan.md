@@ -75,20 +75,37 @@
 
 ## 5. 实施里程碑
 
-| 优先级 | 改进项 | 验收标准 |
-|--------|--------|----------|
-| P0 | 贝叶斯补充分析 | `--compare` 报告出现 `[bayesian]` 小节，BF10 与 HDI 并行输出 |
-| P0 | 结构化结论卡片 | 每对比自动生成 JSON/Markdown 卡片，含效应/功效/脆弱性/成本/裁决 |
-| P1 | 元分析框架 | `meta_analyze()` 输出 τ²/I²/PI/汇总 ĝ |
-| P1 | 复现包导出 | `export_reproducibility_package()` 生成自包含 zip，含复现脚本 |
-| P2 | 预注册 Schema 机器校验 | `validate_preregistration()` 违规阻断 `--compare` |
-| P2 | 帕累托前沿分析 | `pareto_frontier_analysis()` 输出 HV/R2 与 CSV |
+| 优先级 | 改进项 | 验收标准 | 状态 |
+|--------|--------|----------|------|
+| P0 | 贝叶斯补充分析 | `--compare` 报告出现 `[bayesian]` 小节，BF10 与 HDI 并行输出 | 已完成 |
+| P0 | 结构化结论卡片 | 每对比自动生成 JSON/Markdown 卡片，含效应/功效/脆弱性/成本/裁决 | 已完成 |
+| P0 | 盲分析 CLI 接线 | `--blind-analysis` 匿名化、`--unblind-with` 解盲留痕，互斥且要求 `--compare` | 已完成（2026-12-02） |
+| P0 | 分析计划覆盖审计 | 15 个方法学维度 + 结论强度分级 + 补救清单随报告落盘 | 已完成（2026-12-02） |
+| P1 | 元分析框架 | `meta_analyze()` 输出 τ²/I²/PI/汇总 ĝ | 已完成 |
+| P1 | 元分析 CLI 接线 | `--meta-analysis` 给出跨对比随机效应汇总与异质性 | 已完成（2026-12-02） |
+| P1 | 复现包导出 | `export_reproducibility_package()` 生成自包含 zip，含复现脚本 | 已完成 |
+| P2 | 预注册 Schema 机器校验 | `validate_preregistration()` 违规阻断 `--compare` | 已完成（覆盖审计口径：偏离 → blocking → 结论强度降为 exploratory） |
+| P2 | 帕累托前沿分析 | `pareto_frontier_analysis()` 输出 HV/R2 与 CSV | 已完成 |
+| P2 | 序贯检验 α 花费校正 | `--sequential-testing` 给出 union bound 标定边界与机器可读裁决 | 已完成（2026-12-02） |
+| P2 | 负对照与置换零分布 | `--negative-controls` 给出全局零分布 p 与逐对比参数/置换一致性 | 已完成（2026-12-02） |
+| P2 | 零结果显性登记 | `[null-result]` 小节 + `null_results_registry.jsonl` + Markdown 表 | 已完成（2026-12-02） |
 
 ## 6. 使用示例
 
 ```bash
 # 贝叶斯补充 + 结论卡片
 python experiment.py --compare runs/rq1/* --bayesian --conclusion-cards
+
+# 开启结果分析扩展（默认可全部省略，不改变既有行为）
+python experiment.py --compare runs/rq1/* \
+    --meta-analysis --sequential-testing --negative-controls \
+    --compare-report out/comparison_analysis.json \
+    --compare-csv out/contrasts.csv
+
+# 盲分析：分析期匿名化，结论定稿后再解盲
+python experiment.py --compare runs/rq1/* --blind-analysis blinding/mapping.json
+python experiment.py --unblind-with blinding/mapping.json \
+    --unblind-analyst alice --unblind-conclusion "RQ1 定稿"
 
 # 元分析跨套件
 python -c "from exp.part_050_meta import meta_analyze; meta_analyze(contrasts, 'val_loss')"
@@ -103,6 +120,9 @@ python experiment.py --export-repro-package runs/rq1 --out reproducibility.zip
 - 结论卡片的裁决为自动生成，仍需人工审阅 `verdict` 文本
 - 敏感性分析需要额外计算资源，建议在试点上先校准
 - 复现包体积较大，需配合外部不可变存储（如 Zenodo）长期保存
+- 序贯边界按等分信息分数近似（`t_k = k/K`）并按 union bound 标定；真实的信息增量并不严格等分，实际分析应按真实信息量重标定
+- 分析计划覆盖审计只检查**能被机器判定**的保障；需要人工审阅的部分（如解读边界是否被遵守）不在自动分级内
+- 元分析汇总的是效应量与标准误，不修复系统性偏差：各套件共享同一混杂时，汇总会把偏差平均而不是消除
 
 ---
 

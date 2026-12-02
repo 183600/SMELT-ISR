@@ -15,6 +15,7 @@
 - 路由干预不确定性：`routing_shuffle` / `expert_drop` 配对 bootstrap 区间，区间分离作为专门化证据。
 - 坏案例流式统计：全量 token 归因、位置/频率分层、跨运行混淆对出现频率聚合。
 - 受控变量协议与预注册核对，保证结果可归因。
+- **分析计划覆盖审计**（2026-12-02 新增）：15 个方法学维度逐项给出 `status`/`severity`/`evidence`/`message`/`remedy`，并汇总为结论强度分级（`confirmatory` / `supportive` / `exploratory`）与可执行补救清单——见本文件末尾新增的第 7 节。
 
 ## 可进一步改进的方向
 
@@ -90,6 +91,65 @@
 - 预注册文件应可声明是否启用上述增强分析，避免事后挑选。
 
 以上改进在不改动 `.github` 与 README 的前提下，可通过扩展 `exp/part_028_contrasts.py`、`exp/part_021_comparison.py` 与 `exp/part_024_window_comparison.py` 实现，并随 `comparison_analysis.json` 归档。
+
+## 7. 分析计划覆盖审计与结论强度分级（2026-12-02 新增）
+
+前面的各项改进回答的是「某个统计量算得对不对」，这一层回答的是
+「**这份报告的方法学保障齐备吗、够不够支撑确证性结论**」。
+
+### 7.1 审计维度
+
+`exp.analysis.analysis_plan_coverage(analysis, *, preregistration_coverage=None, enabled_extensions=None)`
+对 15 个维度逐项给出 `status`（`applied` / `partial` / `missing` /
+`not_evaluable`）、`severity`（`blocking` / `major` / `minor` /
+`info`）、`evidence`、`message` 与 `remedy`：
+
+| 维度 | 核对的方法学保障 | 典型缺口 |
+|------|------------------|----------|
+| `preregistration` | 分析集合覆盖训练前预注册的确证单元 | 缺臂/缺种子不会被发现 |
+| `hypothesis_alignment` | 方向与最小效应是事先声明的 | 方向对但幅度太小 vs 方向没验过不可区分 |
+| `baseline_selection` | 对照基线是事先声明的 | baseline shopping |
+| `equivalence_margin` | TOST 等价界是事先声明的 | 事后放宽等价界制造「等价」 |
+| `controlled_variables` | 受控变量逐项一致 | 结论不可归因 |
+| `provenance` | 代码/环境/数据同源 | 跨环境的差异被当成同一实验 |
+| `multiplicity` | 层级化 FWER/FDR 控制 | 家族规模虚增 |
+| `equivalence_testing` | 区分「无差异」与「证据不足」 | 把不显著读成等价 |
+| `power` | 观测效应的功效达到目标 | 低功效下的不显著被读成无效应 |
+| `blinding` | 分析期偏好被匿名化阻断 | 分析期偏好无法事后审计 |
+| `negative_controls` | 分析管线本身有置换零分布校验 | 管线系统性偏移 |
+| `sequential_correction` | 重复查看结果的 I 类错误膨胀被校正 | 「看到显著就停」 |
+| `meta_analysis` | 跨套件异质性被量化 | 不同套件的效应被当成同一结论 |
+| `null_results` | 零结果被显性登记 | 文件柜效应 |
+| `run_integrity` | 运行完整、无失败/数值污染 | 失败运行的极端赋值改变结论方向 |
+
+### 7.2 结论强度分级
+
+- `confirmatory`：无 `blocking`/`major` 缺口，可作确证结论；
+- `supportive`：无 `blocking` 缺口，但存在 `major` 缺口，结论有支撑但不足以独立成立；
+- `exploratory`：存在 `blocking` 缺口（如分析集合偏离训练前预注册），结论只能作探索性证据。
+
+分级**只反映方法学保障是否齐备**，不替代人工审阅：即使分级为
+`confirmatory`，仍需核对报告中的解读边界说明。
+
+### 7.3 CLI 与落盘
+
+```bash
+# 开启元分析 / 序贯校正 / 负对照，并写出带覆盖审计的报告
+python experiment.py --compare runs/rq1/* \
+    --meta-analysis --sequential-testing --negative-controls \
+    --compare-report out/comparison_analysis.json \
+    --compare-csv out/contrasts.csv
+```
+
+- 终端新增「分析计划覆盖：N/15 项方法学保障已生效，M 项存在缺口；结论强度=…」。
+- `comparison_analysis.json` 新增 `analysis_plan_coverage` 字段（含 `dimensions` / `gaps` / `action_items` / `conclusion_strength`）。
+- Markdown 摘要新增「分析计划覆盖」表与「待办」清单，以及「序贯检验」「负对照」「零结果显性登记」小节。
+- `--compare-csv` 对比表新增列 `p_value_sequential`、`p_value_sequential_bonferroni`、`significant_sequential_boundary`、`sequential_verdict`（列名只增不改）。
+
+### 7.4 实现位置与测试
+
+- 实现：独立可导入包 `exp/analysis/`（`plan_coverage.py` / `extensions.py` / `blinding.py`）——放在拆分文件之外，因此 ruff 与 mypy 都会检查；`exp/mainflow/part_000.py` 负责 CLI 接线。
+- 回归测试：`tests/_core_AnalysisPlanCoverageTests.py`（26 项：覆盖分级、序贯边界标定、负对照一致性、盲分析往返、报告/CSV 集成、CLI 参数校验）。
 
 ## 从可复现性与工程规范的角度：进一步改进建议
 

@@ -981,6 +981,27 @@ def _PA_part_002():
         print(f'''  [{verdict_entry.get('verdict')}] {verdict_entry.get('label')}{marker}{action_text}''')
         for reason in verdict_entry.get('reasons') or []:
             print(f'      - {reason}')
+    null_result_entries = []
+    for null_contrast in list(contrasts) + list(reference):
+        if not isinstance(null_contrast, dict):
+            continue
+        if null_contrast.get('significant') or null_contrast.get('equivalent'):
+            continue
+        null_result_entries.append({
+            'baseline': null_contrast.get('baseline'),
+            'variant': null_contrast.get('variant'),
+            'delta': null_contrast.get('delta'),
+            'p_value_holm': null_contrast.get('p_value_holm'),
+            'power_at_effect': null_contrast.get('power_at_effect'),
+            'seeds_needed': null_contrast.get('seeds_needed'),
+            'reason': _null_result_reason(null_contrast),
+        })
+    print()
+    print('[null-result] 零结果显性登记（未显著且未等价的对比；写入 --compare-report 时会追加到 null_results_registry.jsonl，防止只报显著结果的文件柜效应）')
+    if not null_result_entries:
+        print('  本轮没有零结果')
+    for null_entry in null_result_entries:
+        print(f"  {null_entry['baseline']}→{null_entry['variant']}: Δ={_format_finite(null_entry['delta'], '+.4f')}，Holm p={_format_finite(null_entry['p_value_holm'], '.3g')}，功效={_format_finite(null_entry['power_at_effect'], '.2f')}，原因={null_entry['reason']}")
     print()
     print('[cost-efficiency] 精度增益与效率代价的联合判定（gain_per_cost = 相对增益 / 额外成本倍率（cost_ratio − 1）；区间整体 ≤1 记 [cost-inefficient]、跨 1 记 [cost-unproven]；成本 ≥1.5× 才构成取舍问题）')
     available_cost_entries = [entry for entry in cost_efficiency_entries if entry.get('available')]
