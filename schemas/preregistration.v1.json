@@ -186,6 +186,10 @@
               "exclusiveMaximum": 1,
               "description": "近重复敏感性近失带宽度，(0, 1)，默认 0.1。"
             },
+            "subpopulation_shift_audit": {
+              "type": "boolean",
+              "description": "亚群移动审计开关。"
+            },
             "time_order_manifest_used": {
               "type": "boolean",
               "description": "派生键：是否提供 --time-order-manifest（清单内容由 time_order_manifest_sha256 核对）。"

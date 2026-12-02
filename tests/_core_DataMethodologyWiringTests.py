@@ -185,6 +185,7 @@ class DataMethodologyWiringTests(unittest.TestCase):
             "group_length_diagnostics": True,
             "near_dup_threshold_sensitivity": True,
             "near_dup_containment_audit": True,
+            "subpopulation_shift_audit": True,
         }
         self.assertIsNone(
             experiment.preregistration_methodology_extensions_error(
