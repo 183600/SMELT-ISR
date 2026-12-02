@@ -889,6 +889,8 @@ del _row, _cell
 
 def _divisors(value: int) -> List[int]:
     """Return all positive divisors of ``value`` in ascending order."""
+    if value <= 0:
+        return []
     return [d for d in range(1, value + 1) if value % d == 0]
 
 
@@ -896,7 +898,7 @@ def _divisors(value: int) -> List[int]:
 def _normalize_scale(scale: str) -> str:
     """Normalize scale string to canonical form (e.g., '200m' -> '200M')."""
     text = str(scale).strip()
-    if text.lower().endswith("b") or text.lower().endswith("m"):
+    if text.lower().endswith(("b", "m")):
         text = text[:-1] + text[-1].upper()
     for candidate in PAPER_SCALES:
         if candidate.lower() == text.lower():

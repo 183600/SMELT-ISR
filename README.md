@@ -8,6 +8,45 @@
 
 > **SMELT with Independent Second Round Routing (Delayed-Merge)**
 
+## 🚀 快速开始
+
+```bash
+# 1. 安装依赖
+pip install "torch>=2.2"
+# 或开发模式安装（自动安装 numpy/torch 运行依赖）
+pip install -e .
+
+# 2. 准备语料（UTF-8 纯文本）
+# 示例：使用维基百科转储或其他语料
+# wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
+
+# 3. 运行结构自测（推荐首次运行前执行）
+python experiment.py --self-test
+
+# 4. 训练 SMELT 基线
+python experiment.py \
+  --data corpus.txt \
+  --mode smelt \
+  --top-k 2 \
+  --steps 2000 \
+  --seed 42 \
+  --out runs/smelt_seed42
+
+# 5. 训练全局延迟合并方案 B
+python experiment.py \
+  --data corpus.txt \
+  --mode B \
+  --top-k 2 \
+  --k1 2 \
+  --k2 2 \
+  --steps 2000 \
+  --seed 42 \
+  --out runs/B_seed42
+
+# 6. 训练后评估测试集（唯一一次）
+python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
+```
+
 ## 📖 目录
 
 - [项目简介](#-项目简介)

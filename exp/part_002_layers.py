@@ -21,7 +21,6 @@ def document_segment_ids(
     window boundaries are ignored (boundaries outside window don't affect
     visibility inside).
     """
-
     batch, length = input_ids.shape
     byte_values = [int(byte) for byte in separator]
     if not byte_values or length <= 0:
@@ -30,6 +29,7 @@ def document_segment_ids(
             dtype=torch.long,
             device=input_ids.device,
         )
+
     span = length - len(byte_values) + 1
     if span <= 0:
         return torch.zeros(
@@ -37,25 +37,25 @@ def document_segment_ids(
             dtype=torch.long,
             device=input_ids.device,
         )
+
     starts = torch.ones(
         (batch, span),
         dtype=torch.bool,
         device=input_ids.device,
     )
     for offset, value in enumerate(byte_values):
-        starts &= (
-            input_ids[:, offset:offset + span] == value
-        )
+        starts &= input_ids[:, offset:offset + span] == value
+
     separator_bytes = bytes(byte_values)
     # Separators with non-empty borders (e.g., "\n\n", "aba") can produce
     # overlapping candidate matches; group scanning uses non-overlapping greedy
     # matching, so doc mask must match that or it inserts spurious boundaries.
     # Without borders, no two matches can overlap; continue vectorized path.
     self_overlapping = any(
-        separator_bytes[:border]
-        == separator_bytes[-border:]
+        separator_bytes[:border] == separator_bytes[-border:]
         for border in range(1, len(separator_bytes))
     )
+
     if self_overlapping and bool(starts.any()):
         starts_cpu = starts.cpu()
         selected_cpu = torch.zeros_like(starts_cpu)
@@ -69,6 +69,7 @@ def document_segment_ids(
                 selected_cpu[row, position] = True
                 next_allowed = position + len(byte_values)
         starts = selected_cpu.to(input_ids.device)
+
     boundary = torch.zeros(
         (batch, length),
         dtype=torch.long,

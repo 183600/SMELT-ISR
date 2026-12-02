@@ -2,6 +2,14 @@
 
 本文件基于当前代码与 `methodology_audit.md` 的审计结果，从**结果分析**与**可复现性/工程规范**两个维度提出可进一步强化的科研方法点。所有建议均不涉及 `.github` 文件与 `README*.md`（中英文版均不可删除或移动）。
 
+## 相关文档
+
+- [实验确证协议](experiment_protocol.md) —— 冻结→预注册→运行→统一解封流程
+- [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
+- [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
+- [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
+- [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
+
 ## 已具备的强项（结果分析层面）
 
 当前实现已在结果分析层面覆盖以下最佳实践：

@@ -1,7 +1,15 @@
 # 论文复现口径（arXiv:2609.01343v1）
 
 本文件说明本仓库复现 *SMELT: Scaling Laws for Compute-Matched MoE Looped Transformers*（arXiv:2609.01343v1）的口径，以及哪些量**无法**通过公开实现逐位复现。
-代码入口：
+
+## 相关文档
+
+- [实验确证协议](experiment_protocol.md) —— 冻结→预注册→运行→统一解封流程
+- [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
+- [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
+- [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
+
+## 代码入口
 
 - 网格与预设：`exp/part_000_config.py` 的 `PAPER_CELLS` / `paper_preset()`（经 `experiment.py` 兼容入口重新导出）；
 - 命令行：`--paper-cell`、`--paper-arch`、`--paper-protocol`；
