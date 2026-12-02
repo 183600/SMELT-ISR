@@ -1816,6 +1816,39 @@ def _null_result_reason(
     return "not_significant"
 
 
+def _comparison_null_result_rows(
+    analysis: Dict[str, object],
+) -> List[Dict[str, object]]:
+    """列出未显著且未等价的对比（零结果登记表的摘要视图）。
+
+    与 ``_write_null_results_registry`` 使用同一判定口径：显著或
+    等价的对比不算零结果。
+    """
+    rows: List[Dict[str, object]] = []
+    for key in ("contrasts", "reference_contrasts"):
+        entries = analysis.get(key)
+        if not isinstance(entries, list):
+            continue
+        for contrast in entries:
+            if not isinstance(contrast, dict):
+                continue
+            if contrast.get("significant") or contrast.get("equivalent"):
+                continue
+            rows.append(
+                {
+                    "label": "{}→{}".format(
+                        contrast.get("baseline"),
+                        contrast.get("variant"),
+                    ),
+                    "delta": contrast.get("delta"),
+                    "p_value_holm": contrast.get("p_value_holm"),
+                    "power_at_effect": contrast.get("power_at_effect"),
+                    "reason": _null_result_reason(contrast),
+                }
+            )
+    return rows
+
+
 def _write_null_results_registry(
     out_dir: Path, analysis: Dict[str, object]
 ) -> None:
@@ -2162,6 +2195,159 @@ def write_comparison_report_markdown(
         )
         lines.append("")
 
+    coverage = _as_dict(analysis.get("analysis_plan_coverage"))
+    if coverage:
+        lines.append("## 分析计划覆盖")
+        lines.append("")
+        lines.append(
+            "- 结论强度：`{strength}`（已生效 {applied} 项，"
+            "缺口 {gaps} 项）".format(
+                strength=coverage.get("conclusion_strength"),
+                applied=coverage.get("n_applied"),
+                gaps=coverage.get("n_gaps"),
+            )
+        )
+        lines.append("")
+        lines.append("| 保障项 | 状态 | 严重度 | 结论 |")
+        lines.append("| --- | --- | --- | --- |")
+        for dimension in coverage.get("dimensions") or []:
+            if not isinstance(dimension, dict):
+                continue
+            lines.append(
+                "| {title} | {status} | {severity} | {message} |".format(
+                    title=dimension.get("title"),
+                    status=dimension.get("status"),
+                    severity=dimension.get("severity"),
+                    message=dimension.get("message"),
+                )
+            )
+        lines.append("")
+        action_items = coverage.get("action_items") or []
+        if action_items:
+            lines.append("### 待办")
+            lines.append("")
+            for item in action_items:
+                if not isinstance(item, dict):
+                    continue
+                lines.append(
+                    f"- [{item.get('severity')}] {item.get('title')}："
+                    f"{item.get('action')}"
+                )
+            lines.append("")
+        lines.append(f"> {coverage.get('note')}")
+        lines.append("")
+
+    sequential = _as_dict(analysis.get("sequential_analysis"))
+    if sequential:
+        lines.append("## 序贯检验（α 花费校正）")
+        lines.append("")
+        lines.append(
+            "- 查看次数 K={looks}；边界形状 `{shape}`；α={alpha}；"
+            "末期临界 z={z}（临界 p={p}）".format(
+                looks=sequential.get("n_looks"),
+                shape=sequential.get("boundary"),
+                alpha=sequential.get("alpha"),
+                z=_format_finite(
+                    sequential.get("critical_z_final"), '.4f'
+                ),
+                p=_format_finite(
+                    sequential.get("critical_p_final"), '.4g'
+                ),
+            )
+        )
+        changed = sequential.get("n_significance_changed") or 0
+        if changed:
+            lines.append(
+                f"- [warn] {changed} 个对比在未校正时显著、union bound "
+                "校正后不再显著：可能存在选择性停止。"
+            )
+        lines.append("")
+        lines.append("| 对比 | p | Bonferroni p | 末期边界显著 | 裁决 |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for entry in sequential.get("entries") or []:
+            if not isinstance(entry, dict):
+                continue
+            lines.append(
+                "| {label} | {p} | {pb} | {sig} | {verdict} |".format(
+                    label=entry.get("label"),
+                    p=_format_finite(entry.get("p_value"), '.4g'),
+                    pb=_format_finite(
+                        entry.get("p_value_bonferroni"), '.4g'
+                    ),
+                    sig="是" if entry.get("significant_boundary") else "否",
+                    verdict=entry.get("verdict"),
+                )
+            )
+        lines.append("")
+        lines.append(f"> {sequential.get('note')}")
+        lines.append("")
+
+    negative = _as_dict(analysis.get("negative_controls"))
+    if negative:
+        lines.append("## 负对照")
+        lines.append("")
+        if negative.get("available"):
+            lines.append(
+                "- 标签置换零分布下最大单元间差异的 p 值={p}".format(
+                    p=_format_finite(
+                        negative.get("global_p_value"), '.4g'
+                    )
+                )
+            )
+        else:
+            lines.append(
+                f"- 不可用：{negative.get('reason') or '置换零分布不可用'}"
+            )
+        lines.append(
+            "- 参数检验与置换检验逐对比核对：{checked} 个对比，"
+            "{bad} 个显著性判定不一致".format(
+                checked=negative.get("n_contrasts_checked"),
+                bad=negative.get("n_significance_disagreements"),
+            )
+        )
+        for entry in negative.get("disagreements") or []:
+            if not isinstance(entry, dict):
+                continue
+            lines.append(
+                "- [discrepant] {label}：参数检验 p={p1}，置换检验 "
+                "p={p2}".format(
+                    label=entry.get("label"),
+                    p1=_format_finite(
+                        entry.get("p_value_parametric"), '.4g'
+                    ),
+                    p2=_format_finite(
+                        entry.get("p_value_randomization"), '.4g'
+                    ),
+                )
+            )
+        for advisory in negative.get("advisories") or []:
+            lines.append(f"- [warn] {advisory}")
+        lines.append("")
+
+    null_rows = _comparison_null_result_rows(analysis)
+    if null_rows:
+        lines.append("## 零结果显性登记")
+        lines.append("")
+        lines.append(
+            "未显著且未等价的对比同样登记，防止只报显著结果的文件柜效应。"
+        )
+        lines.append("")
+        lines.append("| 对比 | Δ | Holm p | 功效 | 原因 |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        for row in null_rows:
+            lines.append(
+                "| {label} | {delta} | {p} | {power} | {reason} |".format(
+                    label=row.get("label"),
+                    delta=_format_finite(row.get("delta"), '+.4f'),
+                    p=_format_finite(row.get("p_value_holm"), '.3g'),
+                    power=_format_finite(
+                        row.get("power_at_effect"), '.0%'
+                    ),
+                    reason=row.get("reason"),
+                )
+            )
+        lines.append("")
+
     lines.append("## 解读边界")
     lines.append("")
     lines.append(
@@ -2282,6 +2468,11 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "gain_per_cost_ci95_low",
     "gain_per_cost_ci95_high",
     "cost_ratio",
+    # 序贯检验列（只增不改）：重复查看结果后的 α 花费校正。
+    "p_value_sequential",
+    "p_value_sequential_bonferroni",
+    "significant_sequential_boundary",
+    "sequential_verdict",
 )
 
 _COMPARISON_CSV_AGGREGATE_COLUMNS = (
@@ -2548,6 +2739,47 @@ def _comparison_csv_write(
 
 
 
+def _comparison_sequential_lookup(
+    analysis: Dict[str, object],
+) -> Dict[str, Dict[str, object]]:
+    """把序贯校正结果按「基线→变体」标签索引，供 CSV 列填充。"""
+    sequential = _as_dict(analysis.get("sequential_analysis"))
+    lookup: Dict[str, Dict[str, object]] = {}
+    entries = sequential.get("entries")
+    if not isinstance(entries, list):
+        return lookup
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get("label")
+        if isinstance(label, str) and label not in lookup:
+            lookup[label] = entry
+    return lookup
+
+
+
+def _comparison_attach_sequential(
+    row: Dict[str, object],
+    sequential_by_label: Dict[str, Dict[str, object]],
+) -> None:
+    """把序贯校正字段写进对比行（缺记录时留空）。"""
+    label = "{}→{}".format(
+        row.get("baseline"), row.get("variant")
+    )
+    entry = sequential_by_label.get(label)
+    if not entry:
+        return
+    row["p_value_sequential"] = entry.get("p_value")
+    row["p_value_sequential_bonferroni"] = entry.get(
+        "p_value_bonferroni"
+    )
+    row["significant_sequential_boundary"] = entry.get(
+        "significant_boundary"
+    )
+    row["sequential_verdict"] = entry.get("verdict")
+
+
+
 def write_comparison_csv_files(
     path: Path,
     analysis: Dict[str, object],
@@ -2571,6 +2803,7 @@ def write_comparison_csv_files(
     统计列留空，避免下游把不可归因的对比当成有效检验。
     """
     metric = str(analysis.get("metric", "val_loss"))
+    sequential_by_label = _comparison_sequential_lookup(analysis)
     contrast_rows: List[Dict[str, object]] = []
     for family, key in (
         ("single_factor", "contrasts"),
@@ -2581,17 +2814,17 @@ def write_comparison_csv_files(
             continue
         for entry in entries:
             if isinstance(entry, dict):
-                contrast_rows.append(
-                    _comparison_contrast_row(entry, family)
-                )
+                row = _comparison_contrast_row(entry, family)
+                _comparison_attach_sequential(row, sequential_by_label)
+                contrast_rows.append(row)
     factorial = _as_dict(analysis.get("factorial_effects"))
     effects = factorial.get("effects")
     if isinstance(effects, list):
         for entry in effects:
             if isinstance(entry, dict):
-                contrast_rows.append(
-                    _comparison_contrast_row(entry, "factorial")
-                )
+                row = _comparison_contrast_row(entry, "factorial")
+                _comparison_attach_sequential(row, sequential_by_label)
+                contrast_rows.append(row)
     aggregate_rows: List[Dict[str, object]] = []
     aggregates = analysis.get("aggregates")
     if isinstance(aggregates, list):

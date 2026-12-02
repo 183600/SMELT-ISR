@@ -425,7 +425,7 @@ def format_meta_summary(result: Dict[str, object]) -> str:
         f"(SE={_format_finite(fixed.get('se'))})",
         f"  异质性: Q={_format_finite(heterogeneity.get('q'))} "
         f"(df={heterogeneity.get('df')}, p={_format_finite(heterogeneity.get('p_value'), '.4f')}), "
-        f"I²={_format_finite(heterogeneity.get('i_squared'), '.1%', 100.0)}, "
+        f"I²={_format_finite(heterogeneity.get('i_squared'), '.1%')}, "
         f"H²={_format_finite(heterogeneity.get('h_squared'))}, "
         f"τ²={_format_finite(heterogeneity.get('tau_squared'))}",
         f"  预测区间: [{_format_finite(prediction.get('low'))}, "

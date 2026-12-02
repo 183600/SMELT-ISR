@@ -24,6 +24,15 @@ from _core_AnalysisImprovementTests import (
     MetaAnalysisTests,
     CompareMetaAnalysisIntegrationTests,
 )
+from _core_AnalysisPlanCoverageTests import (
+    AnalysisPlanCoverageTests,
+    BlindingRoundTripTests,
+    CliWiringTests,
+    MetaAnalysisExtensionTests,
+    NegativeControlTests,
+    ReportIntegrationTests,
+    SequentialAnalysisTests,
+)
 from _core_BlindAnalysisTests import (
     ApplyBlindLabelsTests,
     BlindAnalysisPlanTests,
@@ -71,11 +80,14 @@ if __name__ == "__main__":
     unittest.main()
 
 __all__ = [
+    "AnalysisPlanCoverageTests",
     "ApplyBlindLabelsTests",
     "ArtifactManifestTests",
     "BlindAnalysisPlanTests",
     "BlindMappingLoadTests",
+    "BlindingRoundTripTests",
     "BlindingStatusReportTests",
+    "CliWiringTests",
     "ComparisonAnalysisExtensionTests",
     "CoreModelTests",
     "CostEfficiencyTests",
@@ -96,11 +108,14 @@ __all__ = [
     "ExtrapolationRiskTests",
     "GroupClusterRegressionTests",
     "HierarchicalMultiplicityTests",
+    "MetaAnalysisExtensionTests",
     "NearDuplicateDataTests",
+    "NegativeControlTests",
     "NumericalScaleTests",
     "ParetoFrontierExtensionTests",
     "PreregistrationTests",
     "ProcessTests",
+    "ReportIntegrationTests",
     "ReproducibilityTests",
     "ResultVerdictTests",
     "ResultsAnalysisDiagnosticsTests",
@@ -108,6 +123,7 @@ __all__ = [
     "RoutingTests",
     "RunAuditTests",
     "SchemaStructureTests",
+    "SequentialAnalysisTests",
     "StatisticsTests",
     "UnblindAnalysisTests",
     "WindowSizeSensitivityTests",

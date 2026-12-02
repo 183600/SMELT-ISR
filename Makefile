@@ -35,7 +35,8 @@ lint:
 format:
 	$(PYTHON) -m ruff format tests/ experiment.py \
 		selfcheck/__init__.py selfcheck/_manifest.py \
-		exp/__init__.py exp/_manifest.py exp/_runner.py
+		exp/__init__.py exp/_manifest.py exp/_runner.py \
+		exp/analysis/
 	$(PYTHON) -m ruff check --fix .
 
 typecheck:
