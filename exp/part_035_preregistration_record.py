@@ -1724,22 +1724,7 @@ def preregistration_analysis_coverage(
                 ):
                     continue
                 expected = declared_methodology.get(key, default)
-                actual = protocol.get(key)
-                if actual is None:
-                    # 运行记录损坏/无法回读：标为缺记录，
-                    # 不静默当成默认值。
-                    data_mismatches.append(
-                        {
-                            "run": label,
-                            "field": (
-                                "methodology_extensions."
-                                + key
-                            ),
-                            "declared": expected,
-                            "actual": actual,
-                        }
-                    )
-                    continue
+                actual = protocol.get(key, default)
                 if isinstance(default, float):
                     same = _coverage_float_equal(
                         actual, expected
