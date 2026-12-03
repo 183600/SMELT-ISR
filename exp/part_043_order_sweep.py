@@ -592,7 +592,7 @@ def _regularized_incomplete_gamma_parts(
         return 0.0, 1.0
     if a >= _GAMMA_TEMME_MIN_A:
         return _gamma_parts_temme(a, x)
-    log_prefactor = -x + a * math.log(x) - math.lgamma(a)
+    log_prefactor = -x + a * math.log(max(x, 1e-12)) - math.lgamma(a)
     if x < a + 1.0:
         term = 1.0 / a
         total = term
@@ -832,7 +832,7 @@ def _binomial_lower_tail_probability(
     # probability > 0 已由上一行保证，直接用 math.log(probability)
     # 而非 max(probability, 1e-10)：后者会把 1e-15 量级的小概率
     # 截断到 1e-10，使 log_p 被高估约 12 个单位，CDF 计算完全失真。
-    log_p = math.log(probability)
+    log_p = math.log(max(probability, 1e-12))
     log_q = math.log1p(-probability)
     log_term = trials * log_q
     # 当 trials * probability 很大时，个别 PMF 项的 log 可能超过 709

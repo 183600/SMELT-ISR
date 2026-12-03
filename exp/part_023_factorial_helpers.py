@@ -558,7 +558,7 @@ def _log_gamma_ratio_half(z: float) -> float:
             )
         )
     )
-    return 0.5 * math.log(z) + math.log1p(series)
+    return 0.5 * math.log(max(z, 1e-12)) + math.log1p(series)
 
 
 
@@ -676,7 +676,7 @@ def _regularized_incomplete_beta(
     # 极小上尾（如 df=0.5、t≈4.24e7 时 x≈2.78e-16）会被截断后导致
     # log_x 相对误差放大，进而把上尾高估数十倍；极小 x 下的对数
     # 下溢由 log_front<-745 的 front=0 分支兜底。
-    log_x = math.log(x)
+    log_x = math.log(max(x, 1e-12))
     log_front = log_beta + a * log_x + b * math.log1p(-x)
     if log_front < -745.0:
         front = 0.0
@@ -768,7 +768,7 @@ def _two_sided_t_p_value(t: float, df: float) -> Optional[float]:
         a = df / 2.0
         if a <= 0.0:
             return 0.0
-        log_x = math.log(df) - 2.0 * math.log(abs(t))
+        log_x = math.log(max(df, 1e-12)) - 2.0 * math.log(abs(t))
         log_beta = (
             math.lgamma(a + 0.5)
             - math.lgamma(a)

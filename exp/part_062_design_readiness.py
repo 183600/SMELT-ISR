@@ -432,7 +432,7 @@ def _readiness_data_gate(
     try:
         size_bytes = corpus.stat().st_size
     except OSError:
-        pass
+        pass  # noqa: intentionally swallowed exception
     integrity = _readiness_scan_text_integrity(corpus)
     if isinstance(integrity, dict) and integrity.get("available"):
         if integrity.get("invalid_utf8_regions"):

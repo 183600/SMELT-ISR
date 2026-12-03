@@ -318,7 +318,7 @@ def main(archive_root: str) -> int:
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(SEED)
     except ImportError:
-        pass
+        pass  # noqa: intentionally swallowed exception
 
     root = Path(archive_root)
     runs_dir = root / "runs"

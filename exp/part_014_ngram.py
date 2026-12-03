@@ -330,7 +330,7 @@ def _ngram_extended_metrics(
             # 调用方未给种子时由窗口内容派生：同一批固定窗口
             # 在重复评估中得到同一区间，不受全局 RNG 影响。
             material = b"|".join(
-                window.detach().numpy().tobytes() for window in windows
+                window.detach().cpu().numpy().tobytes() for window in windows
             )
             seed_value = int.from_bytes(
                 hashlib.blake2b(

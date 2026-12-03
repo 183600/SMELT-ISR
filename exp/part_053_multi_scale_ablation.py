@@ -389,7 +389,7 @@ def fit_scaling_law(
     points = []
     for name, effect in scale_effects.items():
         if name in scale_to_compute and effect > 0:
-            points.append((math.log(scale_to_compute[name]), math.log(effect)))
+            points.append((math.log(scale_to_compute[name]), math.log(max(effect, 1e-12))))
 
     if len(points) < 3:
         return {"available": False, "reason": "Insufficient positive effects for scaling law"}
@@ -422,8 +422,8 @@ def fit_scaling_law(
         "intercept": intercept,
         "r_squared": r2,
         "n_points": n,
-        "scale_proxy": {k: math.log(v) for k, v in scale_to_compute.items() if k in scale_effects},
-        "effects_log": {k: math.log(v) for k, v in scale_effects.items() if v > 0},
+        "scale_proxy": {k: math.log(max(v, 1e-12)) for k, v in scale_to_compute.items() if k in scale_effects},
+        "effects_log": {k: math.log(max(v, 1e-12)) for k, v in scale_effects.items() if v > 0},
     }
 
 

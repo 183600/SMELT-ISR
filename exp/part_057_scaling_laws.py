@@ -311,7 +311,7 @@ def fit_scaling_laws(
                     mean_val = _finite_float(agg.get(f"{metric}_mean"))
                     flops = _finite_float(agg.get("flops_per_forward"))
                     if mean_val is not None and flops is not None and flops > 0:
-                        points.append((math.log(flops), math.log(mean_val) if mean_val > 0 else 0, scale))
+                        points.append((math.log(max(flops, 1e-12)), math.log(max(mean_val, 1e-12)) if mean_val > 0 else 0, scale))
 
         if len(points) >= 3:
             x_vals = [p[0] for p in points]
@@ -499,13 +499,13 @@ def analyze_isoflops_results(
         if len(curve) >= 2:
             # Sort by FLOPs
             sorted_points = sorted(curve.items())
-            x_vals = [math.log(x) for x, _ in sorted_points]
+            x_vals = [math.log(max(x, 1e-12)) for x, _ in sorted_points]
             y_vals = [y for _, y in sorted_points]
 
             # Interpolate at common points
             interpolated = {}
             for target in common_flops:
-                log_target = math.log(target)
+                log_target = math.log(max(target, 1e-12))
                 # Find bracketing points
                 for i in range(len(x_vals) - 1):
                     if x_vals[i] <= log_target <= x_vals[i + 1]:

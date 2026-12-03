@@ -1,0 +1,2412 @@
+{
+  "repo": "SMELT-ISR",
+  "files_reviewed": 128,
+  "total_lines": 115124,
+  "total_issues": 299,
+  "severity_summary": {
+    "LOW": 281,
+    "HIGH": 1,
+    "MEDIUM": 17
+  },
+  "issue_types": {
+    "UNUSED_IMPORT": 242,
+    "UNJUSTIFIED_HYPERPARAMETER": 33,
+    "NO_MULTIPLE_TESTING_CORRECTION": 1,
+    "SWALLOWED_EXCEPTION": 17,
+    "UNDOCUMENTED_SEED": 6
+  },
+  "issues": [
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/__init__.py",
+      "line": 3,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/_runner.py",
+      "line": 3,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/analysisflow/part_000.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/mainflow/part_000.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/mainflow/part_001.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 3,
+      "message": "Potentially unused import: argparse",
+      "detail": "import argparse"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 4,
+      "message": "Potentially unused import: codecs",
+      "detail": "import codecs"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 6,
+      "message": "Potentially unused import: OrderedDict",
+      "detail": "from collections import OrderedDict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 6,
+      "message": "Potentially unused import: deque",
+      "detail": "from collections import deque"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 8,
+      "message": "Potentially unused import: contextlib",
+      "detail": "import contextlib"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 10,
+      "message": "Potentially unused import: datetime",
+      "detail": "import datetime"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 12,
+      "message": "Potentially unused import: functools",
+      "detail": "import functools"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 14,
+      "message": "Potentially unused import: hashlib",
+      "detail": "import hashlib"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 16,
+      "message": "Potentially unused import: heapq",
+      "detail": "import heapq"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 18,
+      "message": "Potentially unused import: itertools",
+      "detail": "import itertools"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 20,
+      "message": "Potentially unused import: json",
+      "detail": "import json"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 23,
+      "message": "Potentially unused import: platform",
+      "detail": "import platform"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 25,
+      "message": "Potentially unused import: random",
+      "detail": "import random"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 29,
+      "message": "Potentially unused import: shlex",
+      "detail": "import shlex"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 31,
+      "message": "Potentially unused import: subprocess",
+      "detail": "import subprocess"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 33,
+      "message": "Potentially unused import: sys",
+      "detail": "import sys"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 35,
+      "message": "Potentially unused import: tempfile",
+      "detail": "import tempfile"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 37,
+      "message": "Potentially unused import: time",
+      "detail": "import time"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 39,
+      "message": "Potentially unused import: weakref",
+      "detail": "import weakref"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 41,
+      "message": "Potentially unused import: asdict",
+      "detail": "from dataclasses import asdict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 41,
+      "message": "Potentially unused import: fields",
+      "detail": "from dataclasses import fields"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 43,
+      "message": "Potentially unused import: Path",
+      "detail": "from pathlib import Path"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 43,
+      "message": "Potentially unused import: PurePosixPath",
+      "detail": "from pathlib import PurePosixPath"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 45,
+      "message": "Potentially unused import: Sequence",
+      "detail": "from typing import Sequence"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 50,
+      "message": "Potentially unused import: nn",
+      "detail": "import torch.nn"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_000_config.py",
+      "line": 52,
+      "message": "Potentially unused import: F",
+      "detail": "import torch.nn.functional"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_001_paper.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_002_layers.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_002_layers.py",
+      "line": 10,
+      "message": "Potentially unused import: Dict",
+      "detail": "from typing import Dict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_002_layers.py",
+      "line": 10,
+      "message": "Potentially unused import: List",
+      "detail": "from typing import List"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_003_model.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_003_model.py",
+      "line": 4,
+      "message": "Potentially unused import: functools",
+      "detail": "import functools"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_003_model.py",
+      "line": 7,
+      "message": "Potentially unused import: weakref",
+      "detail": "import weakref"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_004_model_data.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_004_model_data.py",
+      "line": 11,
+      "message": "Potentially unused import: Sequence",
+      "detail": "from typing import Sequence"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_005_data_manifest.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_006_dataset.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_006_dataset.py",
+      "line": 11,
+      "message": "Potentially unused import: nn",
+      "detail": "import torch.nn"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_006_dataset.py",
+      "line": 1726,
+      "message": "Potentially unused import: _interval_length_summary",
+      "detail": "from exp.part_008_data_audit import _interval_length_summary"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_008_data_audit.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_008_data_audit.py",
+      "line": 4,
+      "message": "Potentially unused import: OrderedDict",
+      "detail": "from collections import OrderedDict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_009_data_cleaning.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_010_data_gates.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_011_metrics.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_012_group_bootstrap.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_013_evaluation.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_014_ngram.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_015_statistical_baseline.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_016_curve_analysis.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_017_bad_cases.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_017_bad_cases.py",
+      "line": 6,
+      "message": "Potentially unused import: nn",
+      "detail": "import torch.nn"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_018_routing.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_019_diagnostics.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_020_curve_metrics.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_021_comparison.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_022_comparison_protocol.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 7,
+      "message": "Potentially unused import: _format_factor_value",
+      "detail": "from _helpers import _format_factor_value"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_023_factorial_helpers.py",
+      "line": 7,
+      "message": "Potentially unused import: _row_factor_value",
+      "detail": "from _helpers import _row_factor_value"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_024_window_comparison.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_025_statistics.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_026_equivalence.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_027_aggregation.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_028_contrasts.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_028_contrasts.py",
+      "line": 2,
+      "message": "Potentially unused import: np",
+      "detail": "import numpy"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_029_ablation.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_030_factorial.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_031_ablation_coverage.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_033_preregistration_core.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_034_preregistration_schema.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_035_preregistration_record.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_036_checks.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_037_environment_probe.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "exp/part_037_environment_probe.py",
+      "line": 207,
+      "message": "Learning rate set without justification/comment",
+      "detail": "说明优化器没有真正更新任何非专家参数（lr=0、参数未加入"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_038_environment_snapshot.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_039_artifacts.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_040_run_audit.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_041_run_records.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_042_checkpoint_tracking.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_043_order_sweep.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_044_pilot_power.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_045_design_plan.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_046_baseline_tuning.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_047_baseline_tuning_provenance.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_048_training_sweep.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_049_data_plan.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_050_meta.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_050_meta.py",
+      "line": 4,
+      "message": "Potentially unused import: Tuple",
+      "detail": "from typing import Tuple"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_051_repro_package.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_052_conclusion_cards.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 4,
+      "message": "Potentially unused import: defaultdict",
+      "detail": "from collections import defaultdict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 12,
+      "message": "Potentially unused import: factor_contrasts",
+      "detail": "from part_028_contrasts import factor_contrasts"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 13,
+      "message": "Potentially unused import: _stable_factor_key",
+      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 13,
+      "message": "Potentially unused import: _finite_float",
+      "detail": "from part_023_factorial_helpers import _finite_float"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 13,
+      "message": "Potentially unused import: _row_factor_value",
+      "detail": "from part_023_factorial_helpers import _row_factor_value"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 13,
+      "message": "Potentially unused import: _mean",
+      "detail": "from part_023_factorial_helpers import _mean"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 20,
+      "message": "Potentially unused import: _apply_multiple_comparison_correction",
+      "detail": "from part_028_contrasts import _apply_multiple_comparison_correction"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 22,
+      "message": "Potentially unused import: _ABLATION_STRUCTURAL_KEYS",
+      "detail": "from part_030_factorial import _ABLATION_STRUCTURAL_KEYS"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 113,
+      "message": "Potentially unused import: Path",
+      "detail": "from pathlib import Path"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_pareto.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_pareto.py",
+      "line": 4,
+      "message": "Potentially unused import: json",
+      "detail": "import json"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_pareto.py",
+      "line": 5,
+      "message": "Potentially unused import: math",
+      "detail": "import math"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_053_pareto.py",
+      "line": 7,
+      "message": "Potentially unused import: Tuple",
+      "detail": "from typing import Tuple"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 3,
+      "message": "Potentially unused import: Tuple",
+      "detail": "from typing import Tuple"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 3,
+      "message": "Potentially unused import: Callable",
+      "detail": "from typing import Callable"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 9,
+      "message": "Potentially unused import: paired_t_test",
+      "detail": "from part_025_statistics import paired_t_test"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 9,
+      "message": "Potentially unused import: hedges_g",
+      "detail": "from part_025_statistics import hedges_g"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 10,
+      "message": "Potentially unused import: _stable_factor_key",
+      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 11,
+      "message": "Potentially unused import: factorial_effects",
+      "detail": "from part_029_ablation import factorial_effects"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 12,
+      "message": "Potentially unused import: ablation_coverage",
+      "detail": "from part_031_ablation_coverage import ablation_coverage"
+    },
+    {
+      "type": "NO_MULTIPLE_TESTING_CORRECTION",
+      "severity": "HIGH",
+      "file": "exp/part_054_negative_controls.py",
+      "line": 454,
+      "message": "Multiple comparisons without correction (Bonferroni/FDR/Holm)",
+      "detail": "\"If p > 0.05 and |d| < 0.2, experimental effect is not distinguishable \""
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 3,
+      "message": "Potentially unused import: Callable",
+      "detail": "from typing import Callable"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 4,
+      "message": "Potentially unused import: defaultdict",
+      "detail": "from collections import defaultdict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 9,
+      "message": "Potentially unused import: paired_t_test",
+      "detail": "from part_025_statistics import paired_t_test"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 9,
+      "message": "Potentially unused import: welch_t_test",
+      "detail": "from part_025_statistics import welch_t_test"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 9,
+      "message": "Potentially unused import: cohens_d",
+      "detail": "from part_025_statistics import cohens_d"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 10,
+      "message": "Potentially unused import: _stable_factor_key",
+      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 11,
+      "message": "Potentially unused import: factorial_effects",
+      "detail": "from part_029_ablation import factorial_effects"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 12,
+      "message": "Potentially unused import: ablation_coverage",
+      "detail": "from part_031_ablation_coverage import ablation_coverage"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 13,
+      "message": "Potentially unused import: aggregate_runs",
+      "detail": "from part_027_aggregation import aggregate_runs"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 3,
+      "message": "Potentially unused import: Set",
+      "detail": "from typing import Set"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 15,
+      "message": "Potentially unused import: _ABLATION_STRUCTURAL_KEYS",
+      "detail": "from part_030_factorial import _ABLATION_STRUCTURAL_KEYS"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 19,
+      "message": "Potentially unused import: _row_factor_value",
+      "detail": "from part_023_factorial_helpers import _row_factor_value"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 25,
+      "message": "Potentially unused import: factor_contrasts",
+      "detail": "from part_028_contrasts import factor_contrasts"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 26,
+      "message": "Potentially unused import: metric_higher_is_better",
+      "detail": "from part_027_aggregation import metric_higher_is_better"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 150,
+      "message": "Potentially unused import: Path",
+      "detail": "from pathlib import Path"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 3,
+      "message": "Potentially unused import: Tuple",
+      "detail": "from typing import Tuple"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 4,
+      "message": "Potentially unused import: defaultdict",
+      "detail": "from collections import defaultdict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 6,
+      "message": "Potentially unused import: itertools",
+      "detail": "import itertools"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 11,
+      "message": "Potentially unused import: _DELAYED_MERGE_MODES",
+      "detail": "from part_030_factorial import _DELAYED_MERGE_MODES"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 12,
+      "message": "Potentially unused import: _stable_factor_key",
+      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 13,
+      "message": "Potentially unused import: metric_higher_is_better",
+      "detail": "from part_027_aggregation import metric_higher_is_better"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 3,
+      "message": "Potentially unused import: Tuple",
+      "detail": "from typing import Tuple"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 4,
+      "message": "Potentially unused import: defaultdict",
+      "detail": "from collections import defaultdict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 16,
+      "message": "Potentially unused import: _finite_float",
+      "detail": "from part_023_factorial_helpers import _finite_float"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 16,
+      "message": "Potentially unused import: _stable_factor_key",
+      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 21,
+      "message": "Potentially unused import: metric_higher_is_better",
+      "detail": "from part_027_aggregation import metric_higher_is_better"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 22,
+      "message": "Potentially unused import: paired_t_test",
+      "detail": "from part_025_statistics import paired_t_test"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 22,
+      "message": "Potentially unused import: welch_t_test",
+      "detail": "from part_025_statistics import welch_t_test"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 22,
+      "message": "Potentially unused import: cohens_d",
+      "detail": "from part_025_statistics import cohens_d"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 3,
+      "message": "Potentially unused import: Tuple",
+      "detail": "from typing import Tuple"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 3,
+      "message": "Potentially unused import: Callable",
+      "detail": "from typing import Callable"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 4,
+      "message": "Potentially unused import: defaultdict",
+      "detail": "from collections import defaultdict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 9,
+      "message": "Potentially unused import: paired_t_test",
+      "detail": "from part_025_statistics import paired_t_test"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 9,
+      "message": "Potentially unused import: welch_t_test",
+      "detail": "from part_025_statistics import welch_t_test"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 9,
+      "message": "Potentially unused import: cohens_d",
+      "detail": "from part_025_statistics import cohens_d"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 9,
+      "message": "Potentially unused import: _SIGNIFICANCE_LEVEL",
+      "detail": "from part_025_statistics import _SIGNIFICANCE_LEVEL"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 13,
+      "message": "Potentially unused import: _stable_factor_key",
+      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 3,
+      "message": "Potentially unused import: Tuple",
+      "detail": "from typing import Tuple"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 3,
+      "message": "Potentially unused import: Set",
+      "detail": "from typing import Set"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 4,
+      "message": "Potentially unused import: defaultdict",
+      "detail": "from collections import defaultdict"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 16,
+      "message": "Potentially unused import: _finite_float",
+      "detail": "from part_023_factorial_helpers import _finite_float"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 16,
+      "message": "Potentially unused import: _stable_factor_key",
+      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_060_cross_metric.py",
+      "line": 22,
+      "message": "Potentially unused import: factor_contrasts",
+      "detail": "from part_028_contrasts import factor_contrasts"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_062_design_readiness.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_062_design_readiness.py",
+      "line": 5,
+      "message": "Potentially unused import: datetime",
+      "detail": "import datetime"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_062_design_readiness.py",
+      "line": 7,
+      "message": "Potentially unused import: json",
+      "detail": "import json"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_062_design_readiness.py",
+      "line": 8,
+      "message": "Potentially unused import: os",
+      "detail": "import os"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "exp/part_062_design_readiness.py",
+      "line": 11,
+      "message": "Potentially unused import: Union",
+      "detail": "from typing import Union"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "exp/part_062_design_readiness.py",
+      "line": 434,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "experiment.py",
+      "line": 3,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/__init__.py",
+      "line": 3,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNDOCUMENTED_SEED",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1371,
+      "message": "Random seed set without documenting the reason",
+      "detail": "torch.manual_seed(2024)"
+    },
+    {
+      "type": "UNDOCUMENTED_SEED",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1374,
+      "message": "Random seed set without documenting the reason",
+      "detail": "torch.manual_seed(2024)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1269,
+      "message": "Learning rate set without justification/comment",
+      "detail": "old_optimizer = torch.optim.AdamW([old_param], lr=0.1)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1278,
+      "message": "Learning rate set without justification/comment",
+      "detail": "new_optimizer = torch.optim.AdamW([new_param], lr=999.0)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1290,
+      "message": "Learning rate set without justification/comment",
+      "detail": "legacy_optimizer = torch.optim.AdamW([legacy_param], lr=0.1)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1296,
+      "message": "Learning rate set without justification/comment",
+      "detail": "warmup_optimizer = torch.optim.AdamW([warmup_param], lr=0.1)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1305,
+      "message": "Learning rate set without justification/comment",
+      "detail": "wrong_optimizer = torch.optim.AdamW([wrong_param], lr=0.1)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1315,
+      "message": "Learning rate set without justification/comment",
+      "detail": "rebuilt_optimizer = torch.optim.AdamW([rebuilt_param], lr=0.1)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1429,
+      "message": "Learning rate set without justification/comment",
+      "detail": "sanity_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_siz"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_000.py",
+      "line": 1451,
+      "message": "Learning rate set without justification/comment",
+      "detail": "partial_optimizer = torch.optim.AdamW(tiny_probe_model.token_embedding.parameters(), lr=0.001)"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 2,
+      "message": "Potentially unused import: random",
+      "detail": "import random"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 5,
+      "message": "Potentially unused import: exp",
+      "detail": "import exp"
+    },
+    {
+      "type": "UNDOCUMENTED_SEED",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 64,
+      "message": "Random seed set without documenting the reason",
+      "detail": "np.random.seed(123)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 10,
+      "message": "Learning rate set without justification/comment",
+      "detail": "repeated_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_s"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 76,
+      "message": "Learning rate set without justification/comment",
+      "detail": "failed_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_siz"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 88,
+      "message": "Learning rate set without justification/comment",
+      "detail": "poisoned_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_s"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 102,
+      "message": "Learning rate set without justification/comment",
+      "detail": "rng_dependent_metrics = run_sanity_overfit(sanity_cfg, _GlobalRngDependentDataset(), eval_device, am"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 277,
+      "message": "Learning rate set without justification/comment",
+      "detail": "diag_optimizer = torch.optim.AdamW(diag_model.parameters(), lr=0.001)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 284,
+      "message": "Learning rate set without justification/comment",
+      "detail": "diag_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor(float("
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 298,
+      "message": "Learning rate set without justification/comment",
+      "detail": "aux_nan_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, aux_nan_result, torch.tensor("
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 301,
+      "message": "Learning rate set without justification/comment",
+      "detail": "trend_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor(float"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 305,
+      "message": "Learning rate set without justification/comment",
+      "detail": "even_trend_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor("
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 309,
+      "message": "Learning rate set without justification/comment",
+      "detail": "forward_side_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, nan_loss_result, torch.t"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 320,
+      "message": "Learning rate set without justification/comment",
+      "detail": "amp_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor(float('"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_001.py",
+      "line": 498,
+      "message": "Learning rate set without justification/comment",
+      "detail": "ckpt_optimizer = torch.optim.AdamW(ckpt_model.parameters(), lr=0.001)"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 2,
+      "message": "Potentially unused import: random",
+      "detail": "import random"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 5,
+      "message": "Potentially unused import: exp",
+      "detail": "import exp"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 977,
+      "message": "Learning rate set without justification/comment",
+      "detail": "multi_plan = build_baseline_tuning_plan(seeds=[42], mode='dense', lrs=[0.0001, 0.0003], balance_coef"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 1027,
+      "message": "Learning rate set without justification/comment",
+      "detail": "assert baseline_tuning_provenance_error(multi_report, mode='dense', lr=0.0001, steps=100, data_sha25"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 1031,
+      "message": "Learning rate set without justification/comment",
+      "detail": "assert baseline_tuning_provenance_error(multi_report, mode='dense', lr=0.0003, steps=100, data_sha25"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 1034,
+      "message": "Learning rate set without justification/comment",
+      "detail": "assert baseline_tuning_provenance_error(multi_report, mode='dense', lr=0.0001, steps=100, data_sha25"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 1046,
+      "message": "Learning rate set without justification/comment",
+      "detail": "incomplete_error = baseline_tuning_provenance_error(incomplete_report, mode='dense', lr=0.0001, step"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "selfcheck/checks_002.py",
+      "line": 1052,
+      "message": "Learning rate set without justification/comment",
+      "detail": "missing_axes_error = baseline_tuning_provenance_error(missing_axes_report, mode='dense', lr=0.0001, "
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_003.py",
+      "line": 1,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "selfcheck/checks_003.py",
+      "line": 3,
+      "message": "Potentially unused import: exp",
+      "detail": "import exp"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_AnalysisImprovementTests.py",
+      "line": 36,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 21,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ArtifactManifestTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ArtifactManifestTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_ArtifactManifestTests.py",
+      "line": 17,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_BlindAnalysisTests.py",
+      "line": 19,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_CoreModelTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_CoreModelTests.py",
+      "line": 17,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_CostModelTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_CostModelTests.py",
+      "line": 17,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_CurveMeanMetricTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_CurveMeanMetricTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DataMethodologyTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DataMethodologyTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DataMethodologyTests.py",
+      "line": 6,
+      "message": "Potentially unused import: os",
+      "detail": "import os"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_DataMethodologyTests.py",
+      "line": 20,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DataMethodologyWiringTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_DataMethodologyWiringTests.py",
+      "line": 16,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DataPlanTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DataPlanTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_DataPlanTests.py",
+      "line": 19,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DataProcessingWiringTests.py",
+      "line": 13,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_00.py",
+      "line": 4,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_00.py",
+      "line": 4,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_01.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_01.py",
+      "line": 96,
+      "message": "Learning rate set without justification/comment",
+      "detail": "lr=1e-3,"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_02.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_02.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_base.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_DesignPreparationTests_base.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 109,
+      "message": "Learning rate set without justification/comment",
+      "detail": "lr=1e-3,"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 17,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_EnvironmentSnapshotTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_EnvironmentSnapshotTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_GroupClusterRegressionTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_NearDuplicateDataTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_NearDuplicateDataTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_NearDuplicateDataTests.py",
+      "line": 18,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_NumericalScaleTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_NumericalScaleTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNDOCUMENTED_SEED",
+      "severity": "LOW",
+      "file": "tests/_core_NumericalScaleTests.py",
+      "line": 13,
+      "message": "Random seed set without documenting the reason",
+      "detail": "_np.random.seed(42)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "tests/_core_NumericalScaleTests.py",
+      "line": 1224,
+      "message": "Learning rate set without justification/comment",
+      "detail": "lr=1.0e-4,"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_NumericalScaleTests.py",
+      "line": 14,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ParetoTests.py",
+      "line": 3,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ParetoTests.py",
+      "line": 5,
+      "message": "Potentially unused import: json",
+      "detail": "import json"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ParetoTests.py",
+      "line": 6,
+      "message": "Potentially unused import: np",
+      "detail": "import numpy"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_PreregistrationTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_PreregistrationTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ProcessTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ReproPackageTests.py",
+      "line": 3,
+      "message": "Potentially unused import: annotations",
+      "detail": "from __future__ import annotations"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ReproducibilityTests.py",
+      "line": 4,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "tests/_core_ReproducibilityTests.py",
+      "line": 162,
+      "message": "Learning rate set without justification/comment",
+      "detail": "lr=1e-3,"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "tests/_core_ReproducibilityTests.py",
+      "line": 170,
+      "message": "Learning rate set without justification/comment",
+      "detail": "lr=1e-3,"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ResultAnalysisTests.py",
+      "line": 22,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_ResultAnalysisTests.py",
+      "line": 22,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_ResultAnalysisTests.py",
+      "line": 37,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_RoutingTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_RunAuditTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_RunAuditTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_RunAuditTests.py",
+      "line": 17,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_StatisticsTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _load_experiment",
+      "detail": "from _core_support import _load_experiment"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_StatisticsTests.py",
+      "line": 2,
+      "message": "Potentially unused import: _tiny_config",
+      "detail": "from _core_support import _tiny_config"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_StatisticsTests.py",
+      "line": 17,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 6,
+      "message": "Potentially unused import: argparse",
+      "detail": "import argparse"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 7,
+      "message": "Potentially unused import: contextlib",
+      "detail": "import contextlib"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 8,
+      "message": "Potentially unused import: hashlib",
+      "detail": "import hashlib"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 10,
+      "message": "Potentially unused import: io",
+      "detail": "import io"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 11,
+      "message": "Potentially unused import: json",
+      "detail": "import json"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 12,
+      "message": "Potentially unused import: math",
+      "detail": "import math"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 13,
+      "message": "Potentially unused import: os",
+      "detail": "import os"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 15,
+      "message": "Potentially unused import: tempfile",
+      "detail": "import tempfile"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 18,
+      "message": "Potentially unused import: warnings",
+      "detail": "import warnings"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tests/_core_support.py",
+      "line": 20,
+      "message": "Potentially unused import: mock",
+      "detail": "from unittest import mock"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/_core_support.py",
+      "line": 35,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/test_core.py",
+      "line": 84,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNDOCUMENTED_SEED",
+      "severity": "LOW",
+      "file": "tests/test_paper.py",
+      "line": 617,
+      "message": "Random seed set without documenting the reason",
+      "detail": "torch.manual_seed(0)"
+    },
+    {
+      "type": "UNDOCUMENTED_SEED",
+      "severity": "LOW",
+      "file": "tests/test_paper.py",
+      "line": 664,
+      "message": "Random seed set without documenting the reason",
+      "detail": "torch.manual_seed(0)"
+    },
+    {
+      "type": "UNJUSTIFIED_HYPERPARAMETER",
+      "severity": "LOW",
+      "file": "tests/test_paper.py",
+      "line": 444,
+      "message": "Learning rate set without justification/comment",
+      "detail": "optimizer = torch.optim.AdamW([parameter], lr=1.0)"
+    },
+    {
+      "type": "SWALLOWED_EXCEPTION",
+      "severity": "MEDIUM",
+      "file": "tests/test_protocol_invariants.py",
+      "line": 39,
+      "message": "Exception caught but silently ignored (pass)",
+      "detail": "At minimum, log the exception"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tmp/pkg2/__init__.py",
+      "line": 1,
+      "message": "Potentially unused import: _helper",
+      "detail": "from None import helper"
+    },
+    {
+      "type": "UNUSED_IMPORT",
+      "severity": "LOW",
+      "file": "tmp/pkg2_test.py",
+      "line": 1,
+      "message": "Potentially unused import: _pkg2",
+      "detail": "import tmp.pkg2"
+    }
+  ]
+}

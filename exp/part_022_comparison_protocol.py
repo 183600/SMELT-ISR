@@ -197,7 +197,7 @@ def _sign_flip_required_seeds(
     # 5e-324）时 2*m/alpha 又会变成 inf，使 ceil 抛错。
     # 分开取对数后，正常范围与极端合法数值都能给出整数结果。
     required = math.ceil(
-        math.log2(m) + 1.0 - math.log2(float(alpha))
+        math.log2(max(m, 1e-12)) + 1.0 - math.log2(float(alpha))
     )
     return max(_MIN_SEEDS_FOR_STATS, int(required))
 
