@@ -1,2412 +1,2594 @@
 {
   "repo": "SMELT-ISR",
-  "files_reviewed": 128,
-  "total_lines": 115124,
-  "total_issues": 299,
-  "severity_summary": {
-    "LOW": 281,
-    "HIGH": 1,
-    "MEDIUM": 17
-  },
-  "issue_types": {
-    "UNUSED_IMPORT": 242,
-    "UNJUSTIFIED_HYPERPARAMETER": 33,
-    "NO_MULTIPLE_TESTING_CORRECTION": 1,
-    "SWALLOWED_EXCEPTION": 17,
-    "UNDOCUMENTED_SEED": 6
-  },
-  "issues": [
+  "files_reviewed": 129,
+  "total_findings": 323,
+  "high": 45,
+  "medium": 265,
+  "low": 13,
+  "findings": [
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/__init__.py",
-      "line": 3,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_CoreModelTests.py",
+      "line": 94,
+      "severity": "high",
+      "category": "gradient",
+      "description": ".item() called on tensor in loss computation - breaks gradient flow",
+      "suggestion": "Remove .item() call; use tensor directly for backpropagation"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/_runner.py",
-      "line": 3,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/analysisflow/part_000.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/mainflow/part_000.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/mainflow/part_001.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 3,
-      "message": "Potentially unused import: argparse",
-      "detail": "import argparse"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 4,
-      "message": "Potentially unused import: codecs",
-      "detail": "import codecs"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 6,
-      "message": "Potentially unused import: OrderedDict",
-      "detail": "from collections import OrderedDict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 6,
-      "message": "Potentially unused import: deque",
-      "detail": "from collections import deque"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 8,
-      "message": "Potentially unused import: contextlib",
-      "detail": "import contextlib"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 10,
-      "message": "Potentially unused import: datetime",
-      "detail": "import datetime"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 12,
-      "message": "Potentially unused import: functools",
-      "detail": "import functools"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 14,
-      "message": "Potentially unused import: hashlib",
-      "detail": "import hashlib"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 16,
-      "message": "Potentially unused import: heapq",
-      "detail": "import heapq"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 18,
-      "message": "Potentially unused import: itertools",
-      "detail": "import itertools"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 20,
-      "message": "Potentially unused import: json",
-      "detail": "import json"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 23,
-      "message": "Potentially unused import: platform",
-      "detail": "import platform"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 25,
-      "message": "Potentially unused import: random",
-      "detail": "import random"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 29,
-      "message": "Potentially unused import: shlex",
-      "detail": "import shlex"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 31,
-      "message": "Potentially unused import: subprocess",
-      "detail": "import subprocess"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 33,
-      "message": "Potentially unused import: sys",
-      "detail": "import sys"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 35,
-      "message": "Potentially unused import: tempfile",
-      "detail": "import tempfile"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 37,
-      "message": "Potentially unused import: time",
-      "detail": "import time"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_CoreModelTests.py",
       "line": 39,
-      "message": "Potentially unused import: weakref",
-      "detail": "import weakref"
+      "severity": "high",
+      "category": "gradient",
+      "description": ".item() called on tensor in loss computation - breaks gradient flow",
+      "suggestion": "Remove .item() call; use tensor directly for backpropagation"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 41,
-      "message": "Potentially unused import: asdict",
-      "detail": "from dataclasses import asdict"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_013_evaluation.py",
+      "line": 835,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: uniform_log_probs = uniform_probs.log()",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 41,
-      "message": "Potentially unused import: fields",
-      "detail": "from dataclasses import fields"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_013_evaluation.py",
+      "line": 836,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: unigram_log_probs = unigram_probs.log()",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 43,
-      "message": "Potentially unused import: Path",
-      "detail": "from pathlib import Path"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_013_evaluation.py",
+      "line": 1456,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: row[positions] = interpolated.log()",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 43,
-      "message": "Potentially unused import: PurePosixPath",
-      "detail": "from pathlib import PurePosixPath"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 178,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: -(nonzero * nonzero.log()).sum() / log_e",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 45,
-      "message": "Potentially unused import: Sequence",
-      "detail": "from typing import Sequence"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 332,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: -(nonzero * nonzero.log()).sum() / log_e",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 50,
-      "message": "Potentially unused import: nn",
-      "detail": "import torch.nn"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 885,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: log_u = math.log(abs(y)) - log_scale",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_000_config.py",
-      "line": 52,
-      "message": "Potentially unused import: F",
-      "detail": "import torch.nn.functional"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 885,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: log_u = math.log(abs(y)) - log_scale",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_001_paper.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_002_layers.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_002_layers.py",
-      "line": 10,
-      "message": "Potentially unused import: Dict",
-      "detail": "from typing import Dict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_002_layers.py",
-      "line": 10,
-      "message": "Potentially unused import: List",
-      "detail": "from typing import List"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_003_model.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_003_model.py",
-      "line": 4,
-      "message": "Potentially unused import: functools",
-      "detail": "import functools"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_003_model.py",
-      "line": 7,
-      "message": "Potentially unused import: weakref",
-      "detail": "import weakref"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_004_model_data.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_004_model_data.py",
-      "line": 11,
-      "message": "Potentially unused import: Sequence",
-      "detail": "from typing import Sequence"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_005_data_manifest.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_006_dataset.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_006_dataset.py",
-      "line": 11,
-      "message": "Potentially unused import: nn",
-      "detail": "import torch.nn"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_006_dataset.py",
-      "line": 1726,
-      "message": "Potentially unused import: _interval_length_summary",
-      "detail": "from exp.part_008_data_audit import _interval_length_summary"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_007_data_pipeline.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_008_data_audit.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_008_data_audit.py",
-      "line": 4,
-      "message": "Potentially unused import: OrderedDict",
-      "detail": "from collections import OrderedDict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_009_data_cleaning.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_010_data_gates.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_011_metrics.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_012_group_bootstrap.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_013_evaluation.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_014_ngram.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_015_statistical_baseline.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_016_curve_analysis.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_017_bad_cases.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_017_bad_cases.py",
-      "line": 6,
-      "message": "Potentially unused import: nn",
-      "detail": "import torch.nn"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_000.py",
+      "line": 1506,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: curve_baseline_loss = min(math.log(cfg.vocab_size), float(reference_baselines['unigram_loss']))",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_018_routing.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_019_diagnostics.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_020_curve_metrics.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_021_comparison.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_022_comparison_protocol.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_023_factorial_helpers.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_023_factorial_helpers.py",
-      "line": 7,
-      "message": "Potentially unused import: _format_factor_value",
-      "detail": "from _helpers import _format_factor_value"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_023_factorial_helpers.py",
-      "line": 7,
-      "message": "Potentially unused import: _row_factor_value",
-      "detail": "from _helpers import _row_factor_value"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_024_window_comparison.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_025_statistics.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_026_equivalence.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_027_aggregation.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_028_contrasts.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_028_contrasts.py",
-      "line": 2,
-      "message": "Potentially unused import: np",
-      "detail": "import numpy"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_000.py",
+      "line": 1506,
+      "severity": "high",
+      "category": "numerical",
+      "description": "log() call without zero-protection: curve_baseline_loss = min(math.log(cfg.vocab_size), float(reference_baselines['unigram_loss']))",
+      "suggestion": "Use torch.log(x + 1e-8) or torch.log(x.clamp(min=1e-8))"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_029_ablation.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/experiment.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_030_factorial.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/__init__.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_031_ablation_coverage.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/_manifest.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_032_baseline_adequacy.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_007_data_pipeline.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_033_preregistration_core.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_008_data_audit.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_034_preregistration_schema.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_010_data_gates.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_035_preregistration_record.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_012_group_bootstrap.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_036_checks.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_014_ngram.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_037_environment_probe.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "exp/part_037_environment_probe.py",
-      "line": 207,
-      "message": "Learning rate set without justification/comment",
-      "detail": "说明优化器没有真正更新任何非专家参数（lr=0、参数未加入"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_038_environment_snapshot.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_039_artifacts.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_016_curve_analysis.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_040_run_audit.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_021_comparison.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_041_run_records.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_023_factorial_helpers.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_042_checkpoint_tracking.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_024_window_comparison.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_043_order_sweep.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_038_environment_snapshot.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_044_pilot_power.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_039_artifacts.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_045_design_plan.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_040_run_audit.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_046_baseline_tuning.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_042_checkpoint_tracking.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_047_baseline_tuning_provenance.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_043_order_sweep.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_048_training_sweep.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_061_data_methodology.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_049_data_plan.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_064_subpopulation_shift.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_050_meta.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_066_resplit_audit.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_050_meta.py",
-      "line": 4,
-      "message": "Potentially unused import: Tuple",
-      "detail": "from typing import Tuple"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_051_repro_package.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/_manifest.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_052_conclusion_cards.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_003.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 4,
-      "message": "Potentially unused import: defaultdict",
-      "detail": "from collections import defaultdict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 12,
-      "message": "Potentially unused import: factor_contrasts",
-      "detail": "from part_028_contrasts import factor_contrasts"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 13,
-      "message": "Potentially unused import: _stable_factor_key",
-      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 13,
-      "message": "Potentially unused import: _finite_float",
-      "detail": "from part_023_factorial_helpers import _finite_float"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 13,
-      "message": "Potentially unused import: _row_factor_value",
-      "detail": "from part_023_factorial_helpers import _row_factor_value"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 13,
-      "message": "Potentially unused import: _mean",
-      "detail": "from part_023_factorial_helpers import _mean"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 20,
-      "message": "Potentially unused import: _apply_multiple_comparison_correction",
-      "detail": "from part_028_contrasts import _apply_multiple_comparison_correction"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 22,
-      "message": "Potentially unused import: _ABLATION_STRUCTURAL_KEYS",
-      "detail": "from part_030_factorial import _ABLATION_STRUCTURAL_KEYS"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_multi_scale_ablation.py",
-      "line": 113,
-      "message": "Potentially unused import: Path",
-      "detail": "from pathlib import Path"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_pareto.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EnvironmentSnapshotTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_pareto.py",
-      "line": 4,
-      "message": "Potentially unused import: json",
-      "detail": "import json"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_pareto.py",
-      "line": 5,
-      "message": "Potentially unused import: math",
-      "detail": "import math"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_053_pareto.py",
-      "line": 7,
-      "message": "Potentially unused import: Tuple",
-      "detail": "from typing import Tuple"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_GroupClusterRegressionTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 3,
-      "message": "Potentially unused import: Tuple",
-      "detail": "from typing import Tuple"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 3,
-      "message": "Potentially unused import: Callable",
-      "detail": "from typing import Callable"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 9,
-      "message": "Potentially unused import: paired_t_test",
-      "detail": "from part_025_statistics import paired_t_test"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 9,
-      "message": "Potentially unused import: hedges_g",
-      "detail": "from part_025_statistics import hedges_g"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 10,
-      "message": "Potentially unused import: _stable_factor_key",
-      "detail": "from part_023_factorial_helpers import _stable_factor_key"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 11,
-      "message": "Potentially unused import: factorial_effects",
-      "detail": "from part_029_ablation import factorial_effects"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 12,
-      "message": "Potentially unused import: ablation_coverage",
-      "detail": "from part_031_ablation_coverage import ablation_coverage"
-    },
-    {
-      "type": "NO_MULTIPLE_TESTING_CORRECTION",
-      "severity": "HIGH",
-      "file": "exp/part_054_negative_controls.py",
-      "line": 454,
-      "message": "Multiple comparisons without correction (Bonferroni/FDR/Holm)",
-      "detail": "\"If p > 0.05 and |d| < 0.2, experimental effect is not distinguishable \""
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_NumericalScaleTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 3,
-      "message": "Potentially unused import: Callable",
-      "detail": "from typing import Callable"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 4,
-      "message": "Potentially unused import: defaultdict",
-      "detail": "from collections import defaultdict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 9,
-      "message": "Potentially unused import: paired_t_test",
-      "detail": "from part_025_statistics import paired_t_test"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 9,
-      "message": "Potentially unused import: welch_t_test",
-      "detail": "from part_025_statistics import welch_t_test"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 9,
-      "message": "Potentially unused import: cohens_d",
-      "detail": "from part_025_statistics import cohens_d"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 10,
-      "message": "Potentially unused import: _stable_factor_key",
-      "detail": "from part_023_factorial_helpers import _stable_factor_key"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 11,
-      "message": "Potentially unused import: factorial_effects",
-      "detail": "from part_029_ablation import factorial_effects"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 12,
-      "message": "Potentially unused import: ablation_coverage",
-      "detail": "from part_031_ablation_coverage import ablation_coverage"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_055_sensitivity_analysis.py",
-      "line": 13,
-      "message": "Potentially unused import: aggregate_runs",
-      "detail": "from part_027_aggregation import aggregate_runs"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_056_enhanced_ablation.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ParetoTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_056_enhanced_ablation.py",
-      "line": 3,
-      "message": "Potentially unused import: Set",
-      "detail": "from typing import Set"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_056_enhanced_ablation.py",
-      "line": 15,
-      "message": "Potentially unused import: _ABLATION_STRUCTURAL_KEYS",
-      "detail": "from part_030_factorial import _ABLATION_STRUCTURAL_KEYS"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_056_enhanced_ablation.py",
-      "line": 19,
-      "message": "Potentially unused import: _row_factor_value",
-      "detail": "from part_023_factorial_helpers import _row_factor_value"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_056_enhanced_ablation.py",
-      "line": 25,
-      "message": "Potentially unused import: factor_contrasts",
-      "detail": "from part_028_contrasts import factor_contrasts"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_056_enhanced_ablation.py",
-      "line": 26,
-      "message": "Potentially unused import: metric_higher_is_better",
-      "detail": "from part_027_aggregation import metric_higher_is_better"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_056_enhanced_ablation.py",
-      "line": 150,
-      "message": "Potentially unused import: Path",
-      "detail": "from pathlib import Path"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_057_scaling_laws.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ProcessTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_057_scaling_laws.py",
-      "line": 3,
-      "message": "Potentially unused import: Tuple",
-      "detail": "from typing import Tuple"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_057_scaling_laws.py",
-      "line": 4,
-      "message": "Potentially unused import: defaultdict",
-      "detail": "from collections import defaultdict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_057_scaling_laws.py",
-      "line": 6,
-      "message": "Potentially unused import: itertools",
-      "detail": "import itertools"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_057_scaling_laws.py",
-      "line": 11,
-      "message": "Potentially unused import: _DELAYED_MERGE_MODES",
-      "detail": "from part_030_factorial import _DELAYED_MERGE_MODES"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_057_scaling_laws.py",
-      "line": 12,
-      "message": "Potentially unused import: _stable_factor_key",
-      "detail": "from part_023_factorial_helpers import _stable_factor_key"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_057_scaling_laws.py",
-      "line": 13,
-      "message": "Potentially unused import: metric_higher_is_better",
-      "detail": "from part_027_aggregation import metric_higher_is_better"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ReproPackageTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 3,
-      "message": "Potentially unused import: Tuple",
-      "detail": "from typing import Tuple"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 4,
-      "message": "Potentially unused import: defaultdict",
-      "detail": "from collections import defaultdict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 16,
-      "message": "Potentially unused import: _finite_float",
-      "detail": "from part_023_factorial_helpers import _finite_float"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 16,
-      "message": "Potentially unused import: _stable_factor_key",
-      "detail": "from part_023_factorial_helpers import _stable_factor_key"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 21,
-      "message": "Potentially unused import: metric_higher_is_better",
-      "detail": "from part_027_aggregation import metric_higher_is_better"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 22,
-      "message": "Potentially unused import: paired_t_test",
-      "detail": "from part_025_statistics import paired_t_test"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 22,
-      "message": "Potentially unused import: welch_t_test",
-      "detail": "from part_025_statistics import welch_t_test"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_058_cross_dataset.py",
-      "line": 22,
-      "message": "Potentially unused import: cohens_d",
-      "detail": "from part_025_statistics import cohens_d"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ReproducibilityTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 3,
-      "message": "Potentially unused import: Tuple",
-      "detail": "from typing import Tuple"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 3,
-      "message": "Potentially unused import: Callable",
-      "detail": "from typing import Callable"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 4,
-      "message": "Potentially unused import: defaultdict",
-      "detail": "from collections import defaultdict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 9,
-      "message": "Potentially unused import: paired_t_test",
-      "detail": "from part_025_statistics import paired_t_test"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 9,
-      "message": "Potentially unused import: welch_t_test",
-      "detail": "from part_025_statistics import welch_t_test"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 9,
-      "message": "Potentially unused import: cohens_d",
-      "detail": "from part_025_statistics import cohens_d"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 9,
-      "message": "Potentially unused import: _SIGNIFICANCE_LEVEL",
-      "detail": "from part_025_statistics import _SIGNIFICANCE_LEVEL"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_059_sequential_testing.py",
-      "line": 13,
-      "message": "Potentially unused import: _stable_factor_key",
-      "detail": "from part_023_factorial_helpers import _stable_factor_key"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_060_cross_metric.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_RoutingTests.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_060_cross_metric.py",
-      "line": 3,
-      "message": "Potentially unused import: Tuple",
-      "detail": "from typing import Tuple"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_060_cross_metric.py",
-      "line": 3,
-      "message": "Potentially unused import: Set",
-      "detail": "from typing import Set"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_060_cross_metric.py",
-      "line": 4,
-      "message": "Potentially unused import: defaultdict",
-      "detail": "from collections import defaultdict"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_060_cross_metric.py",
-      "line": 16,
-      "message": "Potentially unused import: _finite_float",
-      "detail": "from part_023_factorial_helpers import _finite_float"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_060_cross_metric.py",
-      "line": 16,
-      "message": "Potentially unused import: _stable_factor_key",
-      "detail": "from part_023_factorial_helpers import _stable_factor_key"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_060_cross_metric.py",
-      "line": 22,
-      "message": "Potentially unused import: factor_contrasts",
-      "detail": "from part_028_contrasts import factor_contrasts"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_062_design_readiness.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/analysisflow/part_000.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_062_design_readiness.py",
-      "line": 5,
-      "message": "Potentially unused import: datetime",
-      "detail": "import datetime"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_062_design_readiness.py",
-      "line": 7,
-      "message": "Potentially unused import: json",
-      "detail": "import json"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_062_design_readiness.py",
-      "line": 8,
-      "message": "Potentially unused import: os",
-      "detail": "import os"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "exp/part_062_design_readiness.py",
-      "line": 11,
-      "message": "Potentially unused import: Union",
-      "detail": "from typing import Union"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "exp/part_062_design_readiness.py",
-      "line": 434,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "experiment.py",
-      "line": 3,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/__init__.py",
-      "line": 3,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_000.py",
       "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "high",
+      "category": "runtime",
+      "description": "File uses torch but doesn't import it",
+      "suggestion": "Add 'import torch' at the top of the file"
     },
     {
-      "type": "UNDOCUMENTED_SEED",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1371,
-      "message": "Random seed set without documenting the reason",
-      "detail": "torch.manual_seed(2024)"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_012_group_bootstrap.py",
+      "line": 861,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNDOCUMENTED_SEED",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1374,
-      "message": "Random seed set without documenting the reason",
-      "detail": "torch.manual_seed(2024)"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 95,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1269,
-      "message": "Learning rate set without justification/comment",
-      "detail": "old_optimizer = torch.optim.AdamW([old_param], lr=0.1)"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1278,
-      "message": "Learning rate set without justification/comment",
-      "detail": "new_optimizer = torch.optim.AdamW([new_param], lr=999.0)"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1290,
-      "message": "Learning rate set without justification/comment",
-      "detail": "legacy_optimizer = torch.optim.AdamW([legacy_param], lr=0.1)"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1296,
-      "message": "Learning rate set without justification/comment",
-      "detail": "warmup_optimizer = torch.optim.AdamW([warmup_param], lr=0.1)"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1305,
-      "message": "Learning rate set without justification/comment",
-      "detail": "wrong_optimizer = torch.optim.AdamW([wrong_param], lr=0.1)"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1315,
-      "message": "Learning rate set without justification/comment",
-      "detail": "rebuilt_optimizer = torch.optim.AdamW([rebuilt_param], lr=0.1)"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1429,
-      "message": "Learning rate set without justification/comment",
-      "detail": "sanity_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_siz"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_000.py",
-      "line": 1451,
-      "message": "Learning rate set without justification/comment",
-      "detail": "partial_optimizer = torch.optim.AdamW(tiny_probe_model.token_embedding.parameters(), lr=0.001)"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 146,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 2,
-      "message": "Potentially unused import: random",
-      "detail": "import random"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 161,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 5,
-      "message": "Potentially unused import: exp",
-      "detail": "import exp"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_037_environment_probe.py",
+      "line": 461,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNDOCUMENTED_SEED",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 64,
-      "message": "Random seed set without documenting the reason",
-      "detail": "np.random.seed(123)"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_037_environment_probe.py",
+      "line": 462,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 10,
-      "message": "Learning rate set without justification/comment",
-      "detail": "repeated_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_s"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_037_environment_probe.py",
+      "line": 547,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 76,
-      "message": "Learning rate set without justification/comment",
-      "detail": "failed_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_siz"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_037_environment_probe.py",
+      "line": 548,
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_037_environment_probe.py",
       "line": 88,
-      "message": "Learning rate set without justification/comment",
-      "detail": "poisoned_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_s"
+      "severity": "medium",
+      "category": "logic",
+      "description": ".detach() called on already-scalar value - possible logic error",
+      "suggestion": "Check if detach is needed; the value may already be a Python scalar"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 102,
-      "message": "Learning rate set without justification/comment",
-      "detail": "rng_dependent_metrics = run_sanity_overfit(sanity_cfg, _GlobalRngDependentDataset(), eval_device, am"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_004_model_data.py",
+      "line": 717,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 277,
-      "message": "Learning rate set without justification/comment",
-      "detail": "diag_optimizer = torch.optim.AdamW(diag_model.parameters(), lr=0.001)"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_004_model_data.py",
+      "line": 721,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 284,
-      "message": "Learning rate set without justification/comment",
-      "detail": "diag_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor(float("
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 61,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 298,
-      "message": "Learning rate set without justification/comment",
-      "detail": "aux_nan_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, aux_nan_result, torch.tensor("
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 67,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 301,
-      "message": "Learning rate set without justification/comment",
-      "detail": "trend_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor(float"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 249,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 305,
-      "message": "Learning rate set without justification/comment",
-      "detail": "even_trend_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor("
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 252,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 309,
-      "message": "Learning rate set without justification/comment",
-      "detail": "forward_side_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, nan_loss_result, torch.t"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 258,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 320,
-      "message": "Learning rate set without justification/comment",
-      "detail": "amp_report = diagnose_non_finite(diag_model, diag_optimizer, x, y, diag_result, torch.tensor(float('"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 392,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_001.py",
-      "line": 498,
-      "message": "Learning rate set without justification/comment",
-      "detail": "ckpt_optimizer = torch.optim.AdamW(ckpt_model.parameters(), lr=0.001)"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 610,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_011_metrics.py",
+      "line": 477,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: _AUC_SOFTMAX_CHUNK_ROWS = 8192",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 2,
-      "message": "Potentially unused import: random",
-      "detail": "import random"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_013_evaluation.py",
+      "line": 503,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: _AUC_SOFTMAX_CHUNK_ROWS,",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 5,
-      "message": "Potentially unused import: exp",
-      "detail": "import exp"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_013_evaluation.py",
+      "line": 506,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: start + _AUC_SOFTMAX_CHUNK_ROWS,",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 977,
-      "message": "Learning rate set without justification/comment",
-      "detail": "multi_plan = build_baseline_tuning_plan(seeds=[42], mode='dense', lrs=[0.0001, 0.0003], balance_coef"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_013_evaluation.py",
+      "line": 509,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: probs = F.softmax(",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 1027,
-      "message": "Learning rate set without justification/comment",
-      "detail": "assert baseline_tuning_provenance_error(multi_report, mode='dense', lr=0.0001, steps=100, data_sha25"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 620,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 1031,
-      "message": "Learning rate set without justification/comment",
-      "detail": "assert baseline_tuning_provenance_error(multi_report, mode='dense', lr=0.0003, steps=100, data_sha25"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 696,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 1034,
-      "message": "Learning rate set without justification/comment",
-      "detail": "assert baseline_tuning_provenance_error(multi_report, mode='dense', lr=0.0001, steps=100, data_sha25"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 700,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 1046,
-      "message": "Learning rate set without justification/comment",
-      "detail": "incomplete_error = baseline_tuning_provenance_error(incomplete_report, mode='dense', lr=0.0001, step"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 732,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "selfcheck/checks_002.py",
-      "line": 1052,
-      "message": "Learning rate set without justification/comment",
-      "detail": "missing_axes_error = baseline_tuning_provenance_error(missing_axes_report, mode='dense', lr=0.0001, "
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 918,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_003.py",
-      "line": 1,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 921,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "selfcheck/checks_003.py",
-      "line": 3,
-      "message": "Potentially unused import: exp",
-      "detail": "import exp"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 973,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_AnalysisImprovementTests.py",
-      "line": 36,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_015_statistical_baseline.py",
+      "line": 974,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_AnalysisPlanCoverageTests.py",
-      "line": 21,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_016_curve_analysis.py",
+      "line": 238,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: \"NaN/Inf → log(0 + 1e-8)/除零/softmax 溢出 → fp16 混合\"",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ArtifactManifestTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 859,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: \"均匀）；router_entropy_mean 为路由 softmax \"",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ArtifactManifestTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_ArtifactManifestTests.py",
-      "line": 17,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_BlindAnalysisTests.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_019_diagnostics.py",
       "line": 19,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: \"3) 混合精度：fp16 autocast 下 matmul/softmax 溢出会先\"",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_CoreModelTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_CoreModelTests.py",
-      "line": 17,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_CostModelTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_CostModelTests.py",
-      "line": 17,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_CurveMeanMetricTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_CurveMeanMetricTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DataMethodologyTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DataMethodologyTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DataMethodologyTests.py",
-      "line": 6,
-      "message": "Potentially unused import: os",
-      "detail": "import os"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_DataMethodologyTests.py",
-      "line": 20,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DataMethodologyWiringTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_DataMethodologyWiringTests.py",
-      "line": 16,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DataPlanTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DataPlanTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_DataPlanTests.py",
-      "line": 19,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DataProcessingWiringTests.py",
-      "line": 13,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_00.py",
-      "line": 4,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_00.py",
-      "line": 4,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_01.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_01.py",
-      "line": 96,
-      "message": "Learning rate set without justification/comment",
-      "detail": "lr=1e-3,"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_02.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_02.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_base.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_DesignPreparationTests_base.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_EdgeCaseRegressionTests_00.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "tests/_core_EdgeCaseRegressionTests_00.py",
-      "line": 109,
-      "message": "Learning rate set without justification/comment",
-      "detail": "lr=1e-3,"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_EdgeCaseRegressionTests_01.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 108,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: 数值（log(0)、除零、softmax 溢出）→ 低精度上限 → 逐参数",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_EdgeCaseRegressionTests_01.py",
-      "line": 17,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_EnvironmentSnapshotTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_EnvironmentSnapshotTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_GroupClusterRegressionTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_NearDuplicateDataTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_NearDuplicateDataTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_NearDuplicateDataTests.py",
-      "line": 18,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_NumericalScaleTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_NumericalScaleTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNDOCUMENTED_SEED",
-      "severity": "LOW",
-      "file": "tests/_core_NumericalScaleTests.py",
-      "line": 13,
-      "message": "Random seed set without documenting the reason",
-      "detail": "_np.random.seed(42)"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "tests/_core_NumericalScaleTests.py",
-      "line": 1224,
-      "message": "Learning rate set without justification/comment",
-      "detail": "lr=1.0e-4,"
-    },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_NumericalScaleTests.py",
-      "line": 14,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ParetoTests.py",
-      "line": 3,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ParetoTests.py",
-      "line": 5,
-      "message": "Potentially unused import: json",
-      "detail": "import json"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ParetoTests.py",
-      "line": 6,
-      "message": "Potentially unused import: np",
-      "detail": "import numpy"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_PreregistrationTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_PreregistrationTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ProcessTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ReproPackageTests.py",
-      "line": 3,
-      "message": "Potentially unused import: annotations",
-      "detail": "from __future__ import annotations"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ReproducibilityTests.py",
-      "line": 4,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 279,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: \"logits 已含 NaN/Inf：优先怀疑低精度 matmul/softmax \"",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "tests/_core_ReproducibilityTests.py",
-      "line": 162,
-      "message": "Learning rate set without justification/comment",
-      "detail": "lr=1e-3,"
-    },
-    {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "tests/_core_ReproducibilityTests.py",
-      "line": 170,
-      "message": "Learning rate set without justification/comment",
-      "detail": "lr=1e-3,"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 306,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: \"log(0)/softmax 下溢的直接证据\"",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ResultAnalysisTests.py",
-      "line": 22,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
-    },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_ResultAnalysisTests.py",
-      "line": 22,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 311,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: \"除零（空 token/batch）、softmax 溢出与 \"",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_ResultAnalysisTests.py",
-      "line": 37,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_021_comparison.py",
+      "line": 1143,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_RoutingTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_021_comparison.py",
+      "line": 1171,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_RunAuditTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_021_comparison.py",
+      "line": 1223,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_RunAuditTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_021_comparison.py",
+      "line": 1231,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_RunAuditTests.py",
-      "line": 17,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_023_factorial_helpers.py",
+      "line": 814,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_StatisticsTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _load_experiment",
-      "detail": "from _core_support import _load_experiment"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_024_window_comparison.py",
+      "line": 135,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
-    {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_StatisticsTests.py",
-      "line": 2,
-      "message": "Potentially unused import: _tiny_config",
-      "detail": "from _core_support import _tiny_config"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_024_window_comparison.py",
+      "line": 1232,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
-    {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_StatisticsTests.py",
-      "line": 17,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_024_window_comparison.py",
+      "line": 1333,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 6,
-      "message": "Potentially unused import: argparse",
-      "detail": "import argparse"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 313,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 7,
-      "message": "Potentially unused import: contextlib",
-      "detail": "import contextlib"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_026_equivalence.py",
+      "line": 882,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 8,
-      "message": "Potentially unused import: hashlib",
-      "detail": "import hashlib"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_027_aggregation.py",
+      "line": 396,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 10,
-      "message": "Potentially unused import: io",
-      "detail": "import io"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_027_aggregation.py",
+      "line": 496,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 11,
-      "message": "Potentially unused import: json",
-      "detail": "import json"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_028_contrasts.py",
+      "line": 953,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 12,
-      "message": "Potentially unused import: math",
-      "detail": "import math"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_030_factorial.py",
+      "line": 1006,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 13,
-      "message": "Potentially unused import: os",
-      "detail": "import os"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_032_baseline_adequacy.py",
+      "line": 374,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 15,
-      "message": "Potentially unused import: tempfile",
-      "detail": "import tempfile"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_033_preregistration_core.py",
+      "line": 47,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 18,
-      "message": "Potentially unused import: warnings",
-      "detail": "import warnings"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_034_preregistration_schema.py",
+      "line": 862,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tests/_core_support.py",
-      "line": 20,
-      "message": "Potentially unused import: mock",
-      "detail": "from unittest import mock"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_037_environment_probe.py",
+      "line": 247,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "softmax without explicit dim parameter: \"梯度含 NaN/Inf：检查损失计算中的 log(0)/除零/softmax \"",
+      "suggestion": "Add explicit dim parameter to softmax for reproducibility"
     },
     {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/_core_support.py",
-      "line": 35,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 644,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/test_core.py",
-      "line": 84,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 645,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNDOCUMENTED_SEED",
-      "severity": "LOW",
-      "file": "tests/test_paper.py",
-      "line": 617,
-      "message": "Random seed set without documenting the reason",
-      "detail": "torch.manual_seed(0)"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 658,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNDOCUMENTED_SEED",
-      "severity": "LOW",
-      "file": "tests/test_paper.py",
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_040_run_audit.py",
       "line": 664,
-      "message": "Random seed set without documenting the reason",
-      "detail": "torch.manual_seed(0)"
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNJUSTIFIED_HYPERPARAMETER",
-      "severity": "LOW",
-      "file": "tests/test_paper.py",
-      "line": 444,
-      "message": "Learning rate set without justification/comment",
-      "detail": "optimizer = torch.optim.AdamW([parameter], lr=1.0)"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_040_run_audit.py",
+      "line": 877,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "SWALLOWED_EXCEPTION",
-      "severity": "MEDIUM",
-      "file": "tests/test_protocol_invariants.py",
-      "line": 39,
-      "message": "Exception caught but silently ignored (pass)",
-      "detail": "At minimum, log the exception"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_041_run_records.py",
+      "line": 245,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tmp/pkg2/__init__.py",
-      "line": 1,
-      "message": "Potentially unused import: _helper",
-      "detail": "from None import helper"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_041_run_records.py",
+      "line": 246,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
     },
     {
-      "type": "UNUSED_IMPORT",
-      "severity": "LOW",
-      "file": "tmp/pkg2_test.py",
-      "line": 1,
-      "message": "Potentially unused import: _pkg2",
-      "detail": "import tmp.pkg2"
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_041_run_records.py",
+      "line": 1128,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_043_order_sweep.py",
+      "line": 1084,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_043_order_sweep.py",
+      "line": 1092,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_043_order_sweep.py",
+      "line": 1288,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_049_data_plan.py",
+      "line": 433,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_063_data_card.py",
+      "line": 174,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_063_data_card.py",
+      "line": 175,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1011,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1012,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1286,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1289,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1292,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisImprovementTests.py",
+      "line": 12,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisImprovementTests.py",
+      "line": 145,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 18,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 27,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 96,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 220,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 267,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 316,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 350,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_AnalysisPlanCoverageTests.py",
+      "line": 516,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ArtifactManifestTests.py",
+      "line": 21,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 16,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 25,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 52,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 104,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 141,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 203,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 252,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_BlindAnalysisTests.py",
+      "line": 330,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_CoreModelTests.py",
+      "line": 21,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_CostModelTests.py",
+      "line": 21,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_CurveMeanMetricTests.py",
+      "line": 5,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataMethodologyTests.py",
+      "line": 36,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataMethodologyWiringTests.py",
+      "line": 421,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataPlanTests.py",
+      "line": 23,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataPlanTests.py",
+      "line": 77,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 19,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 57,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 75,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 110,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 150,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 182,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 363,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 393,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 432,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 525,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DataProcessingWiringTests.py",
+      "line": 639,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_DesignPreflightTests.py",
+      "line": 6,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 5,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 6,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 115,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 119,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 431,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 439,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 824,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 872,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 877,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 1684,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_00.py",
+      "line": 1685,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 21,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 90,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 93,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 111,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 115,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 169,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 195,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 436,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 447,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 498,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 509,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EdgeCaseRegressionTests_01.py",
+      "line": 540,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_EnvironmentSnapshotTests.py",
+      "line": 5,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_GroupClusterRegressionTests.py",
+      "line": 5,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_NearDuplicateDataTests.py",
+      "line": 22,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_NearDuplicateDataTests.py",
+      "line": 212,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_NearDuplicateDataTests.py",
+      "line": 244,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_NumericalScaleTests.py",
+      "line": 18,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_NumericalScaleTests.py",
+      "line": 955,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_NumericalScaleTests.py",
+      "line": 961,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ParetoTests.py",
+      "line": 8,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ParetoTests.py",
+      "line": 57,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ParetoTests.py",
+      "line": 205,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_PreregistrationTests.py",
+      "line": 445,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_PreregistrationTests.py",
+      "line": 636,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_PreregistrationTests.py",
+      "line": 643,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_PreregistrationTests.py",
+      "line": 649,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_PreregistrationTests.py",
+      "line": 686,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_PreregistrationTests.py",
+      "line": 787,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ProcessTests.py",
+      "line": 5,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ProcessTests.py",
+      "line": 53,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ProcessTests.py",
+      "line": 71,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ProcessTests.py",
+      "line": 74,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ProcessTests.py",
+      "line": 95,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ProcessTests.py",
+      "line": 422,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ReproPackageTests.py",
+      "line": 8,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ReproPackageTests.py",
+      "line": 74,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ReproPackageTests.py",
+      "line": 188,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ReproducibilityTests.py",
+      "line": 7,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 17,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 68,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 388,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 440,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 464,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 487,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 583,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 697,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_ResultAnalysisTests.py",
+      "line": 840,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_RoutingTests.py",
+      "line": 5,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_RunAuditTests.py",
+      "line": 21,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_RunAuditTests.py",
+      "line": 581,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_SchemaTests.py",
+      "line": 14,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_SchemaTests.py",
+      "line": 49,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_SchemaTests.py",
+      "line": 128,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_SchemaTests.py",
+      "line": 268,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_StatisticsTests.py",
+      "line": 21,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_StatisticsTests.py",
+      "line": 969,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_StatisticsTests.py",
+      "line": 1200,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_StatisticsTests.py",
+      "line": 1340,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_StatisticsTests.py",
+      "line": 1347,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_support.py",
+      "line": 3,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_support.py",
+      "line": 17,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_support.py",
+      "line": 20,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_support.py",
+      "line": 41,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_core.py",
+      "line": 88,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 10,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 16,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 22,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 46,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 91,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 170,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 307,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 439,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 499,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 550,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 695,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_protocol_invariants.py",
+      "line": 18,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_protocol_invariants.py",
+      "line": 23,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_protocol_invariants.py",
+      "line": 45,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_protocol_invariants.py",
+      "line": 78,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_protocol_invariants.py",
+      "line": 186,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_000.py",
+      "line": 216,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_001.py",
+      "line": 327,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_001.py",
+      "line": 344,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_001.py",
+      "line": 345,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/mainflow/part_001.py",
+      "line": 351,
+      "severity": "medium",
+      "category": "methodology",
+      "description": "Statistical test without effect size reporting",
+      "suggestion": "Report effect size (Cohen's d, Hedges' g) alongside p-values"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/_helpers.py",
+      "line": 377,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: mean_c_max = (sum(observed_control) + missing_control * hi) / n_c",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/_helpers.py",
+      "line": 378,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: mean_t_min = (sum(observed_treatment) + missing_treatment * lo) / n_t",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/_helpers.py",
+      "line": 379,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: mean_t_max = (sum(observed_treatment) + missing_treatment * hi) / n_t",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/_helpers.py",
+      "line": 330,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: q = p * m / (rank + 1)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_001_paper.py",
+      "line": 50,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: ) * (control_counts[\"total\"] / counts[\"total\"])",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_006_dataset.py",
+      "line": 1831,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: stats[\"mean\"] = sum(lengths_sorted) / len(lengths_sorted)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_011_metrics.py",
+      "line": 661,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: per_class = sums[present] / counts[present]",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 1151,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: \"loss\": total_loss / total_tokens,",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 1152,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: \"token_accuracy\": correct / total_tokens,",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_023_factorial_helpers.py",
+      "line": 784,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: x = df / (df + t * t)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_023_factorial_helpers.py",
+      "line": 988,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: p_value = (count + 1) / (replicates + 1)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_024_window_comparison.py",
+      "line": 708,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: mean_window_var_norm / total_mean_var_norm",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_024_window_comparison.py",
+      "line": 711,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: mean_error_var_norm / total_mean_var_norm",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 389,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: term_a = var_a / n_a",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 390,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: term_b = var_b / n_b",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 2010,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: \"posterior_prob_alternative\": bf10 / (1.0 + bf10),",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 3768,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: correction = 1 - 3 / (4 * (n1 + n2) - 9)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_025_statistics.py",
+      "line": 3737,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: min_ratio = np.min(p[sorted_indices[i:]] * n / (np.arange(i, n) + 1))",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_026_equivalence.py",
+      "line": 69,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: peak_u = a * noncentrality / (1.0 + a * a)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_026_equivalence.py",
+      "line": 1056,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: float(numeric[index]) * total / (position + 1),",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_028_contrasts.py",
+      "line": 70,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: term_a = relative_a * relative_a / n_a",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_050_meta.py",
+      "line": 266,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: se_fixed = math.sqrt(1.0 / total_weight)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 189,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: baseline_mean = sum(baseline_values) / len(baseline_values)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 190,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: shuffle_mean = sum(results) / len(results)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 438,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: exp_mean = sum(exp_values) / len(exp_values)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_054_negative_controls.py",
+      "line": 439,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: null_mean = sum(null_values) / len(null_values)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_056_enhanced_ablation.py",
+      "line": 368,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: level: sum(vals) / len(vals)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_058_cross_dataset.py",
+      "line": 352,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: mean_effect = sum(effect_vals) / len(effect_vals)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_058_cross_dataset.py",
+      "line": 353,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: var_effect = sum((e - mean_effect) ** 2 for e in effect_vals) / len(effect_vals)",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_061_data_methodology.py",
+      "line": 673,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: \"mean\": round(total / len(ordered), 1),",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_064_subpopulation_shift.py",
+      "line": 302,
+      "severity": "medium",
+      "category": "numerical",
+      "description": "Potential division by zero without protection: key: value / total",
+      "suggestion": "Add epsilon guard: max(denominator, 1e-8) or check denominator > 0"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/__init__.py",
+      "line": 37,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/_runner.py",
+      "line": 79,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_013_evaluation.py",
+      "line": 100,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_017_bad_cases.py",
+      "line": 850,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 903,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_018_routing.py",
+      "line": 1090,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 156,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/exp/part_019_diagnostics.py",
+      "line": 880,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 258,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 259,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 266,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 267,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 273,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 275,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 286,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 296,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 404,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 327,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_CoreModelTests.py",
+      "line": 79,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_CoreModelTests.py",
+      "line": 80,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_GroupClusterRegressionTests.py",
+      "line": 663,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/_core_GroupClusterRegressionTests.py",
+      "line": 712,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 537,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_paper.py",
+      "line": 665,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/tests/test_protocol_invariants.py",
+      "line": 129,
+      "severity": "medium",
+      "category": "security",
+      "description": "eval/exec usage found - potential security and reproducibility risk",
+      "suggestion": "Replace eval/exec with explicit code where possible"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 25,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 199,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 200,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 202,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 203,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_000.py",
+      "line": 204,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1205,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1206,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1295,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_001.py",
+      "line": 1300,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_002.py",
+      "line": 1027,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_002.py",
+      "line": 1031,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
+    },
+    {
+      "file": "/root/userdata/workspace/SMELT-ISR/selfcheck/checks_002.py",
+      "line": 1034,
+      "severity": "low",
+      "category": "robustness",
+      "description": "assert used for shape/size validation - disabled with -O flag",
+      "suggestion": "Use explicit if/raise for runtime validation: if x.shape != expected: raise ValueError(...)"
     }
   ]
 }
