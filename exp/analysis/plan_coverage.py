@@ -236,7 +236,7 @@ def _baseline_selection_dimension(
         )
     return _dimension(
         "baseline_selection",
-        "对照基线的事事前声明",
+        "对照基线的事前声明",
         STATUS_UNEVALUABLE,
         SEVERITY_MINOR,
         "预注册基线的核对无法判定（旧运行缺记录或声明不一致）：不能虚报基线已锁定",
