@@ -408,23 +408,20 @@ def _safe_ratio(num: float, denom: float) -> float | None:
 
 
 def _json_safe(obj) -> object:
-    """把对象递归转成 JSON 可序列化形式（处理 set、numpy、NaN/Inf 等）。"""
+    """把对象递归转成 JSON 可序列化形式（处理 set、numpy、NaN/Inf 等）。
+
+    对于 JSON，NaN/Inf 不能序列化；这里统一转成 null 保持字段可见，
+    同时不引入非标准 JSON 字面量。
+    """
     if obj is None or isinstance(obj, (bool, int, str)):
         result = obj
     elif isinstance(obj, float):
-        if math.isnan(obj):
-            result = "NaN"
-        elif obj == float("inf"):
-            result = "Infinity"
-        elif obj == float("-inf"):
-            result = "-Infinity"
-        else:
-            result = obj
+        result = obj if math.isfinite(obj) else None
     elif isinstance(obj, dict):
         result = {str(k): _json_safe(v) for k, v in obj.items()}
     elif isinstance(obj, (list, tuple)):
         result = [_json_safe(x) for x in obj]
-    elif isinstance(obj, set):
+    elif isinstance(obj, (set, frozenset)):
         result = [_json_safe(x) for x in sorted(obj, key=repr)]
     else:
         result = _json_safe_numpy(obj)

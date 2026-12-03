@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import datetime
 import hashlib
 import json
 import os
 import tempfile
-from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
