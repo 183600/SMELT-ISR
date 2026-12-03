@@ -754,11 +754,26 @@ def _MAIN_part_002():
             compare_analysis['sequential_analysis'] = sequential_analysis
             for line in format_sequential_summary(sequential_analysis):
                 print(line)
-        if enabled_extensions['negative_controls']:
+        if enabled_extensions['negative_controls'] or getattr(args, 'data_methodology_audit', False):
+            if getattr(args, 'data_methodology_audit', False):
+                print('[methodology] Running negative controls as part of data methodology audit...')
             negative_controls = run_negative_controls(compare_rows, compare_contrasts, metric=str(args.compare_metric), n_permutations=int(getattr(args, 'negative_control_permutations', 1000) or 1000))
             compare_analysis['negative_controls'] = negative_controls
             for line in format_negative_controls_summary(negative_controls):
-                print(line)
+                if getattr(args, 'data_methodology_audit', False):
+                    print(f'[methodology] [negative-control] {line}')
+                else:
+                    print(f'[data] [negative-control] {line}')
+        # 检查负对照一致性：如果负对照显著性与正向检验不一致，
+        # 必须在报告中提示，不能把「不一致」读成「方法有误」。
+        if compare_analysis.get('negative_controls', {}).get('available') is True:
+            nc = compare_analysis['negative_controls']
+            if nc.get('significant_consistent') is not None:
+                consistency = nc['significant_consistent']
+                if getattr(args, 'data_methodology_audit', False):
+                    print(f'[methodology] [negative-control] 一致性: {consistency}')
+                else:
+                    print(f'[data] [negative-control] 一致性: {consistency}')
         analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
         compare_analysis['analysis_plan_coverage'] = analysis_coverage
         for line in format_coverage_summary(analysis_coverage):

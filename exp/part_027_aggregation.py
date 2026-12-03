@@ -579,6 +579,41 @@ def _contrast_test(
             result["wilcoxon_can_reach_significance"] = (
                 wilcoxon.get("can_reach_significance")
             )
+        # 配对差值的 Hedges gz 与 95% CI，作为 Cohen's d 的校样本本质修正版。
+        # SE = sqrt(1/n + dz²/(2n))，其中 dz 是平均配对差值。
+        if result.get("paired_differences_finite") is True and len(
+            result.get("paired_differences", [])
+        ) > 0:
+            differences = result["paired_differences"]
+            n = len(differences)
+            dz = sum(differences) / n
+            se_dz = math.sqrt(max(1e-12, (1.0 / n) + (dz ** 2) / (2.0 * n)))
+            if se_dz > 0:
+                cohens_dz = dz / se_dz
+                # 大样本近似 95% CI：dz ± 1.96·se_dz
+                z_crit = 1.96
+                ci_low = dz - z_crit * se_dz
+                ci_high = dz + z_crit * se_dz
+                result["cohens_dz"] = round(cohens_dz, 6)
+                result["cohens_dz_ci95"] = {
+                    "low": round(ci_low, 6),
+                    "high": round(ci_high, 6),
+                }
+                # Hedges gz：小样本偏倚校正 gz = dz · (1 − 3/(4·df − 1))，df = n−1
+                df = n - 1
+                if df > 0:
+                    hedge_gz = cohens_dz * (1.0 - 3.0 / (4.0 * df - 1))
+                    result["hedges_gz"] = round(hedge_gz, 6)
+                    # Hedges gz 95% CI：SE_gz = sqrt(1/n + gz²/(2n)) 近似
+                    se_gz = math.sqrt(max(1e-12, (1.0 / n) + (hedge_gz ** 2) / (2.0 * n)))
+                    if se_gz > 0:
+                        z_crit = 1.96
+                        ci_gz_low = hedge_gz - z_crit * se_gz
+                        ci_gz_high = hedge_gz + z_crit * se_gz
+                        result["hedges_gz_ci95"] = {
+                            "low": round(ci_gz_low, 6),
+                            "high": round(ci_gz_high, 6),
+                        }
         return result
 
     values_a = [float(sample["value"]) for sample in samples_a]

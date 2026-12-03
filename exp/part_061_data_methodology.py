@@ -31,7 +31,7 @@
 
 # 近重复分数扫描的候选/精确复核上限：超过后停止扩展并显式
 # 披露截断，而不是让审计在病态语料（几乎所有群组互为候选）
-# 上退化为 O(N^2) 全对比较。
+# 上退化为 O(N^2) 全对比比较。
 _DATA_METHODOLOGY_MAX_EXACT_PAIRS = 50_000
 
 # 零假设标定的混合观测上限：混合池超过该值时按固定种子
@@ -39,7 +39,7 @@ _DATA_METHODOLOGY_MAX_EXACT_PAIRS = 50_000
 # 诊断用途可接受的内存上界。
 _SHIFT_NULL_MAX_POOLED = 8_000_000
 
-# 零假设置换次数上界：p 值分辨率 1/(B+1)，512 已远超
+# 零假设设置换次数上界：p 值分辨率 1/(B+1)，512 已远超
 # 审计告警的决策需要；更高只浪费算力。
 _SHIFT_NULL_MAX_PERMUTATIONS = 512
 
@@ -54,6 +54,10 @@ _NEAR_DUP_MAX_EXAMPLES = 20
 # 群组长度不均衡的告警线：max/median 超过该值时，等字节
 # 策略（窗口、分块、bootstrap）会由少数超长文档主导。
 _GROUP_LENGTH_IMBALANCE_WARN = 100.0
+
+# 训练内部漂移扫描的默认块数：8 块在原型语料上足够暴露
+# 「块级非平稳」，又不会把块切得比典型群组还小。
+_DATA_METHODOLOGY_DEFAULT_TRAIN_DRIFT_BLOCKS = 8
 
 
 def _linear_quantile(
@@ -1378,31 +1382,60 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
             f"{resplit_seed!r}"
         )
 
+    # ── 方法论扩展生效标志（此前已由 data_methodology_effective_settings
+    #     统一布尔化，此处只读取已转换后的布尔整数） ─────────────────────
+    group_length_diagnostics = getattr(
+        args, "group_length_diagnostics", None
+    )
+    if group_length_diagnostics is None:
+        group_length_diagnostics = False
+    else:
+        group_length_diagnostics = bool(group_length_diagnostics)
+
+    subpopulation_shift_audit = getattr(
+        args, "subpopulation_shift_audit", None
+    )
+    if subpopulation_shift_audit is None:
+        subpopulation_shift_audit = False
+    else:
+        subpopulation_shift_audit = bool(subpopulation_shift_audit)
+
+    near_dup_threshold_sensitivity = getattr(
+        args, "near_dup_threshold_sensitivity", None
+    )
+    if near_dup_threshold_sensitivity is None:
+        near_dup_threshold_sensitivity = False
+    else:
+        near_dup_threshold_sensitivity = bool(near_dup_threshold_sensitivity)
+
+    near_dup_containment_audit = getattr(
+        args, "near_dup_containment_audit", None
+    )
+    if near_dup_containment_audit is None:
+        near_dup_containment_audit = False
+    else:
+        near_dup_containment_audit = bool(near_dup_containment_audit)
+
+    resplit_sensitivity_audit = getattr(
+        args, "resplit_sensitivity_audit", None
+    )
+    if resplit_sensitivity_audit is None:
+        resplit_sensitivity_audit = False
+    else:
+        resplit_sensitivity_audit = bool(resplit_sensitivity_audit)
+    # ─────────────────────────────────────────────────────────────────
+
     return {
         "data_methodology_audit": master,
         "shift_null_permutations": permutations,
         "shift_null_seed": int(seed),
         "train_drift_blocks": int(drift_blocks),
-        "group_length_diagnostics": bool(
-            getattr(args, "group_length_diagnostics", False)
-        )
-        or master,
-        "near_dup_threshold_sensitivity": bool(
-            getattr(args, "near_dup_threshold_sensitivity", False)
-        )
-        or master,
-        "near_dup_containment_audit": bool(
-            getattr(args, "near_dup_containment_audit", False)
-        )
-        or master,
+        "group_length_diagnostics": bool(group_length_diagnostics) or master,
+        "near_dup_threshold_sensitivity": bool(near_dup_threshold_sensitivity) or master,
+        "near_dup_containment_audit": bool(near_dup_containment_audit) or master,
         "near_dup_sensitivity_margin": margin_value,
-        "subpopulation_shift_audit": bool(
-            getattr(args, "subpopulation_shift_audit", False)
-        )
-        or master,
-        "resplit_sensitivity_audit": bool(
-            getattr(args, "resplit_sensitivity_audit", False)
-        ),
+        "subpopulation_shift_audit": bool(subpopulation_shift_audit) or master,
+        "resplit_sensitivity_audit": bool(resplit_sensitivity_audit),
         "resplit_count": int(resplit_count),
         "resplit_seed": int(resplit_seed),
         "time_order_manifest_used": (
