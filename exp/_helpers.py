@@ -4,7 +4,7 @@ import math
 try:
     import numpy as np
 except ImportError:
-    np = None
+    np = None  # type: ignore[assignment]
 
 try:
     import scipy.stats as st
@@ -188,7 +188,7 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     if n <= 0 or k < 0 or k > n:
         return None
     # 统一用 Beta 分位数公式：k=0 时 Beta(1-alpha; 1, n) = 1 - alpha^(1/n)
-    return st.beta.ppf(1.0 - alpha, max(k, 1), n - max(k, 1) + 1)
+    return float(st.beta.ppf(1.0 - alpha, max(k, 1), n - max(k, 1) + 1))
 
 
 def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
@@ -414,6 +414,7 @@ def _json_safe(obj) -> object:
     对于 JSON，NaN/Inf 不能序列化；这里统一转成 null 保持字段可见，
     同时不引入非标准 JSON 字面量。
     """
+    result: object
     if obj is None or isinstance(obj, (bool, int, str)):
         result = obj
     elif isinstance(obj, float):
