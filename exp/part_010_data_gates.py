@@ -16,6 +16,8 @@ def audit_data_splits(
     near_dup_sensitivity_margin: float = 0.1,
     time_order_manifest: Optional[Dict[str, object]] = None,
     domain_manifest: Optional[Dict[str, object]] = None,
+    resplit_count: int = 0,
+    resplit_seed: int = 20261203,
 ) -> Dict[str, object]:
     """
     数据审计：值域校验、文本完整性、分布偏移与重复窗口检测。
@@ -80,6 +82,12 @@ def audit_data_splits(
       JS、长度分桶构成差与域内未见字节值。全局 JS 对「子群
       体间偏移」盲视；本段补上子群视角。需要群组分隔符；
       默认只对照 val，解封（include_test=True）后含 test。
+    - ``resplit_count`` >= 2 时做种子化重切分敏感性审计
+      （``resplit_sensitivity`` 段，2026-12-03 批次）：同协议
+      比例下抖动切分点，估计 train↔val 单字节/二元组 JS 的
+      跨切分波动与观测切分点的 z 分数，回应「单一切分点的
+      方差不可估计」（20261129 批次 §6 遗留项）。只读；
+      test 不参与重切分。
 
     扩展段发现的证据只进入 ``warnings``（提示性）与各自段内
     字段，不改变任何硬门行为；新段键只增不改。
@@ -1107,6 +1115,15 @@ def audit_data_splits(
         )
         warnings.extend(subpopulation.pop("warnings", []))
         methodology_sections["subpopulation_shift"] = subpopulation
+
+    if resplit_count and resplit_count >= 2:
+        resplit = build_resplit_sensitivity(
+            dataset,
+            count=int(resplit_count),
+            seed=int(resplit_seed),
+        )
+        warnings.extend(resplit.pop("warnings", []))
+        methodology_sections["resplit_sensitivity"] = resplit
 
     return {
         "max_windows": max_windows,

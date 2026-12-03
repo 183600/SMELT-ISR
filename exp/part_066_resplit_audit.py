@@ -1,0 +1,575 @@
+# 种子化重切分敏感性审计（2026-12-03 批次，回应
+# docs/data_processing_methodology_improvements_20261129.md §6
+# 的「单一切分点的方差仍不可估计」）。
+#
+# 动机：全部切分审计（分布偏移、重复窗口、近重复、时间边界
+# 漂移）都只在一个切分点上成立。协议冻结了 val/test 比例，但
+# 「比例相同、边界落在相邻群组/字节位置」的切分同样合理——
+# 若换一个这样的边界，train↔val 偏移统计量会怎么变？单切分
+# 无法回答，审计结论默认承担了不可见的切分点选择风险。
+#
+# 本段用 K 个确定性子种子重切语料（重切分各自抖动切分点，
+# 比例保持在标称值的 ±50% 相对误差内），重算 train↔val 的
+# 单字节/二元组 JS 与 val 未见字节值，报告跨重切分的
+# mean/sd/min/max，并把观测切分点的统计量换算成 z 分数。
+#
+# 约束：只读（不删除/不改写任何字节，不改动原数据集的切分）；
+# 证据只进 ``resplit_sensitivity`` 段与 ``warnings``，不改变任何
+# 硬门行为；test 不参与（切分点敏感性在训练前审计，重切分
+# 只重划 train/val 侧，test 的独立审计由解封时的既有段承担）；
+# 随机性全部走局部 torch.Generator + sha256 派生确定性子种子，
+# 同输入永远得到同一重切分集合。
+
+
+import bisect
+import hashlib
+
+# 重切分次数上限：K 次 × 全量直方图扫描的成本上限。
+_RESPLIT_MAX_COUNT = 64
+
+# 主开关/显式开关下未指定次数时的默认重切分次数。
+_RESPLIT_DEFAULT_COUNT = 12
+
+# 重切分的基础种子（每个重切分再用 sha256 派生子种子）。
+_RESPLIT_DEFAULT_SEED = 20261203
+
+# 切分点抖动幅度：重切分的 val/test 目标比例在标称值的
+# ±50% 相对误差内均匀抽取（比例冻结的是协议口径，重切分
+# 回答的是「同协议下边界位置的敏感性」，不是放开比例）。
+_RESPLIT_FRACTION_JITTER_REL = 0.5
+
+# 重切分两侧的最小字节数：更小的重切分只丢弃，不进入统计
+# （小块 JS 被抽样噪声淹没）。
+_RESPLIT_MIN_SPLIT_BYTES = 256
+
+# 二元组直方图的扫描分块（字节）：控制临时张量内存。
+_RESPLIT_HISTOGRAM_CHUNK = 1 << 20
+
+# 重切分间二元组 JS 相对波动（sd/mean）的披露线：超过说明
+# 单切分审计结论对切分点敏感。
+_RESPLIT_BIGRAM_CV_WARN = 0.5
+
+
+def _resplit_sub_seed(base_seed: int, index: int) -> int:
+    """从基础种子与重切分序号派生确定性子种子。"""
+    payload = f"smelt-isr/resplit:{int(base_seed)}:{int(index)}".encode(
+        "utf-8"
+    )
+    return int.from_bytes(
+        hashlib.sha256(payload).digest()[:8],
+        "big",
+    )
+
+
+def _resplit_cut_candidates(
+    dataset: ByteDataset,
+) -> Optional[List[int]]:
+    """
+    候选切分点（升序，全部位于语料内部）。
+
+    有群组分隔符时切分点吸附到群组边界（同一群组永不跨
+    split，与主协议一致）；无分隔符时每个字节位置都是候选。
+    语料太短（没有内部切分点）时返回 None。
+    """
+    num_bytes = int(dataset.num_bytes)
+    if dataset.group_separator is not None:
+        cuts = [
+            span_end
+            for span_start, span_end in _iter_group_spans(
+                dataset._raw_buffer,
+                dataset.group_separator,
+                0,
+                num_bytes,
+            )
+            if 0 < span_end < num_bytes
+        ]
+    else:
+        cuts = list(range(1, num_bytes))
+    if not cuts:
+        return None
+    return cuts
+
+
+def _resplit_nearest_cut(
+    cuts: List[int],
+    target: int,
+) -> int:
+    """候选切分点中与 target 最近的元素（二分查找）。"""
+    index = bisect.bisect_left(cuts, target)
+    if index <= 0:
+        return cuts[0]
+    if index >= len(cuts):
+        return cuts[-1]
+    before, after = cuts[index - 1], cuts[index]
+    return after if (after - target) < (target - before) else before
+
+
+def _resplit_region_histograms(
+    raw: memoryview,
+    begin: int,
+    end: int,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """
+    一个字节区间的单字节与二元组直方图（256 / 65536 维
+    float64 计数）。分块扫描控制临时内存；分块边界处的
+    跨块二元组单独补计，与整段扫描逐位一致。
+    """
+    unigram = torch.zeros(256, dtype=torch.float64)
+    bigram = torch.zeros(256 * 256, dtype=torch.float64)
+    position = begin
+    previous_last: Optional[int] = None
+    while position < end:
+        stop = min(position + _RESPLIT_HISTOGRAM_CHUNK, end)
+        # bytearray 副本既满足 frombuffer 的可写要求，也把
+        # memoryview 切片物化成独立缓冲。
+        piece = torch.frombuffer(
+            bytearray(raw[position:stop]),
+            dtype=torch.uint8,
+        ).to(torch.int64)
+        unigram += torch.bincount(piece, minlength=256).to(
+            torch.float64
+        )
+        if previous_last is not None:
+            boundary_pair = previous_last * 256 + int(piece[0])
+            bigram += torch.bincount(
+                torch.tensor(
+                    [boundary_pair],
+                    dtype=torch.int64,
+                ),
+                minlength=256 * 256,
+            ).to(torch.float64)
+        if piece.numel() >= 2:
+            pair_index = piece[:-1] * 256 + piece[1:]
+            bigram += torch.bincount(
+                pair_index,
+                minlength=256 * 256,
+            ).to(torch.float64)
+        previous_last = int(piece[-1])
+        position = stop
+    return unigram, bigram
+
+
+def _resplit_effective_spans(
+    dataset: ByteDataset,
+    split: str,
+) -> List[Tuple[int, int]]:
+    """
+    split 的有效内容区间（train 扣除清洗剔除区间；val/test
+    无清洗）。与审计/训练的「有效训练内容」口径一致。
+    """
+    begin, end = dataset.split_bounds[split]
+    if split == "train" and dataset.train_excluded_spans:
+        return _subtract_byte_intervals(
+            begin,
+            end,
+            list(dataset.train_excluded_spans),
+        )
+    return [(int(begin), int(end))]
+
+
+def _resplit_js_from_spans(
+    raw: memoryview,
+    spans: List[Tuple[int, int]],
+    vocab_bins: int,
+) -> Optional[torch.Tensor]:
+    """聚合若干区间的直方图（unigram 返回 256 维，bigram 65536 维）。"""
+    total = torch.zeros(vocab_bins, dtype=torch.float64)
+    found = False
+    for begin, end in spans:
+        if end - begin < _RESPLIT_MIN_SPLIT_BYTES:
+            continue
+        if vocab_bins == 256:
+            counts, _ = _resplit_region_histograms(raw, begin, end)
+        else:
+            _, counts = _resplit_region_histograms(raw, begin, end)
+        total += counts
+        found = True
+    if not found or float(total.sum()) <= 0.0:
+        return None
+    return total
+
+
+def _resplit_normalized_js(
+    left: Optional[torch.Tensor],
+    right: Optional[torch.Tensor],
+) -> Optional[float]:
+    """两侧直方图归一化后取 JS 距离；任一侧缺失返回 None。"""
+    if left is None or right is None:
+        return None
+    left_total = float(left.sum())
+    right_total = float(right.sum())
+    if left_total <= 0.0 or right_total <= 0.0:
+        return None
+    return float(
+        _js_distance(
+            left / left_total,
+            right / right_total,
+        )
+    )
+
+
+def _resplit_draw_jittered_fractions(
+    val_fraction: float,
+    test_fraction: float,
+    generator: torch.Generator,
+    num_bytes: int,
+) -> Tuple[float, float]:
+    """
+    抽取重切分的目标比例：标称值 × (1 + U(-0.5, 0.5))。
+
+    绝对下限由两侧最小字节数决定（而不是固定比例），避免小
+    比例协议的抖动被钳位吞掉；上界保证 train/val(/test) 都能
+    留出最小字节数。
+    """
+    jitter = _RESPLIT_FRACTION_JITTER_REL
+
+    def _jitter(fraction: float) -> float:
+        draw = float(torch.rand(1, generator=generator))
+        return fraction * (1.0 + (2.0 * draw - 1.0) * jitter)
+
+    val = _jitter(val_fraction)
+    test = (
+        _jitter(test_fraction)
+        if test_fraction > 0.0
+        else 0.0
+    )
+    # 两侧各留最小字节：比例下限 = 2×min/num（train+val 至少
+    # 各占一份），上界 = 1 - 2×min/num（test 侧也留一份）。
+    floor_fraction = (
+        2.0 * _RESPLIT_MIN_SPLIT_BYTES / max(num_bytes, 1)
+    )
+    ceiling_fraction = 1.0 - floor_fraction
+    val = min(max(val, floor_fraction), max(ceiling_fraction, 0.0))
+    test = min(
+        max(test, 0.0),
+        max(ceiling_fraction - val, 0.0),
+    )
+    return val, test
+
+
+def _resplit_bounds_from_fractions(
+    cuts: List[int],
+    num_bytes: int,
+    val_fraction: float,
+    test_fraction: float,
+) -> Optional[Tuple[int, int, float, float]]:
+    """
+    按目标比例选最近的候选切分点，返回
+    ``(train_end, val_end, val_fraction, test_fraction)``。
+
+    切分点必须保持时序协议（train 在前、val 居中、test 在
+    尾部）：先按 val 比例选 train 侧边界，再在剩余候选里按
+    test 比例选 val 侧边界，防止两段抖动交叉。任一侧不足
+    ``_RESPLIT_MIN_SPLIT_BYTES`` 字节时返回 None（该重切分被
+    丢弃并计数，不伪造小样本统计）。
+    """
+    min_bytes = _RESPLIT_MIN_SPLIT_BYTES
+    # 与主协议同一累积语义：train_end = N×(1 - vf - tf)，
+    # val_end = N×(1 - tf)；val 区间 = N×vf，test 区间 = N×tf。
+    # 不能分别对两个比例独立抖动边界（那会让 val 区间变成
+    # N×(vf - tf)，甚至为负）。
+    val_target = max(
+        min_bytes,
+        int(round(num_bytes * val_fraction)),
+    )
+    test_target = (
+        max(
+            min_bytes,
+            int(round(num_bytes * test_fraction)),
+        )
+        if test_fraction > 0.0
+        else 0
+    )
+    train_end = _resplit_nearest_cut(
+        cuts,
+        num_bytes - val_target - test_target,
+    )
+    if train_end < min_bytes:
+        return None
+    if test_fraction > 0.0:
+        # val_end 必须严格在 train_end 之后：候选限制在
+        # (train_end + min_bytes, num_bytes - min_bytes] 内。
+        lower_exclusive = train_end + min_bytes
+        index = bisect.bisect_right(cuts, lower_exclusive)
+        later_cuts = [
+            cut
+            for cut in cuts[index:]
+            if cut <= num_bytes - min_bytes
+        ]
+        if not later_cuts:
+            return None
+        val_end = _resplit_nearest_cut(
+            later_cuts,
+            num_bytes - test_target,
+        )
+    else:
+        val_end = num_bytes
+    if not train_end < val_end <= num_bytes:
+        return None
+    if (val_end - train_end) < min_bytes:
+        return None
+    if test_fraction > 0.0 and (num_bytes - val_end) < min_bytes:
+        return None
+    actual_val = (val_end - train_end) / num_bytes
+    actual_test = (
+        (num_bytes - val_end) / num_bytes
+        if test_fraction > 0.0
+        else 0.0
+    )
+    return train_end, val_end, actual_val, actual_test
+
+
+def _resplit_summary(
+    values: List[float],
+    observed: Optional[float],
+) -> Dict[str, object]:
+    """跨重切分的 mean/sd/min/max 与观测切分点的 z 分数。"""
+    if not values:
+        return {}
+    tensor = torch.tensor(values, dtype=torch.float64)
+    mean = float(tensor.mean())
+    sd = float(tensor.std(unbiased=False)) if tensor.numel() > 1 else 0.0
+    summary: Dict[str, object] = {
+        "mean": round(mean, 6),
+        "sd": round(sd, 6),
+        "min": round(float(tensor.min()), 6),
+        "max": round(float(tensor.max()), 6),
+        "n": len(values),
+    }
+    if observed is not None:
+        summary["observed"] = round(float(observed), 6)
+        if sd > 0.0:
+            summary["observed_z"] = round(
+                (float(observed) - mean) / sd,
+                4,
+            )
+        else:
+            summary["observed_z"] = None
+    return summary
+
+
+def build_resplit_sensitivity(
+    dataset: ByteDataset,
+    *,
+    count: int = _RESPLIT_DEFAULT_COUNT,
+    seed: int = _RESPLIT_DEFAULT_SEED,
+) -> Dict[str, object]:
+    """
+    种子化重切分敏感性审计（只读，schema
+    ``smelt-isr/resplit-sensitivity/v1``）。
+
+    用 ``count`` 个确定性子种子重切语料（重切分边界抖动保持在
+    标称比例 ±50% 相对误差内、群组不跨界），对每个重切分计算
+    train↔val 的单字节 JS 与二元组 JS、val 未见字节值，并报告：
+
+    - ``resplits``：逐重切分的切分点、实际比例与统计量；
+    - ``summary``：各统计量的跨重切分 mean/sd/min/max，以及
+      观测切分点的 z 分数（z 超出 [-2, 2] 说明该切分点的偏移
+      水平对边界选择不典型）；
+    - ``discarded``：因两侧太小被丢弃的重切分数。
+
+    告警（只进 ``warnings``，提示性）：
+
+    - 观测 JS 落在重切分分布之外（该切分点不典型）；
+    - 二元组 JS 的相对波动超过披露线（单切分结论对切分点
+      敏感，结论应披露该敏感性）。
+
+    test 不参与重切分（训练前审计不触碰 test）；无群组分隔符
+    时切分点在字节位置上选取。全部字段 JSON 安全，无张量。
+    """
+    section: Dict[str, object] = {
+        "schema": "smelt-isr/resplit-sensitivity/v1",
+        "available": False,
+        "warnings": [],
+        "note": (
+            "种子化重切分敏感性：同协议比例下抖动切分点，估计"
+            "train↔val 偏移统计量的跨切分波动；观测切分点的 z "
+            "分数把「切分点选择风险」变成可量化的证据。只读，"
+            "不改变任何硬门行为"
+        ),
+    }
+    if not isinstance(count, int) or isinstance(count, bool):
+        section["reason"] = "重切分次数必须是整数"
+        return section
+    if count < 2:
+        section["reason"] = "重切分次数至少为 2"
+        return section
+    if count > _RESPLIT_MAX_COUNT:
+        section["reason"] = (
+            f"重切分次数最多 {_RESPLIT_MAX_COUNT}"
+        )
+        return section
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        section["reason"] = "重切分种子必须是整数"
+        return section
+
+    cuts = _resplit_cut_candidates(dataset)
+    if cuts is None:
+        section["reason"] = (
+            "语料太短，没有可用的内部切分点"
+        )
+        return section
+
+    num_bytes = int(dataset.num_bytes)
+    raw = dataset._raw
+
+    # 观测切分点（原数据集）的同口径统计量。
+    observed_unigram = _resplit_normalized_js(
+        _resplit_js_from_spans(
+            raw,
+            _resplit_effective_spans(dataset, "train"),
+            256,
+        ),
+        _resplit_js_from_spans(
+            raw,
+            _resplit_effective_spans(dataset, "val"),
+            256,
+        ),
+    )
+    observed_bigram = _resplit_normalized_js(
+        _resplit_js_from_spans(
+            raw,
+            _resplit_effective_spans(dataset, "train"),
+            256 * 256,
+        ),
+        _resplit_js_from_spans(
+            raw,
+            _resplit_effective_spans(dataset, "val"),
+            256 * 256,
+        ),
+    )
+
+    resplit_records: List[Dict[str, object]] = []
+    unigram_values: List[float] = []
+    bigram_values: List[float] = []
+    discarded = 0
+
+    for index in range(count):
+        sub_seed = _resplit_sub_seed(seed, index)
+        generator = torch.Generator()
+        generator.manual_seed(sub_seed)
+        val_fraction, test_fraction = (
+            _resplit_draw_jittered_fractions(
+                float(dataset.val_fraction),
+                float(dataset.test_fraction),
+                generator,
+                num_bytes,
+            )
+        )
+        bounds = _resplit_bounds_from_fractions(
+            cuts,
+            num_bytes,
+            val_fraction,
+            test_fraction,
+        )
+        if bounds is None:
+            discarded += 1
+            continue
+        train_end, val_end, actual_val, actual_test = bounds
+        train_unigram, train_bigram = _resplit_region_histograms(
+            raw,
+            0,
+            train_end,
+        )
+        val_unigram, val_bigram = _resplit_region_histograms(
+            raw,
+            train_end,
+            val_end,
+        )
+        unigram_js = _resplit_normalized_js(
+            train_unigram,
+            val_unigram,
+        )
+        bigram_js = _resplit_normalized_js(
+            train_bigram,
+            val_bigram,
+        )
+        val_unseen: Optional[int] = None
+        if (
+            float(train_unigram.sum()) > 0.0
+            and float(val_unigram.sum()) > 0.0
+        ):
+            val_unseen = int(
+                ((val_unigram > 0) & (train_unigram <= 0)).sum()
+            )
+        record: Dict[str, object] = {
+            "index": index,
+            "sub_seed": sub_seed,
+            "train_end": int(train_end),
+            "val_end": int(val_end),
+            "val_fraction": round(actual_val, 6),
+            "test_fraction": round(actual_test, 6),
+            "train_val_unigram_js": (
+                round(unigram_js, 6)
+                if unigram_js is not None
+                else None
+            ),
+            "train_val_bigram_js": (
+                round(bigram_js, 6)
+                if bigram_js is not None
+                else None
+            ),
+            "val_unseen_byte_values": val_unseen,
+        }
+        resplit_records.append(record)
+        if unigram_js is not None:
+            unigram_values.append(unigram_js)
+        if bigram_js is not None:
+            bigram_values.append(bigram_js)
+
+    section["available"] = True
+    section["count_requested"] = int(count)
+    section["count_used"] = len(resplit_records)
+    section["discarded"] = discarded
+    section["seed"] = int(seed)
+    section["jitter_policy"] = (
+        "val/test 目标比例 = 标称值 × (1 + U(-0.5, 0.5))，"
+        "切分点吸附到最近的群组边界（无分隔符时为字节位置）；"
+        "两侧不足 "
+        f"{_RESPLIT_MIN_SPLIT_BYTES}B 的重切分被丢弃并计数"
+    )
+    section["resplits"] = resplit_records
+
+    section_warnings: List[str] = []
+    summary: Dict[str, object] = {}
+    if unigram_values:
+        summary["train_val_unigram_js"] = _resplit_summary(
+            unigram_values,
+            observed_unigram,
+        )
+    if bigram_values:
+        summary["train_val_bigram_js"] = _resplit_summary(
+            bigram_values,
+            observed_bigram,
+        )
+        bigram_summary = summary["train_val_bigram_js"]
+        mean = float(bigram_summary.get("mean") or 0.0)
+        sd = float(bigram_summary.get("sd") or 0.0)
+        if (
+            mean > 0.0
+            and sd / mean > _RESPLIT_BIGRAM_CV_WARN
+            and len(bigram_values) >= 3
+        ):
+            section_warnings.append(
+                f"train↔val 二元组 JS 的跨重切分相对波动 "
+                f"(sd/mean={sd / mean:.2f}) 超过披露线 "
+                f"{_RESPLIT_BIGRAM_CV_WARN:.2f}：单切分审计结论"
+                "对切分点选择敏感，结论应披露该敏感性"
+            )
+    for stat_name, stats in summary.items():
+        observed_z = stats.get("observed_z")
+        if observed_z is None:
+            continue
+        if abs(float(observed_z)) > 2.0:
+            direction = (
+                "高于" if float(observed_z) > 0 else "低于"
+            )
+            section_warnings.append(
+                f"观测切分点的 {stat_name} 落在重切分分布之外 "
+                f"(z={float(observed_z):.2f})：该切分点的偏移水平"
+                f"显著{direction}同协议下其他合理切分点，"
+                "单切分结论的切分点选择风险需要披露"
+            )
+    section["summary"] = summary
+    section["warnings"] = section_warnings
+    return section

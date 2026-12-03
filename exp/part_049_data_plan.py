@@ -543,6 +543,34 @@ def data_protocol_cli_setup(
                 "本次结论仍不声称时间切分"
             )
     args.time_order_evidence = time_order_evidence
+
+    # 领域清单（--domain-manifest）：与时间清单同一模式在这里
+    # 一次性解析并写回 args——此前该文件被 argparse 解析后
+    # 从未被读取，--subpopulation-shift-audit 在真实运行中
+    # 永远降级为「未提供领域清单」（args.domain_manifest_evidence
+    # 无人赋值）。解析失败/格式违规在训练入口早期暴露。
+    domain_evidence: Optional[Dict[str, object]] = None
+    domain_manifest_path = getattr(args, "domain_manifest", None)
+    if domain_manifest_path is not None:
+        domain_evidence = read_domain_manifest(
+            str(domain_manifest_path)
+        )
+        if not domain_evidence.get("ok", False):
+            raise ValueError(
+                "--domain-manifest 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        domain_evidence.get("violations") or []
+                    )
+                )
+            )
+    args.domain_manifest_evidence = domain_evidence
+    args.domain_manifest_sha256 = (
+        domain_evidence.get("sha256")
+        if domain_evidence is not None
+        else None
+    )
     return group_separator_bytes, time_order_evidence
 
 

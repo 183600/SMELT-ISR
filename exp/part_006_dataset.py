@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import types
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -1575,7 +1576,9 @@ def recommend_cleaning(
     以及每种开关的预期效果概述。仅用于指导；实际清洗决策仍需
     人工判断和 --domain-justification。
     """
-    raw = dataset._raw
+    # 规划器（_plan_train_*）需要支持 .find 的 bytearray；文本
+    # 完整性扫描用 memoryview 视图。
+    raw = dataset._raw_buffer
     n_train = int(dataset.split_bounds["train"][1])
 
     report: Dict[str, object] = {
@@ -1588,7 +1591,13 @@ def recommend_cleaning(
     }
 
     # 1. 文本完整性：UTF-8 解码失败与 NUL 字节
-    integrity = _scan_text_integrity(raw, 0, n_train, final=True, warmup=True)
+    integrity = _scan_text_integrity(
+        memoryview(raw),
+        0,
+        n_train,
+        final=True,
+        warmup=True,
+    )
     utf8_count = integrity["utf8_replacements"]
     nul_count = integrity["nul_bytes"]
     if utf8_count > 0 or nul_count > 0:
@@ -1659,8 +1668,9 @@ def recommend_cleaning(
                 }
             )
 
-    # 4. 近重复（需要足够内容）
-    if n_train > 2 * dataset.seq_len:
+    # 4. 近重复（需要群组边界与足够内容；无分隔符时规划器
+    # 直接拒绝，这里先按前提跳过）
+    if dataset.group_separator is not None and n_train > 2 * dataset.seq_len:
         near_dup_excluded, near_dup_stats = (
             _plan_train_near_duplicate_cleaning(
                 raw,
@@ -1928,207 +1938,205 @@ def _expected_window_pairs(
     return windows[:, :-1].to(torch.int32), windows[:, 1:]
 
 
-def recommend_cleaning(
-    dataset: ByteDataset,
-) -> Dict[str, object]:
-    """
-    基于数据审计结果推荐清洗开关。
+# 渐进清洗工作流（progressive cleaning）：
+# 分步规划训练集清洗，并在每步之后生成协议快照。
+#
+# 2026-12-03 修复批次：原实现有三处损坏——调用未定义的
+# ``_freeze_dataset_state``（任何调用都 NameError）、用
+# ``"x" in dir()`` 判定函数内局部名（恒为 False）、
+# ``raw``/``n_train``/``step_kinds`` 在显式 steps 路径下从未
+# 赋值（``cleaning_kinds`` 恒为空列表）。重写为单一表驱动
+# 实现：步骤 → 清洗规划器全部来自共享命名空间（part_004/
+# 008/009 的既有实现，与 ByteDataset.__init__ 的清洗完全
+# 同口径），协议快照由 ``_freeze_dataset_state`` 提供。
 
-    扫描数据质量问题并返回哪些 --*train* 清洗开关最可能有帮助，
-    以及每种开关的预期效果概述。仅用于指导；实际清洗决策仍需
-    人工判断和 --domain-justification。
-    """
-    raw = dataset._raw
-    n_train = int(dataset.split_bounds["train"][1])
+# 每个清洗步骤对应的 cleaning_kinds 标签（与 ByteDataset.
+# train_cleaning["cleaning_kinds"] 的口径一致）。
+_PROGRESSIVE_STEP_KINDS: Dict[str, List[str]] = {
+    "drop_train_corrupt_groups": ["corrupt"],
+    "drop_train_corrupt_bytes": ["corrupt_bytes"],
+    "drop_train_degenerate_groups": ["degenerate"],
+    "drop_train_degenerate_runs": ["degenerate_runs"],
+    "drop_train_near_duplicate_groups": ["near_duplicate"],
+    "drop_train_shared_chunks": ["shared_chunks"],
+}
 
-    report: Dict[str, object] = {
-        "schema": "smelt-isr/cleaning-recommendation/v1",
-        "data_summary": {
-            "raw_train_bytes": n_train,
-            "has_test": dataset.has_test,
-        },
-        "recommendations": [],
+# 显式 steps / 自动步骤都只接受这些清洗步骤。
+_PROGRESSIVE_KNOWN_STEPS = tuple(_PROGRESSIVE_STEP_KINDS)
+
+# 需要群组边界的清洗步骤（整组剔除以群组为单位）。
+_PROGRESSIVE_STEPS_NEED_SEPARATOR = frozenset(
+    {
+        "drop_train_corrupt_groups",
+        "drop_train_degenerate_groups",
+        "drop_train_near_duplicate_groups",
+        "drop_train_shared_chunks",
     }
+)
 
-    # 1. 文本完整性：UTF-8 解码失败与 NUL 字节
-    integrity = _scan_text_integrity(raw, 0, n_train, final=True, warmup=True)
-    utf8_count = integrity["utf8_replacements"]
-    nul_count = integrity["nul_bytes"]
-    if utf8_count > 0 or nul_count > 0:
-        recommended = []
-        if utf8_count > 0:
-            recommended.append(
-                f"drop_train_corrupt_groups (estimated groups: {max(1, utf8_count // 100)})"
-            )
-        if nul_count > 0:
-            recommended.append(
-                f"drop_train_corrupt_bytes (estimated bytes: {nul_count})"
-            )
-        report["recommendations"].append(
-            {
-                "issue": "text_integrity",
-                "utf8_replacements": utf8_count,
-                "nul_bytes": nul_count,
-                "action": "drop_integrity_broken_bytes",
-                "recommended_flags": recommended,
-            }
+
+def _freeze_dataset_state(
+    dataset: ByteDataset,
+    *,
+    train_excluded_spans: List[Tuple[int, int]],
+    train_cleaning: Dict[str, object],
+) -> types.SimpleNamespace:
+    """
+    只读清洗状态快照：不改原数据集，用给定的清洗状态替代原
+    状态，供 ``build_data_processing_record`` 生成「该步之后」
+    的数据处理协议记录。
+
+    覆盖 ``build_data_processing_record``（与
+    ``_effective_edge_histogram``）读取的全部属性：train/val
+    张量、split_bounds/split_sha256、eval_content_access、
+    train_cleaning、train_excluded_spans、_raw，以及按同一实现
+    重算的 effective_train_bytes 与 effective_train_sha256。
+    """
+    merged = _merge_byte_intervals(list(train_excluded_spans))
+    n_train = int(dataset.split_bounds["train"][1])
+    dropped = sum(end - start for start, end in merged)
+    snapshot = types.SimpleNamespace()
+    snapshot.train = dataset.train
+    snapshot.val = dataset.val
+    snapshot.split_bounds = dataset.split_bounds
+    snapshot.split_sha256 = dict(dataset.split_sha256)
+    snapshot.eval_content_access = dict(
+        dataset.eval_content_access
+    )
+    snapshot.train_cleaning = train_cleaning
+    snapshot.train_excluded_spans = merged
+    snapshot._raw = dataset._raw
+    snapshot.effective_train_bytes = max(n_train - dropped, 0)
+    snapshot.effective_train_sha256 = (
+        _effective_train_fingerprint(
+            dataset._raw,
+            n_train,
+            merged,
         )
+    )
+    return snapshot
 
-    # 2. 群组级异常值：单一字节占比极高的群组
-    if dataset.group_separator is not None:
-        _, degenerate_stats = _plan_train_degenerate_cleaning(
-            raw,
+
+def _progressive_plan_step(
+    dataset: ByteDataset,
+    step_name: str,
+    cumulative_excluded: List[Tuple[int, int]],
+    n_train: int,
+) -> Tuple[List[Tuple[int, int]], Dict[str, object]]:
+    """
+    规划单个清洗步骤：返回 (新增排除区间, 步骤统计)。
+
+    与 ByteDataset.__init__ 的清洗口径一致：整组剔除保持
+    val/test 字节与切分位置完全不变；近重复/共享块规划默认只
+    对照 val（评估口径而非删除），test 不参与。
+    """
+    if (
+        step_name in _PROGRESSIVE_STEPS_NEED_SEPARATOR
+        and dataset.group_separator is None
+    ):
+        raise ValueError(
+            f"清洗步骤 {step_name} 需要 --group-separator："
+            "整组剔除以群组为单位，没有群组边界时无法只清洗 "
+            "train 而不改动 val/test"
+        )
+    if step_name == "drop_train_corrupt_groups":
+        return _plan_train_corruption_cleaning(
+            dataset._raw_buffer,
             dataset.group_separator,
             n_train,
-            [],
+            list(cumulative_excluded),
         )
-        max_top_share = float(degenerate_stats["max_top_byte_share"])
-        groups_dropped = int(degenerate_stats["groups_dropped"])
-        if max_top_share >= _AUDIT_DEGENERATE_GROUP_TOP_SHARE and groups_dropped > 0:
-            report["recommendations"].append(
-                {
-                    "issue": "degenerate_groups",
-                    "max_top_byte_share": round(max_top_share, 4),
-                    "groups_affected": groups_dropped,
-                    "action": "drop_low_information_groups",
-                    "recommended_flags": [
-                        f"drop_train_degenerate_groups "
-                        f"(threshold: {_AUDIT_DEGENERATE_GROUP_MIN_BYTES}B, "
-                        f"top-share>={_AUDIT_DEGENERATE_GROUP_TOP_SHARE})"
-                    ],
-                }
-            )
-
-    # 3. 退化字节运行（无群组时）
-    if dataset.group_separator is None:
-        _, degenerate_run_stats = _plan_train_degenerate_run_cleaning(
-            raw,
+    if step_name == "drop_train_corrupt_bytes":
+        return _plan_train_corruption_cleaning_bytes(
+            dataset._raw_buffer,
+            n_train,
+        )
+    if step_name == "drop_train_degenerate_groups":
+        return _plan_train_degenerate_cleaning(
+            dataset._raw_buffer,
+            dataset.group_separator,
+            n_train,
+            list(cumulative_excluded),
+        )
+    if step_name == "drop_train_degenerate_runs":
+        return _plan_train_degenerate_run_cleaning(
+            dataset._raw_buffer,
             n_train,
             _AUDIT_DEGENERATE_RUN_MIN_BYTES,
-            [],
+            list(cumulative_excluded),
         )
-        runs_dropped = int(degenerate_run_stats["runs_dropped"])
-        if runs_dropped > 0:
-            report["recommendations"].append(
-                {
-                    "issue": "degenerate_runs",
-                    "runs_affected": runs_dropped,
-                    "bytes_affected": int(degenerate_run_stats["dropped_bytes"]),
-                    "action": "drop_long_consecutive_same_value_runs",
-                    "recommended_flags": [
-                        f"drop_train_degenerate_runs "
-                        f"(min_bytes>={_AUDIT_DEGENERATE_RUN_MIN_BYTES})"
-                    ],
-                }
-            )
-
-    # 4. 近重复（需要足够内容）
-    if n_train > 2 * dataset.seq_len:
-        near_dup_excluded, near_dup_stats = (
-            _plan_train_near_duplicate_cleaning(
-                raw,
-                dataset.group_separator,
-                n_train,
-                {"val": (0, 0)},
-                [],
-                threshold=0.8,
-                shingle_bytes=8,
-                apply_cleaning=False,
-            )
+    if step_name == "drop_train_near_duplicate_groups":
+        return _plan_train_near_duplicate_cleaning(
+            dataset._raw_buffer,
+            dataset.group_separator,
+            n_train,
+            {"val": (0, 0)},
+            list(cumulative_excluded),
+            threshold=0.8,
+            shingle_bytes=8,
+            apply_cleaning=False,
         )
-        if near_dup_stats and near_dup_stats.get("groups_dropped", 0) > 0:
-            report["recommendations"].append(
-                {
-                    "issue": "near_duplicates",
-                    "groups_affected": int(near_dup_stats.get("groups_dropped", 0)),
-                    "action": "drop_near_duplicate_train_groups",
-                    "recommended_flags": [
-                        f"drop_train_near_duplicate_groups "
-                        f"(threshold=0.8, shingle_bytes=8)"
-                    ],
-                }
-            )
-
-    # 5. 跨 split 共享块
-    if dataset.group_separator is not None:
-        _, shared_chunk_stats = _plan_train_shared_chunk_cleaning(
-            raw,
+    if step_name == "drop_train_shared_chunks":
+        return _plan_train_shared_chunk_cleaning(
+            dataset._raw_buffer,
             dataset.group_separator,
             n_train,
             {"val": (0, 0), "test": (0, 0)},
             _AUDIT_CHUNK_MIN_BYTES,
             _AUDIT_CHUNK_MAX_BYTES,
-            [],
+            list(cumulative_excluded),
         )
-        shared_dropped = int(shared_chunk_stats.get("groups_dropped", 0))
-        if shared_dropped > 0:
-            report["recommendations"].append(
-                {
-                    "issue": "shared_chunks_train_val",
-                    "groups_affected": shared_dropped,
-                    "action": "drop_train_groups_sharing_chunks_with_val",
-                    "recommended_flags": [
-                        f"drop_train_shared_chunks "
-                        f"(min_chunk={_AUDIT_CHUNK_MIN_BYTES}B)"
-                    ],
-                }
-            )
+    raise ValueError(f"未知的清洗步骤: {step_name}")
 
-    # 6. 基础 group length diagnostics
-    if dataset.group_separator is not None:
-        from exp.part_008_data_audit import _interval_length_summary  # local import
 
-        group_stats = _plan_train_group_health_audit(raw, dataset.group_separator, n_train, [])
-        if group_stats.get("available", False):
-            train_groups = group_stats.get("groups", 0)
-            max_over_median = group_stats.get("max_over_median", 0.0)
-            report["recommendations"].append(
-                {
-                    "issue": "group_imbalance",
-                    "train_groups": train_groups,
-                    "max_over_median": round(max_over_median, 3),
-                    "action": "review_group_length_distribution",
-                    "recommended_flags": [
-                        "Consider --group-separator if not already set; "
-                        "evaluate whether --drop-train-degenerate-groups "
-                        "is appropriate"
-                    ],
-                }
-            )
+def _progressive_default_steps(dataset: ByteDataset) -> List[str]:
+    """
+    按清洗推荐结果自动选择步骤（无推荐时只检查文本完整性）。
 
-    # 7. 删除偏差预检查
-    if dataset.train_cleaning is not None and dataset.train_excluded_spans:
-        db = dataset.train_cleaning.get("deletion_bias", {})
-        if db and isinstance(db.get("byte_js"), float) and db["byte_js"] is not None:
-            byte_js = db["byte_js"]
-            if byte_js > _AUDIT_DELETION_BIAS_WARN:
-                report["recommendations"].append(
-                    {
-                        "issue": "deletion_bias",
-                        "byte_js": round(byte_js, 4),
-                        "drop_fraction": round(db.get("drop_fraction", 0), 4),
-                        "action": "review_distributional_shift_post_cleaning",
-                        "recommended_flags": [
-                            "Review deletion_bias in config.json; "
-                            "compare cleaned vs uncleaned results with "
-                            "caution; consider --allow-data-leakage only "
-                            "if leak is intentional"
-                        ],
-                    }
-                )
-
-    # 8. 总结与优先级
-    if not report["recommendations"]:
-        report["recommendations"].append(
-            {
-                "issue": "no_strong_candidates",
-                "action": "no automated recommendations; "
-                "consider running without cleaning flags first, "
-                "then selectively enable based on audit results.",
-            }
-        )
-
-    return report
+    只接受 ``_PROGRESSIVE_STEP_KINDS`` 里的已知步骤；需要群组
+    边界的步骤在无分隔符语料上自动跳过；损坏清洗依据是否有
+    群组分隔符选择群组级或字节级口径。
+    """
+    selected: List[str] = []
+    seen: set = set()
+    recommendations = recommend_cleaning(dataset)
+    for rec in recommendations.get("recommendations", []):
+        if not isinstance(rec, dict):
+            continue
+        for flag in rec.get("recommended_flags", []):
+            if not isinstance(flag, str) or "drop_train_" not in flag:
+                continue
+            flag_name = flag.split()[0]
+            if flag_name not in _PROGRESSIVE_STEP_KINDS or (
+                flag_name in seen
+            ):
+                continue
+            if (
+                dataset.group_separator is None
+                and flag_name in _PROGRESSIVE_STEPS_NEED_SEPARATOR
+            ):
+                continue
+            seen.add(flag_name)
+            selected.append(flag_name)
+    if selected:
+        return selected[:6]
+    raw = dataset._raw
+    n_train = int(dataset.split_bounds["train"][1])
+    integrity = _scan_text_integrity(
+        raw,
+        0,
+        n_train,
+        final=True,
+        warmup=True,
+    )
+    if (
+        integrity["utf8_replacements"] > 0
+        or integrity["nul_bytes"] > 0
+    ):
+        if dataset.group_separator is not None:
+            return ["drop_train_corrupt_groups"]
+        return ["drop_train_corrupt_bytes"]
+    return []
 
 
 def progressive_cleaning_workflow(
@@ -2140,20 +2148,25 @@ def progressive_cleaning_workflow(
     """
     progressive cleaning workflow：分步应用训练集清洗并返回每步的审计报告。
 
-    用户可以传入 ``steps`` 显式指定要执行的清洗种类，也可以使用
-    ``default_steps`` 让函数根据数据质量特征自动选择一系列有意义的
-    清洗步骤。每一步都会返回一个审计字典，包含 ``dropped_bytes``、
-    ``cleaning_kinds`` 以及 ``data_after_cleaning`` 的快照指纹，便于
-    对比不同清洗策略对训练数据的影响。
+    用户可以传入 ``steps`` 显式指定要执行的清洗种类，也可以让
+    函数根据 ``recommend_cleaning`` 的推荐自动选择步骤。每一步
+    都返回一个审计字典：本步新增删除字节、累计删除、保留字节、
+    cleaning_kinds、规划器统计，以及按该步状态冻结的数据处理
+    协议快照（``build_data_processing_record``），便于对比不同
+    清洗策略对训练数据的影响。
+
+    约束：只读——本函数只做「规划 + 快照」，不改动传入的数据集，
+    不写任何文件；实际清洗仍要通过清洗开关 + ``--domain-justification``
+    在数据集构建时执行。未知步骤名直接抛 ValueError，不静默跳过。
 
     典型用法：
         # 自动根据数据特征选择步骤
         reports = progressive_cleaning_workflow(dataset)
         # 或显式指定
         reports = progressive_cleaning_workflow(dataset, steps=[
-            "corrupt_groups",
-            "degenerate_groups",
-            "near_duplicates",
+            "drop_train_corrupt_groups",
+            "drop_train_degenerate_groups",
+            "drop_train_near_duplicate_groups",
         ])
 
     返回结构：
@@ -2161,350 +2174,85 @@ def progressive_cleaning_workflow(
             {
                 "step": 1,
                 "enabled_flags": ["drop_train_corrupt_groups"],
-                "dropped_bytes": 1234,
-                "retrained_bytes": 50000,
+                "dropped_bytes": 1234,          # 本步新增
+                "dropped_bytes_total": 1234,    # 累计
+                "retained_train_bytes": 50000,
                 "cleaning_kinds": ["corrupt"],
-                "protocol": {...},  # build_data_processing_record 快照
+                "step_stats": {...},            # 规划器统计
+                "protocol": {...},              # build_data_processing_record 快照
             },
             ...
         ]
     """
+    n_train = int(dataset.split_bounds["train"][1])
     if steps is None:
         if default_steps is None:
-            # 根据数据特征自动选择一系列有意义的清洗步骤
-            recommendations = recommend_cleaning(dataset)
-            selected: List[str] = []
-            for rec in recommendations.get("recommendations", []):
-                for flag in rec.get("recommended_flags", []):
-                    # 提取标志名称（如 "drop_train_corrupt_groups"）
-                    if "drop_train_" in flag:
-                        flag_name = flag.split()[0]
-                        selected.append(flag_name)
-            # 去重并限制数量
-            seen = set()
-            steps = [s for s in selected if not (s in seen or seen.add(s))][
-                :6
-            ]
-            if not steps:
-                # 退回到基础检查：只检查文本完整性
-                raw = dataset._raw
-                n_train = int(dataset.split_bounds["train"][1])
-                integrity = _scan_text_integrity(
-                    raw, 0, n_train, final=True, warmup=True
-                )
-                if integrity["utf8_replacements"] > 0:
-                    steps = ["drop_train_corrupt_groups"]
-                elif integrity["nul_bytes"] > 0:
-                    steps = ["drop_train_corrupt_bytes"]
-                else:
-                    steps = []
-        reports: List[Dict[str, object]] = []
-        cumulative_excluded: List[Tuple[int, int]] = []
-
-        for step_idx, step_name in enumerate(steps, start=1):
-            # 根据步骤名映射为实际的布尔标志
-            flag_map: Dict[str, callable] = {
-                "drop_train_corrupt_groups": lambda: True,
-                "drop_train_corrupt_bytes": lambda: True,
-                "drop_train_degenerate_groups": lambda: True,
-                "drop_train_degenerate_runs": lambda: True,
-                "drop_train_near_duplicate_groups": lambda: True,
-                "drop_train_shared_chunks": lambda: True,
-            }
-            enable = flag_map.get(step_name, lambda: False)()
-
-            # 计算本步骤将要排除的区间（在已累积排除区间之上）
-            if step_name == "drop_train_corrupt_groups" and dataset.group_separator is not None:
-                from exp.part_008_data_audit import _plan_train_corruption_cleaning
-
-                new_excluded, step_stats = _plan_train_corruption_cleaning(
-                    raw if "raw" in dir() else dataset._raw,
-                    dataset.group_separator,
-                    n_train,
-                    cumulative_excluded,
-                )
-                dropped_this_step = sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(
-                        list(cumulative_excluded) + new_excluded
-                    )
-                ) - sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                )
-                cumulative_excluded.extend(new_excluded)
-                step_kinds = ["corrupt"]
-            elif step_name == "drop_train_corrupt_bytes":
-                from exp.part_008_data_audit import _plan_train_corruption_cleaning_bytes
-
-                new_excluded, step_stats = _plan_train_corruption_cleaning_bytes(
-                    dataset._raw, n_train
-                )
-                dropped_this_step = sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(
-                        list(cumulative_excluded) + new_excluded
-                    )
-                ) - sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                )
-                cumulative_excluded.extend(new_excluded)
-                step_kinds = ["corrupt_bytes"]
-            elif step_name == "drop_train_degenerate_groups":
-                from exp.part_008_data_audit import _plan_train_degenerate_cleaning
-
-                new_excluded, step_stats = _plan_train_degenerate_cleaning(
-                    dataset._raw,
-                    dataset.group_separator,
-                    n_train,
-                    cumulative_excluded,
-                )
-                dropped_this_step = sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(
-                        list(cumulative_excluded) + new_excluded
-                    )
-                ) - sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                )
-                cumulative_excluded.extend(new_excluded)
-                step_kinds = ["degenerate"]
-            elif step_name == "drop_train_degenerate_runs":
-                from exp.part_008_data_audit import _plan_train_degenerate_run_cleaning
-
-                new_excluded, step_stats = _plan_train_degenerate_run_cleaning(
-                    dataset._raw, n_train, _AUDIT_DEGENERATE_RUN_MIN_BYTES, cumulative_excluded
-                )
-                dropped_this_step = sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(
-                        list(cumulative_excluded) + new_excluded
-                    )
-                ) - sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                )
-                cumulative_excluded.extend(new_excluded)
-                step_kinds = ["degenerate_runs"]
-            elif step_name == "drop_train_near_duplicate_groups":
-                from exp.part_008_data_audit import _plan_train_near_duplicate_cleaning
-
-                new_excluded, step_stats = _plan_train_near_duplicate_cleaning(
-                    dataset._raw,
-                    dataset.group_separator,
-                    n_train,
-                    {"val": (0, 0)},
-                    cumulative_excluded,
-                    threshold=0.8,
-                    shingle_bytes=8,
-                    apply_cleaning=False,
-                )
-                dropped_this_step = sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(
-                        list(cumulative_excluded) + new_excluded
-                    )
-                ) - sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                )
-                cumulative_excluded.extend(new_excluded)
-                step_kinds = ["near_duplicate"]
-            elif step_name == "drop_train_shared_chunks":
-                from exp.part_008_data_audit import _plan_train_shared_chunk_cleaning
-
-                new_excluded, step_stats = _plan_train_shared_chunk_cleaning(
-                    dataset._raw,
-                    dataset.group_separator,
-                    n_train,
-                    {"val": (0, 0), "test": (0, 0)},
-                    _AUDIT_CHUNK_MIN_BYTES,
-                    _AUDIT_CHUNK_MAX_BYTES,
-                    cumulative_excluded,
-                )
-                dropped_this_step = sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(
-                        list(cumulative_excluded) + new_excluded
-                    )
-                ) - sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                )
-                cumulative_excluded.extend(new_excluded)
-                step_kinds = ["shared_chunks"]
-            else:
-                step_stats = {}
-                dropped_this_step = 0
-                step_kinds = []
-
-            # 临时冻结 dataset 状态生成协议快照
-            temp_dataset = _freeze_dataset_state(
-                dataset,
-                train_excluded_spans=cumulative_excluded,
-                train_cleaning={
-                    "enabled": True,
-                    "cleaning_kinds": step_kinds,
-                    "dropped_bytes": dropped_this_step,
-                    "post_clean_train_bytes": n_train - dropped_this_step,
-                    "reason_stats": {},
-                    "test_used_for_cleaning": False,
-                },
-            )
-
-            # 生成协议快照（仅含 relevant 字段）
-            protocol_snapshot = build_data_processing_record(temp_dataset)
-
-            reports.append(
-                {
-                    "step": step_idx,
-                    "enabled_flags": [step_name],
-                    "dropped_bytes": dropped_this_step,
-                    "retained_train_bytes": n_train - dropped_this_step,
-                    "cleaning_kinds": step_kinds,
-                    "protocol": protocol_snapshot,
-                }
-            )
-
-        return reports
-
-    # 显式 steps 路径
-    steps = [s for s in steps if s in (
-        "drop_train_corrupt_groups",
-        "drop_train_corrupt_bytes",
-        "drop_train_degenerate_groups",
-        "drop_train_degenerate_runs",
-        "drop_train_near_duplicate_groups",
-        "drop_train_shared_chunks",
-    )]
+            steps = _progressive_default_steps(dataset)
+        else:
+            steps = list(default_steps)
+    unknown = [
+        step_name
+        for step_name in steps
+        if step_name not in _PROGRESSIVE_STEP_KINDS
+    ]
+    if unknown:
+        raise ValueError(
+            "未知的清洗步骤: "
+            + ", ".join(unknown)
+            + "（允许: "
+            + ", ".join(_PROGRESSIVE_KNOWN_STEPS)
+            + "）"
+        )
 
     reports: List[Dict[str, object]] = []
     cumulative_excluded: List[Tuple[int, int]] = []
-    n_train = int(dataset.split_bounds["train"][1])
-
-    step_flag_map: Dict[str, callable] = {
-        "drop_train_corrupt_groups": lambda: True,
-        "drop_train_corrupt_bytes": lambda: True,
-        "drop_train_degenerate_groups": lambda: True,
-        "drop_train_degenerate_runs": lambda: True,
-        "drop_train_near_duplicate_groups": lambda: True,
-        "drop_train_shared_chunks": lambda: True,
-    }
+    cumulative_bytes = 0
 
     for step_idx, step_name in enumerate(steps, start=1):
-        enable = step_flag_map.get(step_name, lambda: False)()
-        if not enable:
-            continue
-
-        raw = dataset._raw
-
-        if step_name == "drop_train_corrupt_groups" and dataset.group_separator is not None:
-            from exp.part_008_data_audit import _plan_train_corruption_cleaning
-
-            new_excluded, step_stats = _plan_train_corruption_cleaning(
-                raw,
-                dataset.group_separator,
-                n_train,
-                cumulative_excluded,
-            )
-        elif step_name == "drop_train_corrupt_bytes":
-            from exp.part_008_data_audit import _plan_train_corruption_cleaning_bytes
-
-            new_excluded, step_stats = _plan_train_corruption_cleaning_bytes(
-                raw, n_train
-            )
-        elif step_name == "drop_train_degenerate_groups":
-            from exp.part_008_data_audit import _plan_train_degenerate_cleaning
-
-            new_excluded, step_stats = _plan_train_degenerate_cleaning(
-                raw,
-                dataset.group_separator,
-                n_train,
-                cumulative_excluded,
-            )
-        elif step_name == "drop_train_degenerate_runs":
-            from exp.part_008_data_audit import _plan_train_degenerate_run_cleaning
-
-            new_excluded, step_stats = _plan_train_degenerate_run_cleaning(
-                raw, n_train, _AUDIT_DEGENERATE_RUN_MIN_BYTES, cumulative_excluded
-            )
-        elif step_name == "drop_train_near_duplicate_groups":
-            from exp.part_008_data_audit import _plan_train_near_duplicate_cleaning
-
-            new_excluded, step_stats = _plan_train_near_duplicate_cleaning(
-                raw,
-                dataset.group_separator,
-                n_train,
-                {"val": (0, 0)},
-                cumulative_excluded,
-                threshold=0.8,
-                shingle_bytes=8,
-                apply_cleaning=False,
-            )
-        elif step_name == "drop_train_shared_chunks":
-            from exp.part_008_data_audit import _plan_train_shared_chunk_cleaning
-
-            new_excluded, step_stats = _plan_train_shared_chunk_cleaning(
-                raw,
-                dataset.group_separator,
-                n_train,
-                {"val": (0, 0), "test": (0, 0)},
-                _AUDIT_CHUNK_MIN_BYTES,
-                _AUDIT_CHUNK_MAX_BYTES,
-                cumulative_excluded,
-            )
-        else:
-            new_excluded = []
-            step_stats = {}
-
-        # 计算本步骤新增的 dropped_bytes（在累积排除区间之上）
-        new_dropped = sum(
-            end - start
-            for start, end in _merge_byte_intervals(
-                list(cumulative_excluded) + new_excluded
-            )
-        ) - sum(
-            end - start
-            for start, end in _merge_byte_intervals(cumulative_excluded)
+        new_excluded, step_stats = _progressive_plan_step(
+            dataset,
+            step_name,
+            cumulative_excluded,
+            n_train,
         )
-        cumulative_excluded.extend(new_excluded)
-
-        # 临时冻结 dataset 状态生成协议快照
-        temp_dataset = _freeze_dataset_state(
+        merged = _merge_byte_intervals(
+            list(cumulative_excluded) + list(new_excluded)
+        )
+        total_bytes = sum(
+            end - start for start, end in merged
+        )
+        dropped_this_step = total_bytes - cumulative_bytes
+        cumulative_excluded = merged
+        cumulative_bytes = total_bytes
+        step_kinds = list(_PROGRESSIVE_STEP_KINDS[step_name])
+        frozen = _freeze_dataset_state(
             dataset,
             train_excluded_spans=cumulative_excluded,
             train_cleaning={
                 "enabled": True,
-                "cleaning_kinds": step_kinds if "step_kinds" in dir() else [],
-                "dropped_bytes": sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                ),
+                "cleaning_kinds": step_kinds,
+                "dropped_bytes": total_bytes,
+                "post_clean_train_bytes": n_train - total_bytes,
                 "reason_stats": {},
                 "test_used_for_cleaning": False,
             },
         )
-
-        # 生成协议快照
-        protocol_snapshot = build_data_processing_record(temp_dataset)
-
         reports.append(
             {
                 "step": step_idx,
                 "enabled_flags": [step_name],
-                "dropped_bytes": new_dropped,
-                "retained_train_bytes": n_train - sum(
-                    end - start
-                    for start, end in _merge_byte_intervals(cumulative_excluded)
-                ),
-                "cleaning_kinds": step_kinds if "step_kinds" in dir() else [],
-                "protocol": protocol_snapshot,
+                "dropped_bytes": dropped_this_step,
+                "dropped_bytes_total": total_bytes,
+                "retained_train_bytes": n_train - total_bytes,
+                "cleaning_kinds": step_kinds,
+                "step_stats": step_stats,
+                "protocol": build_data_processing_record(frozen),
             }
         )
 
     return reports
+
+
 
 
 # 重复窗口扫描的采样上限：窗口数超过该值时按等间距抽样。

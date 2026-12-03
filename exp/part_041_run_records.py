@@ -15,6 +15,7 @@ def write_run_config(
     data_protocol_check: Optional[Dict[str, object]] = None,
     dataset: Optional[ByteDataset] = None,
     init_fingerprints: Optional[Dict[str, object]] = None,
+    data_card: Optional[Dict[str, object]] = None,
 ) -> None:
     """
     写出 config.json：结构配置、完整超参数、参数量、数据指纹、
@@ -226,6 +227,9 @@ def write_run_config(
             "cleaning_domain_justification": getattr(
                 args, "cleaning_domain_justification", None
             ),
+            "domain_manifest_sha256": getattr(
+                args, "domain_manifest_sha256", None
+            ),
             "split_policy": getattr(
                 args, "split_policy", "contiguous"
             ),
@@ -246,6 +250,10 @@ def write_run_config(
         "data_protocol_check": data_protocol_check,
         "run_metadata": run_metadata,
         "sanity_check": sanity_result,
+        # 数据卡（--data-card，smelt-isr/data-card/v1）：数据是什么、
+        # 怎么处理、有什么局限的机械摘要，随 config.json 归档；
+        # 未启用时为 None（键只增不改）。
+        "data_card": data_card,
     }
 
     # 数据切分的精确边界与组切分：仅凭 sha256 + 比例无法在

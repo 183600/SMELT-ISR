@@ -1,108 +1,135 @@
-# 数据清单 schema 规范
-
-## 1. schema 定义
-
-文件路径：`schemas/data_manifest_schema.json`  
-Schema 标识：`smelt-isr/data-manifest/v1`
-
-## 2. 字段说明
-
-```json
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "SMELT-ISR Data Manifest",
+  "description": "数据清单（smelt-isr/data-manifest/v1）：语料切分事实的机器可核对清单（逐 split 字节边界、内容指纹、窗口数、清洗规则、有效训练集指纹与剔除区间）。由 --write-data-manifest 生成，--data-manifest 核对；manifest_id 是除自身外全部内容的规范化 SHA-256，写入与核对共用同一函数。数据清单记录切分事实，数据计划（data_plan.json）冻结协议口径，两者互补。",
   "type": "object",
-  "required": ["manifest_version", "data_sha256", "data_bytes", "total_windows", "splits", "created_at"],
+  "required": [
+    "manifest_version",
+    "manifest_id",
+    "data_sha256",
+    "data_bytes",
+    "total_windows",
+    "splits",
+    "cleaning_rules",
+    "effective_train"
+  ],
+  "additionalProperties": false,
   "properties": {
     "manifest_version": {
       "type": "string",
       "const": "smelt-isr/data-manifest/v1"
     },
+    "manifest_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "清单内容的规范化指纹（排除 manifest_id 自身）；load_data_manifest 会核对文件内容与该指纹一致，被改写的清单拒绝核对。"
+    },
     "data_sha256": {
       "type": "string",
       "pattern": "^[a-f0-9]{64}$",
-      "description": "语料文件的 SHA-256 指纹"
+      "description": "语料文件的 SHA-256 指纹。"
     },
     "data_bytes": {
       "type": "integer",
       "minimum": 0,
-      "description": "语料文件的字节数（不含换行符）"
+      "description": "语料文件的字节数。"
     },
     "total_windows": {
       "type": "integer",
       "minimum": 0,
-      "description": "滑动窗口总数（按 seq_len 步长）"
+      "description": "全部 split 的 (seq_len+1) 滑动窗口数之和；train 按清洗后的合法窗口起点数计。"
     },
     "group_separator": {
-      "type": "string",
-      "description": "群组分隔符的字节表示（JSON 转义），用于数据泄露检测"
+      "type": ["string", "null"],
+      "description": "群组分隔符的可读转义（\\n、\\xHH 等）；无分隔符时为 null。"
     },
     "cleaning_rules": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "应用的清洗规则列表"
+      "description": "生效的清洗规则列表（cleaning_kinds，与 config.json data.train_cleaning 同口径）。"
     },
     "splits": {
       "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "required": ["start_byte", "end_byte", "split_sha256", "window_count"],
-        "properties": {
-          "start_byte": { "type": "integer", "minimum": 0 },
-          "end_byte": { "type": "integer", "minimum": 0 },
-          "split_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
-          "window_count": { "type": "integer", "minimum": 0 },
-          "label_coverage": {
-            "type": "object",
-            "properties": {
-              "observed_token_count": { "type": "integer" },
-              "unseen_label_token_share": { "type": "number", "minimum": 0, "maximum": 1 }
-            }
-          }
+      "required": ["train", "val"],
+      "additionalProperties": false,
+      "properties": {
+        "train": { "$ref": "#/definitions/split_record" },
+        "val": { "$ref": "#/definitions/split_record" },
+        "test": { "$ref": "#/definitions/split_record" }
+      },
+      "description": "逐 split 的切分事实；test 只在数据集实际包含 test（test_fraction > 0 且长度足够）时出现。"
+    },
+    "val_fraction": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "test_fraction": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "effective_train": {
+      "type": "object",
+      "required": ["bytes", "sha256", "excluded_spans"],
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "实际参与训练的 train 字节数（扣除被清洗剔除的区间）。"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "有效训练集指纹（与 config.json data.effective_train_sha256 同一口径）。"
+        },
+        "excluded_spans": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 0 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "被清洗剔除的字节区间 [start, end)（合并后的归一化表示）。"
         }
       }
     },
-    "created_at": {
-      "type": "string",
-      "format": "date-time",
-      "description": "清单生成时间"
+    "note": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "split_record": {
+      "type": "object",
+      "required": [
+        "start_byte",
+        "end_byte",
+        "bytes",
+        "split_sha256",
+        "window_count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start_byte": { "type": "integer", "minimum": 0 },
+        "end_byte": { "type": "integer", "minimum": 0 },
+        "bytes": { "type": "integer", "minimum": 0 },
+        "split_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "window_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "该 split 内完整 (seq_len+1) 窗口数；train 为清洗后的合法窗口起点数。"
+        },
+        "groups": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "该 split 的完整群组数；无分隔符语料为 null。"
+        }
+      }
     }
   }
 }
-```
-
-## 3. 使用示例
-
-```bash
-# 生成数据清单
-python experiment.py \
-  --data corpus.txt \
-  --write-data-manifest data_manifest.json
-
-# 核对数据清单
-python experiment.py \
-  --data corpus.txt \
-  --data-manifest data_manifest.json
-```
-
-## 4. 变更政策
-
-- `manifest_version` 变更 → 清单格式不兼容；
-- `data_sha256` 变更 → 语料文件变更，需重新划分；
-- `splits` 的边界变更 → 可能影响实验结果，需重新冻结；
-
-## 5. 归档要求
-
-正式实验的归档目录必须包含：
-
-```
-archive/
-├── preregistration.json
-├── data_manifest.json
-├── source_tree_fingerprint.json
-├── environment.json
-└── runs/
-    ├── config.json
-    ├── metrics.jsonl
-    └── comparison_analysis.json
-```

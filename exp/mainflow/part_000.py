@@ -62,7 +62,11 @@ def _MAIN_part_000():
     parser.add_argument('--near-dup-threshold-sensitivity', action='store_true', help='近重复阈值敏感性披露（只读，需 --group-separator）：基于候选对的精确 Jaccard 报告阈值附近近失带与翻转表；预注册冻结的阈值若近失带非空，结论应披露「换一个同样合理的阈值会翻转多少配对」')
     parser.add_argument('--near-dup-containment-audit', action='store_true', help='包含度审计（只读，需 --group-separator）：containment=|A∩B|/min(|A|,|B|)，找出「短内容整体嵌入长文档、Jaccard 被并集稀释」的转载/摘录型泄露候选（Jaccard 口径对其盲视）；只报告证据，不删除')
     parser.add_argument('--near-dup-sensitivity-margin', type=float, default=0.1, metavar='MARGIN', help='近重复敏感性近失带宽度（默认 0.1）：Jaccard 落在 [threshold-margin, threshold) 的配对视为「换一个同样合理的阈值就可能翻转」；允许 (0, 1)')
+    parser.add_argument('--data-card', action='store_true', help='生成数据卡（smelt-isr/data-card/v1，Datasheets for Datasets 口径）：从 CLI 口径、切分状态与 data_audit 证据自动生成 provenance/composition/preprocessing 与 limitations.auto_hints（train 内部非平稳、群组长度失衡、偏移超零假设、近重复阈值敏感、包含度盲区、子群体欠代表等），写入 <out>/data_card.json 并打印摘要。只读，不改变任何硬门行为；人为叙述字段（来源 URL/许可）应在预注册 data.metadata 声明')
     parser.add_argument('--subpopulation-shift-audit', action='store_true', help='子群体偏移审计（只读，默认关闭，需 --group-separator 与 --domain-manifest）：按领域分层报告逐 split 字节占比、域内 train↔val 字节 JS、长度分桶构成差与域内未见字节值；欠代表（val ≥5%% 而 train <1%%）、缺席、单域主导与长度构成漂移只进 warnings。全局分布偏移指标对「子群体间偏移」盲视，该段补上子群视角。--data-methodology-audit 主开关会一并启用')
+    parser.add_argument('--resplit-sensitivity-audit', action='store_true', help='种子化重切分敏感性审计（只读，默认关闭；与零假设标定同为昂贵段，不随 --data-methodology-audit 自动启用）：用确定性子种子在标称 val/test 比例 ±50%% 相对误差内抖动切分点重切语料（群组不跨界），报告 train↔val 单字节/二元组 JS 的跨重切分 mean/sd/min/max 与观测切分点的 z 分数，回应「单一切分点的方差不可估计」。全部证据只进 data_audit.resplit_sensitivity 段与 warnings，不改变任何硬门行为；test 不参与重切分')
+    parser.add_argument('--resplit-count', type=int, default=None, metavar='K', help='重切分次数（0 = 显式关闭）：--resplit-sensitivity-audit 时默认 12；每次重切分需对全量语料扫单字节/二元组直方图，按语料大小取 2..64')
+    parser.add_argument('--resplit-seed', type=int, default=20261203, metavar='SEED', help='重切分的基础种子（默认 20261203）：每个重切分用 sha256 派生确定性子种子，同输入永远得到同一重切分集合')
     parser.add_argument('--export-data-lineage', type=str, default=None, metavar='FILE', help='导出数据处理血缘 JSON（smelt-isr/data-lineage/v1：raw→split→清洗→有效训练集→统计基线/模型训练的节点与边）')
     parser.add_argument('--export-data-lineage-dot', type=str, default=None, metavar='FILE', help='血缘 GraphViz DOT 导出（配合 dot -Tpng 渲染）')
     parser.add_argument('--export-data-lineage-mermaid', type=str, default=None, metavar='FILE', help='血缘 Mermaid 导出（Markdown/GitHub 可直接渲染）')
@@ -160,7 +164,7 @@ def _MAIN_part_000():
     parser.add_argument('--compare-factors', type=str, default=','.join(DEFAULT_COMPARISON_FACTORS), help='对比时允许跨运行不同的实验因子（逗号分隔）；其余协议项（优化器/学习率/训练步数/数据增强/数据指纹等）必须完全一致，否则报警。默认: ' + ','.join(DEFAULT_COMPARISON_FACTORS))
 
 def _MAIN_part_001():
-    global actual_manifest_sha, alpha, applied_fields, args, audit_error, audit_report, cards_report, environment_error, error, expected_manifest_sha, group_separator_bytes, hashseed_error, lr, manifest_error, manifest_path, matches_expected, missing_pilot, omitted_modes, order_seed_message, parsed_factors, pilot_conflicts, prereg_power, preregistration_error, preregistration_payload, preregistration_sha256, repro_archive, report, report_path, seed, seed_message, source_error, source_report, suite_error, tuning_labels
+    global actual_manifest_sha, alpha, applied_fields, args, audit_error, audit_report, cards_report, current_manifest, data_manifest_mode, environment_error, error, expected_manifest_sha, group_separator_bytes, hashseed_error, lr, manifest_dataset, manifest_error, manifest_group_separator, manifest_path, manifest_payload, manifest_report, manifest_written, matches_expected, missing_pilot, omitted_modes, order_seed_message, parsed_factors, pilot_conflicts, prereg_power, preregistration_error, preregistration_payload, preregistration_sha256, recorded_manifest, repro_archive, report, report_path, seed, seed_message, source_error, source_report, suite_error, tuning_labels
     parser.add_argument('--compare-baseline', type=str, default=None, metavar='MODE', help='以指定模式作为基线，在统计报告中给出其余实验单元相对基线的差值（如 smelt 或 local_base）；同时核对基线是否真的强于无上下文 unigram 参考与调优好的 n-gram（稻草人守卫：战胜弱基线不能证明复杂模型的收益）')
     parser.add_argument('--compare-metric', type=str, default='val_loss', help='显著性检验使用的指标（默认 val_loss）；val_loss 来自验证集选中的 checkpoint，跨运行比较有选型偏差，建议同时/改用 val_loss_at_common_step（共同训练步数处的即时验证损失，不经过选型）、val_loss_curve_mean_to_common_step（共同窗口内的时均验证损失，用于 RQ1 收敛速度）或 val_loss_at_matched_flops（等训练计算量）；只允许 val 口径指标（测试集尘封协议：test 指标不参与跨运行对比与选择，只在单个运行的最终评估中出现）；可选: ' + ', '.join(COMPARISON_METRIC_KEYS))
     parser.add_argument('--common-step', type=float, default=None, metavar='STEP', help='预注册的共同训练步数，用于 <metric>_at_common_step 派生指标。默认取各运行最后一个周期验证步的最小值，该步由观察到的端点决定（早停/不等步数时与结果相关），不是选型无关口径；正式对比应在训练前固定该步')
@@ -173,6 +177,8 @@ def _MAIN_part_001():
     parser.add_argument('--write-data-plan', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_plan.json（语料/切分/清洗指纹、split 边界与隔离记录），并打印可直接粘进预注册的 data 块与 metadata.data_plan_id。用于冻结预注册前固定数据协议；同一冻结路径拒绝被不同内容的计划覆盖')
     parser.add_argument('--check-data-plan', type=str, default=None, metavar='PLAN_FILE', help='不训练：把冻结的 data_plan.json 与 --preregistration 声明的 data 块、以及当前语料/命令行口径三方逐项核对（内容与 plan_id 一致性、训练入口同一数据核对口径）；不一致时以非零状态码退出。需配合 --preregistration 与 --data')
     parser.add_argument('--data-plan', type=str, default=None, metavar='FILE', help='训练时的数据计划核对伴侣（需配合 --preregistration）：开跑前核对冻结的 data_plan.json 完整性（内容与 plan_id 一致）、预注册 metadata.data_plan_id 声明与 data 块是否与计划一致；预注册声明了 data_plan_id 而未提供该参数时拒绝训练。核对结果随 config.json 的 preregistration 记录落盘')
+    parser.add_argument('--write-data-manifest', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_manifest.json（smelt-isr/data-manifest/v1：逐 split 字节边界/内容指纹/窗口数、清洗规则、有效训练集指纹与剔除区间），并打印 manifest_id。用于预注册/归档前把「数据是哪一段字节」冻结成可核对的清单；同一冻结路径拒绝被不同内容的清单覆盖')
+    parser.add_argument('--data-manifest', type=str, default=None, metavar='FILE', help='不训练：把冻结的 data_manifest.json 与当前 --data 语料逐项核对（语料/切分边界/切分指纹/窗口数/清洗规则/有效训练集），不一致时以非零状态码退出；清单内容与其 manifest_id 不一致时拒绝核对。归档复核时与 --audit-data 互补：后者核对归档语料是否是原语料，本参数核对切分事实是否被替换')
     parser.add_argument('--run-order', type=str, default=None, choices=_RUN_ORDER_SCHEMES, help='套件的执行顺序设计：grouped=按臂分组（历史行为，时间漂移与臂效应完全混杂）；blocked=按种子成完整区组、区组内保持原臂顺序；randomized=区组内随机化臂顺序（默认，随机化完整区组设计）；counterbalanced=在完整区组上用循环拉丁方限制性随机化，使每个处理在各区组位置上的出现次数尽可能相等（要求每个种子区组包含同一组处理）；williams=在完整区组上用 Williams 设计同时平衡位置与区组内一阶 carryover（偶数处理需 n 个区组、奇数处理需 2n 个区组的整数倍才能完全平衡）')
     parser.add_argument('--run-order-seed', type=int, default=None, metavar='SEED', help='随机化区组顺序的确定性种子（默认 0）；同一计划必须使用同一种子才能复现执行顺序，看到结果后换顺序不再是原设计')
     parser.add_argument('--sweep-stop-on-failure', action='store_true', help='种子套件遇到首个训练期失败即停止（默认 continue：保留失败目录并继续执行剩余计划，以维持完整区组并让失败率/脱落界按计划分母计算；启动前失败仍立即停止）。该策略写入 design_plan.json 的 failure_policy 并受 plan_id 冻结')
@@ -383,6 +389,48 @@ def _MAIN_part_001():
             raise SystemExit(1)
         print('[data-plan] 核对通过：当前语料/命令行与预注册声明的数据协议一致，可把预注册文件与数据计划一起冻结归档')
         raise _SC_RETURN(None)
+    data_manifest_mode = data_manifest_mode_error(args)
+    if data_manifest_mode is not None:
+        parser.error(data_manifest_mode)
+    if args.write_data_manifest is not None or args.data_manifest is not None:
+        try:
+            manifest_group_separator, _ = data_protocol_cli_setup(args)
+        except ValueError as error:
+            parser.error(str(error))
+        try:
+            manifest_dataset = build_byte_dataset(args, args.seq_len, manifest_group_separator, device=None)
+        except (OSError, ValueError) as error:
+            parser.error(f'数据管线初始化失败: {error}')
+    if args.write_data_manifest is not None:
+        try:
+            manifest_payload = build_data_manifest(manifest_dataset, args)
+            manifest_written = write_data_manifest(Path(args.write_data_manifest), manifest_payload)
+        except (OSError, ValueError) as error:
+            parser.error(f'--write-data-manifest 失败: {error}')
+        if manifest_written['written']:
+            print(f"[data-manifest] 已写入 {manifest_written['path']}（manifest_id={str(manifest_written['manifest_id'])[:12]}...，sha256={str(manifest_written['file_sha256'])[:12]}...）；冻结后同一路径拒绝被不同内容的清单覆盖")
+        else:
+            print(f"[data-manifest] 已存在同一份数据清单 {manifest_written['path']}（manifest_id 一致，未改写已冻结文件）")
+        print('[data-manifest] 归档时把数据清单与预注册/数据计划一起保存；复核命令:')
+        print(f"python experiment.py --data {args.data} --data-manifest {args.write_data_manifest} --group-separator {args.group_separator}" if args.group_separator else f"python experiment.py --data {args.data} --data-manifest {args.write_data_manifest}")
+        raise _SC_RETURN(None)
+    if args.data_manifest is not None:
+        try:
+            recorded_manifest = load_data_manifest(args.data_manifest)
+        except ValueError as error:
+            parser.error(str(error))
+        current_manifest = build_data_manifest(manifest_dataset, args)
+        manifest_report = {
+            'ok': True,
+            'differences': data_manifest_differences(recorded_manifest, current_manifest),
+        }
+        manifest_report['ok'] = not manifest_report['differences']
+        print_data_manifest_check(manifest_report)
+        print(f"[data-manifest] 冻结清单 manifest_id={str(recorded_manifest.get('manifest_id'))[:12]}...")
+        if not manifest_report['ok']:
+            raise SystemExit(1)
+        print('[data-manifest] 当前语料/切分事实与冻结清单一致')
+        raise _SC_RETURN(None)
     if args.preregistration is not None and (not args.design_readiness):
         if any((flag for flag in (args.compare is not None, args.final_test_comparison is not None, args.sanity_only, args.statistical_baseline, args.suite_baseline_tuning))):
             parser.error('--preregistration 只适用于神经训练/多种子确证运行：--compare / --final-test-comparison / --sanity-only / --statistical-baseline / --suite-baseline-tuning 不执行预注册的训练协议')
@@ -430,7 +478,7 @@ def _MAIN_part_001():
     if args.readiness_report is not None and not args.design_readiness:
         parser.error('--readiness-report 只能配合 --design-readiness 使用：它保存的是只读就绪度报告，不参与训练')
     if args.design_readiness:
-        readiness_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--write-data-plan', args.write_data_plan is not None), ('--check-data-plan', args.check_data_plan is not None)) if active]
+        readiness_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--write-data-plan', args.write_data_plan is not None), ('--check-data-plan', args.check_data_plan is not None), ('--write-data-manifest', args.write_data_manifest is not None), ('--data-manifest', args.data_manifest is not None)) if active]
         if readiness_conflicts:
             parser.error('--design-readiness 是只读就绪度预检，不能与以下训练/评估/只读入口同时使用: ' + ', '.join(readiness_conflicts))
     if args.wsd_stable_steps is not None and args.wsd_stable_steps < 0:
@@ -1181,7 +1229,7 @@ def _MAIN_part_003():
         print('resume checkpoint predates the temporal split isolation record; 仅凭 split 内容指纹无法确认边界顺序与绝对位置未变')
 
 def _MAIN_part_004():
-    global advisory, base_lr, base_lrs, baseline_tuning_record, best_selection_step, best_selection_value, config_sanity_result, cuda_rng_state, curve_baseline_loss, curve_records, data_audit, data_protocol_check, decay_params, early_stopped, effective_weight_decay, embedding_params, entry_ambiguous, entry_mentions, entry_unverifiable, error, evals_without_improvement, failure, fused_adamw, group, last_curve_status, last_curve_warning_flags, lr_lambda, metrics_path, mismatch, model, n_params, no_decay_params, optimizer, param, param_groups, prior_analysis, prior_flags, prior_status, probe, provenance_error, python_rng_state, recent_grad_norms, reference_baselines, reference_window, repeat_index, repeated_result, reproducibility, rng_payload, run_metadata, run_sanity, sanity_record, sanity_reports, sanity_result, sanity_run_metadata, sanity_tracking, saved_base_lr, saved_batch, saved_eval_batches, saved_eval_bootstrap, saved_eval_bootstrap_block, saved_eval_interval, saved_grad_clip, saved_periodic_auc, saved_scheduler, saved_strict, saved_threads, saved_warmup, scale_guard, scheduler, seed_overlap, selected_model_path, start_step, torch_rng_state, tracking_provenance, train_generator, train_generator_state, tuning_path, tuning_payload, unigram_macro_nll
+    global advisory, base_lr, base_lrs, baseline_tuning_record, best_selection_step, best_selection_value, card_line, card_path, config_sanity_result, cuda_rng_state, curve_baseline_loss, curve_records, data_audit, data_card, data_protocol_check, decay_params, early_stopped, effective_weight_decay, embedding_params, entry_ambiguous, entry_mentions, entry_unverifiable, error, evals_without_improvement, failure, fused_adamw, group, last_curve_status, last_curve_warning_flags, lineage_path, lineage_record, lineage_written, lr_lambda, metrics_path, mismatch, model, n_params, no_decay_params, optimizer, param, param_groups, prior_analysis, prior_flags, prior_status, probe, provenance_error, python_rng_state, recent_grad_norms, reference_baselines, reference_window, repeat_index, repeated_result, reproducibility, rng_payload, run_metadata, run_sanity, sanity_record, sanity_reports, sanity_result, sanity_run_metadata, sanity_tracking, saved_base_lr, saved_batch, saved_eval_batches, saved_eval_bootstrap, saved_eval_bootstrap_block, saved_eval_interval, saved_grad_clip, saved_periodic_auc, saved_scheduler, saved_strict, saved_threads, saved_warmup, scale_guard, scheduler, seed_overlap, selected_model_path, start_step, torch_rng_state, tracking_provenance, train_generator, train_generator_state, tuning_path, tuning_payload, unigram_macro_nll
     if saved_data_sha256 is not None and (saved_data_val_fraction is None or saved_data_test_fraction is None):
         print('resume checkpoint predates the train/val/test split; 数据划分位置可能与原运行不同，采样轨迹不再一致')
     elif saved_data_sha256 is not None and (saved_data_val_fraction != dataset.val_fraction or saved_data_test_fraction != dataset.test_fraction):
@@ -1211,6 +1259,19 @@ def _MAIN_part_004():
             print('[baseline-tuning] [warn] ' + str(advisory))
     data_audit = audit_data_splits(dataset, include_test=False, cache_scans=args.evaluate_test, **data_methodology_audit_kwargs(args))
     print_data_audit(data_audit)
+    data_card = None
+    if any(getattr(args, flag_name, None) for flag_name in ('export_data_lineage', 'export_data_lineage_dot', 'export_data_lineage_mermaid')):
+        lineage_record = build_data_lineage(dataset, args)
+        lineage_written = export_data_lineage_all(lineage_record, getattr(args, 'export_data_lineage', None), getattr(args, 'export_data_lineage_dot', None), getattr(args, 'export_data_lineage_mermaid', None))
+        for lineage_path in lineage_written:
+            print(f"[data] 数据血缘已导出: {lineage_path}（schema={lineage_record['schema']}，nodes={len(lineage_record.get('nodes') or [])}, edges={len(lineage_record.get('edges') or [])}）")
+    if getattr(args, 'data_card', False):
+        data_card = build_data_card(dataset, args, data_audit)
+        for card_line in print_data_card_summary(data_card):
+            print(card_line)
+        card_path = out_dir / 'data_card.json'
+        card_path.write_text(json.dumps(data_card, ensure_ascii=False, indent=2), encoding='utf-8')
+        print(f'[data] 数据卡已写入: {card_path}')
     if not args.allow_data_leakage and (not enforce_data_leakage_gate(data_audit, 'train/val')):
         raise SystemExit('跨 split 泄露检查未通过：请先清洗数据（用 --group-separator/--deduplicate-train-groups 去掉重复内容），或确认不是泄露后显式传 --allow-data-leakage。')
     if args.allow_data_leakage and data_audit.get('leakage_violations'):
@@ -1290,7 +1351,7 @@ def _MAIN_part_004():
                 # CIs computed by part_012_group_bootstrap (window-level bootstrap)
     if args.sanity_only or (sanity_result is not None and (not sanity_result['passed'])):
         sanity_run_metadata = collect_run_metadata(device)
-        write_run_config(out_dir, cfg, args, n_params=int(sanity_result['n_params']), run_metadata=sanity_run_metadata, sanity_result=sanity_result, data_audit=data_audit, reference_baselines=reference_baselines, baseline_tuning=baseline_tuning_record, data_protocol_check=data_protocol_check, dataset=dataset, init_fingerprints=None)
+        write_run_config(out_dir, cfg, args, n_params=int(sanity_result['n_params']), run_metadata=sanity_run_metadata, sanity_result=sanity_result, data_audit=data_audit, reference_baselines=reference_baselines, baseline_tuning=baseline_tuning_record, data_protocol_check=data_protocol_check, dataset=dataset, init_fingerprints=None, data_card=data_card)
         if args.resume is None:
             sanity_tracking = load_tracking_provenance(out_dir)
             write_jsonl_record(out_dir / 'metrics.jsonl', {'step': 'reference_baselines', **tracking_header_fields(args, dataset, sanity_run_metadata, run_started_utc=sanity_tracking.get('run_started_utc'), comparison_protocol_sha256=sanity_tracking.get('comparison_protocol_sha256')), **reference_baselines}, append=False)
@@ -1439,7 +1500,7 @@ def _MAIN_part_004():
     if config_sanity_result is None and args.resume is not None:
         config_sanity_result = load_previous_sanity_result(out_dir)
     run_metadata = collect_run_metadata(device)
-    write_run_config(out_dir, cfg, args, n_params, run_metadata, config_sanity_result, data_audit=data_audit, reference_baselines=reference_baselines, baseline_tuning=baseline_tuning_record, data_protocol_check=data_protocol_check, dataset=dataset, init_fingerprints=getattr(model, 'init_fingerprints', None))
+    write_run_config(out_dir, cfg, args, n_params, run_metadata, config_sanity_result, data_audit=data_audit, reference_baselines=reference_baselines, baseline_tuning=baseline_tuning_record, data_protocol_check=data_protocol_check, dataset=dataset, init_fingerprints=getattr(model, 'init_fingerprints', None), data_card=data_card)
     tracking_provenance = load_tracking_provenance(out_dir)
     metrics_path = out_dir / 'metrics.jsonl'
     curve_baseline_loss = min(math.log(cfg.vocab_size), float(reference_baselines['unigram_loss']))

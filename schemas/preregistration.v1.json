@@ -48,14 +48,24 @@
     },
     "direction": {
       "type": "string",
-      "enum": ["decrease", "increase"],
+      "enum": [
+        "decrease",
+        "increase"
+      ],
       "description": "主指标预期改善方向：decrease 表示越小越好（如 val_loss），increase 表示越大越好（如 val_macro_f1）。"
     },
     "baseline_mode": {
       "type": "string",
       "enum": [
-        "base", "smelt", "local_base", "local_base_k2",
-        "A", "B", "B_early", "dense", "ngram"
+        "base",
+        "smelt",
+        "local_base",
+        "local_base_k2",
+        "A",
+        "B",
+        "B_early",
+        "dense",
+        "ngram"
       ],
       "description": "预注册的对照基线模式，必须出现在 comparisons 的至少一个臂中。"
     },
@@ -70,8 +80,15 @@
         "items": {
           "type": "string",
           "enum": [
-            "base", "smelt", "local_base", "local_base_k2",
-            "A", "B", "B_early", "dense", "ngram"
+            "base",
+            "smelt",
+            "local_base",
+            "local_base_k2",
+            "A",
+            "B",
+            "B_early",
+            "dense",
+            "ngram"
           ]
         },
         "uniqueItems": true
@@ -89,17 +106,32 @@
       }
     },
     "budget_match": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "enum": [
-        null, "base", "smelt", "local_base", "local_base_k2",
-        "A", "B", "B_early", "dense"
+        null,
+        "base",
+        "smelt",
+        "local_base",
+        "local_base_k2",
+        "A",
+        "B",
+        "B_early",
+        "dense"
       ],
       "description": "完整计算图预算基准模式，或 null。延迟合并与 smelt 的对照必须给出非 null 的 budget_match。"
     },
     "data": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["sha256", "split_policy", "val_fraction", "test_fraction"],
+      "required": [
+        "sha256",
+        "split_policy",
+        "val_fraction",
+        "test_fraction"
+      ],
       "properties": {
         "sha256": {
           "type": "string",
@@ -108,7 +140,10 @@
         },
         "split_policy": {
           "type": "string",
-          "enum": ["contiguous", "chronological"],
+          "enum": [
+            "contiguous",
+            "chronological"
+          ],
           "description": "切分口径：contiguous=按文件顺序连续前缀切分（不等于时间切分）；chronological=按时间戳切分，必须提供 time_order_manifest。"
         },
         "val_fraction": {
@@ -131,15 +166,33 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "deduplicate_train_groups": { "type": "boolean" },
-            "drop_train_shared_chunks": { "type": "boolean" },
-            "drop_train_near_duplicate_groups": { "type": "boolean" },
-            "drop_train_corrupt_groups": { "type": "boolean" },
-            "drop_train_corrupt_bytes": { "type": "boolean" },
-            "drop_train_degenerate_groups": { "type": "boolean" },
-            "drop_train_degenerate_runs": { "type": "boolean" },
-            "clean_train_against_test": { "type": "boolean" },
-            "allow_eval_content_for_cleaning": { "type": "boolean" },
+            "deduplicate_train_groups": {
+              "type": "boolean"
+            },
+            "drop_train_shared_chunks": {
+              "type": "boolean"
+            },
+            "drop_train_near_duplicate_groups": {
+              "type": "boolean"
+            },
+            "drop_train_corrupt_groups": {
+              "type": "boolean"
+            },
+            "drop_train_corrupt_bytes": {
+              "type": "boolean"
+            },
+            "drop_train_degenerate_groups": {
+              "type": "boolean"
+            },
+            "drop_train_degenerate_runs": {
+              "type": "boolean"
+            },
+            "clean_train_against_test": {
+              "type": "boolean"
+            },
+            "allow_eval_content_for_cleaning": {
+              "type": "boolean"
+            },
             "near_duplicate_threshold": {
               "type": "number",
               "exclusiveMinimum": 0,
@@ -159,7 +212,9 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "data_methodology_audit": { "type": "boolean" },
+            "data_methodology_audit": {
+              "type": "boolean"
+            },
             "shift_null_permutations": {
               "type": "integer",
               "minimum": 0,
@@ -177,9 +232,15 @@
               "maximum": 64,
               "description": "train 内部漂移扫描的等分块数，0=关闭，2..64 启用。"
             },
-            "group_length_diagnostics": { "type": "boolean" },
-            "near_dup_threshold_sensitivity": { "type": "boolean" },
-            "near_dup_containment_audit": { "type": "boolean" },
+            "group_length_diagnostics": {
+              "type": "boolean"
+            },
+            "near_dup_threshold_sensitivity": {
+              "type": "boolean"
+            },
+            "near_dup_containment_audit": {
+              "type": "boolean"
+            },
             "near_dup_sensitivity_margin": {
               "type": "number",
               "exclusiveMinimum": 0,
@@ -193,6 +254,21 @@
             "time_order_manifest_used": {
               "type": "boolean",
               "description": "派生键：是否提供 --time-order-manifest（清单内容由 time_order_manifest_sha256 核对）。"
+            },
+            "resplit_sensitivity_audit": {
+              "type": "boolean",
+              "description": "种子化重切分敏感性审计开关（昂贵段，不随主开关自动启用）。"
+            },
+            "resplit_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64,
+              "description": "重切分次数，0=关闭，2..64 启用；未显式给出且开关开启时默认 12。"
+            },
+            "resplit_seed": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "重切分基础种子（默认 20261203），仅在重切分启用时核对。"
             }
           },
           "description": "数据处理方法论审计的设计参数（只读诊断段：零假设标定、train 漂移扫描、群组长度诊断、近重复敏感性/包含度）。审计口径在训练/解封前冻结；未声明的键按默认值（全部关闭）核对，运行时启用未声明扩展会被拒绝。"
@@ -262,7 +338,12 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "enum": ["pairwise", "simple", "main", "interaction"]
+            "enum": [
+              "pairwise",
+              "simple",
+              "main",
+              "interaction"
+            ]
           },
           "description": "计划估计的对比类型。pairwise/simple=1× 方差，main=0.5×，interaction=2×。"
         },
@@ -274,7 +355,10 @@
         },
         "pilot_calibration": {
           "type": "string",
-          "enum": ["point", "upper_confidence_bound"],
+          "enum": [
+            "point",
+            "upper_confidence_bound"
+          ],
           "description": "试点校准策略：point=点估计，upper_confidence_bound=置信上界。"
         },
         "pilot_confidence": {
@@ -301,11 +385,20 @@
     "run_order": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scheme", "seed"],
+      "required": [
+        "scheme",
+        "seed"
+      ],
       "properties": {
         "scheme": {
           "type": "string",
-          "enum": ["grouped", "blocked", "randomized", "counterbalanced", "williams"],
+          "enum": [
+            "grouped",
+            "blocked",
+            "randomized",
+            "counterbalanced",
+            "williams"
+          ],
           "description": "套件执行顺序设计：grouped=按臂分组（历史行为）；blocked=按种子成区组；randomized=区组内随机化臂顺序（默认）；counterbalanced=循环拉丁方位置平衡；williams=同时平衡位置与一阶 carryover。"
         },
         "seed": {
@@ -320,7 +413,9 @@
     "compute_budget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["max_total_training_hours"],
+      "required": [
+        "max_total_training_hours"
+      ],
       "properties": {
         "max_total_training_hours": {
           "type": "number",
@@ -333,7 +428,9 @@
     "stopping_rules": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["max_total_runs"],
+      "required": [
+        "max_total_runs"
+      ],
       "properties": {
         "max_total_runs": {
           "type": "integer",
@@ -359,7 +456,9 @@
     "exclusion_criteria": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["attrition_definition"],
+      "required": [
+        "attrition_definition"
+      ],
       "properties": {
         "attrition_definition": {
           "type": "string",

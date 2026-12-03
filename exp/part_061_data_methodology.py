@@ -1205,6 +1205,11 @@ _DATA_METHODOLOGY_SETTING_DEFAULTS: Dict[str, object] = {
     "near_dup_containment_audit": False,
     "near_dup_sensitivity_margin": 0.1,
     "subpopulation_shift_audit": False,
+    "resplit_sensitivity_audit": False,
+    "resplit_count": 0,
+    # 与 part_066 的 _RESPLIT_DEFAULT_SEED 一致；模块级字典在
+    # part_066 执行前求值，只能写字面量（执行序约束）。
+    "resplit_seed": 20261203,
 }
 
 _DATA_METHODOLOGY_KWARG_NAMES = (
@@ -1217,6 +1222,9 @@ _DATA_METHODOLOGY_KWARG_NAMES = (
     "near_dup_containment_audit",
     "near_dup_sensitivity_margin",
     "subpopulation_shift_audit",
+    "resplit_sensitivity_audit",
+    "resplit_count",
+    "resplit_seed",
 )
 
 
@@ -1266,6 +1274,11 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
     - ``shift_null_permutations`` 只由显式
       ``--shift-null-permutations`` 启用：置换零标定在大型
       语料上是最贵的一段，不随主开关自动开启。
+    - ``resplit_sensitivity_audit`` / ``resplit_count`` 只由
+      显式 ``--resplit-sensitivity-audit`` 或
+      ``--resplit-count`` 启用：每次重切分都要对全量语料扫
+      单字节/二元组直方图，与零假设标定同属「昂贵段」，
+      不随主开关自动开启（开关开启且未给次数时默认 12 次）。
     - ``time_order_manifest_used`` 由 ``args.time_order_evidence``
       （data_protocol_cli_setup 解析的清单证据）派生，不是
       CLI 布尔开关。
@@ -1326,6 +1339,45 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
             f"收到 {margin!r}"
         )
 
+    # 重切分敏感性：与零假设标定同类——每次重切分都要全量
+    # 扫直方图，不随主开关自动启用，只由显式
+    # --resplit-sensitivity-audit / --resplit-count 启用；
+    # 显式 --resplit-count 优先，未给出时开关开启即默认 12 次。
+    explicit_resplit = getattr(args, "resplit_count", None)
+    if explicit_resplit is None:
+        resplit_count = (
+            _RESPLIT_DEFAULT_COUNT
+            if bool(
+                getattr(
+                    args,
+                    "resplit_sensitivity_audit",
+                    False,
+                )
+            )
+            else 0
+        )
+    else:
+        resplit_count = _methodology_int_setting(
+            args,
+            "resplit_count",
+            minimum=2,
+            maximum=_RESPLIT_MAX_COUNT,
+            allow_zero=True,
+        )
+
+    resplit_seed = getattr(args, "resplit_seed", None)
+    if resplit_seed is None:
+        resplit_seed = _DATA_METHODOLOGY_SETTING_DEFAULTS[
+            "resplit_seed"
+        ]
+    if isinstance(resplit_seed, bool) or not isinstance(
+        resplit_seed, int
+    ):
+        raise ValueError(
+            "--resplit-seed 必须是整数，收到 "
+            f"{resplit_seed!r}"
+        )
+
     return {
         "data_methodology_audit": master,
         "shift_null_permutations": permutations,
@@ -1348,6 +1400,11 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
             getattr(args, "subpopulation_shift_audit", False)
         )
         or master,
+        "resplit_sensitivity_audit": bool(
+            getattr(args, "resplit_sensitivity_audit", False)
+        ),
+        "resplit_count": int(resplit_count),
+        "resplit_seed": int(resplit_seed),
         "time_order_manifest_used": (
             getattr(args, "time_order_evidence", None) is not None
         ),
@@ -1394,6 +1451,9 @@ def data_methodology_audit_kwargs(args) -> Dict[str, object]:
         kwargs["domain_manifest"] = getattr(
             args, "domain_manifest_evidence", None
         )
+    if int(settings["resplit_count"]) >= 2:
+        kwargs["resplit_count"] = int(settings["resplit_count"])
+        kwargs["resplit_seed"] = int(settings["resplit_seed"])
     evidence = getattr(args, "time_order_evidence", None)
     if evidence is not None:
         kwargs["time_order_manifest"] = evidence
@@ -1474,10 +1534,13 @@ def preregistration_methodology_extensions_error(
         settings["near_dup_threshold_sensitivity"]
         or settings["near_dup_containment_audit"]
     )
+    resplit_on = int(settings["resplit_count"]) >= 2
     for key, default in _DATA_METHODOLOGY_SETTING_DEFAULTS.items():
         if key == "shift_null_seed" and not shift_null_on:
             continue
         if key == "near_dup_sensitivity_margin" and not near_dup_on:
+            continue
+        if key == "resplit_seed" and not resplit_on:
             continue
         expected = declared.get(key, default)
         actual = settings[key]
