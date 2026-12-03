@@ -582,6 +582,12 @@ def _MAIN_part_001():
         parser.error('--allow-partial-ablation 只适用于 --suite-ablation（用于显式允许阶段性部分消融）')
     if args.ablation_mechanism_controls and (not args.suite_ablation):
         parser.error('--ablation-mechanism-controls 只适用于 --suite-ablation（它给消融套件补上单因素机制对照臂）')
+    if args.suite_ablation and not args.ablation_mechanism_controls:
+        parser.error(
+            '--suite-ablation 需要 --ablation-mechanism-controls：延迟合并的机制归因必须由单因素机制对照 '
+            '(A↔local_base_k2 只改合并时机，B↔B_early 只改合并位置) 支撑；2×2 主效应是多因素对比，'
+            '不能单独支撑机制归因。如仅做探索性全因子看齐，请改用 --suite-modes'
+        )
     if args.suite_ablation and args.ablation_modes is not None:
         omitted_modes = [mode for mode in _DELAYED_MERGE_MODES if mode not in args.ablation_modes]
         if omitted_modes and (not args.allow_partial_ablation):
