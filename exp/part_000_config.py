@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import argparse
+import codecs
+
 
 import argparse
 
@@ -18,6 +21,7 @@ import hashlib
 import heapq
 
 import itertools
+import os
 
 import json
 
