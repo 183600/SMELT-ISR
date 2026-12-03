@@ -8,7 +8,7 @@ import subprocess
 import os
 import json
 import torch
-from part_000_config import _PYTHONHASHSEED_AT_START
+from .part_000_config import _PYTHONHASHSEED_AT_START
 
 
 

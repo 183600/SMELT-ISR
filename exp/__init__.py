@@ -28,6 +28,8 @@ for _part_name in _manifest.ALIASED_PARTS:
 
 for _part_name in _manifest.CORE_PARTS:
     _part_path = _HERE / _part_name
+    _part_module = f"exp.{_part_name[:-3]}" if _part_name.endswith(".py") else f"exp.{_part_name}"
+    sys.modules[_part_module] = this_module
     with _part_path.open(encoding="utf-8") as _part_handle:
         _part_source = _part_handle.read()
     # nosec B102: exec() is used intentionally to compose experiment parts
