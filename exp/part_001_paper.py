@@ -43,14 +43,14 @@ def _paper_budget_audit(
     control_flops = int(
         mode_cost_profile(control_cfg)["analytic_flops_per_token"]
     )
-    flops_ratio = flops / max(base_flops, 1e-8)
-    kv_ratio = counts["kv_dim"] / base_counts["kv_dim"]
+    flops_ratio = flops / max(base_flops, 1)
+    kv_ratio = counts["kv_dim"] / max(base_counts["kv_dim"], 1)
     sparsity = 1.0 - (
-        flops / control_flops
-    ) * (control_counts["total"] / counts["total"])
-    total_ratio = counts["total"] / (cell.total_params * 1e9)
-    active_ratio = counts["active"] / (
-        cell.active_params * 1e9
+        flops / max(control_flops, 1)
+    ) * (control_counts["total"] / max(counts["total"], 1))
+    total_ratio = counts["total"] / max(cell.total_params * 1e9, 1e-12)
+    active_ratio = counts["active"] / max(
+        cell.active_params * 1e9, 1e-12
     )
     within: Dict[str, Optional[bool]] = {
         "total_params_within_1pct": bool(
@@ -1275,8 +1275,6 @@ class SegmentAttentionMask:
                 device=segment.device,
             )
         except Exception:
-            import logging as _logging
-            _logging.warning("Exception in _build_flex")
             return False
         self.path = "flex"
         return True

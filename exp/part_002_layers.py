@@ -1,25 +1,16 @@
 from __future__ import annotations
 
-import functools
-import weakref
-
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-
-from typing import Dict, List, Optional, Sequence, Tuple
 
 
 def document_segment_ids(
     input_ids: torch.Tensor,
     separator: Sequence[int],
 ) -> torch.Tensor:
-    """Detect document separators in token stream, return per-token document IDs.
+    """从 token 流中检测文档分隔符，返回每 token 的文档编号。
 
-    New document starts at separator's first byte (doc 0 begins at window start).
-    Multi-byte separators match full byte sequence; truncated separators at
-    window boundaries are ignored (boundaries outside window don't affect
-    visibility inside).
+    分隔符的起始字节处开启新文档（文档 0 从窗口起点开始）。
+    多字节分隔符按完整字节串匹配；窗口边界处被截断的分隔符
+    不计入（窗口外的文档边界本来就不影响窗口内可见性）。
     """
     batch, length = input_ids.shape
     byte_values = [int(byte) for byte in separator]
@@ -47,10 +38,11 @@ def document_segment_ids(
         starts &= input_ids[:, offset:offset + span] == value
 
     separator_bytes = bytes(byte_values)
-    # Separators with non-empty borders (e.g., "\n\n", "aba") can produce
-    # overlapping candidate matches; group scanning uses non-overlapping greedy
-    # matching, so doc mask must match that or it inserts spurious boundaries.
-    # Without borders, no two matches can overlap; continue vectorized path.
+    # 分隔符自身有非空 border（如 "\n\n"、"aba"）时，候选匹配
+    # 可能相互重叠；群组扫描（bytes.find）采用不重叠的贪心
+    # 匹配，文档 mask 必须同口径，否则会在同一群组内部凭空
+    # 插入边界。无 border 时任意两个匹配都不可能重叠，继续
+    # 走全向量化路径。
     self_overlapping = any(
         separator_bytes[:border] == separator_bytes[-border:]
         for border in range(1, len(separator_bytes))
@@ -76,7 +68,8 @@ def document_segment_ids(
         device=input_ids.device,
     )
     boundary[:, :span] = starts.to(torch.long)
-    # First window token belongs to doc 0 even if it matches separator.
+    # 窗口首个 token 即使匹配分隔符也属于本窗口的第一篇
+    # 文档（编号从 0 起），因此把第一个位置清零。
     boundary[:, 0] = 0
     return torch.cumsum(boundary, dim=1)
 
@@ -92,9 +85,9 @@ class CausalSelfAttention(nn.Module):
         self.head_dim = cfg.d_model // cfg.n_heads
         self.kv_dim = self.n_kv_heads * self.head_dim
 
-        # When n_kv_heads == n_heads, keep fused qkv (legacy checkpoint
-        # compat, and MHA saves one GEMM); for GQA, K/V projection width
-        # is smaller than Q, so must use separate projections.
+        # n_kv_heads == n_heads 时保留融合 qkv 参数（历史检查点
+        # 兼容，且 MHA 时更省一次 GEMM）；GQA 时 K/V 的投影宽度
+        # 小于 Q，必须分开投影。
         if self.n_kv_heads == self.n_heads:
             self.qkv = nn.Linear(
                 cfg.d_model,
@@ -134,8 +127,8 @@ class CausalSelfAttention(nn.Module):
         attn_mask: Optional["SegmentAttentionMask"] = None,
     ) -> torch.Tensor:
         """
-        Attention core, returns [batch, length, dim] before output projection.
-        Caller handles output projection and residual add.
+        Attention 主体，返回输出投影之前的 [batch, length, dim]。
+        调用方负责完成输出投影与残差相加。
         """
         batch, length, dim = x.shape
 
@@ -167,10 +160,10 @@ class CausalSelfAttention(nn.Module):
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
 
-        # GQA: when divisible, each KV head shared by kv_repeat contiguous
-        # Q heads; otherwise uniform mapping via floor(i * n_kv / n_heads),
-        # ensuring arbitrary n_kv_heads can precisely control KV cache (paper
-        # doesn't disclose head geometry, budget matching needs this freedom).
+        # GQA：整除时每个 KV 头被 kv_repeat 个连续 Q 头共享；
+        # 不整除时按 floor(i * n_kv / n_heads) 均匀映射，保证
+        # 任意 n_kv_heads 都能精确控制 KV cache（论文未披露
+        # head 几何，预算匹配需要这一自由度）。
         if self.kv_repeat > 1 and self.n_heads % self.n_kv_heads == 0:
             k = k.repeat_interleave(self.kv_repeat, dim=1)
             v = v.repeat_interleave(self.kv_repeat, dim=1)
@@ -183,8 +176,8 @@ class CausalSelfAttention(nn.Module):
             v = v.index_select(1, index)
 
         if attn_mask is not None:
-            # Segment mask includes causal constraint; don't add is_causal=True
-            # on masked path (would be inconsistent).
+            # 文档级 segment mask 已包含因果约束；走掩码路径时
+            # 不能再叠加 is_causal=True（否则两者不一致）。
             y = attn_mask.attention(q, k, v)
         else:
             y = F.scaled_dot_product_attention(
@@ -215,22 +208,22 @@ def _swiglu_backward(
     return_hidden: bool = False,
 ) -> torch.Tensor | Tuple[torch.Tensor, torch.Tensor]:
     """
-    Shared SwiGLU backward implementation (used by _SwiGLUDown).
+    SwiGLU 的共用反向实现（供 _SwiGLUDown 使用）。
 
-    gate_up is [..., 2*hidden] concatenated (gate then up). mul backward
-    gives two gradients; gate path goes through silu backward. Both
-    gradients written to corresponding halves of grad_gate_up (disjoint
-    and covering the whole tensor).
+    gate_up 是 [.., 2*hidden] 的拼接张量（gate 在前、up 在
+    后）。mul 反向给出两路梯度，gate 路再过 silu 反向；两路
+    梯度分别写回 grad_gate_up 的对应半区（两半区互不相交且
+    并集完整）。
 
-    When ``return_hidden=True``, also returns hidden layer recomputed from
-    the same ``silu(gate)`` for down-projection weight gradient.
+    ``return_hidden=True`` 时同时返回由同一份 ``silu(gate)``
+    重算的隐藏层，供下投影权重梯度使用。
     """
     gate, up = gate_up.chunk(2, dim=-1)
 
     grad_gate_up = torch.empty_like(gate_up)
     grad_gate, grad_up = grad_gate_up.chunk(2, dim=-1)
 
-    # Write grad_hidden * up to grad_up half as input to silu backward.
+    # grad_up 半区先写入 grad_hidden * up 作为 silu 反向的输入。
     torch.mul(grad_hidden, up, out=grad_up)
     torch.ops.aten.silu_backward.grad_input(
         grad_up,
@@ -238,8 +231,9 @@ def _swiglu_backward(
         grad_input=grad_gate,
     )
 
-    # grad_up = grad_hidden * silu(gate). silu(gate) written in-place to
-    # grad_up half; if hidden needed, multiply same silu result by up.
+    # grad_up = grad_hidden * silu(gate)。silu(gate) 先原地
+    # 写入 grad_up 半区；需要隐藏层时在同一份 silu 结果上
+    # 乘 up 得到 hidden。
     torch.ops.aten.silu.out(gate, out=grad_up)
     hidden = None
     if return_hidden:
@@ -253,14 +247,14 @@ def _swiglu_backward(
 
 class _SwiGLUDown(torch.autograd.Function):
     """
-    Fused SwiGLU + down-projection autograd node.
+    SwiGLU 与下投影的组合节点。
 
-    Forward matches "silu(gate) * up then down-projection" bit-for-bit;
-    hidden intermediate not saved in autograd, recomputed from gate_up
-    in backward using same operators.
-    down_weight supports two layouts:
-    - [E, D, H]: batched experts, down-projection via bmm;
-    - [D, H]: single expert, down-projection via linear.
+    前向与「silu(gate) * up 后接下投影」逐位一致；hidden
+    中间结果不进入 autograd 的保存集合，反向时由 gate_up
+    按前向同一算子重新算出。
+    down_weight 支持两种布局：
+    - [E, D, H]：批量专家，下投影为 bmm；
+    - [D, H]：单专家，下投影为普通线性。
     """
 
     @staticmethod
@@ -269,24 +263,26 @@ class _SwiGLUDown(torch.autograd.Function):
         gate_up: torch.Tensor,
         down_weight: torch.Tensor,
     ) -> torch.Tensor:
-        # gate/up are views of gate_up slices; saving gate_up covers both
-        # and enables hidden recomputation in backward. forward runs in
-        # no_grad by default, so use requires_grad to decide save.
+        # gate/up 是 gate_up 的切片视图，保存 gate_up 即可同时
+        # 覆盖两者且供反向重算隐藏层。forward 内 grad mode 默认
+        # 关闭，因此以 requires_grad 判断是否需要保存。
         gate, up = gate_up.chunk(2, dim=-1)
 
         if gate_up.requires_grad:
             ctx.save_for_backward(gate_up, down_weight)
 
-            # gate_up needed for backward; SiLU out-of-place, mul_ in-place.
+            # gate_up 需要保存供反向使用，SiLU 保持 out-of-place，
+            # mul_ 原地写入其输出。
             hidden = F.silu(gate).mul_(up)
         else:
-            # No backward needed: gate_up is temporary, SiLU in-place
-            # into gate (first half of gate_up), numerically identical.
+            # 无需反向时 gate_up 只是临时张量，SiLU 直接原地
+            # 写入 gate（gate_up 的前半区），数值上与上面一致。
             hidden = F.silu(gate, inplace=True).mul_(up)
 
-        # Under autocast, single-expert weight and activation may differ
-        # in dtype; align weight to activation dtype (batched path's
-        # weight stack already cached in autocast dtype, no-op here).
+        # autocast 下单专家路径的权重与激活可能不同 dtype；与
+        # 线性层的 autocast 语义一致，先按激活 dtype 对齐权重
+        #（批量路径的权重 stack 本就缓存为 autocast dtype，
+        # 此处为空操作）。
         if down_weight.dtype != hidden.dtype:
             down_weight = down_weight.to(hidden.dtype)
 
@@ -301,14 +297,16 @@ class _SwiGLUDown(torch.autograd.Function):
     ) -> tuple:
         gate_up, down_weight = ctx.saved_tensors
 
-        # Align weight dtype for computation; restore to weight dtype on return.
+        # autocast 下单专家路径的权重与激活可能不同 dtype，计算
+        # 前对齐，返回梯度时再还原为权重的 dtype。
         compute_weight = down_weight
         if compute_weight.dtype != grad_out.dtype:
             compute_weight = compute_weight.to(grad_out.dtype)
 
         if down_weight.dim() == 3:
-            # Matches bmm(hidden, W^T) backward order: grad_hidden from
-            # grad_out @ W; grad_W from hidden^T @ grad_out transposed view.
+            # 与 bmm(hidden, W^T) 的反向同序：grad_hidden 来自
+            # grad_out @ W；grad_W 来自 hidden^T @ grad_out 的
+            # 转置视图。
             grad_hidden = torch.bmm(grad_out, compute_weight)
             grad_gate_up, hidden = _swiglu_backward(
                 grad_hidden,
@@ -320,10 +318,9 @@ class _SwiGLUDown(torch.autograd.Function):
                 grad_out,
             ).transpose(1, 2)
         else:
-            # Matches F.linear(hidden, W) backward order; input may have
-            # arbitrary leading dims (e.g., dense [batch, time, dim]);
-            # weight grad summed over all leading dims, matching linear
-            # layer's flattened convention.
+            # 与 F.linear(hidden, W) 的反向同序；输入允许带任意
+            # 前导维（如 dense 模式的 [batch, time, dim]），权重的
+            # 梯度按全部前导维求和，与线性层反向的展平口径一致。
             grad_hidden = torch.matmul(grad_out, compute_weight)
             grad_gate_up, hidden = _swiglu_backward(
                 grad_hidden,
@@ -346,22 +343,24 @@ class _SwiGLUDown(torch.autograd.Function):
 
 
 class Expert(nn.Module):
-    """SwiGLU Expert."""
+    """
+    SwiGLU Expert.
+    """
 
     def __init__(self, dim: int, hidden: int):
         super().__init__()
 
-        # [dim, 2*hidden] linear split on last dim as [gate; up];
-        # each output is still an independent dot product.
+        # [dim, 2*hidden] 线性层在最后一维按 [gate; up] 切分，
+        # 每个输出仍是独立的点积。
         self.gate_up = nn.Linear(dim, 2 * hidden, bias=False)
         self.down = nn.Linear(hidden, dim, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # Fused gate/up output goes directly into SwiGLU + down-projection.
+        # gate 与 up 的融合输出直接进入 SwiGLU + 下投影的组合节点。
         gate_up = F.linear(x, self.gate_up.weight)
 
-        # In eval (no_grad/inference_mode), compute in-place for speed;
-        # numerically identical to fused node forward.
+        # 无反向需求（no_grad/inference_mode 下的评估路径）时直接
+        # 原地计算，数值上与组合节点的前向完全一致。
         if gate_up.requires_grad:
             return _SwiGLUDown.apply(gate_up, self.down.weight)
 
@@ -376,8 +375,9 @@ class Expert(nn.Module):
         *args,
         **kwargs,
     ):
-        # Legacy checkpoints saved gate.weight / up.weight separately;
-        # concatenate in [gate; up] order to match forward's chunk split.
+        # 分开保存的 gate.weight / up.weight 按 [gate; up] 顺序
+        # 拼接后并入 gate_up.weight，与 forward 中 chunk 的
+        # 切分顺序一致。
         old_gate = prefix + "gate.weight"
         old_up = prefix + "up.weight"
 

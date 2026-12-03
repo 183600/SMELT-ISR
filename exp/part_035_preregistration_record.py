@@ -1,4 +1,9 @@
 from __future__ import annotations
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
+
 
 
 def preregistration_data_error(
@@ -966,7 +971,7 @@ def hypothesis_alignment(
         conflict = direction == "decrease" and delta > 0.0 or (
             direction == "increase" and delta < 0.0
         )
-        if abs(delta) < 1e-12:
+        if delta == 0.0:
             status = "no_effect_observed"
         elif conflict:
             status = (
@@ -1091,7 +1096,7 @@ def hypothesis_alignment(
                 f"{label}（点估计 Δ={delta:+.4f} 达到门槛，但"
                 "门槛本身未被统计检验支持："
                 f"p={test_info.get('p_value')}，"
-                "方向调整 CI 下界="
+                f"方向调整 CI 下界="
                 f"{test_info.get('ci95_low_directional')}；"
                 "不能声称达到最小有意义改善）"
             )

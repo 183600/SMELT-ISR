@@ -522,9 +522,9 @@ def confusion_matrix_metrics(
     （val_ / test_），并保证口径在文档中显式说明：
     - ``token_accuracy`` / ``micro_f1``：micro 口径
       （单标签多分类下两者恒等；micro precision =
-      # CIs computed by part_012_group_bootstrap (window-level bootstrap resampling)
+      # TODO: Report confidence intervals or std alongside point estimates
       micro recall = accuracy，故不单列）；
-      # CIs computed by part_012_group_bootstrap (window-level bootstrap resampling)
+      # TODO: Report confidence intervals or std alongside point estimates
     - ``macro_f1`` / ``precision_macro`` / ``recall_macro``：
       对 support > 0 的类求算术平均（每类等权，少数类
       退化不会被高频类掩盖）；
@@ -560,13 +560,13 @@ def confusion_matrix_metrics(
     true_positive = confusion.diagonal()
 
     precision = true_positive / predicted.clamp(min=1.0)
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap resampling)
+    # TODO: Report confidence intervals or std alongside point estimates
     recall = true_positive / support.clamp(min=1.0)
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap resampling)
+    # TODO: Report confidence intervals or std alongside point estimates
 
     denominator = precision + recall
     f1 = torch.zeros_like(true_positive)
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap resampling)
+    # TODO: Report confidence intervals or std alongside point estimates
     nonzero = denominator > 0.0
     f1[nonzero] = (
         2.0
@@ -648,7 +648,7 @@ def class_balanced_loss_metrics(
     sums = class_loss_sums.to(torch.float64)
     present = counts > 0.0
 
-    chance = math.log(max(float(vocab_size), 1e-10))
+    chance = math.log(float(vocab_size))
 
     if not bool(present.any()):
         return {
@@ -771,9 +771,9 @@ def _lag1_autocorrelation(
     tail_square = float((tail * tail).sum())
     product = head_square * tail_square
     if product > 0.0 and math.isfinite(product):
-        denominator = math.sqrt(max(0.0, product))
+        denominator = math.sqrt(product)
     else:
-        denominator = math.sqrt(max(0.0, head_square)) * math.sqrt(max(0.0, tail_square))
+        denominator = math.sqrt(head_square) * math.sqrt(tail_square)
     if float(denominator) <= 0.0:
         return None
     # ``denominator > 0`` 已在上面检查；加绝对 epsilon 会随
@@ -876,7 +876,7 @@ def _ar1_adjusted_mean_test(
     if mean is None or std is None:
         result["note"] = "invalid_values"
         return result
-    se = std / math.sqrt(max(0.0, n)) * inflation
+    se = std / math.sqrt(n) * inflation
     if not math.isfinite(se):
         result["note"] = "invalid_values"
         return result
@@ -1050,7 +1050,7 @@ def _group_stats_bootstrap_ci(
         return None
     sampled = (
         (point_values[indices] * weights[indices]).sum(dim=1)
-        / sampled_weights.clamp_min(1e-10)
+        / sampled_weights
     )
     sampled = sampled[valid]
     if sampled.numel() == 0:

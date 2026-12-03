@@ -14,13 +14,10 @@ from .part_019_diagnostics import _as_dict, _format_finite
 
 class RoutingProbe:
     """
-    RQ3/RQ4 routing probe: records every route() call in analysis-forward
-    order. Mounted/unmounted by analyze_routing; when the probe is None,
-    route() does not record events.
+    RQ3/RQ4 的路由探针：在分析前向中按调用顺序记录每次 route()。
 
-    Stores per-MOE routing events (branch indices, expert counts, scores,
-    etc.) that are later aggregated into RQ3/RQ4 diagnostics (Jaccard
-    similarity, slot reuse, dead experts, branch cosine, etc.).
+    只由 analyze_routing 挂载/卸载；探针为 None 时 route()
+    不记录。
     """
 
     def __init__(self, cfg: Config, batch_size: int):
@@ -35,10 +32,6 @@ class RoutingProbe:
 
     def attach(self, model: nn.Module) -> None:
         core = _unwrap_model(model)
-
-        # Idempotent: if already attached to this model, do nothing.
-        if self._wrapped_model is core:
-            return
 
         # 轮次计数必须在每次前向开始时清零：第 1 次调用是
         # 第一轮、第 2 次是第二轮。包装 model.forward（nn.Module
@@ -344,7 +337,7 @@ class RoutingProbe:
                 (share - mean_share) ** 2
                 for share in usage_share
             ) / n_experts
-            load_cv = math.sqrt(max(0.0, variance)) / mean_share
+            load_cv = math.sqrt(variance) / mean_share
         else:
             load_cv = 0.0
 
@@ -899,45 +892,44 @@ def analyze_routing(
     config.json 与 routing.json 落盘。
     """
     was_training = model.training
-    with torch.no_grad():
-        model.eval()
+    model.eval()
 
-        core = _unwrap_model(model)
-        cfg = core.cfg
-        probe = RoutingProbe(cfg, batch_size)
-        probe.attach(core)
+    core = _unwrap_model(model)
+    cfg = core.cfg
+    probe = RoutingProbe(cfg, batch_size)
+    probe.attach(core)
 
-        use_amp = (
-            amp_dtype is not None
-            and device.type == "cuda"
-        )
+    use_amp = (
+        amp_dtype is not None
+        and device.type == "cuda"
+    )
 
-        try:
-            with torch.autocast(
-                device_type="cuda",
-                dtype=amp_dtype,
-                enabled=use_amp,
-            ):
-                with torch.no_grad():
-                    for batch_index in range(batches):
-                        x, _ = dataset.fixed_eval_batch(
-                            split,
-                            batch_index,
-                            batches,
-                            batch_size,
-                            device,
-                        )
-                        if x.size(0) == 0:
-                            break
-                        core(x)
-        finally:
-            probe.detach()
-            model.train(was_training)
+    try:
+        with torch.autocast(
+            device_type="cuda",
+            dtype=amp_dtype,
+            enabled=use_amp,
+        ):
+            with torch.no_grad():
+                for batch_index in range(batches):
+                    x, _ = dataset.fixed_eval_batch(
+                        split,
+                        batch_index,
+                        batches,
+                        batch_size,
+                        device,
+                    )
+                    if x.size(0) == 0:
+                        break
+                    core(x)
+    finally:
+        probe.detach()
+        model.train(was_training)
 
-        report = probe.build_report(split=split)
-        report["batches_requested"] = batches
-        report["batch_size"] = batch_size
-        return report
+    report = probe.build_report(split=split)
+    report["batches_requested"] = batches
+    report["batch_size"] = batch_size
+    return report
 
 
 
@@ -1227,9 +1219,9 @@ def _paired_bootstrap_delta_ci(
         base_loss = _finite_float(base.get("loss"))
         treat_loss = _finite_float(treat.get("loss"))
         base_acc = _finite_float(base.get("token_accuracy"))
-        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+        # TODO: Report confidence intervals or std alongside point estimates
         treat_acc = _finite_float(treat.get("token_accuracy"))
-        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+        # TODO: Report confidence intervals or std alongside point estimates
         base_tokens = _finite_float(base.get("tokens"))
         treat_tokens = _finite_float(treat.get("tokens"))
         if (
@@ -1269,7 +1261,7 @@ def _paired_bootstrap_delta_ci(
         return sum(
             differences[index][0] * differences[index][1]
             for index in indices
-        ) / max(total_weight, 1)
+        ) / total_weight
 
     generator = random.Random(int(seed))
     n = len(loss_differences)
@@ -1454,7 +1446,7 @@ def analyze_routing_interventions(
 
     baseline_loss = float(report["baseline"]["loss"])
     baseline_acc = float(report["baseline"]["token_accuracy"])
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+    # TODO: Report confidence intervals or std alongside point estimates
 
     # 路由打乱：每个 MoE 用独立、固定的随机流；保留原 k。
     # 种子必须由「运行 seed + 模型内 MoE 序号」派生，不能用
@@ -1667,7 +1659,7 @@ def analyze_routing_interventions(
                 else None
             ),
             "importance_cv": (
-                math.sqrt(max(0.0, variance)) / abs(mean_delta)
+                math.sqrt(variance) / abs(mean_delta)
                 if abs(mean_delta) > 1e-12
                 else None
             ),
@@ -1721,7 +1713,7 @@ def print_routing_interventions(report: Dict[str, object]) -> None:
             f"{ci_text} "
             f"ratio={shuffle.get('loss_ratio')} "
             "Δacc="
-            # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+            # TODO: Report confidence intervals or std alongside point estimates
             f"{_format_finite(shuffle.get('accuracy_delta'), '+.4f')}"
         )
     drop = (report.get("interventions") or {}).get(
@@ -1864,7 +1856,7 @@ def routing_intervention_comparison_report(
         variance = sum(
             (value - mean) ** 2 for value in finite
         ) / (len(finite) - 1)
-        return mean, math.sqrt(max(0.0, variance))
+        return mean, math.sqrt(variance)
 
     summary: Dict[str, object] = {}
     for mode, entries in by_mode.items():

@@ -1,27 +1,5 @@
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
-
-from .part_019_diagnostics import _is_deterministic_run
-
-# 本 part 不再重复定义以下共享名字，统一复用共享命名空间里的
-# 权威实现（重复定义会在 exec 组合时静默覆盖权威版本）：
-#   * _COMMON_STEP_* / _CURVE_MEAN_METRIC —— part_019_diagnostics
-#   * _LOWER_IS_BETTER_METRICS           —— part_022_comparison_protocol
-#   * _stable_factor_key / _row_factor_value / _format_factor_value /
-#     _finite_float / _finite_values / _mean / _sample_std —— exp._helpers
-#   * _factor_sort_rank                  —— part_023_factorial_helpers
-#   * COMPARISON_METRIC_KEYS             —— part_021_comparison（含
-#     _ROUTING_ROW_FIELDS 路由诊断指标追加；过去在此处的重新定义
-#     会在 exec 组合时覆盖掉路由字段，导致 hypothesis_metric_
-#     unverifiable 把 jaccard 等误判为不可判定、aggregate_runs
-#     默认不再聚合路由指标）。
-
-_MIN_SEEDS_FOR_STATS = 3
-
-
-def metric_higher_is_better(metric: str) -> bool:
-    return metric not in _LOWER_IS_BETTER_METRICS
 
 
 def aggregate_runs(
@@ -223,7 +201,7 @@ def aggregate_runs(
                         cost_half = (
                             cost_critical
                             * field_std
-                            / math.sqrt(max(len(values), 0.0))
+                            / math.sqrt(len(values))
                         )
                         cost_low = field_mean - cost_half
                         cost_high = field_mean + cost_half
@@ -284,7 +262,7 @@ def aggregate_runs(
                 critical = _t_critical(float(len(values) - 1))
                 if critical is not None:
                     half_width = (
-                        critical * std / math.sqrt(max(len(values), 0.0))
+                        critical * std / math.sqrt(len(values))
                     )
                     low = mean - half_width
                     high = mean + half_width
@@ -566,18 +544,27 @@ def _contrast_test(
         # 的对称性假设；不进入 Holm 家族、不改变显著性判定，
         # 只在结论与 t 检验不一致时提示检查。
         wilcoxon = _wilcoxon_signed_rank_test(differences)
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         result["wilcoxon"] = wilcoxon
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         if wilcoxon.get("p_value") is not None:
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             result["wilcoxon_p_value"] = wilcoxon.get("p_value")
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             result["wilcoxon_method"] = wilcoxon.get("method")
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             result["wilcoxon_rank_biserial"] = wilcoxon.get(
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "rank_biserial"
             )
             result["wilcoxon_min_attainable_p"] = wilcoxon.get(
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "min_attainable_p"
             )
             result["wilcoxon_can_reach_significance"] = (
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 wilcoxon.get("can_reach_significance")
+                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             )
         return result
 

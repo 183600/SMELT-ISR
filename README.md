@@ -2,9 +2,6 @@
 
 **中文** | [English](README_en.md)
 
-## 📖 算力申请材料
-
-本项目的算力申请材料见 `算力申请.md`。该文档列出实验所需的 GPU/CPU/显存/存储规格与时间预估，是申请审批的正式材料，与本仓库的代码实现、实验结果**互独立**。阅读时请遵循其中的资源规格与时间计划；运行实验前请确保所用资源不超过申请的限制。
 
 > **SMELT with Independent Second Round Routing (Delayed-Merge)**
 
@@ -67,21 +64,21 @@ SMELT-ISR 基于 [SMELT](https://arxiv.org/html/2609.01343v1)（Sparse MoE Trans
 
 仓库提供以下基线与方案：
 
-- `base`：论文的未循环 MoE 基线（middle 仅执行一次）。
-- `smelt`：原始 SMELT 架构（middle 层循环两次；`--residual-scaling paper` 时，循环区域子层残差按 1/r 缩放）。
+- `base`：论文的未循环 MoE 基线（middle 只执行一次）。
+- `smelt`：原始 SMELT 架构（middle 循环两次；`--residual-scaling paper` 时循环区域子层残差按 1/r 缩放）。
 - `A` / `B`：延迟合并方案（局部 / 全局）。
 - 以及配套的机制对照 `local_base`、`local_base_k2`、`B_early` 与稠密基线 `dense`。
 
-**默认配置为小规模原型。** 若需复现论文附录 A 的网格单元，请使用
+**默认配置为小规模原型。** 复现论文附录 A 的网格单元，请使用
 `--paper-cell 200M:95 --paper-arch smelt --paper-protocol`
-（详见「论文口径与复现边界」）。`config.json` 的 `paper_fidelity` 会逐项报告
-`architecture_faithful`、`protocol_faithful` 与 `budget_audit`。
+（详见「论文口径与复现边界」）；`config.json` 的 `paper_fidelity` 会逐项报告
+`architecture_faithful` / `protocol_faithful` / `budget_audit`。
 
-原版 SMELT 在循环执行中间层时，每轮 MoE 的专家输出会立即合并。本项目提出了一种 **延迟合并** 机制，其核心思想如下：
+原版 SMELT 在循环执行中间层时，每轮 MoE 的专家输出会立即合并。本项目提出了一种 **延迟合并** 机制，核心思想如下：
 
 1. **第一轮路由后不合并**：Top-$k_1$ 专家的输出保留为独立分支，不进行求和或拼接。
 2. **第二轮独立路由**：针对每个第一轮分支的状态，分别独立进行第二轮 Top-$k_2$ 专家路由。
-3. **最终聚合**：仅在完整第二轮结束后，才跨第一轮分支进行结果合并。
+3. **最终聚合**：只有在完整第二轮结束后，才跨第一轮分支进行结果合并。
 
 该结构旨在探索延迟合并是否能提高专家组合的表达能力，并验证不同分支是否能形成完全独立的计算轨迹。
 
@@ -605,10 +602,3 @@ runs/<exp_name>/
 
 - 本项目提供的是 **研究实验基座**，默认使用 Python 专家循环实现的稀疏 dispatch，适合研究原型使用。
 - 方案 B 尚未实现增量解码 KV Cache，推理阶段需要重新设计缓存策略。
-
-## 📖 文档与示例
-
-- 详实验设计、审计协议与确证流程见 `docs/` 目录下的文档，包括 `experiment_protocol.md`、`methodology_audit.md`、`design_preparation.md` 等。
-- 消融实验指南与对比口径见 `docs/comparative_ablation_guide.md` 与 `docs/result_analysis_improvements.md`。
-- 论文复现口径与网格单元预设见 `docs/paper_reproduction.md`。
-- 算力申请材料见 `算力申请.md`。

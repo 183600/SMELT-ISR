@@ -1,14 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
-
-import functools
 import hashlib
-import subprocess
-import os
-import json
-import torch
-from .part_000_config import _PYTHONHASHSEED_AT_START
 
 
 
@@ -22,7 +14,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
     - 全部梯度必须有限（NaN/Inf 会静默污染所有参数）；
     - 非专家参数不允许缺失梯度（detach、意外 no_grad、分支
       写死等造成的计算图断链）；
-           - 非专家参数也不允许整个张量的梯度恒为零：缺失梯度会被
+    - 非专家参数也不允许整个张量的梯度恒为零：缺失梯度会被
       单独拦截，但「分支执行了却乘了 0 / 被条件性地短路」只会
       表现为全零梯度，单看全局梯度范数仍可能被其他参数掩盖。
 
@@ -114,7 +106,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
             if not is_expert:
                 zero_non_expert.append(name)
 
-    probe["grad_norm"] = math.sqrt(max(0.0, total_sq))
+    probe["grad_norm"] = math.sqrt(total_sq)
 
     failures: List[str] = probe["failures"]  # type: ignore[assignment]
 
@@ -432,7 +424,7 @@ def run_sanity_overfit(
         final_total_loss = float("nan")
         final_lm_loss = float("nan")
         final_acc = float("nan")
-        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+        # TODO: Report confidence intervals or std alongside point estimates
         grad_probe: Optional[Dict[str, object]] = None
         pre_step_parameter_digest: Optional[str] = None
         post_step_parameter_digest: Optional[str] = None
@@ -547,7 +539,7 @@ def run_sanity_overfit(
                     final_total_loss = float(loss.detach())
                     final_lm_loss = float(lm_loss.detach())
                     final_acc = float(
-                    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                    # TODO: Report confidence intervals or std alongside point estimates
                         (
                             result["logits"].argmax(dim=-1) == y
                         ).float().mean()
@@ -558,7 +550,7 @@ def run_sanity_overfit(
                         f"total_loss={final_total_loss:.4f} "
                         f"lm_loss={final_lm_loss:.4f} "
                         f"token_acc={final_acc:.4f}"
-                        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                        # TODO: Report confidence intervals or std alongside point estimates
                     )
 
                 # 探针失败：立即停止训练并给出排查提示。
@@ -1410,9 +1402,7 @@ def _installed_distributions() -> List[Dict[str, str]]:
 
     try:
         distributions = list(metadata.distributions())
-    except Exception as e:
-        import logging as _logging
-        _logging.warning(f"Exception in _installed_distributions when listing distributions: {e}")
+    except Exception:
         return []
 
     versions: Dict[str, set] = {}
@@ -1424,9 +1414,7 @@ def _installed_distributions() -> List[Dict[str, str]]:
                 else None
             )
             raw_version = dist.version
-        except Exception as e:
-            import logging as _logging
-            _logging.warning(f"Exception in _installed_distributions while processing distribution: {e}")
+        except Exception:
             continue
         name = _canonical_distribution_name(raw_name)
         if name is None or raw_version is None:

@@ -614,7 +614,7 @@ def _window_variance_components(
         """把归一化标准差还原到原始尺度；溢出时返回 None。"""
         if not math.isfinite(value) or value < 0.0:
             return None
-        result = math.sqrt(max(0.0, value)) * scale
+        result = math.sqrt(value) * scale
         return result if math.isfinite(result) else None
 
     grand_mean = grand_mean_norm * scale
@@ -970,9 +970,6 @@ def _cell_window_paired_analysis(
     variance_components = _window_variance_components(
         seed_loss_differences
     )
-    window_sensitivity = _window_size_sensitivity_analysis(
-        seed_loss_differences
-    )
     overlap_fractions = [
         entry.get("overlap_fraction")
         for entry in usable
@@ -1014,7 +1011,6 @@ def _cell_window_paired_analysis(
         "hierarchical_bootstrap_ci95": hierarchical,
         "hierarchical_group_bootstrap_ci95": hierarchical_group,
         "variance_components": variance_components,
-        "window_size_sensitivity": window_sensitivity,
         "seeds": [int(entry["seed"]) for entry in usable],
         "per_seed": per_seed,
         "mean_loss_diff": overall_mean,

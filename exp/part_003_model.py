@@ -1,26 +1,20 @@
 from __future__ import annotations
 
-import contextlib
-import functools
 import hashlib
-import math
-import weakref
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (experiment.py / _runner.py).
 
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-
-from typing import Dict, List, Optional, Tuple
 
 
 class SparseMoE(nn.Module):
     """
-    Token-level top-k MoE.
+    Token-level top-k MoE。
 
-    Input:
+    输入:
         x: [batch, time, dim]
 
-    Output:
+    输出:
         merged: [batch, time, dim]
         aux_loss: scalar
     """
@@ -44,39 +38,39 @@ class SparseMoE(nn.Module):
             for _ in range(cfg.n_experts)
         ])
 
-        # Routing diagnostic probe (RQ3/RQ4): None by default, attached only
-        # during analyze_routing's diagnostic forward pass.
+        # 路由诊断探针（RQ3/RQ4）：默认 None，仅在
+        # analyze_routing 的诊断前向中挂载。
         self._routing_probe = None
 
-        # Routing interventions (RQ4 functional verification): None by default.
-        #   _routing_override(indices, weights, logits) returns rewritten
-        #       (indices, weights) for counterfactuals like "routing shuffle";
-        #   _expert_drop_index zeros out specified expert's output for causal
-        #       importance measurement via "expert drop".
-        # Only mounted on explicit eval paths; training path unaffected.
+        # 路由干预（RQ4 功能验证）：默认 None。
+        #   _routing_override(indices, weights, logits) 返回改写的
+        #       (indices, weights)，用于「路由打乱」等反事实；
+        #   _expert_drop_index 把指定专家的输出置零，用于
+        #       「专家屏蔽」的因果重要性测量。
+        # 只在显式启用的评估路径中挂载，训练路径不受影响。
         self._routing_override = None
         self._expert_drop_index: Optional[int] = None
 
-        # Zero-padded buffers for inference: used when grad disabled, keyed by
-        # (device, dtype, rows, dim); training (grad enabled) needs fresh
-        # buffers each forward since padded buffer enters graph via bmm.
+        # 推理路径的零填充缓冲：grad 关闭时按
+        # (device, dtype, rows, dim) 取用；训练（grad 开启）时
+        # 填充缓冲会经 bmm 进入计算图，必须每次新建。
         self._padded_buffers: Dict[tuple, torch.Tensor] = {}
 
-        # Batched expert weight stacks: keys "gate_up" / "down", values
-        # (param version signature, invalidation generation, stack buffer).
+        # 批量专家路径的权重 stack：键为 "gate_up" / "down"，
+        # 值为 (参数版本签名, 失效代数, stack 缓冲)。
         self._weight_stacks: Dict[
             str, Tuple[tuple, int, torch.Tensor]
         ] = {}
 
-        # Invalidation generation: incremented by invalidate_weight_cache.
+        # 失效代数：invalidate_weight_cache 每次递增。
         self._weight_cache_generation = 0
 
-        # Expert weight parameter references.
+        # 专家权重参数引用。
         self._expert_gate_up_weights: List[torch.Tensor] = []
         self._expert_down_weights: List[torch.Tensor] = []
         self._refresh_expert_weight_lists()
 
-        # dispatch row index aranges: key (device, n).
+        # dispatch 的行下标 arange：键 (device, n)。
         self._aranges: Dict[
             Tuple[torch.device, int], torch.Tensor
         ] = {}
@@ -97,11 +91,11 @@ class SparseMoE(nn.Module):
         dtype: torch.dtype = torch.int64,
     ) -> torch.Tensor:
         """
-        Return dispatch row index arange.
+        返回 dispatch 的行下标 arange。
 
-        Tensor is read-only (consumers are out-of-place), total size capped
-        by _MOE_ARANGE_CACHE_MAX_BYTES, cleared on device move via _apply.
-        CUDA uses int32 indices, CPU keeps int64.
+        张量只被读取（消费它的算术均为 out-of-place），总量受
+        _MOE_ARANGE_CACHE_MAX_BYTES 限制，_apply 迁移设备时
+        清空。CUDA 上用 int32 下标，CPU 保持 int64。
         """
         key = (device, dtype, n)
         cached = self._aranges.get(key)
@@ -119,9 +113,8 @@ class SparseMoE(nn.Module):
         return tensor
 
     def _apply(self, fn, recurse=True):
-        # .to() / .float() etc. may replace param tensors wholesale (no
-        # version bump); related stacks, padded buffers, and aranges must
-        # be rebuilt.
+        # .to() / .float() 等可能整体替换参数张量（版本号不递增），
+        # 相关的 stack、填充缓冲与行下标都必须重建。
         self._weight_stacks.clear()
         self.clear_padded_buffer_cache()
         self._aranges.clear()
@@ -131,12 +124,12 @@ class SparseMoE(nn.Module):
         return result
 
     def clear_padded_buffer_cache(self) -> None:
-        """Release this module's inference padded buffers and return quota."""
+        """释放当前模块的推理填充缓冲并归还全局额度。"""
         self._padded_buffers.clear()
         _MOE_PADDED_CACHE_REGISTRY.pop(self, None)
 
     def invalidate_weight_cache(self) -> None:
-        """Mark stacks stale; next forward refreshes on first use."""
+        """声明 stack 已过期，后续前向在首次使用时刷新。"""
         self._weight_cache_generation += 1
 
     def _cached_weight_stack(
@@ -145,17 +138,17 @@ class SparseMoE(nn.Module):
         weights: List[torch.Tensor],
     ) -> torch.Tensor:
         """
-        Return [n_experts, ...] expert weight stack.
+        返回 [n_experts, ...] 的专家权重 stack。
 
-        Stack keyed by (autocast dtype, version, data_ptr): normal in-place
-        updates (e.g., load_state_dict) advance version and trigger refresh;
-        but fused AdamW in-place updates don't bump version, so training loop
-        calls invalidate_weight_cache after optimizer.step() to increment
-        invalidation generation; first use writes fresh params to buffer. Param
-        tensor replacement or device move triggers rebuild via _apply. CUDA
-        autocast uses autocast dtype. For backward, _StackedExpertWeights
-        scatters gradients back to params, matching "torch.stack + bmm"
-        semantics under autocast.
+        stack 以 (autocast dtype, 版本号, 数据指针) 为签名：普通
+        原地更新（如 load_state_dict）会推进版本号并触发刷新；
+        但 fused AdamW 的原地更新不会推进版本号，因此训练循环
+        在 optimizer.step() 后经 invalidate_weight_cache 递增
+        失效代数，首次使用时把新参数写回既有缓冲。参数张量被
+        替换或迁移设备时由 _apply 重建。CUDA autocast 下 stack
+        使用 autocast dtype。需要反向时经 _StackedExpertWeights
+        把梯度按专家散回参数，与「torch.stack + bmm」在 autocast
+        下的计算图语义相同。
         """
         first = weights[0]
         target_dtype = self._autocast_target_dtype(first)
@@ -255,24 +248,25 @@ class SparseMoE(nn.Module):
             dim=-1,
         )
 
-        # top-k softmax equals renormalized full softmax; apply directly.
+        # top-k 内部的 softmax 等价于完整 softmax 概率的
+        # 重新归一化，直接对 top-k logits 求 softmax。
         #
-        # For top_k == 1, can't set weight to constant 1: discrete argmax
-        # is non-differentiable, constant weight blocks language modeling
-        # loss gradient from router (only load-balancing loss would train it;
-        # balance_coef=0 ablation arms would leave router stuck at init).
-        # Use Switch Transformer convention: take selected expert's probability
-        # from full softmax as gating weight; differentiable, gradients flow
-        # back through gating scaling.
+        # top_k == 1 时不能把权重设成常数 1：离散 argmax 的选择
+        # 本身不可导，常数权重会让 router 完全收不到语言建模损失
+        # 的梯度（只有负载均衡损失还能训练它；balance_coef=0 的
+        # 消融臂里 router 就永远停在上一步/初始化）。这里改用
+        # Switch Transformer 的口径：取完整 softmax 中选中专家的
+        # 概率作为门控权重，概率对 router logits 可导，梯度可以
+        # 通过门控缩放回流。
         if top_k == 1:
             full_probs = router_logits.softmax(dim=-1)
             top_weights = full_probs.gather(-1, top_indices)
         else:
             top_weights = top_logits.softmax(dim=-1)
 
-        # Routing intervention (counterfactual eval only): rewrite selection
-        # before counting/aux loss so dispatch and load stats use intervened
-        # assignment.
+        # 路由干预（只用于反事实评估）：在统计 counts / 计算
+        # aux loss 之前改写选择，保证后续 dispatch 与负载统计
+        # 都使用干预后的 assignment。
         if self._routing_override is not None:
             top_indices, top_weights = self._routing_override(
                 top_indices,
@@ -280,25 +274,24 @@ class SparseMoE(nn.Module):
                 router_logits,
             )
 
-        # Top-k Switch-style load-balancing loss.
-        # f_i = "fraction of tokens assigned to expert i" (token-count
-        # denominator); under uniform routing E * sum(f_i * P_i) = top_k,
-        # so balancing strength grows linearly with routing width; when
-        # comparing across k, scale balance_coef proportionally (keep
-        # balance_coef * k constant). counts via bincount (no ones_like
-        # allocation), output int64; dispatch index arithmetic matches
-        # per-token counting semantics.
+        # Top-k 版本的 Switch 风格负载均衡损失。
+        # f_i 是「被分配给专家 i 的 token 比例」，以 token
+        # 数量为分母；均匀路由时 E * sum(f_i * P_i) 恰好等于
+        # top_k，均衡强度随路由宽度线性增大，跨 k 比较时
+        # 应按比例折算 balance_coef（保持 balance_coef * k 不变）。
+        # counts 用 bincount 统计（无 ones_like 分配），输出为
+        # int64，后续 dispatch 的索引算术语义与逐 token 计数一致。
         flat_assignments = top_indices.reshape(-1)
         counts = torch.bincount(
             flat_assignments,
             minlength=self.n_experts,
         )
 
-        # Aux load-balancing term only consumed when grad enabled (total loss,
-        # training metrics); eval/inference paths (evaluate, measure_efficiency,
-        # no_grad self-test) don't read this scalar, return zero directly.
-        # balance_coef=0 ablation arms still compute same value in no_grad,
-        # keeping consistency with training metrics.
+        # 辅助负载均衡项只在梯度开启时可能被消费（总损失、
+        # 训练指标）；评估/推理路径（evaluate、measure_efficiency、
+        # no_grad 自测）不读取该标量，直接返回零。
+        # balance_coef=0 的消融臂仍在 no_grad 下计算同一数值，
+        # 保持与训练指标一致。
         if torch.is_grad_enabled():
             if self.balance_coef > 0.0:
                 router_probs = router_logits.softmax(dim=-1)
@@ -306,14 +299,14 @@ class SparseMoE(nn.Module):
                 with torch.no_grad():
                     router_probs = router_logits.softmax(dim=-1)
 
-            # counts explicitly to fp32, matching soft_load (router_logits
-            # already .float()); normalization done in-place.
+            # counts 显式转 fp32，与 soft_load（router_logits 已
+            # .float()）保持同一 dtype；归一化就地完成。
             hard_load = counts.float()
             hard_load.div_(tokens_flat.size(0))
 
             soft_load = router_probs.mean(dim=0)
 
-            # Sum f_i * P_i per expert.
+            # 逐专家 f_i * P_i 求和。
             aux_loss = self.n_experts * torch.dot(
                 hard_load,
                 soft_load,
@@ -321,8 +314,8 @@ class SparseMoE(nn.Module):
         else:
             aux_loss = router_logits.new_zeros(())
 
-        # Routing diagnostics (RQ3/RQ4): only recorded in explicitly probed
-        # analysis forward; training path has _routing_probe = None.
+        # 路由诊断（RQ3/RQ4）：只在显式挂载探针的分析前向中记录；
+        # 训练路径上 _routing_probe 为 None。
         if self._routing_probe is not None:
             self._routing_probe.record(
                 self,
@@ -345,8 +338,8 @@ class SparseMoE(nn.Module):
         tensor: torch.Tensor,
     ) -> Optional[torch.dtype]:
         """
-        Under CUDA autocast, return target autocast dtype for tensor;
-        otherwise return None (no conversion needed).
+        CUDA autocast 下返回该张量应转换到的 autocast dtype；
+        其余情况返回 None（无需转换）。
         """
         if not tensor.is_cuda or not torch.is_autocast_enabled():
             return None
@@ -361,8 +354,8 @@ class SparseMoE(nn.Module):
         tensor: torch.Tensor,
     ) -> torch.Tensor:
         """
-        Convert tensor to autocast dtype under CUDA autocast; otherwise
-        return as-is.
+        CUDA autocast 下把张量转换为 autocast dtype；其余情况
+        原样返回。
         """
         dtype = self._autocast_target_dtype(tensor)
         if dtype is None:
@@ -377,12 +370,12 @@ class SparseMoE(nn.Module):
         dim: int,
     ) -> Optional[torch.Tensor]:
         """
-        Return padded buffer when grad disabled, else None (training needs
-        fresh buffer each forward since padded buffer enters graph via bmm).
+        grad 关闭时返回填充缓冲，否则返回 None（训练时填充缓冲
+        会进入计算图，必须新建）。
 
-        Eval path only reads rows written by index_copy_ (other rows' bmm
-        outputs never gathered), so stale values (including NaN/Inf) in
-        old buffers never enter results.
+        评估路径只读取被 index_copy_ 写入的行（其余行的 bmm
+        输出不会被收集），旧缓冲中的陈旧值（含 NaN/Inf）不会
+        进入任何结果。
         """
         if torch.is_grad_enabled():
             return None
@@ -402,8 +395,8 @@ class SparseMoE(nn.Module):
         ):
             return None
 
-        # inference_mode(False) ensures buffer has no inference flag,
-        # usable under both inference_mode and no_grad.
+        # inference_mode(False) 保证缓冲不携带 inference 标记，
+        # 可在 inference_mode 与 no_grad 下使用。
         with torch.inference_mode(False), torch.no_grad():
             buffer = torch.zeros(
                 rows,
@@ -423,13 +416,12 @@ class SparseMoE(nn.Module):
         inputs: torch.Tensor,
     ) -> torch.Tensor:
         """
-        Execute expert computation on batched input [n_experts, rows, dim].
+        对 [n_experts, rows, dim] 的批量输入执行专家计算。
 
-        Expert weights stacked into batched matrices, two-layer GEMM via
-        bmm; backward scatters gradients to expert params via slices,
-        checkpoint format unchanged. SwiGLU semantics match Expert.forward
-        exactly. Padded rows' input is exact 0: forward output 0, weight
-        gradient contribution always 0.
+        各专家权重 stack 成批量矩阵后用 bmm 完成两层 GEMM；
+        反向按切片把梯度散回各专家参数，参数与检查点格式不变。
+        SwiGLU 语义与 Expert.forward 完全一致。填充行的输入是
+        精确的 0：其前向输出为 0，对权重梯度的贡献也恒为 0。
         """
         gate_up_weight = self._cached_weight_stack(
             "gate_up",
@@ -465,33 +457,33 @@ class SparseMoE(nn.Module):
         counts: torch.Tensor,
     ) -> torch.Tensor:
         """
-        Execute expert computation for each token-expert assignment.
+        对每个 token-expert assignment 执行专家计算。
 
-        General path (n_experts > 1 and top_k != n_experts) allocates
-        capacity cap per expert (actual max bucket under balanced routing,
-        bounded mean upper bound under skewed; see notes below): sorted
-        expert segments scattered into [n_experts, cap, dim] zero-padded
-        buffer, batched bmm handles all in-capacity experts; overflow
-        assignments computed separately via per-expert 2D forward.
-        Semantics match per-expert loop (in-cap bmm, overflow per-expert
-        linear, both exact).
+        一般路径（n_experts > 1 且 top_k != n_experts）给每个
+        专家分配容量 cap（均衡路由下即实际最大桶，倾斜路由
+        下为有界的均值上界，见下方注释）：排序后的专家段散射
+        进 [n_experts, cap, dim] 的零填充缓冲，经批量 bmm 完成
+        容量内的全部专家；超出容量的 assignment 由对应专家的
+        2D 前向单独计算。语义与逐专家循环一致（容量内
+        为 bmm、溢出为逐专家线性层，均为精确结果）。
 
-        Returns:
+        返回:
             [num_tokens, top_k, dim]
         """
         num_tokens, top_k = top_indices.shape
         dim = flat.size(-1)
 
-        # Single expert: all tokens route to same expert, sort is identity.
+        # 单专家时所有 token 都路由到同一个专家，
+        # 排序等价于恒等排列。
         if self.n_experts == 1:
             expert_flat = self._cast_for_autocast(flat)
 
             if top_k == 1:
                 return self.experts[0].forward(expert_flat).unsqueeze(1)
 
-            # All assignments point to same expert: compute [N, dim] then
-            # expand slot dim. expand is stride=0 view, must use reshape
-            # not view afterward.
+            # 所有 assignment 指向同一专家：对 [N, dim] 计算后
+            # expand 出 slot 维。
+            # expand 是 stride=0 视图，后面用 reshape 而不能用 view。
             return self.experts[0].forward(expert_flat).unsqueeze(
                 1
             ).expand(
@@ -500,9 +492,10 @@ class SparseMoE(nn.Module):
                 dim,
             )
 
-        # Dense routing (top_k == n_experts): every token assigned to all
-        # experts. All experts share same input; expand batch dim, batched
-        # bmm computes all, then gather back to [token, slot] positions.
+        # 稠密路由（top_k == n_experts）：每个 token 被分配给
+        # 所有专家。所有专家共用同一份输入，expand 出
+        # 批量维后经批量 bmm 完成全部专家计算，再按路由下标
+        # gather 回 [token, slot] 位置。
         if top_k == self.n_experts:
             expert_flat = self._cast_for_autocast(flat)
 
@@ -522,26 +515,26 @@ class SparseMoE(nn.Module):
 
         flat_assignments = top_indices.reshape(-1)
 
-        # Narrowing only applies to sort key: torch.sort returns int64
-        # indices regardless of key dtype; subsequent index_select gathers
-        # and index_copy_ scatters unaffected; CPU indices must stay int64,
-        # so only narrow on CUDA.
+        # 收窄仅作用于排序键本身：torch.sort 返回的排序下标
+        # 始终是 int64（与其键 dtype 无关），后续 index_select
+        # 收集与 index_copy_ 散射的下标不受此处影响；CPU 侧
+        # 下标须保持 int64，因此仅在 CUDA 上收窄。
         if flat_assignments.is_cuda:
             flat_assignments = flat_assignments.to(torch.int32)
 
-        # Sort by expert id: each expert's inputs contiguous after sort,
-        # sliced by segment. Row order within expert doesn't matter (experts
-        # compute per-row independently, scatter indices disjoint), so no
-        # stable sort needed; torch.sort is deterministic on equal inputs.
-        # Sorted values = expert id per sorted row (sorted_expert_ids).
+        # 按 expert id 排序：每个专家的输入在排序后连续，
+        # 按段切片分发。同一专家内部的行序不影响结果
+        #（专家按行独立计算，散射下标互不重复），因此无需
+        # 稳定排序；torch.sort 在相同输入上是确定性的。
+        # 排序值即排序后每行所属专家（sorted_expert_ids）。
         sorted_expert_ids, sort_perm = torch.sort(flat_assignments)
 
-        # Flattened assignment index j corresponds to token j // top_k;
-        # top_k == 1: sort indices are token indices directly.
+        # 展平后的 assignment 下标 j 对应 token j // top_k；
+        # top_k == 1 时排序下标本身就是 token 下标。
         if top_k == 1:
             sorted_token_positions = sort_perm
         elif top_k == 2:
-            # Non-negative int64 div 2 == arithmetic right shift (exact, floor).
+            # 非负 int64 整除 2 与算术右移等价（精确、向下取整）。
             sorted_token_positions = sort_perm >> 1
         else:
             sorted_token_positions = sort_perm.div(
@@ -549,8 +542,8 @@ class SparseMoE(nn.Module):
                 rounding_mode="floor",
             )
 
-        # Gather input by sort indices. Under autocast, convert first then
-        # gather: result is already target dtype, same as gather-then-convert.
+        # 按排序下标收集输入。autocast 下先转换再收集：
+        # 收集结果直接就是目标 dtype，与收集后转换的取值一致。
         gather_source = self._cast_for_autocast(flat)
         tokens_sorted = gather_source.index_select(0, sorted_token_positions)
 
@@ -558,20 +551,20 @@ class SparseMoE(nn.Module):
         device = tokens_sorted.device
         n_experts = self.n_experts
 
-        # Capacity upper bound: base cap = ceil(total / n_experts), plus
-        # 1-sigma static margin (depends only on assignment count). Actual
-        # cap tightened by this step's max bucket, 32-aligned. Extra rows
-        # are exact 0 padding (no output change); if max bucket exceeds
-        # static cap, per-expert fallback below preserves semantics.
+        # 容量上界：基础容量取均值上界 ceil(total / n_experts)，
+        # 再加 1 倍标准差的静态余量（只依赖 assignment 总数）。
+        # 实际容量再按本步最大桶收紧，并按 32 对齐。多出的行是
+        # 精确 0 填充，不改变任何输出；最大桶超过静态上界时，
+        # 下面的逐专家回退路径保证语义不变。
         static_cap = -(-total // max(n_experts, 1))
         static_cap += math.isqrt(max(1, static_cap)) + 1
 
-        # Expert segment start rows in sorted sequence (exclusive prefix sum).
+        # 各专家段在排序序列中的起始行（exclusive 前缀和）。
         starts = torch.cumsum(counts, dim=0)
         starts.sub_(counts)
 
-        # Narrow indices to int32 on CUDA (matches sort key above).
-        # Extreme row counts near int32 max still use int64 to avoid overflow.
+        # CUDA 上下标收窄为 int32（与上面的排序键一致）。
+        # 行数达到 int32 上限的极端情况仍用 int64，避免溢出。
         index_dtype = (
             torch.int32
             if device.type == "cuda" and total < 2 ** 31
@@ -580,9 +573,9 @@ class SparseMoE(nn.Module):
         if index_dtype == torch.int32:
             starts = starts.to(index_dtype)
 
-        # Overflow check only needs per-expert assignment counts: each
-        # expert's segment is contiguous in sorted sequence, local row
-        # numbers 0..counts[e]-1, so "has overflow" <=> max(counts) > cap.
+        # 溢出判定只需要看每专家的 assignment 数：同一专家的段在
+        # 排序序列中连续，段内局部行号为 0..counts[e]-1，因此
+        # 「存在溢出」等价于 counts 的最大值超过容量。
         counts_list = counts.tolist()
         bucket = max(counts_list) if counts_list else 0
         cap = static_cap
@@ -593,20 +586,20 @@ class SparseMoE(nn.Module):
             )
         has_overflow = bucket > cap
 
-        # Row indices.
+        # 行下标。
         row_ids = self._cached_arange(
             device,
             total,
             index_dtype,
         )
 
-        # Per-expert stride in padded buffer. With overflow, extra scratch
-        # row: overflow writes to expert's scratch row (valid rows untouched),
-        # output later overwritten by fallback result.
+        # 每个专家在填充缓冲中的跨度。有溢出时额外留一行
+        # scratch：溢出行写入该专家的 scratch 行（有效行不受
+        # 影响），其输出随后被回退结果覆盖。
         stride = cap + 1 if has_overflow else cap
 
-        # dest[j] = sorted_expert_ids[j] * stride + local[j]; overflow path
-        # clamps local to cap so overflow rows land on scratch row.
+        # 目标行号 dest[j] = sorted_expert_ids[j] * stride + local[j]；
+        # 溢出路径把 local 夹到 cap，让溢出行落到 scratch 行。
         if has_overflow:
             local = (
                 row_ids
@@ -642,35 +635,37 @@ class SparseMoE(nn.Module):
         padded.index_copy_(0, dest, tokens_sorted)
 
         # Zero out scratch rows for overflow to avoid double gradient.
-        # Scratch row (index cap within each expert's stride) receives
+        # The scratch row (index cap within each expert's stride) receives
         # inputs from multiple overflow assignments via index_copy_. During
-        # batched forward it computes single output for last overflow input.
-        # _GatherPaddedExpertOutputs gathers this single output for ALL
-        # overflow positions, backward accumulates gradients from all
-        # overflow positions into scratch row input (last overflow row's
-        # input). Meanwhile fallback index_copy_ on final provides correct
-        # per-overflow gradients via separate expert forwards. This causes
-        # last overflow row to receive double gradients. Zeroing scratch
-        # rows here makes batched forward output zeros for them, so
-        # _GatherPaddedExpertOutputs gathers zeros and contributes no
-        # gradient for overflow positions; fallback provides correct grads.
+        # batched forward it would compute a single output for the last
+        # overflow input. _GatherPaddedExpertOutputs then gathers this
+        # single output for ALL overflow positions, and its backward
+        # accumulates gradients from all overflow positions into the
+        # scratch row input (last overflow row's input). Meanwhile the
+        # fallback index_copy_ on final provides correct per-overflow
+        # gradients via separate expert forwards. This causes the last
+        # overflow row to receive double gradients. Zeroing the scratch
+        # rows here makes the batched forward output zeros for them,
+        # so _GatherPaddedExpertOutputs gathers zeros and contributes
+        # no gradient for overflow positions; the fallback provides
+        # the correct gradients.
         if has_overflow:
             for expert_index in range(n_experts):
                 scratch_idx = expert_index * stride + cap
                 padded[scratch_idx].zero_()
 
         if not has_overflow:
-            # Regular path: tokens_sorted no longer referenced by anyone
-            # (index_select / index_copy_ backward only saves indices);
-            # overflow path below still needs tokens_sorted, keep reference.
+            # 常规路径到此 tokens_sorted 的数据不再被任何一方引用
+            #（index_select / index_copy_ 的反向只保存下标）；
+            # 溢出路径下方回退仍需读取 tokens_sorted，保持引用。
             del tokens_sorted
 
         out = self._batched_experts_forward(
             padded.view(n_experts, stride, dim)
         ).view(n_experts * stride, dim)
 
-        # Scatter back to original (unsorted) assignment order: sort_perm[j]
-        # is original position of sorted row j, so source[sort_perm[j]] = dest[j].
+        # 散射回原始（未排序）assignment 顺序：sort_perm[j] 是排序
+        # 行 j 的原始位置，因此 source[sort_perm[j]] = dest[j]。
         source = dest.new_empty(total)
         source.scatter_(0, sort_perm, dest)
         final = _GatherPaddedExpertOutputs.apply(
@@ -678,9 +673,9 @@ class SparseMoE(nn.Module):
             source,
         )
 
-        # Overflow fallback: capacity-excess assignments computed by
-        # corresponding expert's 2D forward, written to same buffer. Sorted
-        # segments contiguous; overflow rows are exactly tail count-cap rows.
+        # 溢出回退：容量外的 assignment 由对应专家的 2D 前向计算
+        # 后写入同一缓冲。排序后每个专家的段连续，溢出行恰为段
+        # 尾的 count-cap 行。
         if has_overflow:
             experts = self.experts
             segment_start = 0
@@ -740,11 +735,10 @@ class SparseMoE(nn.Module):
             top_k,
         )
 
-        # Expert drop intervention: zero out specified expert's output (routing
-        # and gating unchanged), measures "this expert's causal contribution
-        # to current token". No mean replacement to avoid out-of-distribution
-        # input; loss increase magnitude is direct evidence of expert's
-        # functional importance.
+        # 专家屏蔽干预：把指定专家的输出置零（路由与门控保持
+        # 不变），用于测量「该专家对当前 token 的因果贡献」。
+        # 不做均值替换，以免引入额外的分布外输入；屏蔽后的
+        # 损失上升幅度是专家功能重要性的直接证据。
         if self._expert_drop_index is not None:
             drop = int(self._expert_drop_index)
             mask = (top_indices == drop).to(
@@ -770,20 +764,20 @@ class SparseMoE(nn.Module):
         residual_scale: float = 1.0,
     ) -> torch.Tensor:
         """
-        Gating-weighted merge of expert outputs [..., top_k, dim].
+        门控加权合并 […, top_k, dim] 的专家输出。
 
-        Weighted sum via per-slot mul + addcmul, equiv. to broadcast
-        multiply then sum over top_k dim; dtype mismatch (autocast
-        residual stream higher precision) handled by type promotion
-        merging residual, semantics unchanged. All paths out-of-place,
-        don't modify caller's tensors.
+        加权和以逐 slot 的 mul + addcmul 累加实现，
+        等价于广播乘后沿 top_k 维求和；dtype 不匹配
+        （autocast 残差流精度更高）时同一路径靠类型提升
+        合并残差，语义不变。所有路径均为 out-of-place，
+        不修改调用方传入的张量。
         """
         top_k = expert_outputs.size(-2)
         dim = expert_outputs.size(-1)
 
-        # top_k == 1: gating weight is selected expert's full softmax prob
-        # (Switch-style, see route comment), not identity 1.0; weighted
-        # sum reduces to per-row multiply-by-prob then add residual.
+        # top_k == 1 时门控权重是选中专家的完整 softmax 概率
+        # （Switch 风格，见 route 注释），不能当成恒等 1.0；
+        # 加权和退化为逐行乘概率后再加残差。
         if top_k == 1:
             weighted = expert_outputs.reshape(-1, dim)
             gate_weights = top_weights.reshape(-1, 1).to(weighted.dtype)
@@ -792,7 +786,8 @@ class SparseMoE(nn.Module):
             if residual is not None:
                 residual_flat = residual.reshape(-1, dim)
 
-                # Same dtype: "scale + residual add" stays out-of-place.
+                # dtype 一致时「缩放 + 残差相加」仍保持
+                # out-of-place：不修改调用方传入的张量。
                 if weighted.dtype == residual_flat.dtype:
                     if residual_scale != 1.0:
                         weighted = weighted.mul(residual_scale)
@@ -806,13 +801,13 @@ class SparseMoE(nn.Module):
 
             return weighted.view(out_shape)
 
-        # Expand weights to slot dim and convert dtype.
+        # 权重补出 slot 维并转换 dtype。
         gate_weights = top_weights.to(
             expert_outputs.dtype
         ).unsqueeze(-1)
 
-        # Keep expert_outputs / gate_weights out-of-place; unbind slot
-        # views equivalent to sequential select.
+        # 对 expert_outputs / gate_weights 保持 out-of-place；
+        # unbind 出的 slot 视图与逐次 select 等价。
         expert_slots = expert_outputs.unbind(-2)
         gate_slots = gate_weights.unbind(-2)
 
@@ -826,8 +821,8 @@ class SparseMoE(nn.Module):
         weighted_sum = weighted_sum.reshape(out_shape)
 
         if residual is not None:
-            # Same dtype: in-place accumulate; dtype mismatch (autocast):
-            # use add(alpha=) for "scale + residual add".
+            # dtype 一致时原地累加；dtype 不匹配（autocast）时
+            # 用 add(alpha=) 完成「缩放 + 残差相加」。
             if weighted_sum.dtype == residual.dtype:
                 if residual_scale != 1.0:
                     weighted_sum.mul_(residual_scale)
@@ -874,9 +869,9 @@ class TransformerBlock(nn.Module):
 
         self.norm_moe = RMSNorm(cfg.d_model)
 
-        # Dense baseline: single dense SwiGLU FFN replaces SparseMoE,
-        # rest of structure (attention, residual, norm) identical to MoE
-        # mode, isolating gains from "MoE + middle-layer loop" itself.
+        # dense 基线模式：用单个稠密 SwiGLU FFN 替代 SparseMoE，
+        # 其余结构（注意力、残差、归一化）与 MoE 模式完全一致，
+        # 用于隔离「MoE + 中间层循环」本身带来的收益。
         self.is_dense = cfg.mode == "dense"
 
         if self.is_dense:
@@ -897,15 +892,15 @@ class TransformerBlock(nn.Module):
         scale: Optional[float] = None,
         attn_mask: Optional[SegmentAttentionMask] = None,
     ) -> torch.Tensor:
-        # scale passed by LanguageModel per region: loop region uses
-        # loop_residual_scale (paper = residual_scale/r), outside uses
-        # residual_scale for historical behavior.
+        # scale 由 LanguageModel 按区域传入：循环区域内使用
+        # loop_residual_scale（paper 口径为 residual_scale/r），
+        # 区域外与历史行为一致使用 residual_scale。
         scale = self.residual_scale if scale is None else scale
         core = self.attn.core(self.norm_attn(x), attn_mask)
 
-        # Same dtype (non-autocast, e.g., CPU/fp32): use addmm for
-        # "project + scale + residual add"; autocast dtype mismatch
-        # falls back to regular project + residual.
+        # dtype 一致（非 autocast，如 CPU/fp32）时以 addmm
+        # 计算「投影 + 缩放 + 残差相加」；autocast 下 dtype
+        # 不匹配，改用普通投影加残差。
         if core.dtype == x.dtype:
             batch, length, dim = x.shape
             return torch.addmm(
@@ -916,7 +911,7 @@ class TransformerBlock(nn.Module):
                 alpha=scale,
             ).view(batch, length, dim)
 
-        # add(alpha=) does "scale + add".
+        # add(alpha=) 完成「缩放 + 相加」。
         return torch.add(
             x,
             F.linear(core, self.attn.out.weight),
@@ -930,8 +925,8 @@ class TransformerBlock(nn.Module):
         scale: Optional[float] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         scale = self.residual_scale if scale is None else scale
-        # Dense baseline: no routing, no aux loss; top_k ignored,
-        # keeps call signature consistent with MoE mode.
+        # dense 基线：无路由，无辅助损失；top_k 参数被忽略，
+        # 保持与 MoE 模式一致的调用签名。
         if self.is_dense:
             y = self.ffn(self.norm_moe(x))
             return (
@@ -982,16 +977,23 @@ class TransformerBlock(nn.Module):
         torch.Tensor,
     ]:
         """
-        B's first-round first block.
+        B 的第一轮第一个 Block。
 
-        Input:
+        输入:
             x: [batch, time, dim]
 
-        Output:
-            branches: [batch, k1, time, dim]
-            gates: [batch, time, k1]
-            indices: [batch, time, k1]
-            aux_loss: scalar
+        输出:
+            branches:
+                [batch, k1, time, dim]
+
+            gates:
+                [batch, time, k1]
+
+            indices:
+                [batch, time, k1]
+
+            aux_loss:
+                scalar
         """
         scale = self.residual_scale if scale is None else scale
         x = self.attention_step(x, scale, attn_mask)
@@ -1001,15 +1003,14 @@ class TransformerBlock(nn.Module):
             k1,
         )
 
-        # expert_outputs: [batch, time, k1, dim]
+        # expert_outputs:
+        # [batch, time, k1, dim]
         #
-        # Each branch retains full residual: x + scale * expert.
-        # gate pre-multiplied only for k1==1: single-branch final
-        # contraction is identity; without pre-multiply would lose
-        # Switch-style gating prob. k1>1: final cross-branch contraction
-        # already weights by same gates; pre-multiplying here would
-        # make first-round expert contrib p_i^2 * expert (gating applied
-        # twice).
+        # 每个分支保留完整残差：x + scale * expert。
+        # gate 只在这里为 k1==1 预乘：单分支最终收缩是恒等，
+        # 不预乘会丢掉 Switch 风格的门控概率。k1>1 时最终
+        # 跨分支收缩已经按同一组 gate 加权，这里再乘会让第一
+        # 轮专家贡献变成 p_i²·expert（门控被应用两次）。
         branch_experts = expert_outputs
         if int(k1) == 1:
             branch_experts = expert_outputs * gates.to(
@@ -1039,16 +1040,16 @@ class TransformerBlock(nn.Module):
         attn_mask: Optional[SegmentAttentionMask] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """
-        Local controls for A/local_base/local_base_k2.
+        A/local_base/local_base_k2 的局部对照。
 
-        Returns fixed tensor triple (x, aux1, aux2), matching
-        _BlockCheckpoint's "output is tensor tuple" convention.
+        返回值固定为张量三元组 (x, aux1, aux2)，与
+        _BlockCheckpoint 的「输出是张量元组」约定一致。
 
         second_round_width:
-            None  -- local_base's equal-expert-compute: second round
-                     width = min(n_experts, k1*k2);
-            explicit -- mechanism control local_base_k2 uses k2, only
-                     changes merge timing, not second-round width.
+            None  —— local_base 的等专家计算量口径：第二轮
+                     宽度取 min(n_experts, k1*k2)；
+            显式值 —— 机制对照 local_base_k2 取 k2，只改变
+                     合并时机，不把第二轮宽度一起改掉。
         """
         scale = self.residual_scale if scale is None else scale
         x = self.attention_step(x, scale, attn_mask)
@@ -1064,12 +1065,12 @@ class TransformerBlock(nn.Module):
             )
             x, aux1 = self.moe_step(x, k1, scale)
             x, aux2 = self.moe_step(x, matched_k2, scale)
-            # Second-round width is compute-aligned; aux loss scales ~linearly
-            # with routing width (see SparseMoE.route comment). Scale local_base's
-            # aux2 back to A/B's per-branch width k2, so balance_coef means
-            # same balancing strength in full-factorial ablation, not accidentally
-            # higher pressure on "immediate merge" arm. local_base_k2's second
-            # round already k2, no rescaling needed.
+            # 第二轮宽度是计算量对齐的产物；aux loss 约随
+            # 路由宽度线性增长（见 SparseMoE.route 注释）。
+            # 把 local_base 的 aux2 折算回 A/B 的单分支宽度
+            # k2，保证全因子消融中 balance_coef 代表同一均衡
+            # 强度，而不是让「立即合并」臂意外多受均衡压力。
+            # local_base_k2 的第二轮本来就是 k2，无需折算。
             if (
                 second_round_width is None
                 and matched_k2 != k2
@@ -1084,29 +1085,39 @@ class TransformerBlock(nn.Module):
             k1,
         )
 
-        # k1==1: final contraction is identity, must multiply first-round
-        # gating here (top_k=1 weight is selected prob, not 1); k1>1:
-        # final cross-branch contraction already weights by same gates,
-        # pre-multiplying here makes first-round expert contrib p_i^2 *
-        # expert (gating applied twice).
+        # k1==1 时最终收缩是恒等，必须在这里乘第一轮门控
+        # （top_k=1 时是选中概率，不是 1）；k1>1 时最终收缩
+        # 会按同一组 gate 加权，预乘会让第一轮专家贡献变成
+        # p_i²·expert（门控被应用两次）。
         if int(k1) == 1:
             expert_outputs = expert_outputs * gates.to(
                 expert_outputs.dtype
             ).unsqueeze(-1)
 
-        # Fold residual into expert_outputs: in-place when dtype matches
-        # x + scale * (gate*expert); dtype mismatch uses add(alpha=).
+        # 残差并入 expert_outputs：dtype 一致时原地完成
+        # x + scale * (gate*expert)；dtype 不匹配时用
+        # add(alpha=) 合并。
         if expert_outputs.dtype == x.dtype:
             if scale != 1.0:
-                expert_outputs.mul_(scale)
-            expert_outputs.add_(x.unsqueeze(-2))
+                expert_outputs.mul_(
+                    scale,
+                )
+            expert_outputs.add_(
+                x.unsqueeze(-2),
+            )
             branches = expert_outputs
         else:
-            branches = torch.add(x.unsqueeze(-2), expert_outputs, alpha=scale)
+            branches = torch.add(
+                x.unsqueeze(-2),
+                expert_outputs,
+                alpha=scale,
+            )
 
-        # branches: [batch, time, k1, dim]
-        # SparseMoE supports arbitrary leading dims, so each branch's tokens
-        # independently go through Router.
+        # branches:
+        # [batch, time, k1, dim]
+        #
+        # SparseMoE 支持任意前置维度，因此每个 branch
+        # 的 token 会独立经过 Router。
         expert_outputs2, gates2, _, aux2 = self.moe.unmerged(
             self.norm_moe(branches),
             k2,
@@ -1120,20 +1131,24 @@ class TransformerBlock(nn.Module):
             residual_scale=scale,
         )
 
-        # First-round gating weights applied after second round ends.
+        # 第一轮门控权重在第二轮结束后使用。
         if branches.size(-2) == 1:
-            # k1 == 1: branch already has full residual, first-round expert
-            # output already scaled by p1; can't multiply by p1 again (would
-            # scale residual).
+            # k1 == 1 时分支已包含完整残差，第一轮专家输出
+            # 已按 p1 缩放；不能再乘一次 p1（会缩放残差）。
             x = branches.squeeze(-2)
         else:
-            # Cross-branch gating-weighted sum: per-branch mul + addcmul,
-            # keep branches / gates out-of-place.
+            # 跨分支的门控加权和：逐分支 mul + addcmul 累加，
+            # 对 branches / gates 保持 out-of-place。
             weights = gates.to(branches.dtype).unsqueeze(-1)
 
-            x = branches.select(-2, 0).mul(weights.select(-2, 0))
+            x = branches.select(-2, 0).mul(
+                weights.select(-2, 0)
+            )
             for index in range(1, branches.size(-2)):
-                x.addcmul_(branches.select(-2, index), weights.select(-2, index))
+                x.addcmul_(
+                    branches.select(-2, index),
+                    weights.select(-2, index),
+                )
 
         return x, aux1, aux2
 
@@ -1163,14 +1178,14 @@ def _checkpoint_restore(packed):
 
 def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
     """
-    Snapshot current process autocast state (CUDA / CPU each).
+    记录当前进程的 autocast 状态（CUDA / CPU 各一份）。
 
-    _BlockCheckpoint forward may run under outer autocast context, but
-    backward recompute happens in loss.backward() (outside autocast).
-    Must re-enter autocast per forward's recorded state, else AMP training
-    with grad checkpoint recomputes in fp32 dtype path, gradients differ
-    from non-checkpoint training (torch.utils.checkpoint non-reentrant
-    likewise saves/restores autocast state).
+    _BlockCheckpoint 的前向可能在外层 autocast 上下文中执行，
+    而反向重算发生在 loss.backward()（autocast 上下文之外）。
+    必须按前向时记录的状态重入 autocast，否则 AMP 训练开启
+    grad checkpoint 后，重算图走了 fp32 的 dtype 路径，梯度与
+    不开启 checkpoint 的同一训练不同（torch.utils.checkpoint
+    的非重入实现同样保存并恢复 autocast 状态）。
     """
     states: List[Tuple[str, bool, torch.dtype, bool]] = []
 
@@ -1179,16 +1194,11 @@ def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
             available = torch.amp.is_autocast_available(device_type)
         except AttributeError:
             # 旧版 torch 没有 torch.amp.is_autocast_available。
-            # 使用独立变量名避免遮蔽 try 分支的 available，
-            # 防止 try 内部异常时 except 对 available 的意外覆盖。
-            fallback_available = (
+            available = (
                 device_type == "cpu" or torch.cuda.is_available()
             )
-            if not fallback_available:
-                continue
-        else:
-            if not available:
-                continue
+        if not available:
+            continue
 
         try:
             enabled = torch.is_autocast_enabled(device_type)
@@ -1209,17 +1219,12 @@ def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
                 else torch.get_autocast_gpu_dtype()
             )
 
-        try:
-            cache_enabled = torch.is_autocast_cache_enabled()
-        except AttributeError:
-            cache_enabled = False
-
         states.append(
             (
                 device_type,
                 enabled,
                 dtype,
-                cache_enabled,
+                torch.is_autocast_cache_enabled(),
             )
         )
 
@@ -1229,19 +1234,18 @@ def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
 
 class _BlockCheckpoint(torch.autograd.Function):
     """
-    Non-reentrant activation checkpointing for Block forward.
+    Block 前向的非重入 activation checkpointing。
 
-    Matches torch.utils.checkpoint(use_reentrant=False) semantics:
-    forward runs with grad enabled as-is -- grad-dependent ops (e.g.,
-    route's aux load-balancing loss) evaluate identically to direct
-    call -- but saved_tensors_hooks replaces all intermediate activations
-    with placeholders, so forward retains no activations for backward;
-    backward recomputes forward with same inputs/operator order and
-    backprops gradients to both inputs and recomputed graph's param
-    leaves.
+    与 torch.utils.checkpoint(use_reentrant=False) 语义一致：
+    前向在梯度开启下按原样执行——依赖梯度状态的算子（如
+    route 的辅助负载均衡损失）取值与直接调用完全一致——
+    但经 saved_tensors_hooks 把全部中间激活替换为占位符，
+    因此前向不保留任何反向所需的激活；反向用同一输入、
+    同一算子顺序重算前向，并把梯度同时回传给输入与重算图
+    中的参数叶子。
 
-    All Blocks have no dropout or stochastic ops; output fixed as tensor
-    tuple.
+    所有 Block 内都没有 dropout 等随机算子，输出固定为张量
+    元组。
     """
 
     @staticmethod
@@ -1253,12 +1257,11 @@ class _BlockCheckpoint(torch.autograd.Function):
             *(arg for arg in args if torch.is_tensor(arg))
         )
 
-        # autograd.Function.forward runs in no_grad by default; Block
-        # has grad-dependent ops (route's aux load-balancing loss returns
-        # zero per torch.is_grad_enabled()), so must explicitly enable
-        # grad, else forward values differ from recorded training loss
-        # and direct call (torch.utils.checkpoint(use_reentrant=False)
-        # same).
+        # autograd.Function.forward 默认在 no_grad 下执行；Block
+        # 内存在依赖梯度状态的算子（route 的辅助负载均衡损失
+        # 按 torch.is_grad_enabled() 分支返回零），必须显式开启
+        # 梯度，否则前向数值与被记录的训练损失和直接调用不一致
+        #（torch.utils.checkpoint(use_reentrant=False) 同样如此）。
         with torch.enable_grad(), (
             torch.autograd.graph.saved_tensors_hooks(
                 _checkpoint_discard,
@@ -1270,9 +1273,8 @@ class _BlockCheckpoint(torch.autograd.Function):
         if not isinstance(outputs, tuple):
             outputs = (outputs,)
 
-        # Detach from forward graph, keep values only; requires_grad set
-        # by autograd per inputs; gradients entirely from this node's
-        # backward recompute.
+        # 与前向图脱钩后只保留数值；requires_grad 由 autograd
+        # 依据输入设置，梯度完全来自反向的本节点重算。
         return tuple(
             output.detach()
             if torch.is_tensor(output)
@@ -1287,8 +1289,8 @@ class _BlockCheckpoint(torch.autograd.Function):
         grad_flags: List[bool] = []
         inputs: List[torch.Tensor] = []
 
-        # Grad-requiring inputs rebuilt as new leaves; other params passed
-        # through; recompute path matches direct call bit-for-bit.
+        # 需要梯度的输入张量重建成新的叶子，其余参数原样传入；
+        # 重算路径与直接调用逐位一致。
         for arg in ctx.args:
             if not torch.is_tensor(arg):
                 rebuilt.append(arg)
@@ -1306,9 +1308,9 @@ class _BlockCheckpoint(torch.autograd.Function):
 
         with contextlib.ExitStack() as stack:
             stack.enter_context(torch.enable_grad())
-            # Restore forward's autocast state: AMP recompute's dtype
-            # path must match forward for gradients to match non-checkpoint
-            # training.
+            # 恢复前向时的 autocast 状态：AMP 下重算图的 dtype
+            # 路径必须与前向一致，梯度才与不开启 checkpoint 的
+            # 同一训练相同。
             for (
                 device_type,
                 enabled,
@@ -1325,15 +1327,15 @@ class _BlockCheckpoint(torch.autograd.Function):
                 )
             recomputed = ctx.fn(*rebuilt)
 
-        # Backward outside autocast context: matches direct call path
-        # (training loop's loss.backward() runs outside autocast), and
-        # matches torch.utils.checkpoint non-reentrant -- recompute in
-        # autocast, recompute graph's backward outside autocast.
+        # 反传放在 autocast 上下文之外：与直接调用路径一致
+        # （训练循环的 loss.backward() 就在 autocast 之外执行），
+        # 也与 torch.utils.checkpoint 的非重入实现一致——重算在
+        # autocast 内、重算图的反向在 autocast 外。
         if not isinstance(recomputed, tuple):
             recomputed = (recomputed,)
 
-        # Only backprop outputs that need grad AND received upstream grad;
-        # other outputs (e.g., integer index tensors) have no grad term.
+        # 只对「需要梯度且收到了上游梯度」的输出反传；其余
+        # 输出（如整数下标张量）没有梯度项。
         pairs = [
             (output, grad)
             for output, grad in zip(recomputed, grad_outputs)
@@ -1359,7 +1361,7 @@ class _BlockCheckpoint(torch.autograd.Function):
 
 
 def _tensor_content_sha256(tensor: torch.Tensor) -> str:
-    """Stable sha256 of tensor content (convert to CPU fp32 contiguous first)."""
+    """张量内容的稳定 sha256（先转 CPU fp32 连续布局）。"""
     array = (
         tensor.detach()
         .to(device="cpu", dtype=torch.float32)

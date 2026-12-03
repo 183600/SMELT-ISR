@@ -82,17 +82,6 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
 `--steps 196075`、`--seq-len 4096`、`--document-masks`，并在六个分支点
 保存 `step_<N>.pt`。论文未披露的学习率/warmup/weight decay 仍取命令行
 或仓库默认值；如需与论文口径保持一致，必须在预注册中显式固定。
-每个分支点的模型快照会保存为 `step_<N>.pt`，便于后续分支实验
-`--resume` 续跑（按 3.1 节的 10B token cosine-decay 续跑）。
-
-### 3.2 从分支点做 cosine-decay 分支
-
-```bash
-python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95_branch10k \
-  --resume runs/paper_smelt_200m_s95/step_10000.pt \
-  --wsd-stable-steps 10000 --steps 19607+9537 \
-  --hypothesis "从分支点 10k 续跑" --rq RQ1
-```
 
 ### 3.2 从分支点做 cosine-decay 分支
 

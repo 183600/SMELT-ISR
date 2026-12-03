@@ -1,9 +1,9 @@
 from __future__ import annotations
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
 
-from typing import Dict, List, Optional
-
-import torch
-import torch.nn.functional as F
 
 
 # ============================================================
@@ -69,7 +69,7 @@ def evaluate(
     不会只给 loss 不确定性而让分类结论裸奔。
 
     compute_auc=True 时（最终/测试评估）额外计算
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+    # TODO: Report confidence intervals or std alongside point estimates
     one-vs-rest 的 ``{split}_pr_auc_macro`` 与
     ``{split}_roc_auc_macro``，只纳入 support 达到
     _AUC_MIN_SUPPORT 的类；极度不平衡时优先看 PR-AUC，
@@ -96,14 +96,13 @@ def evaluate(
     不确定性。没有群组边界时不写入，不伪造文档簇。
     """
     was_training = model.training
-    with torch.no_grad():
-        model.eval()
-        # (torch.no_grad() applied via @torch.inference_mode() decorator on this function)
+    model.eval()
+    # (torch.no_grad() applied via @torch.inference_mode() decorator on this function)
 
-        probe_attached = False
-        if routing_probe is not None:
-            routing_probe.attach(_unwrap_model(model))
-            probe_attached = True
+    probe_attached = False
+    if routing_probe is not None:
+        routing_probe.attach(_unwrap_model(model))
+        probe_attached = True
 
     use_amp = (
         amp_dtype is not None
@@ -173,17 +172,17 @@ def evaluate(
             group_count = int(group_ids_all.max().item()) + 1
             if group_count > 0:
                 group_tokens_acc = torch.zeros(
-                # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                # TODO: Report confidence intervals or std alongside point estimates
                     group_count,
                     dtype=torch.float64,
                 )
                 group_loss_acc = torch.zeros(
-                # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                # TODO: Report confidence intervals or std alongside point estimates
                     group_count,
                     dtype=torch.float64,
                 )
                 group_correct_acc = torch.zeros(
-                # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                # TODO: Report confidence intervals or std alongside point estimates
                     group_count,
                     dtype=torch.float64,
                 )
@@ -333,11 +332,11 @@ def evaluate(
                         # 群组统计，避免把部分批次伪装成完整评估。
                         group_ids_all = None
                         group_tokens_acc = None
-                        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                        # TODO: Report confidence intervals or std alongside point estimates
                         group_loss_acc = None
-                        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                        # TODO: Report confidence intervals or std alongside point estimates
                         group_correct_acc = None
-                        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                        # TODO: Report confidence intervals or std alongside point estimates
                     else:
                         if group_tokens_acc is None:
                             raise RuntimeError("group_tokens_acc 未初始化")
@@ -576,7 +575,7 @@ def evaluate(
 
     class_weighted_loss = float(
         class_loss_sums.sum().item()
-        / class_counts.sum().clamp_min(1).item()
+        / class_counts.sum().item()
     )
     metrics[f"{split}_loss_weighted_consistency_abs"] = abs(
         loss - class_weighted_loss
@@ -803,7 +802,7 @@ def compute_reference_baselines(
     precision/recall 与多数类参考 accuracy，以及 AUC 类
     指标的常数预测器水平（PR-AUC 随机水平 = 纳入类平均
     prevalence，ROC-AUC = 0.5），随 config.json /
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+    # TODO: Report confidence intervals or std alongside point estimates
     metrics.jsonl 存档。训练曲线诊断把「是否学到东西」的
     欠拟合参照从 uniform 换成更强的 unigram，避免只战胜
     稻草人。

@@ -1,5 +1,10 @@
 from __future__ import annotations
-import numpy as np
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
+
+
 
 def _cost_comparison(
     cell_a: Dict[str, object],
@@ -78,7 +83,7 @@ def _cost_comparison(
                 and math.isfinite(relative_variance)
                 and relative_variance >= 0.0
             ):
-                relative_se = math.sqrt(max(0.0, relative_variance))
+                relative_se = math.sqrt(relative_variance)
                 # Welch-Satterthwaite 自由度：用相对项计算，
                 # 避免对方差本身再平方而溢出。
                 scale_term = max(term_a, term_b)
@@ -217,6 +222,8 @@ def _cost_comparison(
         },
         cost_verdict,
     )
+
+
 
 def _apply_multiple_comparison_correction(
     contrasts: List[Dict[str, object]],
@@ -450,282 +457,7 @@ def _apply_multiple_comparison_correction(
     # 让「校正后仍不含 0」有一个与家族规模一致的区间口径。
     _attach_family_adjusted_intervals(eligible)
 
-def _cross_metric_consistency_analysis(
-    contrasts: List[Dict[str, object]],
-    metric: str,
-    aggregates: Optional[List[Dict[str, object]]] = None,
-) -> List[Dict[str, object]]:
-    """对每个对比补上跨指标一致性判定与综合秩效应量。
 
-    单因子对比只在判定指标上做检验，因此「换指标结论是否翻转」
-    必须另算：这里对构成该对比的两个实验单元，在所有可用的最终
-    评估点指标上重算效应（见 ``_cross_metric_effect_profile``），
-    再合成一致性与族级综合秩效应量（见
-    ``_cross_metric_consistency_report``）。
-
-    ``aggregates`` 提供实验单元的逐指标样本；缺单元时只保留
-    「不可用」标记，不伪造一致性结论。
-    """
-    cells_by_label: Dict[str, Dict[str, object]] = {}
-    if isinstance(aggregates, list):
-        for aggregate in aggregates:
-            if not isinstance(aggregate, dict):
-                continue
-            label = aggregate.get("label")
-            if label is None:
-                continue
-            cells_by_label[str(label)] = aggregate
-
-    for contrast in contrasts:
-        if not isinstance(contrast, dict):
-            continue
-        if contrast.get("confounded"):
-            continue
-        cell_a = cells_by_label.get(str(contrast.get("baseline")))
-        cell_b = cells_by_label.get(str(contrast.get("variant")))
-        if cell_a is None or cell_b is None:
-            # 没拿到实验单元就无法核对跨指标一致性：记「待定」而
-            # 不是默认「一致」——默认一致会把「没检查」说成「检查
-            # 过且一致」。
-            contrast["cross_metric_consistent"] = None
-            contrast["cross_metric_divergent"] = False
-            contrast["significant_metrics"] = []
-            contrast["metric_directions"] = {}
-            contrast["cross_metric_summary"] = {
-                "available": False,
-                "reason": "missing_cell_aggregates",
-                "marker": None,
-            }
-            continue
-        profile = _cross_metric_effect_profile(cell_a, cell_b)
-        report = _cross_metric_consistency_report(profile)
-        contrast["cross_metric"] = profile
-        contrast["cross_metric_consistent"] = report[
-            "cross_metric_consistent"
-        ]
-        contrast["cross_metric_divergent"] = report[
-            "cross_metric_divergent"
-        ]
-        contrast["significant_metrics"] = report[
-            "significant_metrics"
-        ]
-        contrast["metric_directions"] = report["metric_directions"]
-        contrast["cross_metric_summary"] = {
-            "available": report["available"],
-            "family_directions": report["family_directions"],
-            "divergent_families": report["divergent_families"],
-            "composite_cliffs_delta": report[
-                "composite_cliffs_delta"
-            ],
-            "composite_cliffs_delta_iqr": report[
-                "composite_cliffs_delta_iqr"
-            ],
-            "composite_n_families": report["composite_n_families"],
-            "marker": report["marker"],
-        }
-    return contrasts
-
-
-def _routing_specialization_fdr(
-    rows: List[Dict[str, object]],
-    group_keys: Sequence[str],
-    alpha: float = 0.05,
-) -> Dict[str, object]:
-    """路由专家分离的 BH-FDR 校正与跨种子一致性汇总。
-
-    每个运行的 ``expert_drop`` 干预给出 E 个专家的 Δloss 与配对
-    bootstrap 95% 区间。「某专家被屏蔽后损失显著上升」是 E 个
-    并行假设：逐个看区间、不做多重比较校正，就把「最重与最轻
-    专家的区间分离」当成了专门化证据（分离只是相对排序，不是
-    任何一个专家确实重要的确证）。
-
-    校正口径：
-
-    1. **运行内**做 Benjamini-Hochberg FDR（族 = 该运行的 E 个
-       专家），给出每个专家的校正后 p 值；
-    2. **实验单元内**按种子汇总：某专家被判为专门化需要在过半
-       有数据的运行中都通过 FDR 校正（跨种子一致支持）。
-
-    p 值来源：干预记录只保存了逐专家的配对 bootstrap 95% 区间，
-    没有保存原始重采样分布。区间 → p 值用正态近似
-    （se ≈ (high-low)/(2·1.96)，单侧 p = 1-Φ(Δ/se)，检验
-    「屏蔽该专家不损失」），并在结果里显式声明这是近似口径；
-    区间不可用时该专家的 p 值记为 1（不当作有证据）。
-    """
-    per_run: List[Dict[str, object]] = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        interventions = row.get("routing_interventions")
-        if not isinstance(interventions, dict):
-            continue
-        drop = _as_dict(
-            _as_dict(interventions.get("interventions")).get(
-                "expert_drop"
-            )
-        )
-        per_expert = drop.get("per_expert")
-        if not isinstance(per_expert, dict) or not per_expert:
-            continue
-        expert_ids: List[str] = []
-        p_values: List[float] = []
-        details: Dict[str, Dict[str, object]] = {}
-        for expert_id in sorted(per_expert, key=lambda key: str(key)):
-            entry = per_expert.get(expert_id)
-            if not isinstance(entry, dict):
-                continue
-            delta = _finite_float(entry.get("loss_delta"))
-            interval = _as_dict(entry.get("loss_delta_ci95"))
-            low = _finite_float(interval.get("low"))
-            high = _finite_float(interval.get("high"))
-            p_value = 1.0
-            method = "ci_unavailable"
-            if delta is not None and low is not None and high is not None:
-                if low > 0.0 and high > low:
-                    standard_error = (high - low) / (2.0 * 1.959963984540054)
-                    if standard_error > 0.0:
-                        z_score = delta / standard_error
-                        p_value = max(
-                            0.0,
-                            min(1.0, 1.0 - _normal_cdf(z_score)),
-                        )
-                        method = "normal_approx_from_bootstrap_ci"
-                    else:
-                        method = "degenerate_ci"
-                else:
-                    method = "ci_includes_zero"
-            expert_ids.append(str(expert_id))
-            p_values.append(float(p_value))
-            details[str(expert_id)] = {
-                "loss_delta": delta,
-                "ci95_low": low,
-                "ci95_high": high,
-                "p_value_one_sided": float(p_value),
-                "p_value_method": method,
-            }
-        if not expert_ids:
-            continue
-        adjusted, rejected = _benjamini_hochberg_fdr(
-            p_values, alpha=alpha
-        )
-        significant_experts: List[str] = []
-        for index, expert_id in enumerate(expert_ids):
-            details[expert_id]["p_value_bh"] = adjusted[index]
-            details[expert_id]["fdr_significant"] = bool(
-                rejected[index]
-            )
-            if rejected[index]:
-                significant_experts.append(expert_id)
-        per_run.append({
-            "run": str(row.get("run")),
-            "mode": row.get("mode"),
-            "seed": row.get("seed"),
-            "cell": _routing_cell_label(row, group_keys),
-            "n_experts": len(expert_ids),
-            "experts": details,
-            "n_fdr_significant": len(significant_experts),
-            "fdr_significant_experts": significant_experts,
-            "specialization_evidence_raw": drop.get(
-                "specialization_evidence"
-            ),
-        })
-
-    cells: Dict[str, Dict[str, object]] = {}
-    for entry in per_run:
-        label = str(entry["cell"])
-        cell = cells.setdefault(label, {
-            "cell": label,
-            "n_runs": 0,
-            "n_experts": int(entry["n_experts"]),
-            "experts": {},
-        })
-        cell["n_runs"] = int(cell["n_runs"]) + 1
-        experts = cell["experts"]
-        for expert_id, detail in entry["experts"].items():
-            row = experts.setdefault(expert_id, {
-                "expert": expert_id,
-                "n_runs": 0,
-                "n_fdr_significant": 0,
-                "loss_deltas": [],
-            })
-            row["n_runs"] = int(row["n_runs"]) + 1
-            if detail.get("fdr_significant"):
-                row["n_fdr_significant"] = (
-                    int(row["n_fdr_significant"]) + 1
-                )
-            delta = detail.get("loss_delta")
-            if _finite_float(delta) is not None:
-                row["loss_deltas"].append(float(delta))
-
-    cell_summaries: List[Dict[str, object]] = []
-    for label in sorted(cells):
-        cell = cells[label]
-        consensus: List[str] = []
-        expert_rows: List[Dict[str, object]] = []
-        for expert_id in sorted(cell["experts"], key=lambda key: str(key)):
-            row = cell["experts"][expert_id]
-            n_runs = int(row["n_runs"])
-            n_significant = int(row["n_fdr_significant"])
-            deltas = row["loss_deltas"]
-            share = (
-                float(n_significant) / float(n_runs)
-                if n_runs > 0
-                else None
-            )
-            is_consensus = bool(
-                n_runs >= 2 and n_significant * 2 > n_runs
-            )
-            if is_consensus:
-                consensus.append(expert_id)
-            expert_rows.append({
-                "expert": expert_id,
-                "n_runs": n_runs,
-                "n_fdr_significant": n_significant,
-                "fdr_significant_share": share,
-                "mean_loss_delta": (
-                    float(sum(deltas) / len(deltas)) if deltas else None
-                ),
-                "consensus_specialized": is_consensus,
-            })
-        cell_summaries.append({
-            "cell": label,
-            "n_runs": int(cell["n_runs"]),
-            "n_experts": int(cell["n_experts"]),
-            "experts": expert_rows,
-            "n_consensus_specialized_experts": len(consensus),
-            "consensus_specialized_experts": consensus,
-        })
-
-    return {
-        "schema": "smelt-isr/routing-specialization-fdr/v1",
-        "available": bool(per_run),
-        "alpha": float(alpha),
-        "method": "bh_within_run_then_seed_consensus",
-        "p_value_source": "normal_approx_from_paired_bootstrap_ci",
-        "n_runs": len(per_run),
-        "cells": cell_summaries,
-        "per_run": per_run,
-        "note": (
-            "运行内对 E 个专家做 BH-FDR；实验单元内按种子一致性"
-            "汇总（过半运行通过校正）。p 值由配对 bootstrap 95% "
-            "区间按正态近似换算（单侧），不是原始重采样分布的"
-            "精确 p 值；区间不可用时按 p=1 处理，不当作有证据"
-        ),
-    }
-
-
-def _routing_cell_label(
-    row: Dict[str, object],
-    group_keys: Sequence[str],
-) -> str:
-    """按与 ``aggregate_runs`` 相同的口径生成实验单元标签。"""
-    if not group_keys:
-        return "(全部运行)"
-    values = []
-    for key in group_keys:
-        value = _row_factor_value(row, key)
-        values.append(f"{key}={_format_factor_value(value)}")
-    return ", ".join(values)
 
 def _controlled_confound_keys_for_cells(
     cell_a: Dict[str, object],
@@ -815,6 +547,8 @@ def _controlled_confound_keys_for_cells(
         if confounded and key not in confound_keys:
             confound_keys.append(key)
     return confound_keys
+
+
 
 def factor_contrasts(
     aggregates: List[Dict[str, object]],
@@ -942,7 +676,7 @@ def factor_contrasts(
                     std_a * std_a + std_b * std_b
                 ) / 2.0
                 if math.isfinite(pooled_squared):
-                    pooled_std = math.sqrt(max(0.0, pooled_squared))
+                    pooled_std = math.sqrt(pooled_squared)
 
             noise_ratio = None
             if delta is not None and pooled_std:
@@ -1076,26 +810,26 @@ def factor_contrasts(
                 # 家族、不改变 significant 判定；与 t 结论不一致
                 # 时由展示层提示。
                 "wilcoxon_p_value": test.get(
-
+                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                     "wilcoxon_p_value"
-    
+                    # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 ),
                 "wilcoxon_method": test.get("wilcoxon_method"),
-
+                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "wilcoxon_rank_biserial": test.get(
-
+                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                     "wilcoxon_rank_biserial"
-    
+                    # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 ),
                 "wilcoxon_min_attainable_p": test.get(
-
+                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                     "wilcoxon_min_attainable_p"
-    
+                    # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 ),
                 "wilcoxon_can_reach_significance": test.get(
-
+                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                     "wilcoxon_can_reach_significance"
-    
+                    # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 ),
                 # Welch（非配对）口径的秩效应量与方差齐性诊断：
                 # 合并标准差在两臂方差悬殊时的解读前提必须显式。
@@ -1189,11 +923,10 @@ def factor_contrasts(
     # 家族的显著性判定必须在全部对比都生成后统一校正，
     # 否则先创建的对比不知道家族里还有多少检验。
     _apply_multiple_comparison_correction(contrasts)
-    contrasts = _cross_metric_consistency_analysis(
-        contrasts, metric, aggregates
-    )
 
     return contrasts
+
+
 
 def _cell_seed_values(
     cell: Dict[str, object],
@@ -1258,6 +991,8 @@ def _cell_seed_values(
             continue
         mapping[_stable_factor_key(seed)] = (seed, value)
     return mapping, complete, duplicate_seeds
+
+
 
 def _paired_linear_effect(
     cells: Dict[str, Dict[str, object]],
@@ -1354,6 +1089,7 @@ def _paired_linear_effect(
         # 只看 t 检验会把假设前提藏起来。
         diagnostics = _paired_difference_diagnostics(effect_values)
         wilcoxon = _wilcoxon_signed_rank_test(effect_values)
+        # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
         stability = _leave_one_out_effect_stability(
             effect_values
         )
@@ -1422,14 +1158,19 @@ def _paired_linear_effect(
             ),
             "paired_diagnostics": diagnostics,
             "wilcoxon_p_value": wilcoxon.get("p_value"),
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             "wilcoxon_method": wilcoxon.get("method"),
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             "wilcoxon_rank_biserial": wilcoxon.get(
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "rank_biserial"
             ),
             "wilcoxon_min_attainable_p": wilcoxon.get(
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "min_attainable_p"
             ),
             "wilcoxon_can_reach_significance": wilcoxon.get(
+            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "can_reach_significance"
             ),
             "se": result.get("se"),

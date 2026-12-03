@@ -40,10 +40,9 @@ SMELT-ISR 基于 SMELT（中间层循环两次的稀疏 MoE Transformer）架构
   合并，第二轮宽度仍为 `k2`，与 A 的单分支第二轮一致。
 - `local_base`：**等专家计算量**性能对照。立即合并，第二轮宽度取
   `min(n_experts, k1*k2)`；`k1*k2 > n_experts` 时受专家上限截断。
-- `B_early`：B 的 **等计算量合并位置对照**。分支数、Attention/MoE
-  执行次数与 B 完全相同，只在第一轮结束后提前跨分支合并，
-  再复制回 `k1` 个分支继续第二轮。它回答「合并位置」而不是
-  「多算/多轨迹」，是验证 B 优势来源的关键对照。
+- `B_early`：B 的**等计算量合并位置对照**。分支数、Attention/MoE
+  执行次数与 B 完全相同，只在第一轮结束后提前跨分支合并，再复制回
+  `k1` 个分支继续第二轮。它回答「合并位置」而不是「多算/多轨迹」。
 
 ## 关键配置
 
@@ -66,8 +65,7 @@ SMELT-ISR 基于 SMELT（中间层循环两次的稀疏 MoE Transformer）架构
   只用 `residual_scale`；`global` 保留历史行为（内外统一）。该口径
   进入 `comparison_protocol`，跨模式对比必须一致。`paper_fidelity`
   会核对 1/r、top-8、GQA、4096 上下文等论文配置，偏离时明确标记为
-  SMELT 风格简化模型。旧运行与 `global` 运行可通过
-  `comparison_protocol` 字段区分。
+  SMELT 风格简化模型。
 
 ## 数据协议（防止数据泄露）
 

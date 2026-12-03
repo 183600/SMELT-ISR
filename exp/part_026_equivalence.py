@@ -43,7 +43,7 @@ def _noncentral_t_cdf(
         # T'=0 当且仅当 Z+δ<=0，与 V 无关；直接由正态 CDF 给出，
         # 避免低自由度截断积分少算 chi 尾部概率。
         return _normal_cdf(-noncentrality)
-    shift_scale = abs(value) / math.sqrt(max(0.0, df))
+    shift_scale = abs(value) / math.sqrt(df)
     if df < 3.0 and (
         (value > 0.0) == (noncentrality > 0.0)
     ) and shift_scale >= 0.05 and abs(noncentrality) >= 50.0:
@@ -59,7 +59,7 @@ def _noncentral_t_cdf(
             noncentrality,
         )
 
-    scale = 1.0 / math.sqrt(max(0.0, df))
+    scale = 1.0 / math.sqrt(df)
     if df < 3.0 and value > 0.0 and noncentrality > 0.0:
         # 正态尾在 u 轴的转折位置约为
         # a*δ/(1+a²)（a=value/√df）。df<3 时默认 u 上界只有
@@ -161,23 +161,19 @@ def _tost_test(
     if cdf_upper is None:
         return {}
 
-    # Upper test: H0: θ ≥ +margin; p_upper = P(T ≤ t_upper) = CDF(t_upper).
     p_upper = cdf_upper
-    # Lower test: H0: θ ≤ −margin; p_lower = P(T ≥ t_lower) = 1 − CDF(t_lower).
-    # _two_sided_t_p_value(t, df) returns P(|T| >= |t|).
-    # For t_lower >= 0: P(T >= t_lower) = two_sided / 2.
-    # For t_lower < 0: P(T >= t_lower) = 1 - CDF(t_lower) = 1 - two_sided / 2.
-    two_sided = _two_sided_t_p_value(t_lower, df_value)
-    if two_sided is None:
+    if t_lower >= 0.0:
+        two_sided_lower = _two_sided_t_p_value(
+            t_lower, df_value
+        )
+        if two_sided_lower is None:
+            return {}
+        p_lower = two_sided_lower / 2.0
+    else:
         cdf_lower = _t_cdf(t_lower, df_value)
         if cdf_lower is None:
             return {}
         p_lower = 1.0 - cdf_lower
-    else:
-        if t_lower >= 0.0:
-            p_lower = two_sided / 2.0
-        else:
-            p_lower = 1.0 - two_sided / 2.0
     return {
         "tost_p_lower": p_lower,
         "tost_p_upper": p_upper,
@@ -212,8 +208,8 @@ def _tost_power_normal_mix(
     # u=sqrt(V) 的 chi 节点上积分条件正态区间概率：
     #   P(|T'|≤U) = E_u[Φ(U·u/√df - δ) - Φ(-U·u/√df - δ)]，
     # 被积函数对 u 平滑，节点权重已按 chi 密度归一。
-    if upper < math.sqrt(max(0.0, df_value)):
-        a = upper / math.sqrt(max(0.0, df_value))
+    if upper < math.sqrt(df_value):
+        a = upper / math.sqrt(df_value)
         u_values, weighted = _t_power_nodes(df_value)
         total = 0.0
         for u, weight in zip(u_values, weighted):
@@ -400,7 +396,7 @@ def _seeds_for_tost(
     if sd_value <= 0.0:
         return _MIN_SEEDS_FOR_STATS
 
-    sd_contrast = sd_value * math.sqrt(max(0.0, factor))
+    sd_contrast = sd_value * math.sqrt(factor)
     for n in range(_MIN_SEEDS_FOR_STATS, max_seeds + 1):
         se = sd_contrast / math.sqrt(float(n))
         power = _tost_power(
@@ -594,7 +590,7 @@ def _paired_effect_size(
         1.0 / float(n_pairs) + dz * dz / (2.0 * float(n_pairs))
     )
     if math.isfinite(variance_dz) and variance_dz >= 0.0:
-        se_dz = math.sqrt(max(0.0, variance_dz))
+        se_dz = math.sqrt(variance_dz)
         low = dz - z_critical * se_dz
         high = dz + z_critical * se_dz
         if math.isfinite(low) and math.isfinite(high):
@@ -645,7 +641,7 @@ def _observed_seed_sd(
         and not isinstance(n_pairs, bool)
         and n_pairs >= _MIN_SEEDS_FOR_STATS
     ):
-        return se_value * math.sqrt(max(0.0, n_pairs))
+        return se_value * math.sqrt(n_pairs)
     if (
         isinstance(n_baseline, int)
         and not isinstance(n_baseline, bool)

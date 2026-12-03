@@ -252,7 +252,7 @@ def _contrast_power_entry(
     不显著」读成「等价」。
     """
     factor = _CONTRAST_VARIANCE_FACTORS[contrast]
-    sd_contrast = sd * math.sqrt(max(0.0, factor))
+    sd_contrast = sd * math.sqrt(factor)
     if alpha_adjusted > 0.0:
         required_t = _seeds_to_detect(
             float(min_effect),

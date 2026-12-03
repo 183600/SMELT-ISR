@@ -1,16 +1,5 @@
 from __future__ import annotations
 
-from exp.analysis import (
-    analysis_plan_coverage,
-    apply_blind_analysis,
-    format_coverage_summary,
-    format_negative_controls_summary,
-    format_sequential_summary,
-    run_negative_controls,
-    run_sequential_analysis,
-    unblind_and_record,
-)
-
 def _MAIN_part_000():
     global parser, shift_flag, shift_label
     parser = argparse.ArgumentParser(description='SMELT-ISR 训练入口')
@@ -38,7 +27,6 @@ def _MAIN_part_000():
     parser.add_argument('--val-fraction', type=float, default=0.05, help='按时间顺序划给验证集的尾部比例（默认 0.05）；划分不随机打乱')
     parser.add_argument('--test-fraction', type=float, default=0.05, help='按时间顺序划给测试集的尾部比例（默认 0.05）；测试集训练期间尘封，仅在 --evaluate-test 时评估一次')
     parser.add_argument('--entity-manifest', type=str, default=None, metavar='FILE', help='显式实体清单（JSON 数组，按群组序号给 entity_id）：审计同一用户/作者/文档是否跨 split。--group-separator 只保证连续片段完整，不能识别非相邻片段的同一实体')
-    parser.add_argument('--domain-manifest', type=str, default=None, metavar='FILE', help='领域清单（JSONL，每行 {"group_id": i, "domain": "..."}，按语料群组序号给每个群组标注领域）：--subpopulation-shift-audit 用它做按领域分层的子群体偏移审计；清单 SHA-256 写入数据卡 provenance，群组数与语料群组数不一致时分层审计降级为不可用')
     parser.add_argument('--allow-entity-overlap', action='store_true', help='显式允许实体跨 split（默认拒绝训练/拒绝解封）：跨 split 实体是群组级泄露，豁免会写入配置')
     parser.add_argument('--split-policy', type=str, default='contiguous', choices=('contiguous', 'chronological'), help='切分口径：contiguous（默认）只是按文件顺序做连续前缀切分，除非语料确实按时间排序，否则不构成时间切分；chronological 需要 --time-order-manifest 证明文件顺序与时间戳单调一致。文档/来源分层或来源外推切分仍需显式群组/来源清单')
     parser.add_argument('--time-order-manifest', type=str, default=None, metavar='FILE', help='时间顺序清单（JSONL 或每行一个 ISO-8601 时间戳，按语料文件顺序）。仅 --split-policy chronological 时必填；时间戳非单调时拒绝启动')
@@ -54,18 +42,6 @@ def _MAIN_part_000():
     parser.add_argument('--near-duplicate-audit', action='store_true', help='只读近重复审计（需要 --group-separator）：不删除任何数据。data_audit.near_duplicates 报告与 val（解封时含 test）或更早 train 近似的训练群组；data_audit.evaluation_near_duplicates 另报告 val/test 内部与 val↔test 的近重复评估群组、独立簇数与有效群组数，用于判断 bootstrap/选型的有效样本是否被近重复内容虚增。两处都给出最佳匹配位置、Jaccard 值与哈希/草图口径。用于先看清重复程度再决定是否启用 --drop-train-near-duplicate-groups')
     parser.add_argument('--near-duplicate-threshold', type=float, default=_NEAR_DUP_DEFAULT_THRESHOLD, metavar='JACCARD', help=f'近重复判定的 Jaccard 阈值（0, 1]，默认 {_NEAR_DUP_DEFAULT_THRESHOLD}；相似度按完整 shingle 集合精确复核，草图只用于候选生成。阈值决定删除比例，必须与清洗开关一起写入预注册')
     parser.add_argument('--near-duplicate-shingle-bytes', type=int, default=_NEAR_DUP_DEFAULT_SHINGLE_BYTES, metavar='BYTES', help=f'近重复相似度的字节 shingle 长度，默认 {_NEAR_DUP_DEFAULT_SHINGLE_BYTES}；越短越敏感于局部改写、候选越多，越长越接近整段复制检测。允许 1..{_NEAR_DUP_MAX_SHINGLE_BYTES}')
-    parser.add_argument('--data-methodology-audit', action='store_true', help='数据处理方法论审计（只读，默认关闭）：启用廉价的只读诊断段——train 内部 K 块漂移扫描（默认 8 块）、群组长度分布诊断、近重复阈值敏感性披露与包含度审计（需 --group-separator；默认只对照 val，--evaluate-test 解封时含 test），并把已解析的时间清单与语料群组数交叉核对。全部证据只进 data_audit 对应段与 warnings，不改变任何硬门/清洗行为。零假设标定计算较重，需另显式 --shift-null-permutations')
-    parser.add_argument('--shift-null-permutations', type=int, default=None, metavar='B', help='分布偏移零假设标定的重分次数（0 或不传 = 关闭）：把 train/val(/test) 观测混合后随机重分 B 次，给出语料特异的 JS 零分布与 p 值，与固定阈值互为补充。上限 512（p 值分辨率 1/(B+1)）；大语料混合池超上限时按固定种子下采样并披露')
-    parser.add_argument('--shift-null-seed', type=int, default=20261129, metavar='SEED', help='零假设标定的置换种子（默认 20261129）：每个配对×统计量用 sha256 派生的确定性子种子，同输入永远得到同一零分布')
-    parser.add_argument('--train-drift-blocks', type=int, default=None, metavar='K', help='train 内部漂移扫描的等分块数（0 = 显式关闭）：默认关闭；--data-methodology-audit 时默认 8。有效训练内容按字节等分为 K 块做两两字节 JS，检测不跨 split 边界的内部非平稳；允许 0 或 2..64')
-    parser.add_argument('--group-length-diagnostics', action='store_true', help='群组长度分布诊断（只读）：每 split 的长度分位数、max/median 不均衡比与前 10%% 字节占比；等字节切分/分块清洗/群组 bootstrap 都隐含「群组长度不极端失衡」，该段把假设变成可见证据')
-    parser.add_argument('--near-dup-threshold-sensitivity', action='store_true', help='近重复阈值敏感性披露（只读，需 --group-separator）：基于候选对的精确 Jaccard 报告阈值附近近失带与翻转表；预注册冻结的阈值若近失带非空，结论应披露「换一个同样合理的阈值会翻转多少配对」')
-    parser.add_argument('--near-dup-containment-audit', action='store_true', help='包含度审计（只读，需 --group-separator）：containment=|A∩B|/min(|A|,|B|)，找出「短内容整体嵌入长文档、Jaccard 被并集稀释」的转载/摘录型泄露候选（Jaccard 口径对其盲视）；只报告证据，不删除')
-    parser.add_argument('--near-dup-sensitivity-margin', type=float, default=0.1, metavar='MARGIN', help='近重复敏感性近失带宽度（默认 0.1）：Jaccard 落在 [threshold-margin, threshold) 的配对视为「换一个同样合理的阈值就可能翻转」；允许 (0, 1)')
-    parser.add_argument('--subpopulation-shift-audit', action='store_true', help='子群体偏移审计（只读，默认关闭，需 --group-separator 与 --domain-manifest）：按领域分层报告逐 split 字节占比、域内 train↔val 字节 JS、长度分桶构成差与域内未见字节值；欠代表（val ≥5%% 而 train <1%%）、缺席、单域主导与长度构成漂移只进 warnings。全局分布偏移指标对「子群体间偏移」盲视，该段补上子群视角。--data-methodology-audit 主开关会一并启用')
-    parser.add_argument('--export-data-lineage', type=str, default=None, metavar='FILE', help='导出数据处理血缘 JSON（smelt-isr/data-lineage/v1：raw→split→清洗→有效训练集→统计基线/模型训练的节点与边）')
-    parser.add_argument('--export-data-lineage-dot', type=str, default=None, metavar='FILE', help='血缘 GraphViz DOT 导出（配合 dot -Tpng 渲染）')
-    parser.add_argument('--export-data-lineage-mermaid', type=str, default=None, metavar='FILE', help='血缘 Mermaid 导出（Markdown/GitHub 可直接渲染）')
     parser.add_argument('--clean-train-against-test', action='store_true', help='允许训练集去重/共享块清洗读取 test 内容（默认禁止）：默认只对照 val 与更早 train 群组，test 保持尘封，train/test 重复留到解封时由泄露门拦截；显式开启会让训练样本集合依赖 test，该事实写入 config.json 并参与受控协议核对')
     parser.add_argument('--drop-train-corrupt-groups', action='store_true', help='训练集标签噪声清洗（需要 --group-separator）：只从 train 中整组剔除包含非法 UTF-8 或 NUL 字节的群组，被剔除的字节不进入训练窗口、n-gram/参考基线或分布审计；val/test 的字节与切分位置完全不变。用于实际清洗标签噪声，而不只是拒绝或告警')
     parser.add_argument('--drop-train-corrupt-bytes', action='store_true', help='训练集标签噪声清洗（无 --group-separator 的连续字节流）：只从 train 中剔除非法 UTF-8 与 NUL 字节本身，被剔除的字节不进入训练窗口、n-gram/参考基线或分布审计；val/test 的字节与切分位置完全不变。有群组边界时请改用 --drop-train-corrupt-groups 以保持群组完整')
@@ -120,25 +96,15 @@ def _MAIN_part_000():
     parser.add_argument('--bad-cases', type=int, default=10, help='训练结束后在验证集上输出损失最高的 N 个坏案例（0=关闭）；--evaluate-test 时同一次解封中也输出测试集坏案例')
     parser.add_argument('--skip-efficiency', action='store_true', help='跳过训练结束后的效率测量')
     parser.add_argument('--skip-routing-analysis', action='store_true', help='跳过训练结束后的 RQ3/RQ4 路由诊断（第二轮与第一轮的专家重合度 / Jaccard、专家负载分布与路由熵、A/B 分支表示相似度）；默认定性诊断在验证集固定窗口、验证集选定模型上执行一次，测试集不参与')
-    parser.add_argument('--routing-interventions', action='store_true', help='在验证集固定窗口上追加 RQ4 的功能干预实验：路由打乱（随机专家）与逐专家屏蔽（输出置零），比较损失上升。负载均匀/熵高本身不能证明专家专门化.clamp_min(1e-10)；该选项额外做 E+2 次验证前向，默认关闭')
+    parser.add_argument('--routing-interventions', action='store_true', help='在验证集固定窗口上追加 RQ4 的功能干预实验：路由打乱（随机专家）与逐专家屏蔽（输出置零），比较损失上升。负载均匀/熵高本身不能证明专家专门化；该选项额外做 E+2 次验证前向，默认关闭')
     parser.add_argument('--routing-intervention-batches', type=int, default=None, metavar='N', help='干预实验使用的验证窗口批数；默认 min(eval_batches, 5)，设为 0 表示与 --eval-batches 相同')
     parser.add_argument('--compare', nargs='+', default=None, metavar='RUN_DIR', help='不训练，直接对比多个运行目录的指标后退出（含受控变量检查、按种子聚合的 Mean ± Std 与单因子显著性检验）')
-    parser.add_argument('--compare-report', type=str, default=None, metavar='FILE', help='配合 --compare：把完整对比分析（含 fragility_summary、聚合、检验、功效/等价性与消融检查.clamp_min(1e-10)）写入指定 JSON 文件，而不是只打印到终端。只读入口默认不写文件；显式给出该路径才落盘，便于把结果分析随运行一起归档')
+    parser.add_argument('--compare-report', type=str, default=None, metavar='FILE', help='配合 --compare：把完整对比分析（含 fragility_summary、聚合、检验、功效/等价性与消融检查）写入指定 JSON 文件，而不是只打印到终端。只读入口默认不写文件；显式给出该路径才落盘，便于把结果分析随运行一起归档')
     parser.add_argument('--compare-csv', type=str, default=None, metavar='FILE', help='配合 --compare：把对比分析导出为机器可读的 CSV 表格（FILE=对比表：单因子对比/--compare-baseline 直接对比/全因子效应，含 p 值、Holm/BH 校正、效应量及其 CI、Wilcoxon/Cliff\'s δ 与诊断标记；自动同时写出 FILE.aggregates.csv=各实验单元 Mean±Std 与 95%% CI）。列名只增不改，供绘图与二次分析；只导出已算好的结果，不重算统计量')
     parser.add_argument('--compare-preregistration', type=str, default=None, metavar='FILE', help='配合 --compare：把分析集合与训练前冻结的预注册文件逐项核对，包括声明的模式/种子单元是否齐全、每个运行落盘的预注册文件指纹与 study_id 是否一致、数据协议与代码树指纹是否仍是被冻结的版本，以及分析指标/基线/共同步数/等价界是否就是预注册值。发现偏离时以非零状态码退出，避免少传失败臂或事后换指标仍得到「显著」报告')
-    parser.add_argument('--bayesian', action='store_true', help='配合 --compare：在频率派判定（Holm 校正 + TOST）之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1|D)、P(δ>0|D)、后验均值与 95%% HDI）。默认关闭：贝叶斯因子是证据强度的补充度量，不改变任何显著性/等价性判定.clamp_min(1e-10)；先验尺度是分析者选择，必须随结果一起声明')
+    parser.add_argument('--bayesian', action='store_true', help='配合 --compare：在频率派判定（Holm 校正 + TOST）之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1|D)、P(δ>0|D)、后验均值与 95%% HDI）。默认关闭：贝叶斯因子是证据强度的补充度量，不改变任何显著性/等价性判定；先验尺度是分析者选择，必须随结果一起声明')
     parser.add_argument('--bayesian-prior-scale', type=float, default=_JZS_DEFAULT_PRIOR_SCALE, metavar='R', help=f'--bayesian 的 Cauchy 先验尺度 r（默认 {_JZS_DEFAULT_PRIOR_SCALE:.4g}，即「中等」先验 Cauchy(0, 1/√2)）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。改变尺度会改变 BF 数值：正式分析应在训练前把先验尺度写进预注册，而不是看到数据后再挑')
-    parser.add_argument('--meta-analysis', action='store_true', help='配合 --compare：把本轮各对比的效应量与标准误做随机效应元分析（DerSimonian-Laird），给出汇总效应、异质性（τ²/I²/Cochran Q）与预测区间，量化不同套件之间的效应异质性。默认关闭：汇总只回答「跨套件是否一致」，不修复系统性偏差，且套件数少时 τ²/I² 只作描述性证据')
-    parser.add_argument('--blind-analysis', type=str, default=None, metavar='MAPPING.json', help='配合 --compare：用盲分析映射把参与对比的运行匿名化（run_001… 与哈希化模式名）后再做统计，阻断分析期偏好（事后换指标/放宽等价界/挑基线）。映射文件由 blind_analysis_plan 生成，完整性摘要被改动即拒绝；不允许部分盲（映射外的运行直接报错）')
-    parser.add_argument('--unblind-with', type=str, default=None, metavar='MAPPING.json', help='不训练：向盲分析映射追加一条解盲记录（时间戳、操作者、结论说明），用于结论定稿后的留痕。解盲记录只追加不覆盖，分配关系的完整性校验仍然有效；重复解盲允许但每次都留痕')
-    parser.add_argument('--unblind-analyst', type=str, default=None, metavar='NAME', help='配合 --unblind-with：记录本次解盲的操作者')
-    parser.add_argument('--unblind-conclusion', type=str, default=None, metavar='TEXT', help='配合 --unblind-with：记录本次解盲所对应的结论说明（引用盲分析阶段的统计量，不重新挑选口径）')
-    parser.add_argument('--sequential-testing', action='store_true', help='配合 --compare：若分析期间曾反复查看中间结果（每加一个种子就看一次），按查看次数做 α 花费校正（union bound，K 次查看下 FWER ≤ α），给出「未校正时显著、校正后不显著」的对比清单。默认关闭：只做过一次最终查看时不需要此校正')
-    parser.add_argument('--sequential-looks', type=int, default=None, metavar='K', help='配合 --sequential-testing：最终分析前查看过中间结果的次数 K（缺省取对比中出现过的不同种子数，即「每加一个种子查看一次」的保守假设）。K 越大校正越严')
-    parser.add_argument('--sequential-boundary', type=str, default='obrien_fleming', choices=('obrien_fleming', 'pocock'), help='配合 --sequential-testing：群体序贯边界的形状（默认 obrien_fleming：早期查看保守、末期宽松；pocock：各次查看同宽）。两种形状都经 union bound 标定，保证 K 次查看下 FWER ≤ α')
-    parser.add_argument('--negative-controls', action='store_true', help='配合 --compare：负对照校验——把判定指标在实验单元之间随机重排得到「无真实差异」时的零分布，并逐对比核对参数检验与配对置换检验的显著性是否一致。默认关闭；不一致说明结论依赖小样本正态近似')
-    parser.add_argument('--negative-control-permutations', type=int, default=1000, metavar='B', help='配合 --negative-controls：标签置换的重分次数 B（默认 1000；p 值分辨率 1/(B+1)）')
-    parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定.clamp_min(1e-10)（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
+    parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
     parser.add_argument('--export-repro-package', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把一个或多个运行目录的证据链（config/metrics/environment/comparison_analysis/routing、源码树内容指纹、git archive、依赖清单与复现命令样本）打包成自包含归档，供长期保存与跨机器复核；只读，不修改运行目录。配合 --repro-package-format 与 --repro-package-out')
     parser.add_argument('--repro-package-format', type=str, default='zip', choices=('zip', 'tar.gz'), help='--export-repro-package 的归档格式（默认 zip）')
     parser.add_argument('--repro-package-out', type=str, default='reproducibility_package', metavar='DIR', help='--export-repro-package 的输出目录（默认 ./reproducibility_package，归档文件 reproducibility_package.zip / .tar.gz 写在其中）')
@@ -167,8 +133,6 @@ def _MAIN_part_001():
     parser.add_argument('--eval-bootstrap-block', type=int, default=1, metavar='N', help='评估窗口 bootstrap 的重采样单位：1=逐窗口 i.i.d.（默认，可能低估序列相关的不确定性）；N>1 时使用长度为 N 的循环移动块 bootstrap（连续窗口成块重采样，部分吸收局部自相关）。按文档/来源做 cluster bootstrap 仍是更合适的选择；本选项只缓解窗口级近似')
     parser.add_argument('--equivalence-margin', type=float, default=_DEFAULT_EQUIVALENCE_MARGIN, metavar='REL', help=f'等价性检验（TOST）的等价界，相对基线均值的比例（默认 {_DEFAULT_EQUIVALENCE_MARGIN:g}，即 1%%）：「不显著」只能说明未发现差异，不等于无差异；报告在预先声明的等价界内给出 TOST 判定，以及 80%% 功效下的最小可检出效应（MDE）与所需种子数，避免把功效不足误读成方法等价。若要把等价性作为研究主张，必须在预注册 power 中设 plan_equivalence=true 并在顶层声明该界，设计预检会同时检查 TOST 功效；命令行默认值不能代替声明')
     parser.add_argument('--plan-design', action='store_true', help='不训练：按 --seeds/--suite-modes/--suite-ablation 只生成并打印 design_plan.json（运行清单、随机化区组顺序、先验功效、解析 token 预算），供冻结/预注册前检查设计是否可执行；正式运行时同一份计划由子进程逐项核对')
-    parser.add_argument('--design-readiness', action='store_true', help='不训练：只读聚合设计就绪度预检（hypothesis/preregistration/data/statistical_design/compute_budget/pilot_calibration/source_and_environment 七道门），每道门复用训练入口的同一批检查函数，给出 pass/warn/fail 与建议动作；fail 表示按当前参数启动会被既有硬门拒绝，以非零状态码退出。设计计划写入临时目录核对，不在运行目录留下文件')
-    parser.add_argument('--readiness-report', type=str, default=None, metavar='FILE', help='配合 --design-readiness：把完整就绪度报告写入指定 JSON 文件（默认只打印），可作为「开跑前已就绪」的证据随设计材料归档')
     parser.add_argument('--design-pilot-runs', nargs='+', default=None, metavar='RUN', help='试点/先前运行目录（必须包含失败目录）：从相同 seed 的配对差值估计实际种子间 sd，并按处理单元估计脱落率，与预注册 power 的 expected_seed_sd_relative / expected_attrition_rate 对照。观测值更大时设计计划按观测值强制重算功效并写入 pilot_evidence；仍不足则在第一个子进程前拒绝。需配合 --preregistration 与 --seeds/--plan-design')
     parser.add_argument('--write-data-plan', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_plan.json（语料/切分/清洗指纹、split 边界与隔离记录），并打印可直接粘进预注册的 data 块与 metadata.data_plan_id。用于冻结预注册前固定数据协议；同一冻结路径拒绝被不同内容的计划覆盖')
     parser.add_argument('--check-data-plan', type=str, default=None, metavar='PLAN_FILE', help='不训练：把冻结的 data_plan.json 与 --preregistration 声明的 data 块、以及当前语料/命令行口径三方逐项核对（内容与 plan_id 一致性、训练入口同一数据核对口径）；不一致时以非零状态码退出。需配合 --preregistration 与 --data')
@@ -243,24 +207,6 @@ def _MAIN_part_001():
         parser.error('--compare-preregistration 只能配合 --compare 使用：它核对的是只读对比分析是否覆盖预注册，不参与训练')
     if getattr(args, 'bayesian', False) and args.compare is None:
         parser.error('--bayesian 只能配合 --compare 使用：它是只读对比分析的贝叶斯补充证据，不参与训练')
-    if getattr(args, 'meta_analysis', False) and args.compare is None:
-        parser.error('--meta-analysis 只能配合 --compare 使用：它汇总的是只读对比分析的效应量，不参与训练')
-    if getattr(args, 'blind_analysis', None) is not None and args.compare is None:
-        parser.error('--blind-analysis 只能配合 --compare 使用：它匿名化的是只读对比分析的运行标签，不参与训练')
-    if getattr(args, 'sequential_testing', False) and args.compare is None:
-        parser.error('--sequential-testing 只能配合 --compare 使用：它校正的是只读对比分析的查看次数，不参与训练')
-    if getattr(args, 'negative_controls', False) and args.compare is None:
-        parser.error('--negative-controls 只能配合 --compare 使用：它校验的是只读对比分析的分析管线，不参与训练')
-    if getattr(args, 'blind_analysis', None) is not None and getattr(args, 'unblind_with', None) is not None:
-        parser.error('--blind-analysis 与 --unblind-with 不能同时使用：同一次分析不能既匿名化又解盲')
-    if getattr(args, 'sequential_looks', None) is not None and not getattr(args, 'sequential_testing', False):
-        parser.error('--sequential-looks 需要 --sequential-testing：单独使用会让校正静默失效')
-    if getattr(args, 'negative_control_permutations', 1000) is not None and int(getattr(args, 'negative_control_permutations', 1000)) <= 0 and getattr(args, 'negative_controls', False):
-        parser.error('--negative-control-permutations 必须是正整数')
-    if getattr(args, 'unblind_analyst', None) is not None and getattr(args, 'unblind_with', None) is None:
-        parser.error('--unblind-analyst 需要 --unblind-with：单独使用会让操作者信息无处记录')
-    if getattr(args, 'unblind_conclusion', None) is not None and getattr(args, 'unblind_with', None) is None:
-        parser.error('--unblind-conclusion 需要 --unblind-with：单独使用会让结论说明无处记录')
     if args.conclusion_cards is not None and args.compare is None:
         parser.error('--conclusion-cards 只能配合 --compare 使用：卡片合成的是只读对比分析的既有判定，不参与训练')
     if args.allow_preregistration_coverage_deviation and args.compare_preregistration is None:
@@ -285,13 +231,6 @@ def _MAIN_part_001():
             print(json.dumps(_json_safe(audit_report), ensure_ascii=False, indent=2))
         if not audit_report['ok']:
             raise SystemExit(1)
-        raise _SC_RETURN(None)
-    if getattr(args, 'unblind_with', None) is not None:
-        try:
-            unblind_record = unblind_and_record(args.unblind_with, analyst=getattr(args, 'unblind_analyst', None), conclusion=getattr(args, 'unblind_conclusion', None))
-        except (OSError, ValueError) as error:
-            parser.error(f'--unblind-with 失败: {error}')
-        print(f"[blinding] 已记录解盲：{args.unblind_with}（时间 {unblind_record.get('unblinded_utc')}，操作者 {unblind_record.get('analyst')}）")
         raise _SC_RETURN(None)
     environment_error = environment_mode_error(args)
     if environment_error is not None:
@@ -383,7 +322,7 @@ def _MAIN_part_001():
             raise SystemExit(1)
         print('[data-plan] 核对通过：当前语料/命令行与预注册声明的数据协议一致，可把预注册文件与数据计划一起冻结归档')
         raise _SC_RETURN(None)
-    if args.preregistration is not None and (not args.design_readiness):
+    if args.preregistration is not None:
         if any((flag for flag in (args.compare is not None, args.final_test_comparison is not None, args.sanity_only, args.statistical_baseline, args.suite_baseline_tuning))):
             parser.error('--preregistration 只适用于神经训练/多种子确证运行：--compare / --final-test-comparison / --sanity-only / --statistical-baseline / --suite-baseline-tuning 不执行预注册的训练协议')
         try:
@@ -417,22 +356,11 @@ def _MAIN_part_001():
         prereg_power = None
         if isinstance(getattr(args, 'preregistration_record', None), dict):
             prereg_power = args.preregistration_record.get('power')
-        elif args.design_readiness and args.preregistration is not None:
-            try:
-                prereg_power = load_preregistration(args.preregistration)[0].get('power')
-            except ValueError:
-                prereg_power = None
         if not isinstance(prereg_power, dict):
             parser.error('--design-pilot-runs 需要预注册文件包含 power 块：没有 expected_seed_sd_relative / expected_attrition_rate 就没有可对照的先验声明')
         missing_pilot = [path for path in args.design_pilot_runs if not _path_is_dir(path)]
         if missing_pilot:
             parser.error('--design-pilot-runs 的试点运行目录不存在: ' + ', '.join(missing_pilot))
-    if args.readiness_report is not None and not args.design_readiness:
-        parser.error('--readiness-report 只能配合 --design-readiness 使用：它保存的是只读就绪度报告，不参与训练')
-    if args.design_readiness:
-        readiness_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--write-data-plan', args.write_data_plan is not None), ('--check-data-plan', args.check_data_plan is not None)) if active]
-        if readiness_conflicts:
-            parser.error('--design-readiness 是只读就绪度预检，不能与以下训练/评估/只读入口同时使用: ' + ', '.join(readiness_conflicts))
     if args.wsd_stable_steps is not None and args.wsd_stable_steps < 0:
         parser.error('--wsd-stable-steps 不能为负')
     if args.wsd_stable_steps is not None:
@@ -554,9 +482,9 @@ def _MAIN_part_001():
             parser.error('--sanity-only 不能与 --seeds 同时使用')
         if args.evaluate_test:
             parser.error('--evaluate-test 不能与 --seeds 同时使用（多种子套件会对测试集重复解封，让测试集退化为选择指标；请在模型与超参数冻结后，改用全新目录对单个最终运行评估一次测试集）')
-        if args.data is None and (not args.plan_design) and (not args.design_readiness):
+        if args.data is None and (not args.plan_design):
             parser.error('--seeds 需要 --data')
-        if args.out is None and (not args.design_readiness):
+        if args.out is None:
             parser.error('--seeds 需要 --out')
     if (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and args.seeds is None:
         parser.error('--suite-modes / --suite-ablation / --suite-baseline-tuning 必须配合 --seeds 使用（关键实验至少 3~5 个种子）')
@@ -582,19 +510,13 @@ def _MAIN_part_001():
         parser.error('--allow-partial-ablation 只适用于 --suite-ablation（用于显式允许阶段性部分消融）')
     if args.ablation_mechanism_controls and (not args.suite_ablation):
         parser.error('--ablation-mechanism-controls 只适用于 --suite-ablation（它给消融套件补上单因素机制对照臂）')
-    if args.suite_ablation and not args.ablation_mechanism_controls:
-        parser.error(
-            '--suite-ablation 需要 --ablation-mechanism-controls：延迟合并的机制归因必须由单因素机制对照 '
-            '(A↔local_base_k2 只改合并时机，B↔B_early 只改合并位置) 支撑；2×2 主效应是多因素对比，'
-            '不能单独支撑机制归因。如仅做探索性全因子看齐，请改用 --suite-modes'
-        )
     if args.suite_ablation and args.ablation_modes is not None:
         omitted_modes = [mode for mode in _DELAYED_MERGE_MODES if mode not in args.ablation_modes]
         if omitted_modes and (not args.allow_partial_ablation):
             parser.error('--ablation-modes 未覆盖项目声明的延迟合并方案 ' + ', '.join(omitted_modes) + '：只跑部分方案不能支撑「全部创新点各自有用」。如确需阶段性部分消融，请显式加 --allow-partial-ablation（报告会记录 partial 与未覆盖方案）')
     if args.allow_underpowered and (not (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning)):
         parser.error('--allow-underpowered 只适用于种子套件（--suite-modes / --suite-ablation / --suite-baseline-tuning）')
-    if args.seeds is not None and (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and (len(args.seeds) < _MIN_SEEDS_FOR_STATS) and (not args.allow_underpowered) and (not getattr(args, 'plan_design', False)) and (not args.design_readiness):
+    if args.seeds is not None and (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and (len(args.seeds) < _MIN_SEEDS_FOR_STATS) and (not args.allow_underpowered) and (not getattr(args, 'plan_design', False)):
         parser.error(f'关键套件（--suite-modes / --suite-ablation / --suite-baseline-tuning）至少需要 {_MIN_SEEDS_FOR_STATS} 个不同随机种子才能支撑统计结论；种子太少时 Mean ± Std 与显著性检验不可信。冒烟/调试请显式加 --allow-underpowered（豁免会记录进报告），正式实验请用 3~5 个种子')
     if args.statistical_baseline and args.resume is not None:
         parser.error('--statistical-baseline 不能与 --resume 同时使用（统计基线没有可恢复的训练状态，检查点会被静默忽略）')
@@ -634,10 +556,10 @@ def _MAIN_part_002():
         if args.resume is not None:
             parser.error('--baseline-tuning-from 不能与 --resume 同时使用（恢复训练的学习率由检查点决定，调参来源已记录在原运行的 config.json）')
     hypothesis_error = hypothesis_check_error(args)
-    if hypothesis_error is not None and (not args.design_readiness):
+    if hypothesis_error is not None:
         parser.error(hypothesis_error)
     preregistration_error = hypothesis_preregistration_error(args)
-    if preregistration_error is not None and (not args.design_readiness):
+    if preregistration_error is not None:
         parser.error(preregistration_error)
     if args.final_test_comparison is not None:
         invalid = [path for path in args.final_test_comparison if not _path_is_dir(path)]
@@ -655,22 +577,15 @@ def _MAIN_part_002():
     if args.allow_preregistration_coverage_deviation and args.compare_preregistration is None:
         parser.error('--allow-preregistration-coverage-deviation 需要 --compare-preregistration：单独使用会让覆盖门静默失效')
     if args.compare is not None:
-        compare_conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--design-pilot-runs', args.design_pilot_runs is not None), ('--design-readiness', bool(args.design_readiness))) if active]
+        compare_conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--design-pilot-runs', args.design_pilot_runs is not None)) if active]
         if compare_conflicts:
             parser.error('--compare 是只读对比入口，不能与以下训练/评估参数同时使用（否则会被静默忽略）: ' + ', '.join(compare_conflicts))
         invalid_compare_paths = [path for path in args.compare if not _path_is_dir(path)]
         if invalid_compare_paths:
             parser.error('--compare 的运行目录不存在或不是目录: ' + ', '.join(invalid_compare_paths))
         compare_rows = compare_runs(args.compare)
-        if getattr(args, 'blind_analysis', None) is not None:
-            try:
-                compare_rows = apply_blind_analysis(compare_rows, args.blind_analysis)
-            except (OSError, ValueError) as error:
-                parser.error(f'--blind-analysis 无法应用: {error}')
-            print('[blinding] 已按盲分析映射匿名化全部运行后再做统计；解盲前报告不得指名具体方案')
         print_comparison(compare_rows)
-        compare_analysis = print_comparison_analysis(compare_rows, factors=parse_factor_spec(args.compare_factors), baseline_mode=args.compare_baseline, metric=args.compare_metric, equivalence_margin=args.equivalence_margin, common_step=args.common_step, bayesian=bool(args.bayesian), bayesian_prior_scale=float(args.bayesian_prior_scale), meta_analysis=bool(getattr(args, 'meta_analysis', False)))
-        preregistration_coverage = compare_analysis.get('preregistration_coverage')
+        compare_analysis = print_comparison_analysis(compare_rows, factors=parse_factor_spec(args.compare_factors), baseline_mode=args.compare_baseline, metric=args.compare_metric, equivalence_margin=args.equivalence_margin, common_step=args.common_step, bayesian=bool(args.bayesian), bayesian_prior_scale=float(args.bayesian_prior_scale))
         if args.compare_preregistration is not None:
             try:
                 preregistration_payload, preregistration_sha256 = load_preregistration(args.compare_preregistration)
@@ -684,7 +599,6 @@ def _MAIN_part_002():
                 common_step_info = {}
             coverage = preregistration_analysis_coverage(compare_rows, preregistration_payload, file_sha256=preregistration_sha256, metric=compare_analysis.get('metric'), baseline_mode=baseline_info.get('baseline_mode'), common_step=common_step_info.get('target_step'), common_step_data_dependent=bool(common_step_info.get('target_step_data_dependent')), equivalence_margin=compare_analysis.get('equivalence_margin'))
             compare_analysis['preregistration_coverage'] = coverage
-            preregistration_coverage = coverage
             print_preregistration_analysis_coverage(coverage)
             coverage_ok = coverage.get('ok') is True
             if not coverage_ok:
@@ -692,29 +606,6 @@ def _MAIN_part_002():
                     raise SystemExit(1)
                 compare_analysis['preregistration_coverage_override'] = True
                 print('[prereg-coverage] [warn] 已显式允许偏离：报告会标记 override，不能作为确证结论')
-        compare_contrasts = list(compare_analysis.get('contrasts') or [])
-        compare_contrasts += list(compare_analysis.get('reference_contrasts') or [])
-        enabled_extensions = {
-            'meta_analysis': bool(getattr(args, 'meta_analysis', False)),
-            'sequential_testing': bool(getattr(args, 'sequential_testing', False)),
-            'negative_controls': bool(getattr(args, 'negative_controls', False)),
-            'blinding': bool(getattr(args, 'blind_analysis', None) is not None),
-            'bayesian': bool(getattr(args, 'bayesian', False)),
-        }
-        if enabled_extensions['sequential_testing']:
-            sequential_analysis = run_sequential_analysis(compare_contrasts, n_looks=getattr(args, 'sequential_looks', None), shape=str(getattr(args, 'sequential_boundary', 'obrien_fleming')))
-            compare_analysis['sequential_analysis'] = sequential_analysis
-            for line in format_sequential_summary(sequential_analysis):
-                print(line)
-        if enabled_extensions['negative_controls']:
-            negative_controls = run_negative_controls(compare_rows, compare_contrasts, metric=str(args.compare_metric), n_permutations=int(getattr(args, 'negative_control_permutations', 1000) or 1000))
-            compare_analysis['negative_controls'] = negative_controls
-            for line in format_negative_controls_summary(negative_controls):
-                print(line)
-        analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
-        compare_analysis['analysis_plan_coverage'] = analysis_coverage
-        for line in format_coverage_summary(analysis_coverage):
-            print(line)
         if args.compare_report is not None:
             try:
                 write_comparison_report_file(Path(args.compare_report), compare_analysis)
@@ -737,7 +628,7 @@ def _MAIN_part_002():
                 print('[conclusions] [warn] 以下混杂对比未生成卡片（无法归因）: ' + '; '.join(f"{item['baseline']}→{item['variant']}" for item in cards_report['skipped_confounded']))
         raise _SC_RETURN(None)
     if args.plan_design:
-        conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--final-test-comparison', args.final_test_comparison is not None), ('--design-readiness', bool(args.design_readiness))) if active]
+        conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--final-test-comparison', args.final_test_comparison is not None)) if active]
         if conflicts:
             parser.error('--plan-design 只做设计预检，不能与以下训练/评估参数同时使用: ' + ', '.join(conflicts))
         if args.seeds is None:
@@ -755,21 +646,6 @@ def _MAIN_part_002():
         for item in plan:
             print(f'''  {int(item['order_index']):>3}. 区组 {item.get('block')} 内第 {item.get('position_in_block')} 个: {item.get('label')}（mode={item.get('mode')}, seed={item.get('seed')}）''')
         print('[design] 注意：--plan-design 不加载数据，数据指纹/切分协议仍会在正式训练入口核对；确认计划后把该 design_plan.json 与预注册文件一起冻结')
-        raise _SC_RETURN(None)
-    if args.design_readiness:
-        readiness_payload = build_design_readiness_report(args)
-        print_design_readiness(readiness_payload)
-        if args.readiness_report is not None:
-            try:
-                readiness_report_path = Path(args.readiness_report)
-                if readiness_report_path.parent != Path(''):
-                    readiness_report_path.parent.mkdir(parents=True, exist_ok=True)
-                readiness_report_path.write_text(json.dumps(_json_safe(readiness_payload), ensure_ascii=False, indent=2), encoding='utf-8')
-            except OSError as error:
-                parser.error(f'--readiness-report 无法写入: {error}')
-            print(f'[readiness] 报告已写入 {args.readiness_report}')
-        if readiness_payload.get('verdict') != 'ready':
-            raise SystemExit(1)
         raise _SC_RETURN(None)
     if args.data is None:
         parser.error('--data 必填（除非使用 --compare/--plan-design）')
@@ -806,7 +682,7 @@ def _MAIN_part_002():
     if test_evaluation_sealed(out_dir, getattr(args, 'test_ledger', None)):
         if args.resume is None:
             parser.error('输出目录已有测试集评估记录/封条：全新训练会截断重写 metrics.jsonl，使测试集被重复解封、退化为隐式验证集。请换用全新的 --out 目录。')
-        parser.error('输出目录已有测试集评估记录/封条.clamp_min(1e-10)：测试集已解封结束，resume 继续训练会改写模型/选型.clamp_min(1e-10)，使已有 test 记录不再对应最终模型。如需继续实验，请换用全新的 --out 目录。')
+        parser.error('输出目录已有测试集评估记录/封条：测试集已解封结束，resume 继续训练会改写模型/选型，使已有 test 记录不再对应最终模型。如需继续实验，请换用全新的 --out 目录。')
     overwrite_error = fresh_out_dir_error(out_dir, resume_path=args.resume, allow_overwrite=args.allow_overwrite_out)
     if overwrite_error is not None:
         parser.error(overwrite_error)
@@ -1077,10 +953,6 @@ def _MAIN_part_003():
         group_separator_bytes, time_evidence = data_protocol_cli_setup(args)
     except ValueError as error:
         parser.error(str(error))
-    try:
-        data_methodology_audit_kwargs(args)
-    except ValueError as error:
-        parser.error(f'数据处理方法论审计参数无效: {error}')
     args.cost_profile = mode_cost_profile(cfg)
     protocol_state = {'lr_schedule': str(getattr(args, 'lr_schedule', 'cosine')), 'batch_size': int(args.batch_size), 'steps': int(args.steps), 'stable_steps': int(args.steps if getattr(args, 'wsd_stable_steps', None) is None else args.wsd_stable_steps), 'document_masks': bool(cfg.document_masks), 'save_at_steps': list(getattr(args, 'save_at_steps', None) or [])}
     args.paper_protocol_state = protocol_state
@@ -1209,7 +1081,7 @@ def _MAIN_part_004():
         seed_overlap = tuning_seed_overlap_report([{'run': str(out_dir), 'mode': cfg.mode, 'seed': args.seed, 'baseline_tuning': baseline_tuning_record}])
         for advisory in seed_overlap['advisories']:
             print('[baseline-tuning] [warn] ' + str(advisory))
-    data_audit = audit_data_splits(dataset, include_test=False, cache_scans=args.evaluate_test, **data_methodology_audit_kwargs(args))
+    data_audit = audit_data_splits(dataset, include_test=False, cache_scans=args.evaluate_test)
     print_data_audit(data_audit)
     if not args.allow_data_leakage and (not enforce_data_leakage_gate(data_audit, 'train/val')):
         raise SystemExit('跨 split 泄露检查未通过：请先清洗数据（用 --group-separator/--deduplicate-train-groups 去掉重复内容），或确认不是泄露后显式传 --allow-data-leakage。')
@@ -1230,7 +1102,7 @@ def _MAIN_part_004():
     reference_baselines = compute_reference_baselines(dataset, args.batch_size, args.eval_batches, torch.device('cpu'), split='val')
     reference_window = (args.batch_size, args.eval_batches)
     print(f'''[reference] uniform val_loss={reference_baselines['uniform_loss']:.4f} (= ln 256), unigram val_loss={reference_baselines['unigram_loss']:.4f}, unigram token_accuracy={reference_baselines['unigram_token_accuracy']:.4f}（类别不平衡下解读 accuracy 的参考下界）''')
-    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+    # TODO: Report confidence intervals or std alongside point estimates
     unigram_macro_nll = reference_baselines.get('unigram_macro_nll')
     if isinstance(unigram_macro_nll, (int, float)):
         print(f'''[reference] 类平衡似然参考：uniform macro_nll={reference_baselines['uniform_macro_nll']:.4f} (= ln 256), unigram macro_nll={float(unigram_macro_nll):.4f}（按出现类等权的 NLL；频率加权的 val_loss 几乎只反映高频字节，稀有字节的表现看这一项）''')
@@ -1275,7 +1147,7 @@ def _MAIN_part_004():
         sanity_record = {'step': 'sanity', **sanity_result}
         if sanity_result['passed']:
             print(f'''[sanity] PASSED: final total_loss={sanity_result['final_total_loss']:.4f}, final lm_loss={sanity_result['final_lm_loss']:.4f}, token_acc={sanity_result['final_token_accuracy']:.4f}''')
-            # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+            # TODO: Report confidence intervals or std alongside point estimates
         elif reproducibility['identical'] is not False:
             if not sanity_result.get('data_sampling_uses_explicit_generator', True):
                 print('[sanity] FAILED: 数据采样消耗了 torch 全局 RNG（未完全使用传入的 torch.Generator）。同一份数据会随模型初始化等其他全局随机消耗的顺序漂移，同种子难以稳定复现；请先修正数据管线的随机源再开始全量训练。')
@@ -1287,7 +1159,7 @@ def _MAIN_part_004():
                 print('[sanity] FAILED: 梯度检查未通过（缺失/全零/非有限梯度或损失未连入计算图），具体失败项见上方 [sanity] 梯度检查与排查建议；请先修复反向传播路径再开始全量训练。')
             else:
                 print(f'''[sanity] FAILED: 模型未能在小批量上过拟合 (initial total_loss={sanity_result['initial_total_loss']}, final total_loss={sanity_result['final_total_loss']:.4f}, token_acc={sanity_result['final_token_accuracy']:.4f}, relative_reduction={sanity_result['loss_reduction']})。这通常意味着梯度没有反向传播、损失计算错误、优化器或学习率配置有严重问题；请先排查再开始全量训练。确需跳过可用 --skip-sanity-check。''')
-                # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                # TODO: Report confidence intervals or std alongside point estimates
     if args.sanity_only or (sanity_result is not None and (not sanity_result['passed'])):
         sanity_run_metadata = collect_run_metadata(device)
         write_run_config(out_dir, cfg, args, n_params=int(sanity_result['n_params']), run_metadata=sanity_run_metadata, sanity_result=sanity_result, data_audit=data_audit, reference_baselines=reference_baselines, baseline_tuning=baseline_tuning_record, data_protocol_check=data_protocol_check, dataset=dataset, init_fingerprints=None)
@@ -1397,11 +1269,11 @@ def _MAIN_part_004():
             print(f'resume restored eval_bootstrap_block {args.eval_bootstrap_block} -> {saved_eval_bootstrap_block} (bootstrap 重采样单位是评估协议的一部分)')
             args.eval_bootstrap_block = saved_eval_bootstrap_block
         saved_periodic_auc = rng_payload.get('args', {}).get('periodic_auc')
-        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+        # TODO: Report confidence intervals or std alongside point estimates
         if isinstance(saved_periodic_auc, bool) and saved_periodic_auc != bool(args.periodic_auc):
             print(f'resume restored periodic_auc {bool(args.periodic_auc)} -> {saved_periodic_auc} (周期排序指标是评估协议的一部分)')
             args.periodic_auc = saved_periodic_auc
-            # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+            # TODO: Report confidence intervals or std alongside point estimates
         saved_strict = rng_payload.get('args', {}).get('strict_determinism')
         if saved_strict is not None and bool(saved_strict) != bool(args.strict_determinism):
             print(f'resume restored strict_determinism {args.strict_determinism} -> {saved_strict} (确定性实现开关是数值环境的一部分)')

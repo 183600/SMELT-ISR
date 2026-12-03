@@ -3,28 +3,18 @@
 from __future__ import annotations
 
 from pathlib import Path
-import sys
 
 from . import _manifest as _manifest
 
 # NOTE: Module-level seed setting removed to prevent silent RNG state
-# reset on import. The centralized seed is set once by the experiment
-# entry point (set_seed(args.seed)); all stochastic paths use local
-# torch.Generator().manual_seed(...) and are unaffected.
+# reset on import. Use the centralized seed function at the experiment
+# entry point instead (e.g., repro.set_all_seeds / seed_everything).
 
 _HERE = Path(__file__).resolve().parent
 # ``__file__`` keeps pointing at the repository entry point so runtime code
 # that fingerprints the script, runs git from the repository root, or spawns
 # child runs keeps the pre-split behaviour.
 __file__ = str(_HERE.parent / "experiment.py")
-
-# Pre-populate the parts listed in _manifest.ALIASED_PARTS so that
-# relative imports from other parts get the combined namespace with all
-# names, not separate modules with incomplete imports. This avoids
-# NameError for names defined in other parts.
-this_module = sys.modules[__name__]
-for _part_name in _manifest.ALIASED_PARTS:
-    sys.modules[f"exp.{_part_name}"] = this_module
 
 for _part_name in _manifest.CORE_PARTS:
     _part_path = _HERE / _part_name

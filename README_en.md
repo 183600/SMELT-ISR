@@ -4,49 +4,6 @@
 
 **English** | [中文说明](README.md)
 
-## 📖 Power Allocation Application
-
-See `算力申请.md` for the power allocation application materials. The document lists GPU/CPU/memory/storage specifications and time estimates for the experiment, and is a formal material for approval review. It is independent of the code implementation and experimental results in this repository. When reading, follow the resource specifications and time plan therein; before running experiments, ensure the resources used do not exceed the limits specified in the application.
-
-## 🚀 Quick Start
-
-```bash
-# 1. Install dependencies
-pip install "torch>=2.2"
-# Or install in development mode (auto-installs numpy/torch runtime deps)
-pip install -e .
-
-# 2. Prepare corpus (UTF-8 plain text)
-# Example: Wikipedia dump or other corpora
-# wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
-
-# 3. Run structural self-tests (recommended before first experiment)
-python experiment.py --self-test
-
-# 4. Train SMELT baseline
-python experiment.py \
-  --data corpus.txt \
-  --mode smelt \
-  --top-k 2 \
-  --steps 2000 \
-  --seed 42 \
-  --out runs/smelt_seed42
-
-# 5. Train global delayed-merge scheme B
-python experiment.py \
-  --data corpus.txt \
-  --mode B \
-  --top-k 2 \
-  --k1 2 \
-  --k2 2 \
-  --steps 2000 \
-  --seed 42 \
-  --out runs/B_seed42
-
-# 6. Evaluate test set after training (once only)
-python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
-```
-
 ## 📖 Table of contents
 
 - [Introduction](#-introduction)
@@ -68,13 +25,13 @@ SMELT-ISR is a routing-improvement experiment built on the [SMELT](https://arxiv
 The repository provides the following baselines and schemes:
 
 - `base`: the paper's unlooped MoE baseline (middle span executed once).
-- `smelt`: the original SMELT architecture (middle layers loop twice; with `--residual-scaling paper`, sublayer residuals inside the looped span are scaled by 1/r).
+- `smelt`: the original SMELT architecture (middle layers loop twice, merged immediately each round; with `--residual-scaling paper`, sublayer residuals inside the looped span are scaled by 1/r).
 - `A` / `B`: delayed-merge schemes (local / global).
 - Plus mechanism controls `local_base`, `local_base_k2`, `B_early` and the dense baseline `dense`.
 
 **Default configuration is a small-scale prototype.** To reproduce a grid cell from the paper's Appendix A, use
 `--paper-cell 200M:95 --paper-arch smelt --paper-protocol`
-(see "Paper reproduction"). `config.json`'s `paper_fidelity` reports `architecture_faithful`, `protocol_faithful` and `budget_audit` item by item.
+(see "Paper reproduction"); `config.json`'s `paper_fidelity` reports `architecture_faithful`, `protocol_faithful` and `budget_audit` item by item.
 
 In the original SMELT, expert outputs of each MoE round are merged immediately while the middle layers loop. This project proposes a **delayed-merge** mechanism:
 
@@ -782,10 +739,3 @@ runs/<exp_name>/
 
 - This project is a **research experiment foundation**; sparse dispatch is implemented with expert-level Python loops by default — intended for research prototypes.
 - Scheme B does not yet implement incremental-decode KV cache; inference needs a redesigned caching strategy.
-
-## 📖 Documentation and Examples
-
-- Detailed experiment design, audit protocols and confirmatory workflow can be found in the `docs/` directory, including `experiment_protocol.md`, `methodology_audit.md`, `design_preparation.md`, and more.
-- Ablation guide and comparison conventions are in `comparative_ablation_guide.md` and `result_analysis_improvements.md`.
-- Paper reproduction protocol and grid cell presets are in `paper_reproduction.md`.
-- Power allocation materials see `算力申请.md`.

@@ -1,6 +1,9 @@
 from __future__ import annotations
+# NOTE: Module-level seed setting removed to prevent silent RNG state
+# reset on import. The centralized seed is set once by the experiment
+# entry point (set_seed(args.seed)); all stochastic paths use local
+# torch.Generator().manual_seed(...) and are unaffected.
 
-import math
 
 
 def analyze_training_curve(
@@ -180,7 +183,7 @@ def analyze_training_curve(
         grad_prior_median = _median(prior_values)
         if grad_prior_median > 0.0:
             ratio = (
-                grad_spike_recent_max / max(grad_prior_median, 1e-8)
+                grad_spike_recent_max / grad_prior_median
             )
             if math.isfinite(ratio):
                 grad_spike_ratio = ratio
@@ -315,7 +318,7 @@ def analyze_training_curve(
         if older <= 0.0:
             return None
         try:
-            value = (older - newer) / max(older, 1e-8)
+            value = (older - newer) / older
         except OverflowError:
             return None
         return value if math.isfinite(value) else None
@@ -530,7 +533,7 @@ def analyze_training_curve(
     ):
         analysis["status"] = "underfitting"
         analysis["recommendation"] = (
-            "训练损失整体仅下降 "
+            f"训练损失整体仅下降 "
             f"{max(0.0, train_drop_total) * 100:.1f}%，"
             "接近随机基线，训练与验证都没有有效下降："
             "欠拟合或学习率/数据管道有问题。建议检查："
@@ -562,7 +565,7 @@ def analyze_training_curve(
         if lr_annealed:
             analysis["plateau_kind"] = "schedule_end"
             analysis["recommendation"] = (
-                "最近一次验证间隔内训练与验证损失都没有有效下降"
+                f"最近一次验证间隔内训练与验证损失都没有有效下降"
                 f"（{drops_text}），且学习率已退火至峰值的 "
                 f"{analysis['last_lr_over_peak'] * 100:.0f}%："
                 "更像调度末期的正常收敛平台。若结果已够用可就此"
@@ -577,9 +580,9 @@ def analyze_training_curve(
                 else ""
             )
             analysis["recommendation"] = (
-                "最近一次验证间隔内训练与验证损失都没有有效下降"
+                f"最近一次验证间隔内训练与验证损失都没有有效下降"
                 f"（{drops_text}），且已排除过拟合：两者都不降"
-                "通常指向欠拟合（模型容量不足）、学习率不当"
+                f"通常指向欠拟合（模型容量不足）、学习率不当"
                 f"{lr_text}或数据管道本身有问题。建议检查："
                 "学习率是否过小或过大、模型容量"
                 "（--d-model / --n-layers）是否足够，并用 "
@@ -1137,7 +1140,7 @@ def _train_next_byte_evidence(
             "support": support,
             "majority_byte": int(majority_byte),
             "majority_share": round(
-                majority_count / max(support, 1e-8),
+                majority_count / support,
                 6,
             ),
             "counts": {
@@ -1171,7 +1174,7 @@ def _label_noise_context_verdict(
     counts = evidence.get("counts")
     if support <= 0 or not isinstance(counts, dict):
         return False, None
-    target_share = float(counts.get(target, 0)) / max(support, 1e-8)
+    target_share = float(counts.get(target, 0)) / support
     majority_share = evidence.get("majority_share")
     if majority_share is None:
         return False, target_share
