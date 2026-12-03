@@ -3,11 +3,6 @@ from __future__ import annotations
 import argparse
 import codecs
 
-
-import argparse
-
-import codecs
-
 from collections import OrderedDict, deque
 
 import contextlib
@@ -22,12 +17,8 @@ import heapq
 
 import itertools
 import os
-
 import json
-
 import math
-
-import os
 
 import platform
 
