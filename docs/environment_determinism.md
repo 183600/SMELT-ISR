@@ -32,8 +32,8 @@
 
 | 文件 | 用途 |
 |---|---|
-| `requirements.txt` | 生产依赖版本锁定 |
-| `requirements-ci.txt` | CI 依赖版本锁定 |
+| `pyproject.toml` | 运行依赖声明（`pip install -e .` 安装 numpy/torch） |
+| `requirements-ci.txt` | CI 质量门工具的精确版本锁定 |
 | `Dockerfile` | 容器化构建模板 |
 
 ### 2.1 容器构建
@@ -49,7 +49,9 @@ docker run --gpus all -v $(pwd):/workspace smelt-isr:repro-2026-11-29
 # 建议使用 uv 或 conda 环境
 uv venv --python 3.10
 source .venv/bin/activate
-uv pip install -r requirements.txt
+uv pip install -e .
+# CI 同款质量门工具（精确版本）
+uv pip install -r requirements-ci.txt
 ```
 
 ## 3. 硬件因素的可选纳录

@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 import math
 from typing import Any
 
+from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
 from exp.part_050_meta import meta_analyze_contrasts
 from exp.part_054_negative_controls import run_label_permutation_control
 
@@ -30,28 +31,10 @@ _ALPHA = 0.05
 _MIN_LOOKS = 2
 _MAX_BOUNDARY_SCALE = 20.0
 _BOUNDARY_SCALE_STEPS = 200
-_MAX_LISTED = 20
-
-
-def _mapping(value: object) -> Mapping[str, Any]:
-    return value if isinstance(value, Mapping) else {}
-
-
-def _sequence(value: object) -> Sequence[Any]:
-    if isinstance(value, (list, tuple)):
-        return value
-    return ()
-
-
-def _finite(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    number = float(value)
-    return number if math.isfinite(number) else None
 
 
 def _format_number(value: object, spec: str = ".4g", scale: float = 1.0) -> str:
-    number = _finite(value)
+    number = as_finite_float(value)
     if number is None:
         return "NA"
     return format(number * scale, spec)
@@ -104,7 +87,7 @@ def run_meta_analysis(
         return payload
     payload["available"] = True
     payload["result"] = result
-    payload["excluded"] = [dict(entry) for entry in _sequence(result.get("excluded"))]
+    payload["excluded"] = [dict(entry) for entry in as_sequence(result.get("excluded"))]
     payload["summary"] = format_meta_summary(result)
     payload["n_contrasts"] = len(records)
     return payload
@@ -112,10 +95,10 @@ def run_meta_analysis(
 
 def format_meta_summary(result: Mapping[str, Any]) -> str:
     """把元分析结果渲染成可打印的简短文本。"""
-    random_effects = _mapping(result.get("random_dl"))
-    heterogeneity = _mapping(result.get("heterogeneity"))
-    prediction = _mapping(result.get("prediction_interval"))
-    fixed = _mapping(result.get("fixed"))
+    random_effects = as_mapping(result.get("random_dl"))
+    heterogeneity = as_mapping(result.get("heterogeneity"))
+    prediction = as_mapping(result.get("prediction_interval"))
+    fixed = as_mapping(result.get("fixed"))
     lines = [
         f"元分析（{result.get('method')}，k={result.get('k')}）",
         "  随机效应汇总: θ̂="
@@ -137,7 +120,7 @@ def format_meta_summary(result: Mapping[str, Any]) -> str:
         f"{_format_number(prediction.get('low'))}, "
         f"{_format_number(prediction.get('high'))}]",
     ]
-    excluded = _sequence(result.get("excluded"))
+    excluded = as_sequence(result.get("excluded"))
     if excluded:
         details = "; ".join(
             f"{entry.get('label', entry.get('index'))}（{entry.get('reason')}）"
@@ -237,7 +220,7 @@ def run_sequential_analysis(
     """
     records = [dict(contrast) for contrast in contrasts if isinstance(contrast, Mapping)]
     if n_looks is None:
-        seeds = {seed for contrast in records for seed in _sequence(contrast.get("paired_seeds"))}
+        seeds = {seed for contrast in records for seed in as_sequence(contrast.get("paired_seeds"))}
         looks = max(len(seeds), _MIN_LOOKS)
     else:
         looks = max(int(n_looks), _MIN_LOOKS)
@@ -246,7 +229,7 @@ def run_sequential_analysis(
     entries: list[dict[str, Any]] = []
     n_changed = 0
     for contrast in records:
-        p_value = _finite(contrast.get("p_value"))
+        p_value = as_finite_float(contrast.get("p_value"))
         if p_value is None:
             continue
         label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
@@ -321,7 +304,7 @@ def format_sequential_summary(report: Mapping[str, Any]) -> list[str]:
             "不再显著：若分析期间曾反复查看结果并据此决定是否继续，"
             "这类「显著」可能是选择性停止造成的"
         )
-    for entry in _sequence(report.get("entries")):
+    for entry in as_sequence(report.get("entries")):
         if not isinstance(entry, Mapping):
             continue
         if not entry.get("significant_unchanged"):
@@ -362,7 +345,7 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
     lines.append(
         f"  参数检验与置换检验逐对比核对：{checked} 个对比，{disagreements} 个显著性判定不一致"
     )
-    for entry in _sequence(report.get("disagreements")):
+    for entry in as_sequence(report.get("disagreements")):
         if not isinstance(entry, Mapping):
             continue
         lines.append(
@@ -370,7 +353,7 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
             f"{_format_number(entry.get('p_value_parametric'), '.4g')}，"
             f"置换检验 p={_format_number(entry.get('p_value_randomization'), '.4g')}"
         )
-    lines.extend(f"  [warn] {advisory}" for advisory in _sequence(report.get("advisories")))
+    lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
     return lines
 
 
@@ -425,15 +408,15 @@ def run_negative_controls(
     else:
         payload["available"] = True
         payload["global_permutation"] = permutation
-        payload["global_p_value"] = _finite(permutation.get("p_value"))
+        payload["global_p_value"] = as_finite_float(permutation.get("p_value"))
         payload["verdict"] = "consistent"
 
     entries: list[dict[str, Any]] = []
     for contrast in contrasts:
         if not isinstance(contrast, Mapping):
             continue
-        parametric = _finite(contrast.get("p_value"))
-        randomized = _finite(contrast.get("randomization_p_value"))
+        parametric = as_finite_float(contrast.get("p_value"))
+        randomized = as_finite_float(contrast.get("randomization_p_value"))
         if parametric is None or randomized is None:
             continue
         parametric_significant = parametric <= _ALPHA

@@ -43,9 +43,10 @@
 模块，ruff 与 mypy 都会检查这里的代码。
 """
 
-from collections.abc import Mapping, Sequence
-import math
+from collections.abc import Mapping
 from typing import Any
+
+from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
 
 ANALYSIS_COVERAGE_SCHEMA = "smelt-isr/analysis-plan-coverage/v1"
 
@@ -76,23 +77,6 @@ _EXTENSION_KEYS = (
     "blinding",
     "bayesian",
 )
-
-
-def _mapping(value: object) -> Mapping[str, Any]:
-    return value if isinstance(value, Mapping) else {}
-
-
-def _sequence(value: object) -> Sequence[Any]:
-    if isinstance(value, (list, tuple)):
-        return value
-    return ()
-
-
-def _finite(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    number = float(value)
-    return number if math.isfinite(number) else None
 
 
 def _dimension(
@@ -129,9 +113,9 @@ def _preregistration_dimension(
             "覆盖训练前预注册的确证单元，缺臂/缺种子不会被发现",
             remedy="用 --compare-preregistration 指向冻结的预注册文件重跑本轮对比",
         )
-    coverage = _mapping(preregistration_coverage)
+    coverage = as_mapping(preregistration_coverage)
     ok = coverage.get("ok")
-    errors = [str(item) for item in _sequence(coverage.get("errors"))]
+    errors = [str(item) for item in as_sequence(coverage.get("errors"))]
     if ok is True:
         return _dimension(
             "preregistration",
@@ -168,11 +152,11 @@ def _preregistration_dimension(
 def _hypothesis_alignment_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    alignment = _mapping(analysis.get("hypothesis_alignment"))
+    alignment = as_mapping(analysis.get("hypothesis_alignment"))
     n_checks = alignment.get("n_checks")
-    checks = _sequence(alignment.get("checks"))
-    status_counts = _mapping(alignment.get("status_counts"))
-    refuted = [str(item) for item in _sequence(alignment.get("refuted"))]
+    checks = as_sequence(alignment.get("checks"))
+    status_counts = as_mapping(alignment.get("status_counts"))
+    refuted = [str(item) for item in as_sequence(alignment.get("refuted"))]
     n_checked = int(n_checks) if isinstance(n_checks, int) else len(checks)
     if n_checked <= 0:
         return _dimension(
@@ -215,10 +199,10 @@ def _hypothesis_alignment_dimension(
 def _baseline_selection_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    baseline = _mapping(analysis.get("baseline_preregistration"))
+    baseline = as_mapping(analysis.get("baseline_preregistration"))
     ok = baseline.get("ok")
     mismatch = bool(baseline.get("mismatch"))
-    declared = [str(item) for item in _sequence(baseline.get("declared_modes"))]
+    declared = [str(item) for item in as_sequence(baseline.get("declared_modes"))]
     if mismatch:
         return _dimension(
             "baseline_selection",
@@ -264,7 +248,7 @@ def _baseline_selection_dimension(
 def _equivalence_margin_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    margin = _mapping(analysis.get("equivalence_margin_preregistration"))
+    margin = as_mapping(analysis.get("equivalence_margin_preregistration"))
     status = str(margin.get("status") or "unverifiable")
     evidence = {
         "status": status,
@@ -323,11 +307,11 @@ def _equivalence_margin_dimension(
 def _controlled_variables_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    controlled = _mapping(analysis.get("controlled"))
-    design = _mapping(analysis.get("single_factor_design"))
-    violations = _sequence(controlled.get("violations"))
-    design_violations = _sequence(design.get("design_violations"))
-    unchecked = [str(item) for item in _sequence(controlled.get("unchecked_keys"))]
+    controlled = as_mapping(analysis.get("controlled"))
+    design = as_mapping(analysis.get("single_factor_design"))
+    violations = as_sequence(controlled.get("violations"))
+    design_violations = as_sequence(design.get("design_violations"))
+    unchecked = [str(item) for item in as_sequence(controlled.get("unchecked_keys"))]
     evidence = {
         "n_violations": len(violations),
         "design_violations": [str(item) for item in design_violations],
@@ -377,9 +361,9 @@ def _controlled_variables_dimension(
 
 
 def _provenance_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    provenance = _mapping(analysis.get("provenance"))
-    mismatches = _sequence(provenance.get("mismatches"))
-    unchecked = [str(item) for item in _sequence(provenance.get("unchecked_keys"))]
+    provenance = as_mapping(analysis.get("provenance"))
+    mismatches = as_sequence(provenance.get("mismatches"))
+    unchecked = [str(item) for item in as_sequence(provenance.get("unchecked_keys"))]
     evidence = {
         "n_mismatches": len(mismatches),
         "unchecked_keys": unchecked,
@@ -417,8 +401,8 @@ def _provenance_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _multiplicity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    extensions = _mapping(analysis.get("result_extensions"))
-    hierarchy = _mapping(extensions.get("hierarchical_multiplicity"))
+    extensions = as_mapping(analysis.get("result_extensions"))
+    hierarchy = as_mapping(extensions.get("hierarchical_multiplicity"))
     if not hierarchy:
         return _dimension(
             "multiplicity",
@@ -428,11 +412,11 @@ def _multiplicity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
             "报告中没有层级化多重比较记录：跨对比的 I 类错误率未受控",
             remedy="在 --compare 报告中检查 [hierarchical-fwer] 小节",
         )
-    layers = _mapping(hierarchy.get("layers"))
-    primary = _mapping(layers.get("primary"))
-    secondary = _mapping(layers.get("secondary"))
-    exploratory = _mapping(layers.get("exploratory"))
-    excluded = _sequence(hierarchy.get("excluded"))
+    layers = as_mapping(hierarchy.get("layers"))
+    primary = as_mapping(layers.get("primary"))
+    secondary = as_mapping(layers.get("secondary"))
+    exploratory = as_mapping(layers.get("exploratory"))
+    excluded = as_sequence(hierarchy.get("excluded"))
     primary_size = int(primary.get("family_size") or 0)
     secondary_size = int(secondary.get("family_size") or 0)
     exploratory_size = int(exploratory.get("family_size") or 0)
@@ -468,7 +452,7 @@ def _equivalence_testing_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
     margin = analysis.get("equivalence_margin")
-    entries = _sequence(analysis.get("power_equivalence"))
+    entries = as_sequence(analysis.get("power_equivalence"))
     if margin is None:
         return _dimension(
             "equivalence_testing",
@@ -499,14 +483,14 @@ def _equivalence_testing_dimension(
 
 
 def _power_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    contrasts = list(_sequence(analysis.get("contrasts")))
-    contrasts += list(_sequence(analysis.get("reference_contrasts")))
+    contrasts = list(as_sequence(analysis.get("contrasts")))
+    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
     evaluated = 0
     underpowered: list[str] = []
     for contrast in contrasts:
         if not isinstance(contrast, Mapping):
             continue
-        power = _finite(contrast.get("power_at_effect"))
+        power = as_finite_float(contrast.get("power_at_effect"))
         if power is None:
             continue
         evaluated += 1
@@ -547,7 +531,7 @@ def _power_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
 def _blinding_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    status = _mapping(analysis.get("blinding_status"))
+    status = as_mapping(analysis.get("blinding_status"))
     applied = bool(status.get("applied"))
     mixed = bool(status.get("mixed"))
     evidence = {
@@ -589,7 +573,7 @@ def _negative_controls_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
 ) -> dict[str, Any]:
-    report = _mapping(analysis.get("negative_controls"))
+    report = as_mapping(analysis.get("negative_controls"))
     if enabled_extensions.get("negative_controls") and report:
         return _dimension(
             "negative_controls",
@@ -616,7 +600,7 @@ def _sequential_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
 ) -> dict[str, Any]:
-    report = _mapping(analysis.get("sequential_analysis"))
+    report = as_mapping(analysis.get("sequential_analysis"))
     if enabled_extensions.get("sequential_testing") and report:
         return _dimension(
             "sequential_correction",
@@ -644,9 +628,9 @@ def _meta_analysis_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
 ) -> dict[str, Any]:
-    report = _mapping(analysis.get("meta_analysis"))
-    contrasts = list(_sequence(analysis.get("contrasts")))
-    contrasts += list(_sequence(analysis.get("reference_contrasts")))
+    report = as_mapping(analysis.get("meta_analysis"))
+    contrasts = list(as_sequence(analysis.get("contrasts")))
+    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
     n_contrasts = len(contrasts)
     # 原始元分析结果没有 available 字段：有内容即视为可用。
     meta_available = bool(report.get("available")) if "available" in report else bool(report)
@@ -696,8 +680,8 @@ def _meta_analysis_dimension(
 
 
 def _null_results_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    contrasts = list(_sequence(analysis.get("contrasts")))
-    contrasts += list(_sequence(analysis.get("reference_contrasts")))
+    contrasts = list(as_sequence(analysis.get("contrasts")))
+    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
     null_labels = [
         f"{contrast.get('baseline')}→{contrast.get('variant')}"
         for contrast in contrasts
@@ -726,16 +710,16 @@ def _null_results_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _run_integrity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    failure_rates = _mapping(analysis.get("failure_rates"))
-    numerical = _mapping(analysis.get("numerical_failures"))
-    duplicate_cells = _sequence(analysis.get("duplicate_seed_cells"))
-    conflict_cells = _sequence(analysis.get("deterministic_conflict_cells"))
+    failure_rates = as_mapping(analysis.get("failure_rates"))
+    numerical = as_mapping(analysis.get("numerical_failures"))
+    duplicate_cells = as_sequence(analysis.get("duplicate_seed_cells"))
+    conflict_cells = as_sequence(analysis.get("deterministic_conflict_cells"))
     n_failed = int(failure_rates.get("n_failed") or 0)
     n_runs = int(failure_rates.get("n_runs") or 0)
     evidence = {
         "n_runs": n_runs,
         "n_failed": n_failed,
-        "n_numerical_failures": len(_sequence(numerical.get("runs"))),
+        "n_numerical_failures": len(as_sequence(numerical.get("runs"))),
         "n_duplicate_seed_cells": len(duplicate_cells),
         "n_deterministic_conflict_cells": len(conflict_cells),
     }
@@ -873,10 +857,10 @@ def format_coverage_summary(coverage: Mapping[str, Any]) -> list[str]:
     strength = str(coverage.get("conclusion_strength") or "unknown")
     lines.append(
         f"分析计划覆盖：{coverage.get('n_applied')}/"
-        f"{len(_sequence(coverage.get('dimensions')))} 项方法学保障已生效，"
+        f"{len(as_sequence(coverage.get('dimensions')))} 项方法学保障已生效，"
         f"{coverage.get('n_gaps')} 项存在缺口；结论强度={strength}"
     )
-    for dimension in _sequence(coverage.get("dimensions")):
+    for dimension in as_sequence(coverage.get("dimensions")):
         if not isinstance(dimension, Mapping):
             continue
         status = str(dimension.get("status"))
@@ -890,7 +874,7 @@ def format_coverage_summary(coverage: Mapping[str, Any]) -> list[str]:
         lines.append(
             f"  [{marker}/{severity}] {dimension.get('title')}：{dimension.get('message')}"
         )
-    for item in _sequence(coverage.get("action_items")):
+    for item in as_sequence(coverage.get("action_items")):
         if not isinstance(item, Mapping):
             continue
         lines.append(f"  → [{item.get('severity')}] {item.get('title')}：{item.get('action')}")

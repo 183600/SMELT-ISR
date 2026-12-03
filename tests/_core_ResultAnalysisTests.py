@@ -87,9 +87,7 @@ class CrossMetricConsistencyTests(unittest.TestCase):
                 },
             ),
         ]
-        contrasts = experiment.factor_contrasts(
-            aggregates, ["mode"], "val_loss"
-        )
+        contrasts = experiment.factor_contrasts(aggregates, ["mode"], "val_loss")
         contrast = contrasts[0]
         self.assertTrue(contrast["cross_metric_divergent"])
         self.assertFalse(contrast["cross_metric_consistent"])
@@ -125,15 +123,11 @@ class CrossMetricConsistencyTests(unittest.TestCase):
                 },
             ),
         ]
-        contrasts = experiment.factor_contrasts(
-            aggregates, ["mode"], "val_loss"
-        )
+        contrasts = experiment.factor_contrasts(aggregates, ["mode"], "val_loss")
         contrast = contrasts[0]
         self.assertFalse(contrast["cross_metric_divergent"])
         self.assertTrue(contrast["cross_metric_consistent"])
-        composite = contrast["cross_metric_summary"][
-            "composite_cliffs_delta"
-        ]
+        composite = contrast["cross_metric_summary"]["composite_cliffs_delta"]
         self.assertGreater(composite, 0.0)
 
     def test_composite_effect_counts_metric_families_not_metrics(self):
@@ -159,9 +153,7 @@ class CrossMetricConsistencyTests(unittest.TestCase):
                 },
             ),
         ]
-        contrasts = experiment.factor_contrasts(
-            aggregates, ["mode"], "val_loss"
-        )
+        contrasts = experiment.factor_contrasts(aggregates, ["mode"], "val_loss")
         profile = contrasts[0]["cross_metric"]
         families = {entry["family"] for entry in profile["families"]}
         self.assertIn("loss", families)
@@ -193,9 +185,7 @@ class ResultVerdictTests(unittest.TestCase):
         return contrast
 
     def test_fragile_significance_is_inconclusive(self):
-        verdict = experiment._result_verdict(
-            self._contrast(fragility={"verdict": "fragile"})
-        )
+        verdict = experiment._result_verdict(self._contrast(fragility={"verdict": "fragile"}))
         self.assertEqual(verdict["verdict"], "inconclusive_fragile")
         self.assertEqual(verdict["action"], "add_seeds")
 
@@ -212,9 +202,7 @@ class ResultVerdictTests(unittest.TestCase):
         self.assertEqual(verdict["action"], "complete_runs")
 
     def test_underpowered_significance_is_reported(self):
-        verdict = experiment._result_verdict(
-            self._contrast(power_at_effect=0.4)
-        )
+        verdict = experiment._result_verdict(self._contrast(power_at_effect=0.4))
         self.assertEqual(verdict["verdict"], "significant_underpowered")
         self.assertEqual(verdict["action"], "add_seeds")
 
@@ -249,11 +237,7 @@ class ResultVerdictTests(unittest.TestCase):
             self._contrast(
                 significant=False,
                 power_at_effect=0.4,
-                window_paired={
-                    "variance_components": {
-                        "dominant_source": "evaluation_windows"
-                    }
-                },
+                window_paired={"variance_components": {"dominant_source": "evaluation_windows"}},
             )
         )
         self.assertEqual(verdict["action"], "expand_eval_set")
@@ -416,9 +400,7 @@ class RoutingSpecializationFdrTests(unittest.TestCase):
             "run": f"A{seed}",
             "mode": "A",
             "seed": seed,
-            "routing_interventions": {
-                "interventions": {"expert_drop": {"per_expert": per_expert}}
-            },
+            "routing_interventions": {"interventions": {"expert_drop": {"per_expert": per_expert}}},
         }
 
     def test_bh_correction_runs_within_each_run(self):
@@ -468,10 +450,7 @@ class WindowSizeSensitivityTests(unittest.TestCase):
         self.assertTrue(report["direction_flipped_subsets"])
 
     def test_stable_windows_are_reported_as_stable(self):
-        per_seed = {
-            seed: [-1.0 + 0.01 * index for index in range(10)]
-            for seed in (41, 42, 43)
-        }
+        per_seed = {seed: [-1.0 + 0.01 * index for index in range(10)] for seed in (41, 42, 43)}
         report = experiment._window_size_sensitivity_analysis(per_seed)
         self.assertTrue(report["available"])
         self.assertEqual(report["verdict"], "stable")
@@ -487,15 +466,11 @@ class ExtrapolationRiskTests(unittest.TestCase):
         rows = [
             {
                 "run": "A41",
-                "label_coverage": {
-                    "val": {"unseen_label_token_share": 0.002}
-                },
+                "label_coverage": {"val": {"unseen_label_token_share": 0.002}},
             },
             {
                 "run": "A42",
-                "label_coverage": {
-                    "val": {"unseen_label_token_share": 0.0}
-                },
+                "label_coverage": {"val": {"unseen_label_token_share": 0.0}},
             },
         ]
         report = experiment._extrapolation_risk_report(rows)
@@ -520,9 +495,7 @@ class ComparisonAnalysisExtensionTests(unittest.TestCase):
                         "mode": mode,
                         "seed": seed,
                         "val_loss": 3.0 - offset + (seed % 3) * 0.05,
-                        "val_token_accuracy": 0.6
-                        - offset
-                        + (seed % 3) * 0.001,
+                        "val_token_accuracy": 0.6 - offset + (seed % 3) * 0.001,
                         "protocol": {
                             "comparison_family": "neural",
                             "data_sha256": "sha-abc",
@@ -543,9 +516,7 @@ class ComparisonAnalysisExtensionTests(unittest.TestCase):
         self.assertIn("cost_efficiency", extensions)
         self.assertIn("routing_specialization_fdr", extensions)
         self.assertIn("extrapolation_risk", extensions)
-        self.assertEqual(
-            extensions["fingerprints"]["data_sha256"], "sha-abc"
-        )
+        self.assertEqual(extensions["fingerprints"]["data_sha256"], "sha-abc")
         contrast = report["contrasts"][0]
         self.assertIn("result_verdict", contrast)
         self.assertIn("cost_efficiency", contrast)
@@ -636,9 +607,7 @@ class ParetoFrontierExtensionTests(unittest.TestCase):
             self._cell("mode=B", "B", "val_loss", 1.95, 300.0),
             self._cell("mode=B_early", "B_early", "val_loss", 2.2, 80.0),
         ]
-        report = experiment._pareto_frontier_report(
-            aggregates, "val_loss", higher_is_better=False
-        )
+        report = experiment._pareto_frontier_report(aggregates, "val_loss", higher_is_better=False)
         self.assertTrue(report["available"])
         self.assertEqual(report["cost_basis"], "flops_per_forward")
         self.assertEqual(
@@ -649,9 +618,7 @@ class ParetoFrontierExtensionTests(unittest.TestCase):
             sorted(report["dominated_cells"]),
             ["mode=B", "mode=local_base"],
         )
-        by_cell = {
-            point["cell"]: point for point in report["points"]
-        }
+        by_cell = {point["cell"]: point for point in report["points"]}
         self.assertEqual(by_cell["mode=B"]["dominated_by"], "mode=A")
         self.assertTrue(report["hypervolume"] > 0.0)
 
@@ -680,9 +647,7 @@ class ParetoFrontierExtensionTests(unittest.TestCase):
             self._cell("mode=base", "base", "val_loss", 2.0, 100.0),
             self._cell("mode=A", "A", "val_loss", 1.9, None),
         ]
-        report = experiment._pareto_frontier_report(
-            aggregates, "val_loss", higher_is_better=False
-        )
+        report = experiment._pareto_frontier_report(aggregates, "val_loss", higher_is_better=False)
         self.assertFalse(report["available"])
         self.assertTrue(report["note"])
 
@@ -706,9 +671,7 @@ class ParetoFrontierExtensionTests(unittest.TestCase):
                 )
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            report = experiment.print_comparison_analysis(
-                rows, factors=["mode"], metric="val_loss"
-            )
+            report = experiment.print_comparison_analysis(rows, factors=["mode"], metric="val_loss")
         extensions = report["result_extensions"]
         self.assertIn("pareto_frontier", extensions)
         self.assertIn("hierarchical_multiplicity", extensions)
@@ -790,31 +753,17 @@ class HierarchicalMultiplicityTests(unittest.TestCase):
         self.assertEqual(layers["exploratory"]["family_size"], 1)
         # p=0.20 在次要层（Holm α=0.025）不显著，且不允许被
         # 更宽松的探索层口径「洗白」成结论。
-        secondary_labels = {
-            entry["label"]: entry
-            for entry in layers["secondary"]["entries"]
-        }
-        self.assertFalse(
-            secondary_labels["local_base→mode=B"]["significant"]
-        )
-        assignments = {
-            entry["label"]: entry["layer"]
-            for entry in report["assignments"]
-        }
-        self.assertEqual(
-            assignments["local_base→mode=A"], "primary"
-        )
-        self.assertEqual(
-            assignments["local_base→mode=B"], "secondary"
-        )
+        secondary_labels = {entry["label"]: entry for entry in layers["secondary"]["entries"]}
+        self.assertFalse(secondary_labels["local_base→mode=B"]["significant"])
+        assignments = {entry["label"]: entry["layer"] for entry in report["assignments"]}
+        self.assertEqual(assignments["local_base→mode=A"], "primary")
+        self.assertEqual(assignments["local_base→mode=B"], "secondary")
         self.assertEqual(assignments["mode=A→mode=B"], "secondary")
         self.assertEqual(assignments["mode=A→mode=C"], "exploratory")
 
     def test_confounded_contrasts_are_excluded_from_all_layers(self):
         contrasts = [
-            self._contrast(
-                "local_base", "mode=A", 0.01, confounded=True
-            ),
+            self._contrast("local_base", "mode=A", 0.01, confounded=True),
         ]
         report = experiment._hierarchical_multiplicity_report(
             contrasts,
@@ -866,12 +815,8 @@ class HierarchicalMultiplicityTests(unittest.TestCase):
             metric="val_loss",
         )
         self.assertEqual(report["layers"]["primary"]["family_size"], 0)
-        self.assertEqual(
-            report["layers"]["exploratory"]["family_size"], 1
-        )
-        self.assertTrue(
-            any("预注册" in text for text in report["advisories"])
-        )
+        self.assertEqual(report["layers"]["exploratory"]["family_size"], 1)
+        self.assertTrue(any("预注册" in text for text in report["advisories"]))
 
     def test_duplicate_contrasts_are_counted_once(self):
         # 同一对比同时出现在单因子与基线直接对比里（方向相反）
@@ -887,10 +832,7 @@ class HierarchicalMultiplicityTests(unittest.TestCase):
             aggregates=[],
             metric="val_loss",
         )
-        total = sum(
-            layer["family_size"]
-            for layer in report["layers"].values()
-        )
+        total = sum(layer["family_size"] for layer in report["layers"].values())
         self.assertEqual(total, 1)
 
 

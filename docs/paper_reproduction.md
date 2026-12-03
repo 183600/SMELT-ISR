@@ -87,16 +87,17 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
 
 ### 3.2 从分支点做 cosine-decay 分支
 
+从任一分支点（10k/20k/50k/100k/150k/196075）`--resume` 续跑，`--steps`
+给出分支终点（分支点 + 9,537 步 ≈ 10B token）：
+
 ```bash
+# 从 10k 分支点续跑：--steps = 10000 + 9537 = 19537
 python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95_branch10k \
   --resume runs/paper_smelt_200m_s95/step_10000.pt \
-  --wsd-stable-steps 10000 --steps 19607+9537 \
+  --wsd-stable-steps 10000 --steps 19537 \
   --hypothesis "从分支点 10k 续跑" --rq RQ1
-```
 
-### 3.2 从分支点做 cosine-decay 分支
-
-```bash
+# 从 20k 分支点续跑：--steps = 20000 + 9537 = 29537
 python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95_b20k \
   --resume runs/paper_smelt_200m_s95/step_20000.pt \
   --steps 29537 --wsd-stable-steps 20000 \

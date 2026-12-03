@@ -34,9 +34,7 @@ def _write_run(root: Path, name: str, mode: str | None) -> Path:
     run_dir = root / name
     run_dir.mkdir(parents=True, exist_ok=True)
     args = {"mode": mode} if mode is not None else {}
-    (run_dir / "config.json").write_text(
-        json.dumps({"args": args}), encoding="utf-8"
-    )
+    (run_dir / "config.json").write_text(json.dumps({"args": args}), encoding="utf-8")
     return run_dir
 
 
@@ -58,26 +56,16 @@ class BlindAnalysisPlanTests(unittest.TestCase):
             run_a = _write_run(root, "a", "A")
             run_b = _write_run(root, "b", "B")
             mapping_path = root / "blinding" / "mapping.json"
-            payload = experiment.blind_analysis_plan(
-                [str(run_b), str(run_a)], mapping_path
-            )
+            payload = experiment.blind_analysis_plan([str(run_b), str(run_a)], mapping_path)
             self.assertEqual(
                 payload["schema"],
                 "smelt-isr/blinding-mapping/v1",
             )
-            ids = [
-                entry["blind_run_id"]
-                for entry in payload["assignments"]
-            ]
+            ids = [entry["blind_run_id"] for entry in payload["assignments"]]
             self.assertEqual(ids, ["run_001", "run_002"])
-            modes = {
-                entry["blind_mode"]
-                for entry in payload["assignments"]
-            }
+            modes = {entry["blind_mode"] for entry in payload["assignments"]}
             self.assertEqual(len(modes), 2)
-            self.assertTrue(
-                all(mode.startswith("mode_") for mode in modes)
-            )
+            self.assertTrue(all(mode.startswith("mode_") for mode in modes))
             # 盲模式不得泄露真实模式名。
             for entry in payload["assignments"]:
                 self.assertNotIn(
@@ -85,12 +73,8 @@ class BlindAnalysisPlanTests(unittest.TestCase):
                     entry["blind_mode"],
                 )
             self.assertTrue(mapping_path.is_file())
-            on_disk = json.loads(
-                mapping_path.read_text(encoding="utf-8")
-            )
-            self.assertEqual(
-                on_disk["file_sha256"], payload["file_sha256"]
-            )
+            on_disk = json.loads(mapping_path.read_text(encoding="utf-8"))
+            self.assertEqual(on_disk["file_sha256"], payload["file_sha256"])
             # run_002 的模式标签与 run_001 不同（不同盐值输入下
             # 哈希不同），且与模式明文不同。
             self.assertNotEqual(
@@ -103,9 +87,7 @@ class BlindAnalysisPlanTests(unittest.TestCase):
             root = Path(tmp)
             run_a = _write_run(root, "a", "A")
             with self.assertRaises(ValueError):
-                experiment.blind_analysis_plan(
-                    [str(run_a), str(run_a)], root / "m.json"
-                )
+                experiment.blind_analysis_plan([str(run_a), str(run_a)], root / "m.json")
             with self.assertRaises(ValueError):
                 experiment.blind_analysis_plan([], root / "m.json")
 
@@ -114,12 +96,8 @@ class BlindAnalysisPlanTests(unittest.TestCase):
             root = Path(tmp)
             run_dir = root / "broken"
             run_dir.mkdir()
-            (run_dir / "config.json").write_text(
-                "{not json", encoding="utf-8"
-            )
-            payload = experiment.blind_analysis_plan(
-                [str(run_dir)], root / "m.json"
-            )
+            (run_dir / "config.json").write_text("{not json", encoding="utf-8")
+            payload = experiment.blind_analysis_plan([str(run_dir)], root / "m.json")
             self.assertIsNone(payload["assignments"][0]["mode"])
 
 
@@ -130,13 +108,9 @@ class BlindMappingLoadTests(unittest.TestCase):
             run_a = _write_run(root, "a", "A")
             mapping_path = root / "m.json"
             experiment.blind_analysis_plan([str(run_a)], mapping_path)
-            tampered = json.loads(
-                mapping_path.read_text(encoding="utf-8")
-            )
+            tampered = json.loads(mapping_path.read_text(encoding="utf-8"))
             tampered["assignments"][0]["run"] = "/evil/path"
-            mapping_path.write_text(
-                json.dumps(tampered), encoding="utf-8"
-            )
+            mapping_path.write_text(json.dumps(tampered), encoding="utf-8")
             with self.assertRaises(ValueError):
                 experiment.load_blind_mapping(mapping_path)
 
@@ -157,13 +131,9 @@ class BlindMappingLoadTests(unittest.TestCase):
             run_a = _write_run(root, "a", "A")
             mapping_path = root / "m.json"
             experiment.blind_analysis_plan([str(run_a)], mapping_path)
-            tampered = json.loads(
-                mapping_path.read_text(encoding="utf-8")
-            )
+            tampered = json.loads(mapping_path.read_text(encoding="utf-8"))
             tampered["salt"] = "f" * 32
-            mapping_path.write_text(
-                json.dumps(tampered), encoding="utf-8"
-            )
+            mapping_path.write_text(json.dumps(tampered), encoding="utf-8")
             with self.assertRaises(ValueError):
                 experiment.load_blind_mapping(mapping_path)
 
@@ -189,9 +159,7 @@ class ApplyBlindLabelsTests(unittest.TestCase):
             root = Path(tmp)
             run_ngram = _write_run(root, "n", "ngram")
             mapping_path = root / "m.json"
-            experiment.blind_analysis_plan(
-                [str(run_ngram)], mapping_path
-            )
+            experiment.blind_analysis_plan([str(run_ngram)], mapping_path)
             rows = _sample_rows(run_ngram, "ngram")
             blinded = experiment.apply_blind_labels(rows, mapping_path)
             # ngram 模式名被哈希后，确定性判定必须被固化到盲行，
@@ -221,9 +189,7 @@ class ApplyBlindLabelsTests(unittest.TestCase):
             run_a1 = _write_run(root, "a1", "A")
             run_a2 = _write_run(root, "a2", "A")
             mapping_path = root / "m.json"
-            experiment.blind_analysis_plan(
-                [str(run_a1), str(run_a2)], mapping_path
-            )
+            experiment.blind_analysis_plan([str(run_a1), str(run_a2)], mapping_path)
             blinded = experiment.apply_blind_labels(
                 [
                     {"run": str(run_a1), "mode": "A"},
@@ -231,9 +197,7 @@ class ApplyBlindLabelsTests(unittest.TestCase):
                 ],
                 mapping_path,
             )
-            self.assertEqual(
-                blinded[0]["mode"], blinded[1]["mode"]
-            )
+            self.assertEqual(blinded[0]["mode"], blinded[1]["mode"])
 
 
 class UnblindAnalysisTests(unittest.TestCase):
@@ -242,9 +206,7 @@ class UnblindAnalysisTests(unittest.TestCase):
             root = Path(tmp)
             run_a = _write_run(root, "a", "A")
             mapping_path = root / "m.json"
-            payload = experiment.blind_analysis_plan(
-                [str(run_a)], mapping_path
-            )
+            payload = experiment.blind_analysis_plan([str(run_a)], mapping_path)
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 record = experiment.unblind_analysis(
@@ -255,9 +217,7 @@ class UnblindAnalysisTests(unittest.TestCase):
             self.assertEqual(record["analyst"], "alice")
             self.assertIn("unblinded_utc", record)
             reloaded = experiment.load_blind_mapping(mapping_path)
-            self.assertEqual(
-                reloaded["file_sha256"], payload["file_sha256"]
-            )
+            self.assertEqual(reloaded["file_sha256"], payload["file_sha256"])
             self.assertEqual(len(reloaded["unblindings"]), 1)
 
     def test_repeated_unblinding_is_recorded(self):
@@ -282,13 +242,9 @@ class UnblindAnalysisTests(unittest.TestCase):
             run_a = _write_run(root, "a", "A")
             mapping_path = root / "m.json"
             experiment.blind_analysis_plan([str(run_a)], mapping_path)
-            tampered = json.loads(
-                mapping_path.read_text(encoding="utf-8")
-            )
+            tampered = json.loads(mapping_path.read_text(encoding="utf-8"))
             tampered["assignments"][0]["blind_run_id"] = "run_099"
-            mapping_path.write_text(
-                json.dumps(tampered), encoding="utf-8"
-            )
+            mapping_path.write_text(json.dumps(tampered), encoding="utf-8")
             with self.assertRaises(ValueError):
                 experiment.unblind_analysis(mapping_path)
 
@@ -300,9 +256,7 @@ class BlindingStatusReportTests(unittest.TestCase):
             run_a = _write_run(root, "a", "A")
             mapping_path = root / "m.json"
             experiment.blind_analysis_plan([str(run_a)], mapping_path)
-            blinded = experiment.apply_blind_labels(
-                _sample_rows(run_a, "A"), mapping_path
-            )
+            blinded = experiment.apply_blind_labels(_sample_rows(run_a, "A"), mapping_path)
             report = experiment.blinding_status_report(blinded)
             self.assertTrue(report["applied"])
             self.assertFalse(report["mixed"])
@@ -314,21 +268,13 @@ class BlindingStatusReportTests(unittest.TestCase):
             run_a = _write_run(root, "a", "A")
             mapping_path = root / "m.json"
             experiment.blind_analysis_plan([str(run_a)], mapping_path)
-            blinded = experiment.apply_blind_labels(
-                _sample_rows(run_a, "A"), mapping_path
-            )
-            report = experiment.blinding_status_report(
-                [{"run": "plain", "mode": "B"}, *blinded]
-            )
+            blinded = experiment.apply_blind_labels(_sample_rows(run_a, "A"), mapping_path)
+            report = experiment.blinding_status_report([{"run": "plain", "mode": "B"}, *blinded])
             self.assertTrue(report["mixed"])
-            self.assertTrue(
-                any("[warn]" in text for text in report["advisories"])
-            )
+            self.assertTrue(any("[warn]" in text for text in report["advisories"]))
 
     def test_unblinded_rows_get_advisory(self):
-        report = experiment.blinding_status_report(
-            [{"run": "plain", "mode": "B"}]
-        )
+        report = experiment.blinding_status_report([{"run": "plain", "mode": "B"}])
         self.assertFalse(report["applied"])
         self.assertFalse(report["mixed"])
         self.assertTrue(report["advisories"])
@@ -343,9 +289,7 @@ class BlindingStatusReportTests(unittest.TestCase):
             for name, mode in (("a", "A"), ("b", "B")):
                 runs[mode] = _write_run(root, name, mode)
             mapping_path = root / "m.json"
-            experiment.blind_analysis_plan(
-                [str(path) for path in runs.values()], mapping_path
-            )
+            experiment.blind_analysis_plan([str(path) for path in runs.values()], mapping_path)
             rows = []
             for mode, run_dir in runs.items():
                 for seed in (41, 42, 43):
@@ -354,9 +298,7 @@ class BlindingStatusReportTests(unittest.TestCase):
                             "run": str(run_dir),
                             "mode": mode,
                             "seed": seed,
-                            "val_loss": 3.0
-                            if mode == "A"
-                            else 3.5,
+                            "val_loss": 3.0 if mode == "A" else 3.5,
                             "protocol": {
                                 "comparison_family": "neural",
                                 "data_sha256": "sha-abc",

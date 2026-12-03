@@ -147,7 +147,9 @@ class CompareMetaAnalysisIntegrationTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             report = experiment.print_comparison_analysis(
-                _meta_rows(), factors=["mode"], metric="val_loss",
+                _meta_rows(),
+                factors=["mode"],
+                metric="val_loss",
                 meta_analysis=meta_analysis,
             )
         return report, output.getvalue()

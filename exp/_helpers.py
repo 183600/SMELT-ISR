@@ -31,24 +31,21 @@ def _sample_std(values: list[float]) -> float | None:
         return 0.0
 
     result: float | None = None
-    # 缩放避免溢出/下溢
-    if max_abs > _OVERFLOW_THRESHOLD_HIGH or max_abs < _OVERFLOW_THRESHOLD_LOW:
-        scale = max_abs
-        try:
-            var = sum(((x - mean) / scale) ** 2 for x in values) / (n - 1)
-        except OverflowError:
-            var = None
-        if var is not None and math.isfinite(var) and var >= 0:
-            with contextlib.suppress(OverflowError, ValueError):
-                result = math.sqrt(var) * scale
-    else:
-        try:
+    # 偏差幅度跨越溢出/下溢阈值时按 max_abs 缩放，避免平方溢出；
+    # 缩放后再开方乘回。两个分支的算术路径保持独立，仅共享
+    # 「try 求方差 → 校验有限 → suppress 开方」的守卫结构。
+    scaled = max_abs > _OVERFLOW_THRESHOLD_HIGH or max_abs < _OVERFLOW_THRESHOLD_LOW
+    scale = max_abs if scaled else None
+    try:
+        if scale is None:
             var = sum((x - mean) ** 2 for x in values) / (n - 1)
-        except OverflowError:
-            var = None
-        if var is not None and math.isfinite(var) and var >= 0:
-            with contextlib.suppress(OverflowError, ValueError):
-                result = math.sqrt(var)
+        else:
+            var = sum(((x - mean) / scale) ** 2 for x in values) / (n - 1)
+    except OverflowError:
+        var = None
+    if var is not None and math.isfinite(var) and var >= 0:
+        with contextlib.suppress(OverflowError, ValueError):
+            result = math.sqrt(var) if scale is None else math.sqrt(var) * scale
 
     return result
 
@@ -116,6 +113,24 @@ def _common_step_interpolate(runs, target_step):
     return out
 
 
+def _mean_diff_t_tail(mean_diff: float, se: float, df: float) -> tuple[float, float, float, float]:
+    """由 (mean_diff, se, df) 组装线性效应四元组。
+
+    se 退化为 0 时给出确定性边界：方向由 mean_diff 符号决定
+    （t → ±inf，p → 0/1）；否则走常规 t 检验尾部概率。
+    """
+    if se == 0:
+        return (
+            mean_diff,
+            0.0,
+            float("inf") if mean_diff != 0 else 0.0,
+            0.0 if mean_diff != 0 else 1.0,
+        )
+    t_stat = mean_diff / se
+    p = 2 * st.t.sf(abs(t_stat), df=df)
+    return (mean_diff, se, t_stat, p)
+
+
 def _linear_effect_common_seeds(
     control: list[float], treatment: list[float]
 ) -> tuple[float, float, float, float] | None:
@@ -131,16 +146,7 @@ def _linear_effect_common_seeds(
     mean_diff = sum(diffs) / n
     var = sum((d - mean_diff) ** 2 for d in diffs) / (n - 1)
     se = math.sqrt(var / n)
-    if se == 0:
-        return (
-            mean_diff,
-            0.0,
-            float("inf") if mean_diff != 0 else 0.0,
-            0.0 if mean_diff != 0 else 1.0,
-        )
-    t_stat = mean_diff / se
-    p = 2 * st.t.sf(abs(t_stat), df=n - 1)
-    return (mean_diff, se, t_stat, p)
+    return _mean_diff_t_tail(mean_diff, se, df=n - 1)
 
 
 def _linear_effect_no_common_seed(
@@ -160,19 +166,8 @@ def _linear_effect_no_common_seed(
     var2 = sum((x - mean2) ** 2 for x in treatment) / (n2 - 1)
     se = math.sqrt(var1 / n1 + var2 / n2)
     mean_diff = mean2 - mean1
-    if se == 0:
-        return (
-            mean_diff,
-            0.0,
-            float("inf") if mean_diff != 0 else 0.0,
-            0.0 if mean_diff != 0 else 1.0,
-        )
-    t_stat = mean_diff / se
-    df = (var1 / n1 + var2 / n2) ** 2 / (
-        (var1 / n1) ** 2 / (n1 - 1) + (var2 / n2) ** 2 / (n2 - 1)
-    )
-    p = 2 * st.t.sf(abs(t_stat), df=max(1.0, df))
-    return (mean_diff, se, t_stat, p)
+    df = (var1 / n1 + var2 / n2) ** 2 / ((var1 / n1) ** 2 / (n1 - 1) + (var2 / n2) ** 2 / (n2 - 1))
+    return _mean_diff_t_tail(mean_diff, se, df=max(1.0, df))
 
 
 def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
@@ -285,6 +280,19 @@ def _exact_sign_test(positive: int, negative: int) -> tuple[float, float]:
     return (min(1.0, p), 1.0 / (2**n))
 
 
+def _sorted_ranks(p_values: list[float]) -> list[tuple[float, int]]:
+    """按 p 值升序排列并保留原下标：(p, original_index) 序列。"""
+    return sorted((p, i) for i, p in enumerate(p_values))
+
+
+def _map_sorted_back(indexed: list[tuple[float, int]], sorted_adjusted: list[float]) -> list[float]:
+    """把排序序上的校正 p 值映射回原始输入顺序。"""
+    corrected = [0.0] * len(indexed)
+    for rank, (_, original_index) in enumerate(indexed):
+        corrected[original_index] = sorted_adjusted[rank]
+    return corrected
+
+
 def _holm_correction(p_values: list[float]) -> list[float]:
     """Holm-Bonferroni 校正（step-down）。
 
@@ -294,7 +302,7 @@ def _holm_correction(p_values: list[float]) -> list[float]:
     """
     if not p_values:
         return []
-    indexed = sorted((p, i) for i, p in enumerate(p_values))
+    indexed = _sorted_ranks(p_values)
     m = len(indexed)
     sorted_adjusted = [0.0] * m
     for rank, (p, _) in enumerate(indexed):
@@ -302,11 +310,7 @@ def _holm_correction(p_values: list[float]) -> list[float]:
     # 在排序序（升序 p）上执行 cummax，保证 step-down 单调性
     for rank in range(1, m):
         sorted_adjusted[rank] = max(sorted_adjusted[rank], sorted_adjusted[rank - 1])
-    # 映射回原始顺序
-    corrected = [0.0] * m
-    for rank, (_, i) in enumerate(indexed):
-        corrected[i] = sorted_adjusted[rank]
-    return corrected
+    return _map_sorted_back(indexed, sorted_adjusted)
 
 
 def _bh_correction(p_values: list[float]) -> list[float]:
@@ -318,7 +322,7 @@ def _bh_correction(p_values: list[float]) -> list[float]:
     """
     if not p_values:
         return []
-    indexed = sorted((p, i) for i, p in enumerate(p_values))
+    indexed = _sorted_ranks(p_values)
     m = len(indexed)
     sorted_adjusted = [0.0] * m
     for rank in range(m):
@@ -328,11 +332,7 @@ def _bh_correction(p_values: list[float]) -> list[float]:
     # 在排序序上从最大秩到最小秩执行 cummin，保证 step-up 单调性
     for rank in range(m - 2, -1, -1):
         sorted_adjusted[rank] = min(sorted_adjusted[rank], sorted_adjusted[rank + 1])
-    # 映射回原始顺序
-    corrected = [0.0] * m
-    for rank, (_, i) in enumerate(indexed):
-        corrected[i] = sorted_adjusted[rank]
-    return corrected
+    return _map_sorted_back(indexed, sorted_adjusted)
 
 
 def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
@@ -341,6 +341,7 @@ def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
     返回 (-1, 1) 之间的值；0 表示无差异，正值表示 y 倾向于大于 x。
     非有限值会被过滤掉；若过滤后任一为空则返回 None。
     """
+
     def _filter_finite(seq):
         return [v for v in seq if isinstance(v, (int, float)) and math.isfinite(v)]
 
@@ -498,10 +499,7 @@ def _stable_factor_key(value):
     if isinstance(value, dict):
         return tuple(
             sorted(
-                (
-                    (key, _stable_factor_key(item))
-                    for key, item in value.items()
-                ),
+                ((key, _stable_factor_key(item)) for key, item in value.items()),
                 key=lambda pair: repr(pair[0]),
             )
         )

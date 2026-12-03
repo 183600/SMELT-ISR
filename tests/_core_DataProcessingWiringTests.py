@@ -61,8 +61,7 @@ class DomainManifestWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "domains.jsonl"
             path.write_text(
-                '{"group_id": 0, "domain": "a"}\n'
-                '{"group_id": 1, "domain": "b"}\n',
+                '{"group_id": 0, "domain": "a"}\n{"group_id": 1, "domain": "b"}\n',
                 encoding="utf-8",
             )
             args = _args(
@@ -125,9 +124,7 @@ class DomainManifestWiringTests(unittest.TestCase):
 
     def test_subpopulation_shift_runs_end_to_end(self):
         separator = b"\n"
-        docs = [
-            _printable(f"wired-{index}", 300) for index in range(12)
-        ]
+        docs = [_printable(f"wired-{index}", 300) for index in range(12)]
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "corpus.txt"
             corpus.write_bytes(separator.join(docs) + separator)
@@ -135,11 +132,7 @@ class DomainManifestWiringTests(unittest.TestCase):
             lines = []
             for index in range(len(docs)):
                 domain = "news" if index % 3 == 0 else "wiki"
-                lines.append(
-                    json.dumps(
-                        {"group_id": index, "domain": domain}
-                    )
-                )
+                lines.append(json.dumps({"group_id": index, "domain": domain}))
             manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
             args = _args(
@@ -210,12 +203,8 @@ class ResplitSensitivityTests(unittest.TestCase):
     def test_section_available_and_deterministic(self):
         with tempfile.TemporaryDirectory() as tmp:
             dataset = self._dataset(tmp)
-            first = experiment.build_resplit_sensitivity(
-                dataset, count=5, seed=20261203
-            )
-            second = experiment.build_resplit_sensitivity(
-                dataset, count=5, seed=20261203
-            )
+            first = experiment.build_resplit_sensitivity(dataset, count=5, seed=20261203)
+            second = experiment.build_resplit_sensitivity(dataset, count=5, seed=20261203)
             self.assertTrue(first["available"])
             self.assertEqual(first["count_used"], 5)
             self.assertEqual(first, second)
@@ -239,38 +228,24 @@ class ResplitSensitivityTests(unittest.TestCase):
     def test_different_seed_gives_different_resplits(self):
         with tempfile.TemporaryDirectory() as tmp:
             dataset = self._dataset(tmp)
-            first = experiment.build_resplit_sensitivity(
-                dataset, count=4, seed=1
-            )
-            second = experiment.build_resplit_sensitivity(
-                dataset, count=4, seed=2
-            )
-            first_bounds = [
-                (r["train_end"], r["val_end"]) for r in first["resplits"]
-            ]
-            second_bounds = [
-                (r["train_end"], r["val_end"]) for r in second["resplits"]
-            ]
+            first = experiment.build_resplit_sensitivity(dataset, count=4, seed=1)
+            second = experiment.build_resplit_sensitivity(dataset, count=4, seed=2)
+            first_bounds = [(r["train_end"], r["val_end"]) for r in first["resplits"]]
+            second_bounds = [(r["train_end"], r["val_end"]) for r in second["resplits"]]
             self.assertNotEqual(first_bounds, second_bounds)
 
     def test_invalid_parameters_degrade_with_reason(self):
         with tempfile.TemporaryDirectory() as tmp:
             dataset = self._dataset(tmp)
             for bad in (0, 1, 65, "x", True):
-                section = experiment.build_resplit_sensitivity(
-                    dataset, count=bad
-                )
+                section = experiment.build_resplit_sensitivity(dataset, count=bad)
                 self.assertFalse(section["available"])
                 self.assertIn("reason", section)
 
     def test_protocol_fractions_respected_without_discards(self):
         with tempfile.TemporaryDirectory() as tmp:
-            dataset = self._dataset(
-                tmp, separator=b"\n", val=0.05, test=0.05
-            )
-            section = experiment.build_resplit_sensitivity(
-                dataset, count=8, seed=20261203
-            )
+            dataset = self._dataset(tmp, separator=b"\n", val=0.05, test=0.05)
+            section = experiment.build_resplit_sensitivity(dataset, count=8, seed=20261203)
             self.assertTrue(section["available"])
             # 抖动边界交叉的重切分按顺序约束重选，不应成片丢弃。
             self.assertEqual(section["count_used"], 8)
@@ -298,9 +273,7 @@ class ResplitSensitivityTests(unittest.TestCase):
                 drop_train_degenerate_groups=True,
             )
             self.assertTrue(dataset.train_excluded_spans)
-            section = experiment.build_resplit_sensitivity(
-                dataset, count=3, seed=7
-            )
+            section = experiment.build_resplit_sensitivity(dataset, count=3, seed=7)
             self.assertTrue(section["available"])
 
     def test_audit_data_splits_integration(self):
@@ -331,9 +304,7 @@ class ResplitSensitivityTests(unittest.TestCase):
         )
         self.assertTrue(settings["resplit_sensitivity_audit"])
         self.assertEqual(settings["resplit_count"], 12)
-        kwargs = experiment.data_methodology_audit_kwargs(
-            _args(resplit_sensitivity_audit=True)
-        )
+        kwargs = experiment.data_methodology_audit_kwargs(_args(resplit_sensitivity_audit=True))
         self.assertEqual(kwargs["resplit_count"], 12)
         self.assertEqual(kwargs["resplit_seed"], 20261203)
 
@@ -345,36 +316,24 @@ class ResplitSensitivityTests(unittest.TestCase):
         self.assertEqual(settings["resplit_count"], 0)
         self.assertNotIn(
             "resplit_count",
-            experiment.data_methodology_audit_kwargs(
-                _args(data_methodology_audit=True)
-            ),
+            experiment.data_methodology_audit_kwargs(_args(data_methodology_audit=True)),
         )
 
     def test_explicit_count_overrides(self):
-        settings = experiment.data_methodology_effective_settings(
-            _args(resplit_count=6)
-        )
+        settings = experiment.data_methodology_effective_settings(_args(resplit_count=6))
         self.assertEqual(settings["resplit_count"], 6)
         with self.assertRaises(ValueError):
-            experiment.data_methodology_effective_settings(
-                _args(resplit_count=1)
-            )
+            experiment.data_methodology_effective_settings(_args(resplit_count=1))
         with self.assertRaises(ValueError):
-            experiment.data_methodology_effective_settings(
-                _args(resplit_count=65)
-            )
+            experiment.data_methodology_effective_settings(_args(resplit_count=65))
         self.assertEqual(
-            experiment.data_methodology_effective_settings(
-                _args(resplit_count=0)
-            )["resplit_count"],
+            experiment.data_methodology_effective_settings(_args(resplit_count=0))["resplit_count"],
             0,
         )
 
     def test_preregistration_freeze_chain(self):
         enabled = _args(resplit_sensitivity_audit=True)
-        error = experiment.preregistration_methodology_extensions_error(
-            {}, enabled
-        )
+        error = experiment.preregistration_methodology_extensions_error({}, enabled)
         self.assertIsNotNone(error)
         error = experiment.preregistration_methodology_extensions_error(
             {
@@ -439,19 +398,11 @@ class DataCardWiringTests(unittest.TestCase):
             )
             card = experiment.build_data_card(dataset, args)
             self.assertEqual(card["schema"], "smelt-isr/data-card/v1")
-            self.assertEqual(
-                card["provenance"]["data_sha256"], dataset.data_sha256
-            )
+            self.assertEqual(card["provenance"]["data_sha256"], dataset.data_sha256)
             self.assertTrue(card["provenance"]["domain_manifest_used"])
-            self.assertEqual(
-                card["provenance"]["domain_manifest_sha256"], "ab" * 32
-            )
-            self.assertEqual(
-                card["composition"]["total_bytes"], dataset.num_bytes
-            )
-            self.assertEqual(
-                card["composition"]["tokenization"], "byte-level (0..255)"
-            )
+            self.assertEqual(card["provenance"]["domain_manifest_sha256"], "ab" * 32)
+            self.assertEqual(card["composition"]["total_bytes"], dataset.num_bytes)
+            self.assertEqual(card["composition"]["tokenization"], "byte-level (0..255)")
             self.assertEqual(card["preprocessing"]["cleaning_kinds"], [])
             self.assertEqual(
                 card["preprocessing"]["effective_train_sha256"],
@@ -474,9 +425,7 @@ class DataCardWiringTests(unittest.TestCase):
         }
         hints = experiment._data_card_auto_hints(audit)
         self.assertEqual(len(hints), 2)
-        self.assertTrue(
-            any("单一分布训练集" in hint for hint in hints)
-        )
+        self.assertTrue(any("单一分布训练集" in hint for hint in hints))
         self.assertTrue(any("子群体" in hint for hint in hints))
 
 
@@ -513,9 +462,7 @@ class DataLineageWiringTests(unittest.TestCase):
             self.assertIn("effective_train", node_ids)
             self.assertIn("reference_baselines", node_ids)
             self.assertIn("model_training", node_ids)
-            edge_pairs = {
-                (edge["from"], edge["to"]) for edge in lineage["edges"]
-            }
+            edge_pairs = {(edge["from"], edge["to"]) for edge in lineage["edges"]}
             self.assertIn(("raw", "split"), edge_pairs)
             self.assertIn(("effective_train", "model_training"), edge_pairs)
 
@@ -572,9 +519,7 @@ class DataLineageWiringTests(unittest.TestCase):
                 time_order_evidence=None,
             )
             lineage = experiment.build_data_lineage(dataset, args)
-            self.assertEqual(
-                lineage["eval_splits_used_for_cleaning"], ["val"]
-            )
+            self.assertEqual(lineage["eval_splits_used_for_cleaning"], ["val"])
 
 
 class ProgressiveCleaningWorkflowTests(unittest.TestCase):
@@ -619,9 +564,7 @@ class ProgressiveCleaningWorkflowTests(unittest.TestCase):
                 report["protocol"]["schema"],
                 "smelt-isr/data-processing/v1",
             )
-            self.assertEqual(
-                report["protocol"]["cleaning_kinds"], ["corrupt"]
-            )
+            self.assertEqual(report["protocol"]["cleaning_kinds"], ["corrupt"])
             self.assertIn("protocol_sha256", report["protocol"])
             self.assertEqual(
                 report["retained_train_bytes"],
@@ -641,9 +584,7 @@ class ProgressiveCleaningWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dataset = self._dataset(tmp, separator=b"\n")
             with self.assertRaises(ValueError) as ctx:
-                experiment.progressive_cleaning_workflow(
-                    dataset, steps=["drop_nonexistent"]
-                )
+                experiment.progressive_cleaning_workflow(dataset, steps=["drop_nonexistent"])
             self.assertIn("未知的清洗步骤", str(ctx.exception))
 
     def test_workflow_is_read_only_and_deterministic(self):
@@ -682,22 +623,16 @@ class ProgressiveCleaningWorkflowTests(unittest.TestCase):
             # ValueError）。
             auto = experiment.progressive_cleaning_workflow(dataset)
             for report in auto:
-                self.assertNotIn(
-                    "near_duplicate", report["cleaning_kinds"]
-                )
+                self.assertNotIn("near_duplicate", report["cleaning_kinds"])
 
     def test_clean_corpus_without_recommendations_returns_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "clean.bin"
-            path.write_bytes(
-                b"".join(_printable(f"cc-{i}", 240) for i in range(40))
-            )
+            path.write_bytes(b"".join(_printable(f"cc-{i}", 240) for i in range(40)))
             dataset = experiment.ByteDataset(
                 str(path), seq_len=16, val_fraction=0.2, test_fraction=0.0
             )
-            reports = experiment.progressive_cleaning_workflow(
-                dataset, steps=[]
-            )
+            reports = experiment.progressive_cleaning_workflow(dataset, steps=[])
             self.assertEqual(reports, [])
 
 
@@ -719,19 +654,13 @@ class DataManifestTests(unittest.TestCase):
         return _args(data=str(corpus), seq_len=16)
 
     def test_manifest_builds_and_validates_against_schema(self):
-        schema_path = (
-            Path(__file__).resolve().parents[1]
-            / "schemas"
-            / "data_manifest_schema.json"
-        )
+        schema_path = Path(__file__).resolve().parents[1] / "schemas" / "data_manifest_schema.json"
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "corpus.txt"
             docs = [_printable(f"dm-{i}", 150) for i in range(40)]
             corpus.write_bytes(b"\n".join(docs) + b"\n")
-            manifest = experiment.build_data_manifest(
-                self._dataset(corpus), self._args_for(corpus)
-            )
+            manifest = experiment.build_data_manifest(self._dataset(corpus), self._args_for(corpus))
             self.assertEqual(
                 manifest["manifest_version"],
                 "smelt-isr/data-manifest/v1",
@@ -740,15 +669,10 @@ class DataManifestTests(unittest.TestCase):
                 manifest["manifest_id"],
                 experiment.data_manifest_id(manifest),
             )
-            self.assertEqual(
-                set(manifest["splits"]), {"train", "val", "test"}
-            )
+            self.assertEqual(set(manifest["splits"]), {"train", "val", "test"})
             self.assertEqual(
                 manifest["total_windows"],
-                sum(
-                    split["window_count"]
-                    for split in manifest["splits"].values()
-                ),
+                sum(split["window_count"] for split in manifest["splits"].values()),
             )
             try:
                 import jsonschema
@@ -761,9 +685,7 @@ class DataManifestTests(unittest.TestCase):
             corpus = Path(tmp) / "corpus.txt"
             docs = [_printable(f"rt-{i}", 150) for i in range(40)]
             corpus.write_bytes(b"\n".join(docs) + b"\n")
-            manifest = experiment.build_data_manifest(
-                self._dataset(corpus), self._args_for(corpus)
-            )
+            manifest = experiment.build_data_manifest(self._dataset(corpus), self._args_for(corpus))
             out = Path(tmp) / "data_manifest.json"
             written = experiment.write_data_manifest(out, manifest)
             self.assertTrue(written["written"])
@@ -778,12 +700,8 @@ class DataManifestTests(unittest.TestCase):
                 experiment.write_data_manifest(out, other)
             # 读取 + 一致性核对
             loaded = experiment.load_data_manifest(out)
-            current = experiment.build_data_manifest(
-                self._dataset(corpus), self._args_for(corpus)
-            )
-            self.assertEqual(
-                experiment.data_manifest_differences(loaded, current), []
-            )
+            current = experiment.build_data_manifest(self._dataset(corpus), self._args_for(corpus))
+            self.assertEqual(experiment.data_manifest_differences(loaded, current), [])
             # 被改写的清单拒绝读取
             tampered = dict(loaded)
             tampered["total_windows"] += 3
@@ -797,9 +715,7 @@ class DataManifestTests(unittest.TestCase):
             corpus = Path(tmp) / "corpus.txt"
             docs = [_printable(f"df-{i}", 150) for i in range(40)]
             corpus.write_bytes(b"\n".join(docs) + b"\n")
-            manifest = experiment.build_data_manifest(
-                self._dataset(corpus), self._args_for(corpus)
-            )
+            manifest = experiment.build_data_manifest(self._dataset(corpus), self._args_for(corpus))
             shifted = experiment.ByteDataset(
                 str(corpus),
                 seq_len=16,
@@ -807,15 +723,8 @@ class DataManifestTests(unittest.TestCase):
                 test_fraction=0.1,
                 group_separator=b"\n",
             )
-            current = experiment.build_data_manifest(
-                shifted, self._args_for(corpus)
-            )
-            fields = {
-                d["field"]
-                for d in experiment.data_manifest_differences(
-                    manifest, current
-                )
-            }
+            current = experiment.build_data_manifest(shifted, self._args_for(corpus))
+            fields = {d["field"] for d in experiment.data_manifest_differences(manifest, current)}
             self.assertIn("splits.train.end_byte", fields)
             self.assertIn("splits.train.window_count", fields)
             self.assertIn("splits.val.split_sha256", fields)
@@ -823,9 +732,7 @@ class DataManifestTests(unittest.TestCase):
     def test_mode_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             corpus = Path(tmp) / "corpus.txt"
-            corpus.write_bytes(b"\n".join(
-                _printable(f"me-{i}", 150) for i in range(40)
-            ) + b"\n")
+            corpus.write_bytes(b"\n".join(_printable(f"me-{i}", 150) for i in range(40)) + b"\n")
             base = {
                 "data": str(corpus),
                 "seq_len": 16,

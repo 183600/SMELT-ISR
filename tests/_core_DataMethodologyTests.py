@@ -548,14 +548,12 @@ class DataMethodologyTests(unittest.TestCase):
         original_cap = experiment._SHIFT_NULL_MAX_POOLED
         experiment._SHIFT_NULL_MAX_POOLED = 700
         try:
-            null_values, subsampled = (
-                experiment._permutation_null_for_pair(
-                    left,
-                    right,
-                    "unigram",
-                    4,
-                    generator,
-                )
+            null_values, subsampled = experiment._permutation_null_for_pair(
+                left,
+                right,
+                "unigram",
+                4,
+                generator,
             )
         finally:
             experiment._SHIFT_NULL_MAX_POOLED = original_cap
@@ -575,14 +573,12 @@ class DataMethodologyTests(unittest.TestCase):
         original_cap = experiment._SHIFT_NULL_MAX_POOLED
         experiment._SHIFT_NULL_MAX_POOLED = 500
         try:
-            null_values, subsampled = (
-                experiment._permutation_null_for_pair(
-                    left,
-                    right,
-                    "unigram",
-                    4,
-                    generator,
-                )
+            null_values, subsampled = experiment._permutation_null_for_pair(
+                left,
+                right,
+                "unigram",
+                4,
+                generator,
             )
         finally:
             experiment._SHIFT_NULL_MAX_POOLED = original_cap

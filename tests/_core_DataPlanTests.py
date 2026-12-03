@@ -436,15 +436,11 @@ class DataPlanTests(unittest.TestCase):
             self.assertTrue(extensions["group_length_diagnostics"])
             self.assertTrue(extensions["near_dup_threshold_sensitivity"])
             self.assertTrue(extensions["near_dup_containment_audit"])
-            self.assertAlmostEqual(
-                extensions["near_dup_sensitivity_margin"], 0.15
-            )
+            self.assertAlmostEqual(extensions["near_dup_sensitivity_margin"], 0.15)
             self.assertFalse(extensions["time_order_manifest_used"])
             # 计划生成的子块必须能通过训练入口的冻结核对。
             self.assertIsNone(
-                experiment.preregistration_methodology_extensions_error(
-                    extensions, args
-                )
+                experiment.preregistration_methodology_extensions_error(extensions, args)
             )
 
     def test_preregistration_block_without_methodology_flags_writes_defaults(self):
@@ -453,16 +449,12 @@ class DataPlanTests(unittest.TestCase):
             corpus = self._write_corpus(root)
             args = self._args(corpus)
             plan = self._plan(args)
-            extensions = plan["preregistration_data_block"][
-                "methodology_extensions"
-            ]
+            extensions = plan["preregistration_data_block"]["methodology_extensions"]
             self.assertFalse(extensions["data_methodology_audit"])
             self.assertEqual(extensions["shift_null_permutations"], 0)
             self.assertEqual(extensions["train_drift_blocks"], 0)
             self.assertIsNone(
-                experiment.preregistration_methodology_extensions_error(
-                    extensions, args
-                )
+                experiment.preregistration_methodology_extensions_error(extensions, args)
             )
 
     def test_data_plan_differences_flags_methodology_extensions(self):

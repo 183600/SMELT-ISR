@@ -52,9 +52,7 @@ class DataMethodologyWiringTests(unittest.TestCase):
     # 生效设置：默认与主开关推导
     # ------------------------------------------------------------------
     def test_defaults_all_disabled(self):
-        settings = experiment.data_methodology_effective_settings(
-            _args()
-        )
+        settings = experiment.data_methodology_effective_settings(_args())
         self.assertFalse(settings["data_methodology_audit"])
         self.assertEqual(settings["shift_null_permutations"], 0)
         self.assertEqual(settings["shift_null_seed"], 20261129)
@@ -62,9 +60,7 @@ class DataMethodologyWiringTests(unittest.TestCase):
         self.assertFalse(settings["group_length_diagnostics"])
         self.assertFalse(settings["near_dup_threshold_sensitivity"])
         self.assertFalse(settings["near_dup_containment_audit"])
-        self.assertAlmostEqual(
-            settings["near_dup_sensitivity_margin"], 0.1
-        )
+        self.assertAlmostEqual(settings["near_dup_sensitivity_margin"], 0.1)
         self.assertFalse(settings["time_order_manifest_used"])
 
     def test_master_switch_enables_cheap_sections_only(self):
@@ -104,21 +100,15 @@ class DataMethodologyWiringTests(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_rejects_out_of_range_permutations(self):
         with self.assertRaises(ValueError):
-            experiment.data_methodology_effective_settings(
-                _args(shift_null_permutations=513)
-            )
+            experiment.data_methodology_effective_settings(_args(shift_null_permutations=513))
 
     def test_rejects_non_integer_permutations(self):
         with self.assertRaises(ValueError):
-            experiment.data_methodology_effective_settings(
-                _args(shift_null_permutations=1.5)
-            )
+            experiment.data_methodology_effective_settings(_args(shift_null_permutations=1.5))
 
     def test_rejects_drift_blocks_below_minimum(self):
         with self.assertRaises(ValueError):
-            experiment.data_methodology_effective_settings(
-                _args(train_drift_blocks=1)
-            )
+            experiment.data_methodology_effective_settings(_args(train_drift_blocks=1))
 
     def test_rejects_margin_outside_unit_interval(self):
         for bad in (0.0, 1.0, -0.1):
@@ -129,29 +119,21 @@ class DataMethodologyWiringTests(unittest.TestCase):
 
     def test_rejects_non_integer_seed(self):
         with self.assertRaises(ValueError):
-            experiment.data_methodology_effective_settings(
-                _args(shift_null_seed="x")
-            )
+            experiment.data_methodology_effective_settings(_args(shift_null_seed="x"))
 
     # ------------------------------------------------------------------
     # audit kwargs：只包含已启用段
     # ------------------------------------------------------------------
     def test_kwargs_empty_when_disabled(self):
-        self.assertEqual(
-            experiment.data_methodology_audit_kwargs(_args()), {}
-        )
+        self.assertEqual(experiment.data_methodology_audit_kwargs(_args()), {})
 
     def test_kwargs_master_switch_sections(self):
-        kwargs = experiment.data_methodology_audit_kwargs(
-            _args(data_methodology_audit=True)
-        )
+        kwargs = experiment.data_methodology_audit_kwargs(_args(data_methodology_audit=True))
         self.assertEqual(kwargs["train_drift_blocks"], 8)
         self.assertTrue(kwargs["group_length_diagnostics"])
         self.assertTrue(kwargs["near_dup_sensitivity"])
         self.assertTrue(kwargs["near_dup_containment"])
-        self.assertAlmostEqual(
-            kwargs["near_dup_sensitivity_margin"], 0.1
-        )
+        self.assertAlmostEqual(kwargs["near_dup_sensitivity_margin"], 0.1)
         self.assertNotIn("shift_null_permutations", kwargs)
 
     def test_kwargs_shift_null_pair(self):
@@ -163,20 +145,14 @@ class DataMethodologyWiringTests(unittest.TestCase):
 
     def test_kwargs_time_order_manifest_passthrough(self):
         evidence = {"records": 3, "monotonic_non_decreasing": True}
-        kwargs = experiment.data_methodology_audit_kwargs(
-            _args(time_order_evidence=evidence)
-        )
+        kwargs = experiment.data_methodology_audit_kwargs(_args(time_order_evidence=evidence))
         self.assertIs(kwargs["time_order_manifest"], evidence)
 
     # ------------------------------------------------------------------
     # 预注册冻结：未声明按默认解释，声明后不得事后改
     # ------------------------------------------------------------------
     def test_preregistration_none_with_defaults_ok(self):
-        self.assertIsNone(
-            experiment.preregistration_methodology_extensions_error(
-                None, _args()
-            )
-        )
+        self.assertIsNone(experiment.preregistration_methodology_extensions_error(None, _args()))
 
     def test_preregistration_declared_must_match_effective(self):
         declared = {
@@ -192,92 +168,68 @@ class DataMethodologyWiringTests(unittest.TestCase):
                 declared, _args(data_methodology_audit=True)
             )
         )
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                declared, _args()
-            )
-        )
+        error = experiment.preregistration_methodology_extensions_error(declared, _args())
         self.assertIsNotNone(error)
         self.assertIn("data_methodology_audit", error)
 
     def test_preregistration_undeclared_extension_rejected(self):
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                None,
-                _args(data_methodology_audit=True),
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            None,
+            _args(data_methodology_audit=True),
         )
         self.assertIsNotNone(error)
         self.assertIn("data_methodology_audit", error)
 
     def test_preregistration_unknown_key_rejected(self):
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                {"shift_null_buckets": 4}, _args()
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            {"shift_null_buckets": 4}, _args()
         )
         self.assertIsNotNone(error)
         self.assertIn("shift_null_buckets", error)
 
     def test_preregistration_seed_ignored_when_shift_null_off(self):
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                {"shift_null_seed": 1}, _args()
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            {"shift_null_seed": 1}, _args()
         )
         self.assertIsNone(error)
         # 置换次数一致时，种子不一致才被单独点名。
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                {"shift_null_permutations": 8, "shift_null_seed": 1},
-                _args(shift_null_permutations=8),
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            {"shift_null_permutations": 8, "shift_null_seed": 1},
+            _args(shift_null_permutations=8),
         )
         self.assertIsNotNone(error)
         self.assertIn("shift_null_seed", error)
 
     def test_preregistration_margin_ignored_when_near_dup_off(self):
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                {"near_dup_sensitivity_margin": 0.2}, _args()
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            {"near_dup_sensitivity_margin": 0.2}, _args()
         )
         self.assertIsNone(error)
         # 近重复段启用状态一致时，margin 不一致才被单独点名。
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                {
-                    "near_dup_threshold_sensitivity": True,
-                    "near_dup_sensitivity_margin": 0.2,
-                },
-                _args(near_dup_threshold_sensitivity=True),
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            {
+                "near_dup_threshold_sensitivity": True,
+                "near_dup_sensitivity_margin": 0.2,
+            },
+            _args(near_dup_threshold_sensitivity=True),
         )
         self.assertIsNotNone(error)
         self.assertIn("near_dup_sensitivity_margin", error)
 
     def test_preregistration_time_manifest_used_checked(self):
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                {"time_order_manifest_used": True}, _args()
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            {"time_order_manifest_used": True}, _args()
         )
         self.assertIsNotNone(error)
         self.assertIn("time_order_manifest_used", error)
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                {"time_order_manifest_used": True},
-                _args(time_order_evidence={"records": 1}),
-            )
+        error = experiment.preregistration_methodology_extensions_error(
+            {"time_order_manifest_used": True},
+            _args(time_order_evidence={"records": 1}),
         )
         self.assertIsNone(error)
 
     def test_preregistration_non_dict_rejected(self):
-        error = (
-            experiment.preregistration_methodology_extensions_error(
-                "off", _args()
-            )
-        )
+        error = experiment.preregistration_methodology_extensions_error("off", _args())
         self.assertIsNotNone(error)
 
     # ------------------------------------------------------------------
@@ -331,9 +283,7 @@ class DataMethodologyWiringTests(unittest.TestCase):
                 },
             },
         }
-        self.assertIsNone(
-            experiment.preregistration_schema_error(payload)
-        )
+        self.assertIsNone(experiment.preregistration_schema_error(payload))
 
     def test_schema_error_rejects_wrong_types(self):
         for bad_value in ("8", True):
@@ -362,24 +312,14 @@ class DataMethodologyWiringTests(unittest.TestCase):
             self.assertIsNotNone(error)
 
     def test_json_schema_matches_canonical_keys(self):
-        schema_path = (
-            Path(__file__).resolve().parents[1]
-            / "schemas"
-            / "preregistration.v1.json"
-        )
+        schema_path = Path(__file__).resolve().parents[1] / "schemas" / "preregistration.v1.json"
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        subschema = schema["properties"]["data"]["properties"][
-            "methodology_extensions"
-        ]
-        canonical = set(
-            experiment._DATA_METHODOLOGY_SETTING_DEFAULTS
-        ) | {"time_order_manifest_used"}
-        self.assertEqual(
-            set(subschema["properties"]), canonical
-        )
-        self.assertFalse(
-            subschema.get("additionalProperties", True)
-        )
+        subschema = schema["properties"]["data"]["properties"]["methodology_extensions"]
+        canonical = set(experiment._DATA_METHODOLOGY_SETTING_DEFAULTS) | {
+            "time_order_manifest_used"
+        }
+        self.assertEqual(set(subschema["properties"]), canonical)
+        self.assertFalse(subschema.get("additionalProperties", True))
         # 可选字段不得进入 required：旧预注册文件不受影响。
         self.assertNotIn(
             "methodology_extensions",
@@ -390,19 +330,13 @@ class DataMethodologyWiringTests(unittest.TestCase):
     # 摘要打印：段缺省沉默，段存在时输出一行
     # ------------------------------------------------------------------
     def test_print_summaries_silent_when_absent(self):
-        self.assertEqual(
-            experiment.print_methodology_section_summaries({}), []
-        )
+        self.assertEqual(experiment.print_methodology_section_summaries({}), [])
 
     def test_print_summaries_cover_each_section(self):
         lines = experiment.print_methodology_section_summaries(
             {
                 "shift_null_calibration": {
-                    "pairs": {
-                        "train_val": {
-                            "unigram": {"exceeds_null_p99": True}
-                        }
-                    },
+                    "pairs": {"train_val": {"unigram": {"exceeds_null_p99": True}}},
                     "permutations": 64,
                 },
                 "train_drift": {
@@ -414,9 +348,7 @@ class DataMethodologyWiringTests(unittest.TestCase):
                 },
                 "group_length_diagnostics": {
                     "available": True,
-                    "splits": {
-                        "train": {"max_over_median": 2.0}
-                    },
+                    "splits": {"train": {"max_over_median": 2.0}},
                 },
                 "near_dup_threshold_sensitivity": {
                     "threshold": 0.8,
@@ -455,10 +387,7 @@ class DataMethodologyWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "corpus.txt"
             separator = b"\n\n"
-            docs = [
-                _printable(f"doc-{index}", 600)
-                for index in range(12)
-            ]
+            docs = [_printable(f"doc-{index}", 600) for index in range(12)]
             with path.open("wb") as handle:
                 handle.write(separator.join(docs))
             dataset = experiment.ByteDataset(

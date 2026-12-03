@@ -49,6 +49,8 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 
 ## 📖 Table of contents
 
+- [Power allocation application](#-power-allocation-application)
+- [Quick start](#-quick-start)
 - [Introduction](#-introduction)
 - [Key features](#-key-features)
 - [Paper reproduction (arXiv:2609.01343v1)](#-paper-reproduction-arxiv260901343v1)
@@ -60,6 +62,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 - [Multi-seed and ablation suite examples](#-multi-seed-and-ablation-suite-examples)
 - [Output layout](#-output-layout)
 - [Notes and disclaimer](#-notes-and-disclaimer)
+- [Documentation and Examples](#-documentation-and-examples)
 
 ## 📖 Introduction
 
@@ -141,7 +144,7 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   MMLU evaluation pipelines. Downstream claims beyond validation loss therefore
   cannot be reproduced inside this repository.
 
-### Mechanism controls and the confirmatory workflow
+## Mechanism controls and the confirmatory workflow
 
 - **Merge-timing controls**: `local_base_k2` (second round still at k2) isolates
   delayed merging itself; `local_base` (second round min(E,k1·k2)) isolates
@@ -785,7 +788,37 @@ runs/<exp_name>/
 
 ## 📖 Documentation and Examples
 
-- Detailed experiment design, audit protocols and confirmatory workflow can be found in the `docs/` directory, including `experiment_protocol.md`, `methodology_audit.md`, `design_preparation.md`, and more.
-- Ablation guide and comparison conventions are in `comparative_ablation_guide.md` and `result_analysis_improvements.md`.
-- Paper reproduction protocol and grid cell presets are in `paper_reproduction.md`.
-- Power allocation materials see `算力申请.md`.
+The `docs/` directory contains two kinds of documents: **methodology
+guides** (how the current implementation is meant to be used) and
+**dated audit/improvement records** (process evidence, append-only).
+
+Methodology guides:
+
+- [Confirmatory experiment protocol](docs/experiment_protocol.md) — the full
+  freeze → preregister → run → unified test-unsealing → archive workflow.
+- [Experiment design and preparation](docs/design_preparation.md) — prior
+  power, randomized blocks, design plans and pilot calibration.
+- [Comparative ablation guide](docs/comparative_ablation_guide.md) — controlled
+  hard gates, full-factorial coverage and single-factor mechanism controls.
+- [Paper reproduction protocol](docs/paper_reproduction.md) — grid cell presets,
+  derivation rules and reproduction boundaries for arXiv:2609.01343v1.
+- [Architecture](docs/architecture/index.md) / [API reference](docs/api/index.md) /
+  [Reproducibility](docs/reproducibility/index.md) / [Experiment design](docs/experiment-design/index.md) —
+  module tours, function signatures and the three reproduction tiers.
+- [Environment determinism guide](docs/environment_determinism.md) — environment
+  fingerprints, reproducible builds and FAQ.
+- [Config defaults reference](docs/config_defaults.md) — common `Config` field
+  defaults and the change policy.
+
+Dated audit/improvement records (kept as process evidence):
+
+- [Methodology audit record](docs/methodology_audit.md) — 23 external-audit
+  findings and their fixes.
+- [External verification record](docs/external_verification_2026-10-26.md) and the
+  remaining dated `*_improvements_*` / `*_enhancement_*` documents under `docs/`.
+
+Other:
+
+- Worked ablation script: `examples/rq1_comparative_ablation.sh`.
+- Preregistration JSON template: `preregistration.example.json`.
+- Power allocation materials: `算力申请.md`.

@@ -48,6 +48,16 @@ class _IsolatedNamespace(dict):
         self._loading = False
 
 
+class _CompileError(RuntimeError):
+    def __init__(self, path: str):
+        super().__init__(f"Failed to compile experiment part {path!r}")
+
+
+class _ExecuteError(RuntimeError):
+    def __init__(self, path: str):
+        super().__init__(f"Failed to execute experiment part {path!r}")
+
+
 def _read(path: str) -> str:
     with Path(path).open(encoding="utf-8") as handle:
         return handle.read()
@@ -80,13 +90,3 @@ def run_isolated(part_paths, base_globals, owned_names, entry_calls, initial=Non
     except _ReturnSignal as signal:
         return signal.value
     return None
-
-
-class _CompileError(RuntimeError):
-    def __init__(self, path: str):
-        super().__init__(f"Failed to compile experiment part {path!r}")
-
-
-class _ExecuteError(RuntimeError):
-    def __init__(self, path: str):
-        super().__init__(f"Failed to execute experiment part {path!r}")

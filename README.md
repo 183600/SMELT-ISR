@@ -2,11 +2,11 @@
 
 **中文** | [English](README_en.md)
 
+> **SMELT with Independent Second Round Routing (Delayed-Merge)**
+
 ## 📖 算力申请材料
 
 本项目的算力申请材料见 `算力申请.md`。该文档列出实验所需的 GPU/CPU/显存/存储规格与时间预估，是申请审批的正式材料，与本仓库的代码实现、实验结果**互独立**。阅读时请遵循其中的资源规格与时间计划；运行实验前请确保所用资源不超过申请的限制。
-
-> **SMELT with Independent Second Round Routing (Delayed-Merge)**
 
 ## 🚀 快速开始
 
@@ -49,6 +49,8 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 
 ## 📖 目录
 
+- [算力申请材料](#-算力申请材料)
+- [快速开始](#-快速开始)
 - [项目简介](#-项目简介)
 - [核心特性](#-核心特性)
 - [环境依赖](#-环境依赖)
@@ -60,6 +62,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 - [机制对照与确证流程](#-机制对照与确证流程)
 - [输出结构](#-输出结构)
 - [注意事项与免责声明](#-注意事项与免责声明)
+- [文档与示例](#-文档与示例)
 
 ## 📖 项目简介
 
@@ -513,7 +516,7 @@ python experiment.py --compare runs/rq1/*_seed42 --compare-factors mode \
   --compare-csv analysis/contrast.csv --compare-report analysis/comparison_analysis.json
 ```
 
-### 论文口径与复现边界
+## 论文口径与复现边界
 
 本仓库现在提供论文 arXiv:2609.01343v1 的**显式复现入口**，默认的小规模
 实验（`B`/`A` 延迟合并）仍保持原型规模，两者不能混为一谈。
@@ -561,7 +564,7 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   循环区域 1/r）、`--budget-match smelt`（完整计算图核对）与
   `measure_efficiency` 的 `kv_cache_bytes_per_token`（容量估计）。
 
-### 机制对照与确证流程
+## 机制对照与确证流程
 
 - **合并时机机制对照**：`local_base_k2`（第二轮仍为 k2）回答「延迟合并
   本身」；`local_base`（第二轮 min(E,k1·k2)）回答「等专家计算量下的
@@ -608,7 +611,35 @@ runs/<exp_name>/
 
 ## 📖 文档与示例
 
-- 详实验设计、审计协议与确证流程见 `docs/` 目录下的文档，包括 `experiment_protocol.md`、`methodology_audit.md`、`design_preparation.md` 等。
-- 消融实验指南与对比口径见 `docs/comparative_ablation_guide.md` 与 `docs/result_analysis_improvements.md`。
-- 论文复现口径与网格单元预设见 `docs/paper_reproduction.md`。
+`docs/` 下的文档按用途分为两类：**方法学指南**（描述当前实现的使用
+方式）与**审计/改进记录**（带日期的过程留痕，只增不改）。
+
+方法学指南：
+
+- [实验确证协议](docs/experiment_protocol.md) —— 冻结 → 预注册 → 运行 →
+  统一解封 → 归档的完整流程。
+- [实验设计与准备](docs/design_preparation.md) —— 先验功效、随机化区组、
+  设计计划与试点校准。
+- [对比实验与消融指南](docs/comparative_ablation_guide.md) —— 受控变量
+  硬门、全因子消融完整性与单因素机制对照。
+- [论文复现口径](docs/paper_reproduction.md) —— arXiv:2609.01343v1 的
+  网格单元预设、推导规则与复现边界。
+- [架构文档](docs/architecture/index.md) / [API 参考](docs/api/index.md) /
+  [复现性](docs/reproducibility/index.md) / [实验设计](docs/experiment-design/index.md) ——
+  模块导览、函数签名与复现三层级的速查。
+- [环境确定性指南](docs/environment_determinism.md) —— 环境指纹、
+  可重现构建与常见问题。
+- [配置默认值参考](docs/config_defaults.md) —— `Config` 常用字段默认值
+  与变更政策。
+
+审计/改进记录（按时间归档，作为过程证据保留）：
+
+- [方法学审计记录](docs/methodology_audit.md) —— 外部审计 23 项问题及修正。
+- [外部验证记录](docs/external_verification_2026-10-26.md) 及 `docs/` 下
+  其余带日期的 `*_improvements_*` / `*_enhancement_*` 文档。
+
+其他：
+
+- 消融示例脚本见 `examples/rq1_comparative_ablation.sh`。
+- 预注册 JSON 模板见 `preregistration.example.json`。
 - 算力申请材料见 `算力申请.md`。

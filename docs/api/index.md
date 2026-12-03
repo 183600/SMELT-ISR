@@ -164,21 +164,37 @@ def list_package_contents(archive_path: str) -> list:
 
 ## 统计分析
 
+以下检验例程在 `exp/part_025_statistics.py` / `exp/part_026_equivalence.py` /
+`exp/part_023_factorial_helpers.py` 中实现（exec 组合进 `exp` 命名空间），
+是 `--compare` 报告背后实际调用的口径；带下划线前缀的为内部实现，
+不作为稳定公开 API。
+
 ```python
-def paired_t_test(x, y, alternative: str = "two-sided") -> Dict:
-    """配对 t 检验。"""
+def paired_t_test(differences: List[float]) -> Tuple[float, float]:
+    """配对 t 检验，返回 (t_stat, p_value)。"""
     ...
 
-def robust_sign_flip_test(x, y, n_permutations: int = 10000) -> Dict:
-    """稳健符号翻转检验。"""
+def _welch_t_test(x: List[float], y: List[float]) -> Dict[str, object]:
+    """Welch t 检验（两独立样本，不要求方差相等）。"""
     ...
 
-def tost_equivalence(x, y, margin: float, alpha: float = 0.05) -> Dict:
-    """等价性检验 (TOST)。"""
+def _paired_sign_flip_test(differences: List[float]) -> Dict[str, object]:
+    """配对符号翻转（randomization）检验；n<=12 精确枚举，更大样本
+    固定种子 Monte Carlo，p 值取 (count+1)/(R+1) 保守估计。"""
     ...
 
-def holm_bonferroni(p_values: List[float], alpha: float = 0.05) -> List[bool]:
-    """Holm-Bonferroni 校正。"""
+def _tost_test(
+    effect: float,
+    se: float,
+    df: float,
+    margin: float,
+    alpha: float = 0.05,
+) -> Dict[str, object]:
+    """等价性检验（TOST）：p_tost = max(p_upper, p_lower)。"""
+    ...
+
+def _holm_bonferroni(p_values: List[Optional[float]]) -> List[Optional[float]]:
+    """Holm step-down 校正（控制 FWER）；None（种子不足等）不参与计数。"""
     ...
 ```
 
