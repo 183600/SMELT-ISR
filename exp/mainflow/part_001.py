@@ -274,7 +274,7 @@ def _MAIN_part_005():
         metrics_file.flush()
 
 def _MAIN_part_006():
-    global _, access_check, access_key, access_record, config_sha256, efficiency, environment_end, error, eval_duplicate_blocked, f, failure, intervention_batches, intervention_report, label_integrity_blocked, leakage_blocked, ledger_path, module, numerical_block, original_snapshot, reason, routing_report, shift_blocked, strict_blocked, test_audit, test_bad_case_collector, test_bad_cases, test_metrics, test_protocol_check, test_record
+    global _, access_check, access_key, access_record, config_sha256, efficiency, environment_end, error, eval_duplicate_blocked, f, failure, intervention_batches, intervention_report, label_integrity_blocked, leakage_blocked, ledger_path, module, numerical_block, original_snapshot, reason, resolved_ledger, routing_report, shift_blocked, strict_blocked, test_audit, test_bad_case_collector, test_bad_cases, test_metrics, test_protocol_check, test_record
     if not args.skip_efficiency:
         efficiency = measure_efficiency(model, dataset, device, args.batch_size, amp_dtype=amp_dtype)
         if actual_training_peak_mb is not None:
@@ -316,7 +316,7 @@ def _MAIN_part_006():
         reason = '参数/优化器状态已被 NaN/Inf 污染' if numerical_polluted else '本次训练因连续非有限损失/梯度而数值停止' if numerical_stop else '续跑前的原运行曾在数值上停止'
         print(f'[test] {reason}：本次不消耗唯一的测试集评估名额，测试集保持尘封。请从污染前的检查点恢复、修复数值稳定性后，再显式 --evaluate-test。')
     elif args.evaluate_test:
-        if test_evaluation_sealed(out_dir, getattr(args, 'test_ledger', None)):
+        if test_evaluation_sealed(out_dir, effective_test_ledger_path(args)):
             print('[test] 输出目录已有测试集评估记录/封条；测试集在该目录的运行中已解封过一次，拒绝重复评估。如需新的最终结论，请使用全新的 --out 目录，并在确认模型与超参数冻结后再加 --evaluate-test。')
         else:
             test_audit = audit_data_splits(dataset, include_test=True, **data_methodology_audit_kwargs(args))
@@ -336,9 +336,12 @@ def _MAIN_part_006():
                     for failure in test_protocol_check['failures']:
                         print(f'  - {failure}')
                     raise SystemExit('测试集数据管线检查未通过：请先修复输入/标签错位或窗口越界，再评估测试集。')
-                ledger_path = Path(args.test_ledger) if args.test_ledger else out_dir / 'test_access_ledger.jsonl'
-                if args.test_ledger is None:
-                    print('[test] [warn] 未指定 --test-ledger：访问账本只写在本次输出目录，无法阻止其它目录重复解封同一测试集')
+                resolved_ledger = effective_test_ledger_path(args)
+                ledger_path = Path(resolved_ledger) if resolved_ledger else out_dir / 'test_access_ledger.jsonl'
+                if resolved_ledger is None:
+                    print('[test] [warn] 未指定 --test-ledger（也未设置 SMELT_ISR_TEST_LEDGER）：访问账本只写在本次输出目录，无法阻止其它目录重复解封同一测试集')
+                elif getattr(args, 'test_ledger', None) is None:
+                    print(f'[test] [info] 测试集访问账本取自环境变量 SMELT_ISR_TEST_LEDGER: {resolved_ledger}（跨目录一次性解封由该账本强制）')
                 access_key = _test_access_key(dataset.data_sha256, dataset.split_sha256, dataset.test_fraction)
                 access_check = check_test_access_ledger(ledger_path, access_key, out_dir)
                 if _test_access_repeat_blocked(access_check) and (not args.allow_repeat_test_access):

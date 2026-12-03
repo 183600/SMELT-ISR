@@ -60,6 +60,8 @@ class ByteDataset:
         drop_train_degenerate_runs: bool = False,
         clean_train_against_test: bool = False,
         include_test_in_cleaning: bool = False,
+        doc_weights: Optional[List[float]] = None,
+        doc_weights_manifest_sha256: Optional[str] = None,
     ):
         # 两个入口名都保留：远程分支的 clean_train_against_test
         # 与本次修正的 include_test_in_cleaning 语义相同。
@@ -259,6 +261,56 @@ class ByteDataset:
                 "deduplicate_train_groups、"
                 "drop_train_shared_chunks 或 "
                 "drop_train_near_duplicate_groups"
+            )
+
+        # 文档级加权采样（--doc-weights）：训练窗口起点的采样
+        # 概率与其所属群组（文档）的权重成正比。均匀采样下长
+        # 文档按长度比例获得全部采样质量；加权后研究者可以按
+        # 文档质量/来源调整训练分布。权重为 0 的群组不会出现在
+        # 训练批里（等价于软剔除，且不改动 val/test 的字节）。
+        # 未提供权重时保持既有均匀路径逐位一致。
+        self.doc_weights: Optional[List[float]] = None
+        self.doc_weights_manifest_sha256: Optional[str] = None
+        self.doc_weighting: Optional[Dict[str, object]] = None
+        self._doc_weight_cumulative: Optional[torch.Tensor] = None
+        self._doc_weight_total: float = 0.0
+        if doc_weights is not None:
+            if group_separator is None:
+                raise ValueError(
+                    "doc_weights 需要 group_separator："
+                    "文档权重按群组定义，没有显式群组边界就"
+                    "无法把权重映射到训练窗口"
+                )
+            checked_weights: List[float] = []
+            for weight_index, weight_value in enumerate(
+                doc_weights
+            ):
+                if isinstance(weight_value, bool) or not (
+                    isinstance(weight_value, (int, float))
+                ):
+                    raise ValueError(
+                        "doc_weights["
+                        f"{weight_index}"
+                        "] 必须是数值，收到 "
+                        f"{weight_value!r}"
+                    )
+                checked = float(weight_value)
+                if not math.isfinite(checked) or checked < 0.0:
+                    raise ValueError(
+                        "doc_weights["
+                        f"{weight_index}"
+                        "] 必须是有限非负数，收到 "
+                        f"{checked!r}"
+                    )
+                checked_weights.append(checked)
+            if not any(value > 0.0 for value in checked_weights):
+                raise ValueError(
+                    "doc_weights 全为 0：加权采样没有任何可采样"
+                    "内容，至少一个群组的权重必须大于 0"
+                )
+            self.doc_weights = checked_weights
+            self.doc_weights_manifest_sha256 = (
+                doc_weights_manifest_sha256
             )
 
         # 训练集清洗（可选的群组级/字节级）：只剔除 train 中
@@ -805,6 +857,11 @@ class ByteDataset:
                 total_starts
             )
 
+        # 文档级加权采样表：必须在切分与清洗区间都确定之后
+        # 构建（逐起点权重 = 群组权重 × 合法起点掩码）。
+        if self.doc_weights is not None:
+            self._build_doc_weight_sampler()
+
         # unfold 产生 [num_windows, seq_len + 1] 的滑动窗口
         # 视图（stride 为 1），采样时按起点 index_select。
         # 窗口只在各自 split 内部滑动，不跨越 split 边界。
@@ -987,6 +1044,181 @@ class ByteDataset:
 
         return chunks
 
+    def _build_doc_weight_sampler(self) -> None:
+        """
+        构建文档级加权采样的逐起点权重表与可核对性记录。
+
+        每个训练窗口起点的采样权重 = 其所属群组的权重（群组
+        归属与 ``group_ids_for_starts`` 同一口径：起点位置 p 归
+        ``max{i: group_start_i <= p}`` 的群组，前导分隔符并入
+        第一个群组）。被清洗区间内的起点权重置 0，因此加权
+        采样永远落在合法起点集合内；未启用清洗时全部起点合法。
+
+        同时量化「加权相对均匀采样」改变了多少训练分布：
+        群组采样质量的总变差（TV）与最大群组份额的前后对比。
+        生效的逐起点权重向量计算 SHA-256 指纹，供 resume 与
+        ``--compare`` 核对「加权协议」没有被替换。
+        """
+        total_starts = len(self.train) - self.seq_len
+        weights = self.doc_weights or []
+        train_begin, train_end = self.split_bounds["train"]
+        corpus_groups = sum(
+            1
+            for _span in _iter_group_spans(
+                self._raw_buffer,
+                self.group_separator,
+                0,
+                self.num_bytes,
+            )
+        )
+        if len(weights) != corpus_groups:
+            raise ValueError(
+                "--doc-weights 权重条目数 "
+                f"{len(weights)}"
+                " 与语料群组数 "
+                f"{corpus_groups}"
+                " 不一致：权重必须覆盖语料的每个群组"
+                "（group_id 0..N-1）"
+            )
+        train_group_starts = sorted(
+            {
+                span_start - train_begin
+                for span_start, _span_end in _iter_group_spans(
+                    self._raw_buffer,
+                    self.group_separator,
+                    train_begin,
+                    train_end,
+                )
+            }
+        )
+        if not train_group_starts:
+            raise ValueError(
+                "训练 split 内没有任何群组，无法应用 --doc-weights"
+            )
+        group_start_tensor = torch.tensor(
+            train_group_starts,
+            dtype=torch.long,
+        )
+        positions = torch.arange(
+            total_starts,
+            dtype=torch.long,
+        )
+        group_ids = (
+            torch.searchsorted(
+                group_start_tensor,
+                positions,
+                right=True,
+            )
+            - 1
+        ).clamp_(min=0)
+        weights_tensor = torch.tensor(
+            weights,
+            dtype=torch.float64,
+        )
+        per_start = weights_tensor[group_ids].clone()
+        if self._train_start_intervals is not None:
+            # 清洗剔除区间内的起点不可采样：权重置 0。
+            valid = torch.zeros(
+                total_starts,
+                dtype=torch.bool,
+            )
+            lows = self._train_interval_lows.to(torch.long)
+            lengths = self._train_interval_lengths.to(torch.long)
+            flat_offsets = torch.arange(
+                int(lengths.sum().item()),
+                dtype=torch.long,
+            )
+            valid[
+                torch.repeat_interleave(lows, lengths)
+                + flat_offsets
+                - torch.repeat_interleave(
+                    torch.cumsum(lengths, 0) - lengths,
+                    lengths,
+                )
+            ] = True
+            per_start = per_start * valid.to(torch.float64)
+        cumulative = torch.cumsum(per_start, dim=0)
+        total_weight = float(cumulative[-1].item())
+        if total_weight <= 0.0:
+            raise ValueError(
+                "文档加权后没有任何可采样的合法训练窗口：全部"
+                "非零权重群组的内容都被清洗剔除（或不足以构成"
+                "窗口）。请检查权重清单与清洗开关的相互作用"
+            )
+        self._doc_weight_cumulative = cumulative
+        self._doc_weight_total = total_weight
+        # 采样质量偏移披露：均匀采样时每群组的窗口起点数占比，
+        # 与加权后每群组采样质量占比的总变差（TV）。
+        group_counts = torch.bincount(
+            group_ids,
+            minlength=corpus_groups,
+        ).to(torch.float64)
+        group_mass = torch.bincount(
+            group_ids,
+            weights=per_start,
+            minlength=corpus_groups,
+        ).to(torch.float64)
+        unweighted_share = group_counts / max(
+            float(group_counts.sum().item()),
+            1.0,
+        )
+        weighted_share = group_mass / max(
+            total_weight,
+            1e-300,
+        )
+        train_support = group_counts > 0
+        train_weights = weights_tensor[train_support]
+        self.doc_weighting = {
+            "schema": "smelt-isr/doc-weighting/v1",
+            "mode": "document_weighted_window_sampling",
+            "manifest_sha256": (
+                self.doc_weights_manifest_sha256
+            ),
+            "corpus_groups": int(corpus_groups),
+            "train_window_groups": int(
+                (train_support & (group_mass > 0)).sum().item()
+            ),
+            "train_groups_with_zero_weight": int(
+                (train_support & (group_mass <= 0)).sum().item()
+            ),
+            "total_window_starts": int(total_starts),
+            "effective_window_starts": int(
+                (per_start > 0).sum().item()
+            ),
+            "weight_min": (
+                float(train_weights.min().item())
+                if bool(train_support.any())
+                else None
+            ),
+            "weight_max": (
+                float(train_weights.max().item())
+                if bool(train_support.any())
+                else None
+            ),
+            "weight_mean": (
+                float(train_weights.mean().item())
+                if bool(train_support.any())
+                else None
+            ),
+            "unweighted_top_group_share": float(
+                unweighted_share.max().item()
+            ),
+            "weighted_top_group_share": float(
+                weighted_share.max().item()
+            ),
+            "group_mass_total_variation": float(
+                (
+                    0.5
+                    * (unweighted_share - weighted_share)
+                    .abs()
+                    .sum()
+                ).item()
+            ),
+            "effective_weights_sha256": hashlib.sha256(
+                per_start.contiguous().numpy().tobytes()
+            ).hexdigest(),
+        }
+
     def _sample_train_starts(
         self,
         batch_size: int,
@@ -1000,6 +1232,26 @@ class ByteDataset:
         随机流与历史运行逐位一致。
         """
         total_starts = len(self.train) - self.seq_len
+
+        if self._doc_weight_cumulative is not None:
+            # 文档级加权采样：P(起点) ∝ 其所属群组的权重（被
+            # 清洗区间与零权重群组的起点权重为 0，永远不会被
+            # 抽到）。一次 uniform + searchsorted 完成抽样，
+            # 随机流只依赖传入的 generator，不触碰全局 RNG。
+            uniforms = torch.rand(
+                batch_size,
+                generator=generator,
+                dtype=torch.float64,
+            )
+            targets = uniforms * self._doc_weight_total
+            weighted_starts = torch.searchsorted(
+                self._doc_weight_cumulative,
+                targets,
+                right=True,
+            )
+            return weighted_starts.clamp(
+                max=max(total_starts - 1, 0)
+            )
 
         if self._train_start_intervals is None:
             return torch.randint(
@@ -1428,6 +1680,12 @@ def build_data_processing_record(
         "split_sha256": dict(dataset.split_sha256),
         "cleaning_kinds": cleaning_kinds,
     }
+    # 文档级加权采样协议：只在启用时写入（未启用时保持既有
+    # 协议记录逐位一致，旧运行记录不受影响）。清单指纹与
+    # 生效逐起点权重指纹都进入 protocol_sha256，resume 与
+    # --compare 才能核对「加权协议」没有被替换。
+    if getattr(dataset, "doc_weighting", None) is not None:
+        protocol["doc_weighting"] = dataset.doc_weighting
     protocol_sha256 = hashlib.sha256(
         json.dumps(
             protocol,
@@ -1858,8 +2116,32 @@ def build_byte_dataset(
     训练入口与「数据协议准备」入口（``--write-data-plan`` /
     ``--check-data-plan``）共用同一份构造逻辑：清洗开关一旦只
     在一处维护，另一处就会悄悄用旧口径生成计划，预注册里的
-    数据协议就会与实际训练的数据对不上。
+    数据协议就会与实际训练的数据对不上。文档权重清单
+    （``--doc-weights``）也在这里统一读取与校验（用真实语料
+    群组数核对覆盖范围），保证两条入口用同一份权重口径。
     """
+    doc_weights: Optional[List[float]] = None
+    doc_weights_manifest_sha256: Optional[str] = None
+    doc_weight_manifest_path = getattr(args, "doc_weights", None)
+    if doc_weight_manifest_path:
+        doc_weight_manifest = read_doc_weight_manifest(
+            str(doc_weight_manifest_path),
+            expected_groups=None,
+        )
+        if doc_weight_manifest.get("violations"):
+            raise ValueError(
+                "--doc-weights 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        doc_weight_manifest["violations"]
+                    )
+                )
+            )
+        doc_weights = list(doc_weight_manifest["weights"])
+        doc_weights_manifest_sha256 = doc_weight_manifest.get(
+            "sha256"
+        )
     return ByteDataset(
         str(getattr(args, "data", "")),
         int(seq_len),
@@ -1909,6 +2191,8 @@ def build_byte_dataset(
         include_test_in_cleaning=bool(
             getattr(args, "allow_eval_content_for_cleaning", False)
         ),
+        doc_weights=doc_weights,
+        doc_weights_manifest_sha256=doc_weights_manifest_sha256,
     )
 
 

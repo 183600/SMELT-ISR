@@ -731,6 +731,57 @@ def resume_effective_train_change_error(
 
 
 
+def resume_doc_weighting_change_error(
+    saved_sha256: Optional[object],
+    current_sha256: Optional[str],
+) -> Optional[str]:
+    """
+    检查续跑检查点的文档加权采样指纹是否与当前一致。
+
+    整体数据、split 与有效训练集指纹都相同，仍可能因为
+    ``--doc-weights`` 清单内容变化（或加权开关切换）而改变
+    每个训练窗口被抽到的概率：检查点对应的优化器/RNG 轨迹
+    是在旧采样分布上累积的，续跑等于把两条不同数据分布的
+    训练轨迹混在一起，必须拒绝。
+    """
+    if saved_sha256 is None or saved_sha256 == "":
+        return None
+    if not isinstance(saved_sha256, str):
+        return (
+            "resume 文档加权采样指纹记录格式损坏（不是字符串）："
+            "无法核对检查点与当前的加权采样协议，拒绝续跑；"
+            "请修复检查点或换用全新的 --out 目录从头训练。"
+        )
+    if current_sha256 is None or current_sha256 == "":
+        return (
+            "resume 文档加权采样协议已变化：检查点在启用 "
+            "--doc-weights 的采样分布上训练，当前运行未启用"
+            "加权（或清单被移除）。检查点对应旧的训练分布，"
+            "续跑会把两套数据混成一条轨迹。请换用全新的 "
+            "--out 目录与检查点从头训练。"
+        )
+    if not isinstance(current_sha256, str):
+        return (
+            "resume 当前文档加权采样指纹记录格式损坏（不是"
+            "字符串）：无法核对检查点与当前的加权采样协议，"
+            "拒绝续跑；请重建数据缓存或换用全新的 --out 目录"
+            "从头训练。"
+        )
+    if saved_sha256 == current_sha256:
+        return None
+
+    return (
+        "resume 文档加权采样指纹已变化（"
+        f"{saved_sha256[:12]}... -> "
+        f"{current_sha256[:12]}...）：--doc-weights 清单内容或"
+        "其与清洗区间的相互作用发生了变化，训练窗口的采样"
+        "分布随之改变。检查点对应旧的采样分布，续跑会把两套"
+        "数据混成一条轨迹。请换用全新的 --out 目录与检查点"
+        "从头训练。"
+    )
+
+
+
 def resume_split_isolation_change_error(
     saved_isolation: Optional[object],
     current_isolation: Optional[object],

@@ -777,6 +777,14 @@ def build_comparison_protocol(
             "data_effective_train_sha256",
             None,
         ),
+        # 文档加权采样协议指纹：--doc-weights 改变训练窗口的
+        # 采样分布，加权与未加权（或不同权重清单）的运行不是
+        # 同一数据协议，不能直接对比。
+        "doc_weighting_sha256": getattr(
+            args,
+            "data_doc_weighting_sha256",
+            None,
+        ),
         # 时序隔离记录：边界、顺序与重叠检查一起进入受控
         # 协议，防止「同一文件 + 同一比例」掩盖切分顺序变化。
         "split_isolation": getattr(
