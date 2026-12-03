@@ -43,11 +43,12 @@ def _MAIN_part_000():
     parser.add_argument('--split-policy', type=str, default='contiguous', choices=('contiguous', 'chronological'), help='切分口径：contiguous（默认）只是按文件顺序做连续前缀切分，除非语料确实按时间排序，否则不构成时间切分；chronological 需要 --time-order-manifest 证明文件顺序与时间戳单调一致。文档/来源分层或来源外推切分仍需显式群组/来源清单')
     parser.add_argument('--time-order-manifest', type=str, default=None, metavar='FILE', help='时间顺序清单（JSONL 或每行一个 ISO-8601 时间戳，按语料文件顺序）。仅 --split-policy chronological 时必填；时间戳非单调时拒绝启动')
     parser.add_argument('--evaluate-test', action='store_true', help='训练结束后在测试集上做唯一一次最终评估；不设置时测试集完全不被访问')
-    parser.add_argument('--test-ledger', type=str, default=None, metavar='FILE', help='研究级测试集访问账本（JSONL，只追加）。建议放在所有候选共享的目录：每次 --evaluate-test 记录数据/测试 split 指纹、候选目录、代码指纹与时间；同一测试集被多个候选访问时显式披露。默认写入输出目录内，只防同目录重复')
+    parser.add_argument('--test-ledger', type=str, default=None, metavar='FILE', help='研究级测试集访问账本（JSONL，只追加）。建议放在所有候选共享的目录：每次 --evaluate-test 记录数据/测试 split 指纹、候选目录、代码指纹与时间；同一测试集被多个候选访问时显式披露。未显式给出时回退到环境变量 SMELT_ISR_TEST_LEDGER（批量实验设置一次即可跨目录强制只解封一次）；两者都缺失时账本只写入输出目录内，只防同目录重复')
     parser.add_argument('--allow-repeat-test-access', action='store_true', help='允许同一测试集被其它候选/目录再次解封（默认拒绝）。启用后最终报告必须列出全部访问；该豁免写入账本')
     parser.add_argument('--study-id', type=str, default=None, help='研究/确认阶段标识，写入 test 记录与访问账本，用于把多次运行归到同一个预注册比较')
     parser.add_argument('--final-test-comparison', nargs='+', default=None, metavar='RUN_DIR', help='只读汇总冻结候选的 test 记录（不重新评估、不选择）：列出全部候选、缺失 test 的候选与访问账本重复次数。最终确认应先冻结候选再一次性解封测试集')
     parser.add_argument('--group-separator', type=str, default=None, help='群组数据协议：把语料按该分隔符切成「群组」（如文档/用户记录分隔符，支持 \\n、\\xHH 等转义），train/val/test 的切分位置吸附到群组边界，任何群组都不会跨 split（防止同一群组的信息同时出现在训练与验证/测试两侧）；不设置时按单一字节流在名义位置连续切分')
+    parser.add_argument('--doc-weights', type=str, default=None, metavar='FILE', help='文档级加权采样（需要 --group-separator）：JSONL 清单每行 {"group_id": i, "weight": w}，group_id 连续覆盖 0..群组数-1，weight 为有限非负数且至少一个大于 0；训练窗口起点的采样概率与其所属文档的权重成正比（同一文档内部仍均匀；权重 0 的文档不进入训练批；被清洗区间的起点不可采样）。生效逐起点权重与清单文件的 SHA-256 写入 data.processing.doc_weighting，resume 与 --compare 会核对加权协议未被替换；未提供时保持均匀采样路径逐位一致')
     parser.add_argument('--deduplicate-train-groups', action='store_true', help='训练集群组级去重（需要 --group-separator）：只从 train 中剔除与 val/test 或更早训练群组内容完全相同的群组，被剔除的字节不进入任何训练窗口；val/test 的字节与切分位置完全不变。用于清洗跨 split 重复文档造成的泄露与训练集重复样本')
     parser.add_argument('--drop-train-shared-chunks', action='store_true', help='训练集跨 split 近似重复清洗（需要 --group-separator）：用内容定义分块找出与 val （默认；显式 --clean-train-against-test 时含 test）共享至少一个完整窗口长度连续块的训练群组，并整组剔除；精确群组去重抓不到的「长群组里嵌入评估片段/错位复制」泄露也会被清除。val/test 的字节与切分位置完全不变')
     parser.add_argument('--drop-train-near-duplicate-groups', action='store_true', help='训练集近重复清洗（需要 --group-separator）：按字节 k-shingle 集合的 Jaccard 相似度，把与 val （默认；显式 --clean-train-against-test 时含 test）或更早 train 群组相似度达到阈值的训练群组整组剔除；精确群组指纹与内容定义分块抓不到的改写/转载/轻微编辑重复会被这条内容级规则发现。val/test 的字节、切分位置与指纹完全不变')
@@ -124,13 +125,13 @@ def _MAIN_part_000():
     parser.add_argument('--bad-cases', type=int, default=10, help='训练结束后在验证集上输出损失最高的 N 个坏案例（0=关闭）；--evaluate-test 时同一次解封中也输出测试集坏案例')
     parser.add_argument('--skip-efficiency', action='store_true', help='跳过训练结束后的效率测量')
     parser.add_argument('--skip-routing-analysis', action='store_true', help='跳过训练结束后的 RQ3/RQ4 路由诊断（第二轮与第一轮的专家重合度 / Jaccard、专家负载分布与路由熵、A/B 分支表示相似度）；默认定性诊断在验证集固定窗口、验证集选定模型上执行一次，测试集不参与')
-    parser.add_argument('--routing-interventions', action='store_true', help='在验证集固定窗口上追加 RQ4 的功能干预实验：路由打乱（随机专家）与逐专家屏蔽（输出置零），比较损失上升。负载均匀/熵高本身不能证明专家专门化.clamp_min(1e-10)；该选项额外做 E+2 次验证前向，默认关闭')
+    parser.add_argument('--routing-interventions', action='store_true', help='在验证集固定窗口上追加 RQ4 的功能干预实验：路由打乱（随机专家）与逐专家屏蔽（输出置零），比较损失上升。负载均匀/熵高本身不能证明专家专门化；该选项额外做 E+2 次验证前向，默认关闭')
     parser.add_argument('--routing-intervention-batches', type=int, default=None, metavar='N', help='干预实验使用的验证窗口批数；默认 min(eval_batches, 5)，设为 0 表示与 --eval-batches 相同')
     parser.add_argument('--compare', nargs='+', default=None, metavar='RUN_DIR', help='不训练，直接对比多个运行目录的指标后退出（含受控变量检查、按种子聚合的 Mean ± Std 与单因子显著性检验）')
-    parser.add_argument('--compare-report', type=str, default=None, metavar='FILE', help='配合 --compare：把完整对比分析（含 fragility_summary、聚合、检验、功效/等价性与消融检查.clamp_min(1e-10)）写入指定 JSON 文件，而不是只打印到终端。只读入口默认不写文件；显式给出该路径才落盘，便于把结果分析随运行一起归档')
+    parser.add_argument('--compare-report', type=str, default=None, metavar='FILE', help='配合 --compare：把完整对比分析（含 fragility_summary、聚合、检验、功效/等价性与消融检查）写入指定 JSON 文件，而不是只打印到终端。只读入口默认不写文件；显式给出该路径才落盘，便于把结果分析随运行一起归档')
     parser.add_argument('--compare-csv', type=str, default=None, metavar='FILE', help='配合 --compare：把对比分析导出为机器可读的 CSV 表格（FILE=对比表：单因子对比/--compare-baseline 直接对比/全因子效应，含 p 值、Holm/BH 校正、效应量及其 CI、Wilcoxon/Cliff\'s δ 与诊断标记；自动同时写出 FILE.aggregates.csv=各实验单元 Mean±Std 与 95%% CI）。列名只增不改，供绘图与二次分析；只导出已算好的结果，不重算统计量')
     parser.add_argument('--compare-preregistration', type=str, default=None, metavar='FILE', help='配合 --compare：把分析集合与训练前冻结的预注册文件逐项核对，包括声明的模式/种子单元是否齐全、每个运行落盘的预注册文件指纹与 study_id 是否一致、数据协议与代码树指纹是否仍是被冻结的版本，以及分析指标/基线/共同步数/等价界是否就是预注册值。发现偏离时以非零状态码退出，避免少传失败臂或事后换指标仍得到「显著」报告')
-    parser.add_argument('--bayesian', action='store_true', help='配合 --compare：在频率派判定（Holm 校正 + TOST）之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1|D)、P(δ>0|D)、后验均值与 95%% HDI）。默认关闭：贝叶斯因子是证据强度的补充度量，不改变任何显著性/等价性判定.clamp_min(1e-10)；先验尺度是分析者选择，必须随结果一起声明')
+    parser.add_argument('--bayesian', action='store_true', help='配合 --compare：在频率派判定（Holm 校正 + TOST）之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1|D)、P(δ>0|D)、后验均值与 95%% HDI）。默认关闭：贝叶斯因子是证据强度的补充度量，不改变任何显著性/等价性判定；先验尺度是分析者选择，必须随结果一起声明')
     parser.add_argument('--bayesian-prior-scale', type=float, default=_JZS_DEFAULT_PRIOR_SCALE, metavar='R', help=f'--bayesian 的 Cauchy 先验尺度 r（默认 {_JZS_DEFAULT_PRIOR_SCALE:.4g}，即「中等」先验 Cauchy(0, 1/√2)）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。改变尺度会改变 BF 数值：正式分析应在训练前把先验尺度写进预注册，而不是看到数据后再挑')
     parser.add_argument('--meta-analysis', action='store_true', help='配合 --compare：把本轮各对比的效应量与标准误做随机效应元分析（DerSimonian-Laird），给出汇总效应、异质性（τ²/I²/Cochran Q）与预测区间，量化不同套件之间的效应异质性。默认关闭：汇总只回答「跨套件是否一致」，不修复系统性偏差，且套件数少时 τ²/I² 只作描述性证据')
     parser.add_argument('--blind-analysis', type=str, default=None, metavar='MAPPING.json', help='配合 --compare：用盲分析映射把参与对比的运行匿名化（run_001… 与哈希化模式名）后再做统计，阻断分析期偏好（事后换指标/放宽等价界/挑基线）。映射文件由 blind_analysis_plan 生成，完整性摘要被改动即拒绝；不允许部分盲（映射外的运行直接报错）')
@@ -142,7 +143,7 @@ def _MAIN_part_000():
     parser.add_argument('--sequential-boundary', type=str, default='obrien_fleming', choices=('obrien_fleming', 'pocock'), help='配合 --sequential-testing：群体序贯边界的形状（默认 obrien_fleming：早期查看保守、末期宽松；pocock：各次查看同宽）。两种形状都经 union bound 标定，保证 K 次查看下 FWER ≤ α')
     parser.add_argument('--negative-controls', action='store_true', help='配合 --compare：负对照校验——把判定指标在实验单元之间随机重排得到「无真实差异」时的零分布，并逐对比核对参数检验与配对置换检验的显著性是否一致。默认关闭；不一致说明结论依赖小样本正态近似')
     parser.add_argument('--negative-control-permutations', type=int, default=1000, metavar='B', help='配合 --negative-controls：标签置换的重分次数 B（默认 1000；p 值分辨率 1/(B+1)）')
-    parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定.clamp_min(1e-10)（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
+    parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
     parser.add_argument('--export-repro-package', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把一个或多个运行目录的证据链（config/metrics/environment/comparison_analysis/routing、源码树内容指纹、git archive、依赖清单与复现命令样本）打包成自包含归档，供长期保存与跨机器复核；只读，不修改运行目录。配合 --repro-package-format 与 --repro-package-out')
     parser.add_argument('--repro-package-format', type=str, default='zip', choices=('zip', 'tar.gz'), help='--export-repro-package 的归档格式（默认 zip）')
     parser.add_argument('--repro-package-out', type=str, default='reproducibility_package', metavar='DIR', help='--export-repro-package 的输出目录（默认 ./reproducibility_package，归档文件 reproducibility_package.zip / .tar.gz 写在其中）')
@@ -658,7 +659,7 @@ def _MAIN_part_001():
         parser.error('--suite-baseline-tuning 至少需要两个不同的学习率候选（--baseline-tuning-lrs），单档网格不构成调参')
 
 def _MAIN_part_002():
-    global _, amp_change_error, amp_dtype, candidates_error, cfg, checkpoint_git_commit, checkpoint_script_sha256, checkpoint_source_tree_sha256, code_changed, compare_analysis, compare_conflicts, compare_rows, conflicts, coverage, coverage_ok, current_git_commit, current_script_sha256, current_source_tree_sha256, current_value, dense_fnn_hidden, design, device, error, evidence_field, flag, formatted, formatter, hypothesis_error, integer, invalid, invalid_compare_paths, item, known_config_fields, numerical_error, out_dir, overwrite_error, plan, plan_root, preregistration_error, preregistration_payload, preregistration_sha256, report, rng_payload, same_run_dir, saved_args, saved_config, saved_data_effective_train_sha256, saved_data_sha256, saved_data_split_isolation, saved_data_split_sha256, saved_data_test_fraction, saved_data_val_fraction, saved_masks, saved_numerical_state, saved_out, saved_value, scaler, schedule_field, source_tree_changed, start_step, unknown_config_fields, values
+    global _, amp_change_error, amp_dtype, candidates_error, cfg, checkpoint_git_commit, checkpoint_script_sha256, checkpoint_source_tree_sha256, code_changed, compare_analysis, compare_conflicts, compare_rows, conflicts, coverage, coverage_ok, current_git_commit, current_script_sha256, current_source_tree_sha256, current_value, dense_fnn_hidden, design, device, error, evidence_field, flag, formatted, formatter, hypothesis_error, integer, invalid, invalid_compare_paths, item, known_config_fields, numerical_error, out_dir, overwrite_error, plan, plan_root, preregistration_error, preregistration_payload, preregistration_sha256, report, rng_payload, same_run_dir, saved_args, saved_config, saved_data_doc_weighting_sha256, saved_data_effective_train_sha256, saved_data_sha256, saved_data_split_isolation, saved_data_split_sha256, saved_data_test_fraction, saved_data_val_fraction, saved_masks, saved_numerical_state, saved_out, saved_value, scaler, schedule_field, source_tree_changed, start_step, unknown_config_fields, values
     for flag, values, formatter, integer in (('--baseline-tuning-dense-hiddens', list(args.baseline_tuning_dense_hiddens), lambda value: f'h{value}', True), ('--baseline-tuning-weight-decays', list(args.baseline_tuning_weight_decays), lambda value: f'''wd{format(value, 'g')}''', False)):
         if not values:
             continue
@@ -691,7 +692,7 @@ def _MAIN_part_002():
         invalid = [path for path in args.final_test_comparison if not _path_is_dir(path)]
         if invalid:
             parser.error('--final-test-comparison 的运行目录不存在: ' + ', '.join(invalid))
-        report = print_final_test_comparison(list(args.final_test_comparison), args.test_ledger)
+        report = print_final_test_comparison(list(args.final_test_comparison), effective_test_ledger_path(args))
         print(json.dumps(_json_safe(report), ensure_ascii=False, indent=2))
         raise _SC_RETURN(None)
     if args.compare_report is not None and args.compare is None:
@@ -866,10 +867,10 @@ def _MAIN_part_002():
         out_dir.mkdir(parents=True, exist_ok=True)
     except OSError as error:
         parser.error(f'--out 目录无法创建或已存在同名文件: {error}')
-    if test_evaluation_sealed(out_dir, getattr(args, 'test_ledger', None)):
+    if test_evaluation_sealed(out_dir, effective_test_ledger_path(args)):
         if args.resume is None:
             parser.error('输出目录已有测试集评估记录/封条：全新训练会截断重写 metrics.jsonl，使测试集被重复解封、退化为隐式验证集。请换用全新的 --out 目录。')
-        parser.error('输出目录已有测试集评估记录/封条.clamp_min(1e-10)：测试集已解封结束，resume 继续训练会改写模型/选型.clamp_min(1e-10)，使已有 test 记录不再对应最终模型。如需继续实验，请换用全新的 --out 目录。')
+        parser.error('输出目录已有测试集评估记录/封条：测试集已解封结束，resume 继续训练会改写模型/选型，使已有 test 记录不再对应最终模型。如需继续实验，请换用全新的 --out 目录。')
     overwrite_error = fresh_out_dir_error(out_dir, resume_path=args.resume, allow_overwrite=args.allow_overwrite_out)
     if overwrite_error is not None:
         parser.error(overwrite_error)
@@ -886,6 +887,7 @@ def _MAIN_part_002():
     saved_data_test_fraction = None
     saved_data_split_sha256 = None
     saved_data_effective_train_sha256 = None
+    saved_data_doc_weighting_sha256 = None
     saved_data_split_isolation = None
     saved_numerical_state = {}
     if args.resume is not None:
@@ -961,6 +963,7 @@ def _MAIN_part_002():
         saved_data_test_fraction = saved_args.get('data_test_fraction')
         saved_data_split_sha256 = saved_args.get('data_split_sha256')
         saved_data_effective_train_sha256 = saved_args.get('data_effective_train_sha256')
+        saved_data_doc_weighting_sha256 = saved_args.get('data_doc_weighting_sha256')
         saved_data_split_isolation = saved_args.get('data_split_isolation')
         saved_config = rng_payload['config']
         known_config_fields = {field.name for field in fields(Config)}
@@ -983,7 +986,7 @@ def _MAIN_part_002():
         cfg = Config(seq_len=args.seq_len, d_model=args.d_model, n_heads=args.n_heads, n_kv_heads=args.n_kv_heads, n_layers=args.n_layers, n_experts=args.n_experts, expert_hidden=args.expert_hidden, top_k=args.top_k, k1=args.k1, k2=args.k2, mode=args.mode, dense_fnn_hidden=dense_fnn_hidden, balance_coef=args.balance_coef, residual_scale=args.residual_scale, residual_scaling=args.residual_scaling, init_scheme=args.init_scheme, document_masks=bool(getattr(args, 'document_masks', False)), document_separator=list(parse_group_separator(args.group_separator)) if getattr(args, 'document_masks', False) and args.group_separator is not None else None)
 
 def _MAIN_part_003():
-    global budget, budget_baseline, budget_report, cleaning_flags, config_fields, current_threshold, data_change_error, data_preregistration_error, dataset, effective, effective_train_change_error, enabled_cleaning, entity_audit, error, fidelity, field, group_separator_bytes, hint, ignored, isolation_change_error, key, measured, message, protocol_state, provided, restored_mode_error, restored_seed_error, saved_allow_tf32, saved_clean_test, saved_corrupt_byte_drop, saved_corrupt_drop, saved_dedup, saved_degenerate_drop, saved_equivalence_margin, saved_group_separator, saved_run_drop, saved_seed, saved_selection_metric, saved_shared_drop, saved_shingle, saved_strict, saved_threads, saved_threshold, saved_value, search, shift_flag, shift_value, split_change_error, time_evidence
+    global budget, budget_baseline, budget_report, cleaning_flags, config_fields, current_threshold, data_change_error, data_preregistration_error, dataset, doc_weighting_change_error, effective, effective_train_change_error, enabled_cleaning, entity_audit, error, fidelity, field, group_separator_bytes, hint, ignored, isolation_change_error, key, measured, message, protocol_state, provided, restored_mode_error, restored_seed_error, saved_allow_tf32, saved_clean_test, saved_corrupt_byte_drop, saved_corrupt_drop, saved_dedup, saved_degenerate_drop, saved_equivalence_margin, saved_group_separator, saved_run_drop, saved_seed, saved_selection_metric, saved_shared_drop, saved_shingle, saved_strict, saved_threads, saved_threshold, saved_value, search, shift_flag, shift_value, split_change_error, time_evidence
     if rng_payload is not None:
         config_fields = {'seq_len', 'd_model', 'n_heads', 'n_kv_heads', 'n_layers', 'n_experts', 'expert_hidden', 'top_k', 'k1', 'k2', 'mode', 'dense_fnn_hidden', 'balance_coef', 'residual_scale', 'residual_scaling', 'init_scheme'}
         ignored = {}
@@ -1189,6 +1192,11 @@ def _MAIN_part_003():
     args.data_test_fraction = dataset.test_fraction
     args.data_split_sha256 = dict(dataset.split_sha256)
     args.data_effective_train_sha256 = dataset.effective_train_sha256
+    args.data_doc_weighting_sha256 = (
+        dataset.doc_weighting.get('effective_weights_sha256')
+        if dataset.doc_weighting is not None
+        else None
+    )
     args.data_split_isolation = dict(dataset.split_isolation)
     if args.preregistration is not None:
         data_preregistration_error = preregistration_data_error(args, preregistration_payload, dataset)
@@ -1237,6 +1245,11 @@ def _MAIN_part_003():
         parser.error(effective_train_change_error)
     elif saved_data_sha256 is not None and saved_data_effective_train_sha256 is None:
         print('resume checkpoint predates the effective train fingerprint; 仅凭 split 指纹与清洗开关无法确认清洗剔除区间未变')
+    doc_weighting_change_error = resume_doc_weighting_change_error(saved_data_doc_weighting_sha256, getattr(args, 'data_doc_weighting_sha256', None))
+    if doc_weighting_change_error is not None:
+        parser.error(doc_weighting_change_error)
+    elif saved_data_sha256 is not None and saved_data_doc_weighting_sha256 is None and dataset.doc_weighting is not None:
+        print('resume checkpoint predates the doc weighting fingerprint; 无法核对检查点的文档加权采样协议是否与当前 --doc-weights 一致')
     isolation_change_error = resume_split_isolation_change_error(saved_data_split_isolation, dataset.split_isolation)
     if isolation_change_error is not None:
         parser.error(isolation_change_error)

@@ -101,6 +101,14 @@ def tracking_header_fields(
         "data_effective_train_sha256": getattr(
             dataset, "effective_train_sha256", None
         ),
+        # 文档加权采样协议指纹：未启用 --doc-weights 时为 None；
+        # metrics.jsonl 首行带上它，脱离 config.json 也能核对
+        # 曲线属于哪个采样分布。
+        "data_doc_weighting_sha256": (
+            (
+                getattr(dataset, "doc_weighting", None) or {}
+            ).get("effective_weights_sha256")
+        ),
         "script_sha256": run_metadata.get("script_sha256"),
         "source_tree_sha256": run_metadata.get(
             "source_tree_sha256"

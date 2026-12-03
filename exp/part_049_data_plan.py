@@ -410,6 +410,9 @@ def data_protocol_cli_setup(
             "--near-duplicate-audit 需要 --group-separator："
             "近重复按群组定义，没有群组边界就无法区分文档/记录"
         )
+    doc_weighting_error = doc_weighting_cli_error(args)
+    if doc_weighting_error is not None:
+        raise ValueError(doc_weighting_error)
     if (
         not math.isfinite(args.near_duplicate_threshold)
         or not 0.0 < args.near_duplicate_threshold <= 1.0

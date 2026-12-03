@@ -26,6 +26,7 @@ from _core_DataProcessingWiringTests import (
     ProgressiveCleaningWorkflowTests,
     ResplitSensitivityTests,
 )
+from _core_DocWeightingTests import DocWeightingTests, TestLedgerEnvironmentTests
 from _core_ProcessTests import ProcessTests
 from _core_PreregistrationTests import PreregistrationTests
 from _core_AnalysisImprovementTests import (
@@ -109,6 +110,7 @@ __all__ = [
     "DesignPreparationTests",
     "DesignPreparationTestsPart2",
     "DesignPreparationTestsPart3",
+    "DocWeightingTests",
     "EdgeCaseRegressionTests",
     "EdgeCaseRegressionTestsPart2",
     "EnvironmentSnapshotTests",
@@ -133,6 +135,7 @@ __all__ = [
     "SchemaStructureTests",
     "SequentialAnalysisTests",
     "StatisticsTests",
+    "TestLedgerEnvironmentTests",
     "UnblindAnalysisTests",
     "WindowSizeSensitivityTests",
     "_DesignPreparationTestsBase",
