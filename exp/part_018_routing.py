@@ -1358,15 +1358,25 @@ def _routing_shuffle_indices(
         raise ValueError(
             "routing_shuffle 的 top-k 不能超过专家数"
         )
-    scores = torch.rand(
-        (rows, int(n_experts)),
-        generator=generator,
-    )
-    selected = torch.topk(
-        scores,
-        k=slots,
-        dim=-1,
-    ).indices
+    if slots == n_experts:
+        # Full permutation: use randperm for each row to get uniform
+        # random permutation of all experts.
+        selected = torch.stack([
+            torch.randperm(n_experts, generator=generator, device=generator.device)
+            for _ in range(rows)
+        ], dim=0)
+    else:
+        # Partial sampling: use random scores + topk for without-replacement
+        # sampling of k distinct experts.
+        scores = torch.rand(
+            (rows, int(n_experts)),
+            generator=generator,
+        )
+        selected = torch.topk(
+            scores,
+            k=slots,
+            dim=-1,
+        ).indices
     return selected.reshape(shape)
 
 
