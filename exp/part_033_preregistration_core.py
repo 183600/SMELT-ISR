@@ -73,10 +73,38 @@ _PREREGISTRATION_OPTIONAL_FIELDS = (
     "compute_budget",
     "stopping_rules",
     "exclusion_criteria",
+    "meta_analysis",
     "min_effect_justification",
     "notes",
     "metadata",
 )
+
+
+# 预注册的**元分析前置声明**（meta_analysis）。跨研究元分析的
+# 可汇总性不能等事后才补齐：如果各子研究在训练前没有冻结「用
+# 哪种效应量、哪种随机效应模型」，看到各研究结果后再挑口径，
+# 汇总本身就是二次选择性报告。声明该块后，每个子研究的
+# config.json 会写入 meta_analyze_eligible=true 与声明的口径，
+# --compare --meta-analysis 会核对该声明而不是默认所有运行
+# 都可汇总。
+_META_ANALYSIS_KEYS = (
+    "effect_size",
+    "random_effects_model",
+    "alpha",
+    "note",
+)
+
+
+# 效应量标准：与分析层实际计算的口径一致（Welch 对比用
+# Hedges g，同种子配对用 Cohen's dz）；声明框架不支持的口径
+# 会在事后汇总时造成「声明与计算不一致」。
+_META_ANALYSIS_EFFECT_SIZES = ("hedges_g", "cohens_dz")
+
+
+# 随机效应模型：当前实现只提供 DerSimonian-Laird 矩矩估计
+# （part_050_meta.random_dl）。声明 REML 会被 schema 拒绝——
+# 接受一个工具无法兑现的声明比不声明更危险。
+_META_ANALYSIS_MODELS = ("der_simonian_laird",)
 
 
 # 预注册的**停止规则**（stopping_rules）。固定样本设计必须

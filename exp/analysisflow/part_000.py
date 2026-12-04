@@ -1043,8 +1043,13 @@ def _PA_part_002():
             print(f'''  [note] 以下 {len(unknown_coverage_runs)} 个运行缺少标签覆盖记录，无法核对外推风险''')
     # 跨对比随机效应元分析（--meta-analysis 显式开启；默认关闭时不计算、
     # 不打印、不落盘，避免额外开销与「事后挑选证据口径」的嫌疑）。
+    # 汇总前先逐运行核对「训练前是否冻结了汇总口径」（预注册
+    # meta_analysis 块）：未声明的运行被点名而不是默认可汇总，
+    # 防止跨研究汇总变成事后补口径的二次选择性报告。
     meta_analysis_result = None
+    meta_eligibility = None
     if meta_analysis:
+        meta_eligibility = meta_eligibility_report(rows)
         try:
             meta_analysis_result = meta_analyze_contrasts(
                 list(contrasts) + list(reference)
@@ -1055,12 +1060,18 @@ def _PA_part_002():
                 'available': False,
                 'reason': str(error),
             }
+        if isinstance(meta_analysis_result, dict):
+            meta_analysis_result['eligibility'] = meta_eligibility
     if isinstance(meta_analysis_result, dict) and meta_analysis_result.get('available', True):
         print()
         print('[meta] 跨对比随机效应元分析（DerSimonian-Laird；汇总同一效应在多个运行/套件中的估计；混杂与缺标准误的对比已剔除，不修复系统性偏差）')
         print(format_meta_summary(meta_analysis_result))
+        if isinstance(meta_eligibility, dict):
+            print('[meta-eligibility] ' + format_meta_eligibility_summary(meta_eligibility).replace('\n', '\n  '))
     elif meta_analysis_result is not None:
         print()
         print('[meta] 跨对比随机效应元分析不可用：' + str(meta_analysis_result.get('reason', '未知原因')))
-    raise _SC_RETURN({'factors': factors, 'metric': metric, 'controlled': controlled, 'single_factor_design': single_factor_design, 'provenance': provenance, 'numerical_failures': numerical_failures, 'failure_rates': failure_rates, 'scale_guard': scale_guard_report, 'hypothesis_registry': hypotheses, 'hypothesis_alignment': alignment, 'aggregates': aggregates, 'duplicate_seed_cells': duplicate_seed_cells, 'deterministic_conflict_cells': deterministic_conflict_cells, 'contrasts': contrasts, 'reference_contrasts': reference, 'baseline_preregistration': baseline_preregistration, 'baseline_adequacy': adequacy, 'tuning_seed_overlap': tuning_seed_overlap, 'selection_metric_mismatch': selection_metric_mismatch, 'metric_multiplicity': metric_multiplicity, 'imbalance_advisory': imbalance, 'ablation_coverage': coverage, 'balance_scale': balance_scale, 'factorial_effects': factorial, 'factorial_common_step_sensitivity': common_step_sensitivity, 'ablation_component_verdicts': component_verdicts, 'mechanism_controls': mechanism, 'factorial_effects_compute_matched': factorial_compute_matched, 'missing_efficiency_cells': missing_efficiency_cells, 'curve_diagnostics': curve_diagnostics, 'bad_case_comparison': bad_case_comparison, 'routing_intervention_comparison': routing_intervention_comparison, 'compute_matched': compute_matched, 'common_step': common_step, 'curve_mean': curve_mean, 'selection_bias': selection_bias, 'run_order': order_audit, 'equivalence_margin': equivalence_margin, 'equivalence_margin_preregistration': margin_preregistration, 'target_power': _TARGET_POWER, 'power_equivalence': equivalence_entries, 'fragility_summary': fragility_summary, 'attrition_bounds_summary': attrition_summary, 'bayesian_analysis': (bayesian_summary if bayesian else None), 'meta_analysis': meta_analysis_result, 'result_extensions': result_extensions, 'blinding_status': blinding_status, 'n_runs': len(rows)})
+        if isinstance(meta_eligibility, dict):
+            print('[meta-eligibility] ' + format_meta_eligibility_summary(meta_eligibility).replace('\n', '\n  '))
+    raise _SC_RETURN({'factors': factors, 'metric': metric, 'controlled': controlled, 'single_factor_design': single_factor_design, 'provenance': provenance, 'numerical_failures': numerical_failures, 'failure_rates': failure_rates, 'scale_guard': scale_guard_report, 'hypothesis_registry': hypotheses, 'hypothesis_alignment': alignment, 'aggregates': aggregates, 'duplicate_seed_cells': duplicate_seed_cells, 'deterministic_conflict_cells': deterministic_conflict_cells, 'contrasts': contrasts, 'reference_contrasts': reference, 'baseline_preregistration': baseline_preregistration, 'baseline_adequacy': adequacy, 'tuning_seed_overlap': tuning_seed_overlap, 'selection_metric_mismatch': selection_metric_mismatch, 'metric_multiplicity': metric_multiplicity, 'imbalance_advisory': imbalance, 'ablation_coverage': coverage, 'balance_scale': balance_scale, 'factorial_effects': factorial, 'factorial_common_step_sensitivity': common_step_sensitivity, 'ablation_component_verdicts': component_verdicts, 'mechanism_controls': mechanism, 'factorial_effects_compute_matched': factorial_compute_matched, 'missing_efficiency_cells': missing_efficiency_cells, 'curve_diagnostics': curve_diagnostics, 'bad_case_comparison': bad_case_comparison, 'routing_intervention_comparison': routing_intervention_comparison, 'compute_matched': compute_matched, 'common_step': common_step, 'curve_mean': curve_mean, 'selection_bias': selection_bias, 'run_order': order_audit, 'equivalence_margin': equivalence_margin, 'equivalence_margin_preregistration': margin_preregistration, 'target_power': _TARGET_POWER, 'power_equivalence': equivalence_entries, 'fragility_summary': fragility_summary, 'attrition_bounds_summary': attrition_summary, 'bayesian_analysis': (bayesian_summary if bayesian else None), 'meta_analysis': meta_analysis_result, 'meta_eligibility': meta_eligibility, 'result_extensions': result_extensions, 'blinding_status': blinding_status, 'n_runs': len(rows)})
 

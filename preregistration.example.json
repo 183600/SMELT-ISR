@@ -52,6 +52,12 @@
       "失败运行目录与 run_order.json 一并归档"
     ]
   },
+  "meta_analysis": {
+    "effect_size": "hedges_g",
+    "random_effects_model": "der_simonian_laird",
+    "alpha": 0.05,
+    "note": "计划与后续同规模研究做跨研究随机效应汇总；只纳入预注册了同一主指标与共同步数的子研究"
+  },
   "min_effect_justification": "1% 验证损失改善是本算力规模下能被下游任务感知的最小收益下限（依据：先前同规模运行的损失-困惑度换算与算力申请的收益承诺）",
   "notes": "RQ1: 延迟合并 (A/B) 是否显著优于原始 SMELT。等计算量口径由 --budget-match smelt 核对；主指标 val_loss_at_common_step 避免检查点选型偏差。",
   "metadata": {

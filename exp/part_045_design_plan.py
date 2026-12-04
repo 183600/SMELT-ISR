@@ -585,6 +585,16 @@ def write_design_plan(
     }
     if stopping_rules_echo is not None:
         core["stopping_rules"] = stopping_rules_echo
+    meta_analysis_echo = (
+        prereg.get("meta_analysis")
+        if isinstance(prereg, dict)
+        else None
+    )
+    if isinstance(meta_analysis_echo, dict):
+        # 元分析前置声明进入设计计划并被 plan_id 覆盖：冻结后
+        # 改口径（换效应量/换模型/放宽 alpha）会改变指纹，
+        # 不能把「汇总口径变过」伪装成同一份设计。
+        core["meta_analysis"] = dict(meta_analysis_echo)
     if pilot_evidence is not None:
         # 只有实际提供试点运行时才写入该键：旧计划的 plan_id
         # 不含此字段，不能在重新生成时因「多了一个 null」而
@@ -654,6 +664,11 @@ def write_design_plan(
         "pilot_evidence": pilot_evidence,
         "pilot_size_plan": pilot_size_plan,
         "stopping_rules": stopping_rules_echo,
+        "meta_analysis": (
+            dict(meta_analysis_echo)
+            if isinstance(meta_analysis_echo, dict)
+            else None
+        ),
         "seed_plan": seed_plan,
         "training_budget": budget,
     }

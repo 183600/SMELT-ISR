@@ -701,6 +701,63 @@ def preregistration_schema_error(
         ):
             return "exclusion_criteria.note 必须是字符串"
 
+    # 元分析前置声明：跨研究汇总的可汇总性（效应量标准、随机
+    # 效应模型、汇总显著性水平）必须在训练前冻结。声明工具
+    # 不支持的口径（如 REML）会被拒绝——接受无法兑现的声明
+    # 比不声明更危险；未声明该块不强制（旧协议不受影响），
+    # 但 --compare --meta-analysis 汇总时会把未声明的运行
+    # 点名为不可汇总，防止事后补齐。
+    meta_analysis = payload.get("meta_analysis", _PREREGISTRATION_MISSING)
+    if meta_analysis is not _PREREGISTRATION_MISSING:
+        if not isinstance(meta_analysis, dict):
+            return "meta_analysis 必须是对象"
+        unknown_meta = sorted(
+            set(meta_analysis) - set(_META_ANALYSIS_KEYS)
+        )
+        if unknown_meta:
+            return (
+                "meta_analysis 含未知字段: "
+                + ", ".join(unknown_meta)
+            )
+        effect_size = meta_analysis.get("effect_size")
+        if effect_size not in _META_ANALYSIS_EFFECT_SIZES:
+            return (
+                "meta_analysis.effect_size 必须是 "
+                + ", ".join(_META_ANALYSIS_EFFECT_SIZES)
+                + "（与分析层实际计算的标准化效应量口径一致）"
+            )
+        random_effects_model = meta_analysis.get(
+            "random_effects_model"
+        )
+        if random_effects_model not in _META_ANALYSIS_MODELS:
+            implemented = ", ".join(_META_ANALYSIS_MODELS)
+            return (
+                "meta_analysis.random_effects_model 必须是 "
+                f"{implemented}；其它模型（如 REML）尚未实现，"
+                "声明工具无法兑现的口径会让汇总报告与预注册"
+                "不一致"
+            )
+        meta_alpha = meta_analysis.get("alpha")
+        if meta_alpha is not None:
+            error = _preregistration_finite_number(
+                meta_alpha,
+                "meta_analysis.alpha",
+                minimum=0.0,
+                maximum=1.0,
+            )
+            if error is not None:
+                return error
+            if not 0.0 < float(meta_alpha) < 1.0:  # type: ignore[arg-type]
+                return (
+                    "meta_analysis.alpha 必须落在 (0, 1)"
+                    "（跨研究汇总的显著性水平）"
+                )
+        meta_note = meta_analysis.get("note")
+        if meta_note is not None and not isinstance(
+            meta_note, str
+        ):
+            return "meta_analysis.note 必须是字符串"
+
     # 最小有意义效应的论证：min_effect 决定「多小的差异算
     # 没有实际意义」，是预注册里最容易事后反向拟合的声明。
     # 不强制（旧协议不受影响），但声明时必须是实质性内容，

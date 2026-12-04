@@ -280,6 +280,14 @@ def preregistration_record(
         # 预声明的规则」，而不是只能凭报告自述。
         "stopping_rules": payload.get("stopping_rules"),
         "exclusion_criteria": payload.get("exclusion_criteria"),
+        # 元分析前置声明随记录落盘：meta_analyze_eligible 是
+        # 「该子研究在训练前冻结了汇总口径」的机械证据，
+        # --compare --meta-analysis 据此点名未声明的运行，
+        # 而不是事后补齐字段让所有运行都默认可汇总。
+        "meta_analysis": payload.get("meta_analysis"),
+        "meta_analyze_eligible": isinstance(
+            payload.get("meta_analysis"), dict
+        ),
         "min_effect_justification": payload.get(
             "min_effect_justification"
         ),

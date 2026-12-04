@@ -445,4 +445,140 @@ def format_meta_summary(result: Dict[str, object]) -> str:
     return "\n".join(lines)
 
 
+# 元分析可汇总性核对（--compare --meta-analysis 时逐运行检查）。
+# 汇总口径（效应量标准、随机效应模型）必须在各子研究训练前
+# 由预注册 meta_analysis 块冻结；事后才决定「用哪个效应量、
+# 哪个模型」等于在汇总层重演一次选择性报告。未声明的运行
+# 不被静默排除——点名之后由研究者决定是否仍作探索性汇总。
+def meta_eligibility_report(
+    rows: Sequence[object],
+) -> Dict[str, object]:
+    """
+    核对参与元分析的运行是否在训练前冻结了汇总口径。
+
+    每个运行行应带 ``preregistration_record``（config.json 的
+    ``preregistration`` 字段）；缺失记录、声明了不受支持的
+    模型或各运行声明的效应量不一致都会被逐项列出，而不是
+    默认所有运行都可汇总。
+    """
+    eligible: List[str] = []
+    undeclared: List[Dict[str, object]] = []
+    model_mismatches: List[Dict[str, object]] = []
+    declared_effect_sizes: List[str] = []
+    declared_models: List[str] = []
+    total = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        label = str(row.get("run") or row.get("path") or "unknown")
+        total += 1
+        record = row.get("preregistration_record")
+        declared = (
+            record.get("meta_analysis")
+            if isinstance(record, dict)
+            else None
+        )
+        # 显式 false 的 meta_analyze_eligible（理论上不会写出）
+        # 与缺失记录同等对待：没有冻结口径就是不可汇总。
+        if (
+            isinstance(record, dict)
+            and record.get("meta_analyze_eligible") is False
+        ):
+            declared = None
+        if not isinstance(declared, dict):
+            undeclared.append({"run": label})
+            continue
+        eligible.append(label)
+        effect_size = declared.get("effect_size")
+        if isinstance(effect_size, str):
+            if effect_size not in declared_effect_sizes:
+                declared_effect_sizes.append(effect_size)
+        model = declared.get("random_effects_model")
+        if isinstance(model, str):
+            if model not in declared_models:
+                declared_models.append(model)
+            if model != "der_simonian_laird":
+                model_mismatches.append(
+                    {"run": label, "declared": model}
+                )
+    undeclared_labels = sorted(
+        str(entry.get("run"))
+        for entry in undeclared
+        if isinstance(entry, dict)
+    )
+    eligible_labels = sorted(eligible)
+    n_undeclared = len(undeclared_labels)
+    note_parts: List[str] = []
+    if n_undeclared:
+        note_parts.append(
+            f"{n_undeclared} 个运行训练前未冻结元分析口径"
+            "（config 无 preregistration.meta_analysis）："
+            "其对比只能作探索性汇总证据，确证性跨研究汇总"
+            "应只使用已声明的子研究"
+        )
+    if len(declared_effect_sizes) > 1:
+        note_parts.append(
+            "各运行声明的效应量标准不一致（"
+            + ", ".join(declared_effect_sizes)
+            + "）：混入口径的汇总不能直接解释"
+        )
+    if model_mismatches:
+        note_parts.append(
+            "存在声明了未实现随机效应模型的运行：汇总按实现的 "
+            "DerSimonian-Laird 计算，与声明不一致"
+        )
+    if not note_parts:
+        note_parts.append(
+            "全部运行在训练前冻结了汇总口径，且声明与实现一致"
+        )
+    return {
+        "schema": "smelt-isr/meta-eligibility/v1",
+        "n_runs": total,
+        "n_eligible": len(eligible_labels),
+        "n_undeclared": n_undeclared,
+        "eligible_runs": eligible_labels,
+        "undeclared_runs": undeclared_labels,
+        "declared_effect_sizes": declared_effect_sizes,
+        "declared_models": declared_models,
+        "model_mismatches": model_mismatches,
+        "consistent": bool(
+            n_undeclared == 0
+            and len(declared_effect_sizes) <= 1
+            and not model_mismatches
+        ),
+        "note": "；".join(note_parts),
+    }
+
+
+def format_meta_eligibility_summary(report: Dict[str, object]) -> str:
+    """把可汇总性核对结果渲染成可打印的简短文本。"""
+    lines = [
+        f"元分析可汇总性: {report.get('n_eligible')}/{report.get('n_runs')} "
+        "个运行在训练前冻结了汇总口径（preregistration.meta_analysis）"
+    ]
+    undeclared = report.get("undeclared_runs") or []
+    if undeclared:
+        shown = ", ".join(str(item) for item in undeclared[:5])
+        suffix = (
+            f" 等 {len(undeclared)} 个" if len(undeclared) > 5 else ""
+        )
+        lines.append(f"  [meta-undeclared] 未声明: {shown}{suffix}")
+    if len(report.get("declared_effect_sizes") or []) > 1:
+        lines.append(
+            "  [meta-effect-size-mismatch] 效应量标准不一致: "
+            + ", ".join(str(item) for item in report["declared_effect_sizes"])
+        )
+    if report.get("model_mismatches"):
+        lines.append(
+            "  [meta-model-mismatch] 声明了未实现的随机效应模型: "
+            + ", ".join(
+                f"{entry.get('run')}（{entry.get('declared')}）"
+                for entry in report["model_mismatches"]
+                if isinstance(entry, dict)
+            )
+        )
+    lines.append("  " + str(report.get("note")))
+    return "\n".join(lines)
+
+
 

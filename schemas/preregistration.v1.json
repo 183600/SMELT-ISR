@@ -480,6 +480,42 @@
       },
       "description": "排除标准：训练前写死哪些运行/观测会因什么原因被排除出分析，防止事后选择性排除。"
     },
+    "meta_analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "effect_size",
+        "random_effects_model"
+      ],
+      "properties": {
+        "effect_size": {
+          "type": "string",
+          "enum": [
+            "hedges_g",
+            "cohens_dz"
+          ],
+          "description": "跨研究汇总时伴随报告的标准化效应量口径（Welch 对比用 Hedges g，同种子配对用 Cohen's dz），必须与分析层实际计算的口径一致。"
+        },
+        "random_effects_model": {
+          "type": "string",
+          "enum": [
+            "der_simonian_laird"
+          ],
+          "description": "随机效应模型：当前实现只提供 DerSimonian-Laird 矩估计；声明未实现的模型（如 REML）会被拒绝，避免预注册与汇总报告不一致。"
+        },
+        "alpha": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "跨研究汇总的显著性水平（默认 0.05）。"
+        },
+        "note": {
+          "type": "string",
+          "description": "补充说明（如纳入/排除子研究的标准）。"
+        }
+      },
+      "description": "元分析前置声明：计划跨研究元分析时在训练前冻结汇总口径（效应量标准与随机效应模型）。声明该块后子研究 config.json 写入 meta_analyze_eligible=true；--compare --meta-analysis 会点名未声明的运行，其对比只能作探索性汇总证据。"
+    },
     "min_effect_justification": {
       "type": "string",
       "minLength": 1,
