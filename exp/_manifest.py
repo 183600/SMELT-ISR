@@ -76,6 +76,8 @@ CORE_PARTS = [
     'part_067_data_manifest.py',
     'part_068_doc_weighting.py',
     'part_069_research_ledgers.py',
+    'part_070_data_mixture.py',
+    'part_071_train_scaling.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',
