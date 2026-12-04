@@ -62,6 +62,10 @@ class ByteDataset:
         include_test_in_cleaning: bool = False,
         doc_weights: Optional[List[float]] = None,
         doc_weights_manifest_sha256: Optional[str] = None,
+        train_scale: Optional[float] = None,
+        mixture_spec: Optional[Dict[str, object]] = None,
+        mixture_domains: Optional[List[str]] = None,
+        mixture_domain_manifest_sha256: Optional[str] = None,
     ):
         # 两个入口名都保留：远程分支的 clean_train_against_test
         # 与本次修正的 include_test_in_cleaning 语义相同。
@@ -311,6 +315,45 @@ class ByteDataset:
             self.doc_weights = checked_weights
             self.doc_weights_manifest_sha256 = (
                 doc_weights_manifest_sha256
+            )
+
+        # 语料规模缩放（--train-scale，v5）：训练窗口采样支持
+        # 取「合法窗口起点的前缀 floor(f * N) 个」。清洗协议在
+        # 完整训练 split 上先行计算，缩放只限制采样支持——
+        # val/test 与 split 名义边界完全不变。详见 part_071。
+        self.train_scale: Optional[float] = None
+        self.train_scale_keep_starts: Optional[int] = None
+        self._train_scale_cut_start: Optional[int] = None
+        self.train_scaling: Optional[Dict[str, object]] = None
+        if train_scale is not None:
+            self.train_scale = validate_train_scale(train_scale)
+
+        # 数据配比协议（--mixture-spec，v5）：目标领域配比 →
+        # 逐群组采样权重的闭式反解（在切分与清洗口径确定之后
+        # 执行，求解与达成配比都以训练 split 的真实窗口起点
+        # 数为准）。详见 part_070。
+        self.mixture_spec: Optional[Dict[str, object]] = None
+        self.mixture_domains: Optional[List[str]] = None
+        self.mixture_domain_manifest_sha256: Optional[str] = None
+        self._mixture_solved: Optional[Dict[str, object]] = None
+        if mixture_spec is not None:
+            if group_separator is None:
+                raise ValueError(
+                    "mixture_spec 需要 group_separator："
+                    "配比按领域定义，领域清单按群组标注，"
+                    "没有显式群组边界就无法把配比映射到"
+                    "训练窗口"
+                )
+            if mixture_domains is None:
+                raise ValueError(
+                    "mixture_spec 需要 mixture_domains："
+                    "目标配比按领域声明，没有群组 → 领域"
+                    "标注就无法求解逐群组权重"
+                )
+            self.mixture_spec = dict(mixture_spec)
+            self.mixture_domains = list(mixture_domains)
+            self.mixture_domain_manifest_sha256 = (
+                mixture_domain_manifest_sha256
             )
 
         # 训练集清洗（可选的群组级/字节级）：只剔除 train 中
@@ -857,8 +900,21 @@ class ByteDataset:
                 total_starts
             )
 
-        # 文档级加权采样表：必须在切分与清洗区间都确定之后
-        # 构建（逐起点权重 = 群组权重 × 合法起点掩码）。
+        # 语料规模缩放（--train-scale）：清洗区间确定之后、
+        # 采样表构建之前，把训练采样支持截为合法起点前缀。
+        # 清洗统计（valid_window_starts 等）保持在完整训练
+        # split 的口径上，不随 scale 变化——跨规模臂的清洗
+        # 协议逐位一致。
+        self._apply_train_scale()
+
+        # 数据配比（--mixture-spec）：切分与清洗口径确定之后，
+        # 按训练 split 的真实窗口起点数反解逐群组权重。
+        if self.mixture_spec is not None:
+            self._apply_mixture_weights()
+
+        # 文档级加权采样表：必须在切分与清洗区间（与缩放支持、
+        # 配比权重）都确定之后构建（逐起点权重 = 群组权重 ×
+        # 合法起点掩码 × 缩放支持掩码）。
         if self.doc_weights is not None:
             self._build_doc_weight_sampler()
 
@@ -1044,6 +1100,141 @@ class ByteDataset:
 
         return chunks
 
+    def _apply_train_scale(self) -> None:
+        """
+        把 ``--train-scale`` 落到训练采样支持上（只读语义）。
+
+        未缩放起点数 = 清洗后合法起点数（有清洗时）或全部
+        训练窗口起点数（无清洗时）；保留 floor(f * N) 个
+        （至少 1 个）。清洗统计不在此处改写：跨规模臂的清洗
+        协议必须逐位一致，缩放只限制采样支持。三条采样路径
+        （均匀无清洗 / 均匀有清洗 / 文档加权）都按
+        ``train_scale_keep_starts`` 与 ``_train_scale_cut_start``
+        截断。
+        """
+        if self.train_scale is None:
+            return
+        total_starts = len(self.train) - self.seq_len
+        if self._train_start_intervals is not None:
+            unscaled = int(self.train_num_valid_starts or 0)
+            intervals: Optional[List[Tuple[int, int]]] = list(
+                self._train_start_intervals
+            )
+            cleaning_active = True
+        else:
+            unscaled = total_starts
+            intervals = None
+            cleaning_active = False
+        if unscaled <= 0:
+            raise ValueError(
+                "--train-scale 需要至少一个可采样的训练窗口起点"
+            )
+        keep = max(1, int(math.floor(unscaled * self.train_scale)))
+        keep = min(keep, unscaled)
+        cut_start = train_scale_cut_start(intervals, unscaled, keep)
+        first_discarded = train_scale_first_discarded(
+            intervals,
+            unscaled,
+            cut_start,
+        )
+        self.train_scale_keep_starts = keep
+        self._train_scale_cut_start = int(cut_start)
+        self.train_scaling = build_train_scaling_record(
+            scale=self.train_scale,
+            unscaled_window_starts=unscaled,
+            kept_window_starts=keep,
+            cut_start=cut_start,
+            first_discarded_start=first_discarded,
+            data_sha256=str(self.data_sha256),
+            effective_train_sha256=str(
+                self.effective_train_sha256
+            ),
+            seq_len=int(self.seq_len),
+            cleaning_active=cleaning_active,
+        )
+
+    def _apply_mixture_weights(self) -> None:
+        """
+        按目标领域配比反解逐群组采样权重（闭式解）。
+
+        求解口径：训练 split 内逐群组的可采样窗口起点数
+        （起点 p 归属 max{i: group_start_i <= p} 的群组，与
+        加权采样器同口径）。清洗剔除与缩放截断的起点权重随后
+        由采样器掩码置 0——「实际达成的配比」在
+        ``_build_doc_weight_sampler`` 里按最终采样质量逐域聚合
+        并写进协议记录，声明与达成的差由证据披露。
+        """
+        spec = self.mixture_spec or {}
+        targets = dict(spec.get("target_proportions") or {})
+        domains = list(self.mixture_domains or [])
+        corpus_groups = sum(
+            1
+            for _span in _iter_group_spans(
+                self._raw_buffer,
+                self.group_separator,
+                0,
+                self.num_bytes,
+            )
+        )
+        if len(domains) != corpus_groups:
+            raise ValueError(
+                "--mixture-spec 领域清单覆盖 "
+                f"{len(domains)}"
+                " 个群组，与语料群组数 "
+                f"{corpus_groups}"
+                " 不一致：配比求解要求领域清单对齐语料的每个"
+                "群组（清单可能过期：群组分隔符变更后未重新"
+                "生成）"
+            )
+        train_begin, train_end = self.split_bounds["train"]
+        total_starts = len(self.train) - self.seq_len
+        counts = [0] * corpus_groups
+        for index, (span_start, span_end) in enumerate(
+            _iter_group_spans(
+                self._raw_buffer,
+                self.group_separator,
+                0,
+                self.num_bytes,
+            )
+        ):
+            low = max(0, span_start - train_begin)
+            high = min(total_starts, span_end - train_begin)
+            counts[index] = max(0, high - low)
+        solved = solve_mixture_weights(targets, domains, counts)
+        if not solved.get("ok", False):
+            raise ValueError(
+                "--mixture-spec 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        solved.get("violations") or []
+                    )
+                )
+            )
+        weights = list(solved.get("weights") or [])
+        if not any(value > 0.0 for value in weights):
+            raise ValueError(
+                "--mixture-spec 求解结果全为 0：训练 split 内"
+                "没有任何群组可代表目标配比（检查领域清单与"
+                "训练集规模）"
+            )
+        self.doc_weights = weights
+        # 生效权重清单内容指纹：与 write_mixture_weights 的
+        # JSONL 序列化逐字节同构，--write-mixture-weights 冻结
+        # 的清单与训练时再求解的权重可互相核对。
+        content = "".join(
+            json.dumps(
+                {"group_id": index, "weight": weight},
+                ensure_ascii=False,
+            )
+            + "\n"
+            for index, weight in enumerate(weights)
+        )
+        self.doc_weights_manifest_sha256 = hashlib.sha256(
+            content.encode("utf-8")
+        ).hexdigest()
+        self._mixture_solved = solved
+
     def _build_doc_weight_sampler(self) -> None:
         """
         构建文档级加权采样的逐起点权重表与可核对性记录。
@@ -1137,6 +1328,14 @@ class ByteDataset:
                 )
             ] = True
             per_start = per_start * valid.to(torch.float64)
+        if self._train_scale_cut_start is not None:
+            # 缩放截断点之后的合法起点不可采样：权重置 0
+            #（清洗 × 加权 × 缩放的交互由生效逐起点权重指纹
+            # 自动捕获）。
+            scale_mask = (
+                positions <= self._train_scale_cut_start
+            ).to(torch.float64)
+            per_start = per_start * scale_mask
         cumulative = torch.cumsum(per_start, dim=0)
         total_weight = float(cumulative[-1].item())
         if total_weight <= 0.0:
@@ -1218,6 +1417,78 @@ class ByteDataset:
                 per_start.contiguous().numpy().tobytes()
             ).hexdigest(),
         }
+        if self._mixture_solved is not None:
+            # 数据配比（--mixture-spec）：目标配比、实际达成
+            # 配比（按最终采样质量——清洗 × 缩放之后的支持——
+            # 逐域聚合）与求解口径证据只增不改地并入协议记录。
+            self.doc_weighting["mixture"] = (
+                self._mixture_protocol_entry(
+                    group_mass,
+                    corpus_groups,
+                )
+            )
+
+    def _mixture_protocol_entry(
+        self,
+        group_mass: torch.Tensor,
+        corpus_groups: int,
+    ) -> Dict[str, object]:
+        """把配比求解记录与实际达成配比合成协议子记录。"""
+        solved = self._mixture_solved or {}
+        domains = list(self.mixture_domains or [])
+        total_mass = float(group_mass.sum().item())
+        achieved: Dict[str, float] = {}
+        for domain in sorted(set(domains)):
+            mass = 0.0
+            for index in range(corpus_groups):
+                if index < len(domains) and domains[index] == domain:
+                    mass += float(group_mass[index].item())
+            achieved[domain] = (
+                mass / total_mass if total_mass > 0 else 0.0
+            )
+        spec = self.mixture_spec or {}
+        return {
+            "schema": "smelt-isr/mixture-weights/v1",
+            "spec_path": str(spec.get("path") or ""),
+            "spec_sha256": str(spec.get("sha256") or ""),
+            "domain_manifest_sha256": (
+                self.mixture_domain_manifest_sha256
+            ),
+            "target_proportions": {
+                str(key): float(value)
+                for key, value in dict(
+                    (self.mixture_spec or {}).get(
+                        "target_proportions"
+                    )
+                    or {}
+                ).items()
+            },
+            "achieved_proportions": {
+                key: round(value, 9)
+                for key, value in achieved.items()
+            },
+            "groups_by_domain": {
+                str(key): int(value)
+                for key, value in dict(
+                    solved.get("groups_by_domain") or {}
+                ).items()
+            },
+            "window_starts_by_domain": {
+                str(key): int(value)
+                for key, value in dict(
+                    solved.get("window_starts_by_domain") or {}
+                ).items()
+            },
+            "unrepresentable_groups": int(
+                solved.get("unrepresentable_groups") or 0
+            ),
+            "solved_from": "train_split_window_starts",
+            "note": (
+                "achieved_proportions 按清洗 × 缩放后的最终采样"
+                "质量逐域聚合；与 target_proportions 的差来自"
+                "清洗剔除与缩放截断的交互，由证据披露"
+            ),
+        }
 
     def _sample_train_starts(
         self,
@@ -1256,7 +1527,11 @@ class ByteDataset:
         if self._train_start_intervals is None:
             return torch.randint(
                 low=0,
-                high=total_starts,
+                high=(
+                    self.train_scale_keep_starts
+                    if self.train_scale_keep_starts is not None
+                    else total_starts
+                ),
                 size=(batch_size,),
                 generator=generator,
             )
@@ -1272,10 +1547,16 @@ class ByteDataset:
             )
 
         # 在每个合法区间内按区间长度均匀采样：先按累计长度
-        # 抽全局序号，再映射回区间与区间内偏移。
+        # 抽全局序号，再映射回区间与区间内偏移。启用缩放时
+        # 只抽前 floor(f * N) 个合法起点（合法起点升序，前缀
+        # 即语料顺序的前部）。
         global_index = torch.randint(
             low=0,
-            high=self.train_num_valid_starts,
+            high=(
+                self.train_scale_keep_starts
+                if self.train_scale_keep_starts is not None
+                else self.train_num_valid_starts
+            ),
             size=(batch_size,),
             generator=generator,
         )
@@ -1686,6 +1967,12 @@ def build_data_processing_record(
     # --compare 才能核对「加权协议」没有被替换。
     if getattr(dataset, "doc_weighting", None) is not None:
         protocol["doc_weighting"] = dataset.doc_weighting
+    # 语料规模缩放协议（--train-scale，v5）：只在启用时写入
+    # （未启用时保持既有协议记录逐位一致，旧运行记录不受
+    # 影响）。支持指纹进入 protocol_sha256，resume 与
+    # --compare 才能核对「缩放协议」没有被替换。
+    if getattr(dataset, "train_scaling", None) is not None:
+        protocol["train_scaling"] = dataset.train_scaling
     protocol_sha256 = hashlib.sha256(
         json.dumps(
             protocol,
@@ -2142,6 +2429,49 @@ def build_byte_dataset(
         doc_weights_manifest_sha256 = doc_weight_manifest.get(
             "sha256"
         )
+    # 数据配比（--mixture-spec，v5）：领域清单在这里统一读取
+    # 与校验（格式 + 覆盖范围），配比反解在 ByteDataset 内部
+    # 用真实训练 split 的窗口起点数完成——训练入口、数据计划
+    # 入口与 --write-mixture-weights 入口共用同一份求解口径。
+    mixture_payload: Optional[Dict[str, object]] = None
+    mixture_domains: Optional[List[str]] = None
+    mixture_domain_manifest_sha256: Optional[str] = None
+    if getattr(args, "mixture_spec", None):
+        mixture_payload = read_mixture_spec(
+            str(getattr(args, "mixture_spec"))
+        )
+        if not mixture_payload.get("ok", False):
+            raise ValueError(
+                "--mixture-spec 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        mixture_payload.get("violations") or []
+                    )
+                )
+            )
+        domain_evidence = read_domain_manifest(
+            str(getattr(args, "domain_manifest"))
+        )
+        if not domain_evidence.get("ok", False):
+            raise ValueError(
+                "--mixture-spec 的领域清单无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        domain_evidence.get("violations") or []
+                    )
+                )
+            )
+        mixture_domains = list(domain_evidence.get("domains") or [])
+        mixture_domain_manifest_sha256 = domain_evidence.get(
+            "sha256"
+        )
+    train_scale_value: Optional[float] = None
+    if getattr(args, "train_scale", None) is not None:
+        train_scale_value = validate_train_scale(
+            getattr(args, "train_scale")
+        )
     return ByteDataset(
         str(getattr(args, "data", "")),
         int(seq_len),
@@ -2193,6 +2523,10 @@ def build_byte_dataset(
         ),
         doc_weights=doc_weights,
         doc_weights_manifest_sha256=doc_weights_manifest_sha256,
+        train_scale=train_scale_value,
+        mixture_spec=mixture_payload,
+        mixture_domains=mixture_domains,
+        mixture_domain_manifest_sha256=mixture_domain_manifest_sha256,
     )
 
 
