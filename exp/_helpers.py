@@ -361,6 +361,8 @@ def _attrition_bounds(
 
     假设缺失结果落在已观测联合范围内。返回 (lower, upper)；若无界返回 None。
     """
+    if missing_control < 0 or missing_treatment < 0:
+        return None
     all_obs = observed_control + observed_treatment
     if not all_obs:
         return None
@@ -375,6 +377,8 @@ def _attrition_bounds(
     mean_t_max = (sum(observed_treatment) + missing_treatment * hi) / n_t
     lower = mean_t_min - mean_c_max
     upper = mean_t_max - mean_c_min
+    if lower > upper:
+        return None
     return (lower, upper)
 
 
