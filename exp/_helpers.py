@@ -166,7 +166,8 @@ def _linear_effect_no_common_seed(
     var2 = sum((x - mean2) ** 2 for x in treatment) / (n2 - 1)
     se = math.sqrt(var1 / n1 + var2 / n2)
     mean_diff = mean2 - mean1
-    df = (var1 / n1 + var2 / n2) ** 2 / ((var1 / n1) ** 2 / (n1 - 1) + (var2 / n2) ** 2 / (n2 - 1))
+    denom = (var1 / n1) ** 2 / (n1 - 1) + (var2 / n2) ** 2 / (n2 - 1)
+    df = float("inf") if denom == 0 else (var1 / n1 + var2 / n2) ** 2 / denom
     return _mean_diff_t_tail(mean_diff, se, df=max(1.0, df))
 
 
