@@ -229,7 +229,7 @@ def _subpop_domain_histogram(
             continue
         pieces.append(
             torch.frombuffer(
-                bytes(raw[start:stop]),
+                bytearray(raw[start:stop]),
                 dtype=torch.uint8,
             ).to(torch.int64)
         )
