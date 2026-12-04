@@ -151,7 +151,7 @@ def _selfcheck_top_51755_0004():
     _, uniform_aux = aux_moe(torch.randn(2, 4, common['d_model']), top_k=2)
     torch.testing.assert_close(uniform_aux, torch.tensor(2.0, device=uniform_aux.device), rtol=1e-05, atol=1e-06)
     # NOTE: Consider adding device= parameter to torch.tensor() to avoid device mismatch
-    overlap_metrics = _routing_set_metrics(torch.tensor([[0, 1]]), torch.tensor([[1, 2]]), 4)
+    overlap_metrics = exp._routing_set_metrics(torch.tensor([[0, 1]]), torch.tensor([[1, 2]]), 4)
     assert overlap_metrics is not None
     # NOTE: Consider adding device= parameter to torch.tensor() to avoid device mismatch
     torch.testing.assert_close(torch.tensor(overlap_metrics['second_round_jaccard_mean']), torch.tensor(1.0 / 3.0), rtol=1e-06, atol=1e-06)
@@ -160,7 +160,7 @@ def _selfcheck_top_51755_0004():
     assert abs(overlap_metrics['second_round_unique_reuse_mean'] - 0.5) < 1e-06
     assert abs(overlap_metrics['second_round_slot_reuse_mean'] - 0.5) < 1e-06
     # NOTE: Consider adding device= parameter to torch.tensor() to avoid device mismatch
-    identical_metrics = _routing_set_metrics(torch.tensor([[0, 1]]), torch.tensor([[0, 1]]), 4)
+    identical_metrics = exp._routing_set_metrics(torch.tensor([[0, 1]]), torch.tensor([[0, 1]]), 4)
     assert identical_metrics is not None
     for name in ('second_round_jaccard_mean', 'second_round_exact_match_share', 'first_round_recall_mean', 'second_round_unique_reuse_mean', 'second_round_slot_reuse_mean'):
         assert abs(identical_metrics[name] - 1.0) < 1e-06
