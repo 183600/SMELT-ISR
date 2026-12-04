@@ -613,3 +613,30 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
 论证质量——外部审计仍需人工阅读依据，但「有没有依据」不再
 是可以跳过的决定。试点证据（第 2.3 节）只校准噪声与脱落，
 不校准效应大小，不能反过来用试点观测效应改 `min_effect`。
+
+## 8. 增强实验设计与准备最佳实践
+
+1. **预注册前试点校准**：在提交预注册前，务必使用 `--design-pilot-runs` 结合至少 3 个共同种子的已完成运行目录，观测配对差值的样本标准差与脱落率，并让工具按单向上调规则自动更新 `power.expected_seed_sd_relative` 与 `power.expected_attrition_rate`。若观测值显著高于声明值，须在冻结前显式决定是调大样本、调大等价界仍在合理范围内，还是记 `underpowered_acknowledged` 与 `justification`。
+
+2. **功效敏感性报告**：每次 `--plan-design` 运行后，自动生成 `power_sensitivity` 表，展示 `expected_seed_sd_relative` 乘以 0.5/0.75/1.0/1.25/1.5/2.0 对所需启动种子数的影响。在报告中明确列出「若真实 sd 偏小 25%，所需种子将减少约 X%，风险提示：可能低估方差」。将该表随预注册文件一并归档。
+
+3. **区组平衡选型指南**：
+   - 若种子数 ≥ 6 且两个处理，默认 `randomized` 即可，但在机器热漂移风险高的集群上倾向使用 `counterbalanced`（循环拉丁方）以将位置计数极差控制在 1 以内。
+   - 若处理数 > 2，先检查区组数是否为设计行数的整数倍；不满足时优先选择 `williams` 设计，并记录 `order_balance.carryover.balanced` 结果。
+   - 将 `--run-order` 与 `--run-order-seed` 同时写入预注册文件的 `run_order` 块，命令行显式覆盖将被拒绝，确保可复现性。
+
+4. **最小效应与等价界固化**：
+   - `min_effect` 与 `equivalence_margin` 均在预注册顶层声明，并写入 `design_plan.json` 的 `min_effect_justification` 与 `equivalence_margin` 字段。严禁为了事后获得显著或等价而事后放宽界限；若需要放宽，必须先提交新的预注册。
+   - 在 `--compare` 结果中，同一对比的 `equivalence_margin_needed` 与 `effect_exceeds_margin` / `insufficient_precision` 标记必须并列出现，决策者不得仅凭 p 值一-sided 结论。
+
+5. **失败与脱落透明归档**：
+   - 训练套件默认 `failure_policy="continue"`，训练期失败的运行目录与 `run_order.json` 一并归档，分析阶段的 `failure_rates` 与 `attrition_bounds` 均使用已记录的 failure 定义，不得事后剔除成功运行以虚提功效。
+   - `--sweep-stop-on-failure` 与 `stopping_rules.max_total_runs` 均在预注册前冻结，跨研究阶段新增种子或调整上限必须提交新的预注册，不能在同一研究内循环修改。
+
+6. **盲分析与结论留痕**：
+   - 若使用 `--blind-analysis`，分析阶段的所有统计输出、图表与裁决必须在 blinding mapping 生效状态下完成。解盲后，使用 `--unblind-with` 生成一条不可逆的操作记录，记录在 `design_plan.json` 的 `blinding_log` 字段，确保结论不因后验数据筛选而畸变。
+
+7. **跨研究元分析前置**：
+   - 若计划进行跨研究元分析，在预注册阶段即声明 `meta_analysis` 块，注明将使用的效应量标准（Cohen's g, Hedges g）与随机效应模型（DerSimonian-Laird 或 REML）。在每个子研究的 `config.json` 中落盘 `meta_analyze_eligible: true`，便于事后自动汇总而非事后才补齐必要字段。
+
+这些最佳实践均为**可选**但强烈推荐；实施时请按优先级逐项引入，每一项新增均在 `tests/` 中增加回归测试，确保现有 CLI 行为不受影响。
