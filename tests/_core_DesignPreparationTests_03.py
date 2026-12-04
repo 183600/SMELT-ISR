@@ -276,8 +276,10 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
         report = experiment.meta_eligibility_report(
             [
                 _eligible_row("run_a"),
-                _eligible_row(f"run_{index:02d}", declared=False)
-                for index in range(1, 7)
+                *(
+                    _eligible_row(f"run_{index:02d}", declared=False)
+                    for index in range(1, 7)
+                ),
             ]
         )
         text = experiment.format_meta_eligibility_summary(report)
