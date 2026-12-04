@@ -171,24 +171,20 @@ def _linear_effect_no_common_seed(
 
 
 def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
-    """Clopper-Pearson 单侧上界：P(X >= k | p) <= alpha。
+    """Clopper-Pearson 单侧上界（置信水平 1-alpha）。
+
+    返回最小的 p，使得 P(X <= k | p) >= alpha。
+    等价于 Beta(1 - alpha; k + 1, n - k) 分位数。
 
     返回上界 p；若无法计算返回 None。
-
-    k=0 时，P(X >= 0 | p) = 1 对所有 p 成立，但 Clopper-Pearson 上界
-    来自互补事件：由 P(X = 0 | p) = (1-p)^n = alpha 解得
-    p_upper = 1 - alpha^(1/n)，这等价于 Beta(alpha; 1, n)。
-    但文档定义的语义是 P(X >= k | p) <= alpha，对 k=0 即
-    P(X >= 0 | p) = 1 <= alpha 无解（alpha < 1），因此上界恒为 1.0。
-    若实际意图为"观察到 0 次成功时，对 p 的单侧上界"（即
-    P(X = 0 | p) <= alpha → p >= 1 - alpha^(1/n)），应使用
-    scipy.stats.beta.ppf(1 - alpha, 1, n) = 1 - alpha^(1/n)。
-    这里保持与 k > 0 分支相同的 Beta 分位数公式，使口径一致。
     """
     if n <= 0 or k < 0 or k > n:
         return None
-    # 统一用 Beta 分位数公式：k=0 时 Beta(1-alpha; 1, n) = 1 - alpha^(1/n)
-    return float(st.beta.ppf(1.0 - alpha, max(k, 1), n - max(k, 1) + 1))
+    # 标准 Clopper-Pearson 单侧上界：Beta(1 - alpha; k + 1, n - k)
+    # 对 k=n，n - k = 0，Beta 分布第二参数为 0 无效，上界为 1.0
+    if k == n:
+        return 1.0
+    return float(st.beta.ppf(1.0 - alpha, k + 1, n - k))
 
 
 def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
