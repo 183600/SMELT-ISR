@@ -75,6 +75,7 @@ CORE_PARTS = [
     'part_066_resplit_audit.py',
     'part_067_data_manifest.py',
     'part_068_doc_weighting.py',
+    'part_069_research_ledgers.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',

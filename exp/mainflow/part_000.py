@@ -175,6 +175,16 @@ def _MAIN_part_001():
     parser.add_argument('--design-readiness', action='store_true', help='不训练：只读聚合设计就绪度预检（hypothesis/preregistration/data/statistical_design/compute_budget/pilot_calibration/source_and_environment 七道门），每道门复用训练入口的同一批检查函数，给出 pass/warn/fail 与建议动作；fail 表示按当前参数启动会被既有硬门拒绝，以非零状态码退出。设计计划写入临时目录核对，不在运行目录留下文件')
     parser.add_argument('--readiness-report', type=str, default=None, metavar='FILE', help='配合 --design-readiness：把完整就绪度报告写入指定 JSON 文件（默认只打印），可作为「开跑前已就绪」的证据随设计材料归档')
     parser.add_argument('--design-pilot-runs', nargs='+', default=None, metavar='RUN', help='试点/先前运行目录（必须包含失败目录）：从相同 seed 的配对差值估计实际种子间 sd，并按处理单元估计脱落率，与预注册 power 的 expected_seed_sd_relative / expected_attrition_rate 对照。观测值更大时设计计划按观测值强制重算功效并写入 pilot_evidence；仍不足则在第一个子进程前拒绝。需配合 --preregistration 与 --seeds/--plan-design')
+    parser.add_argument('--design-history-append', type=str, default=None, metavar='FILE', help='不训练：向设计沿革账本（只追加 JSONL，SHA-256 哈希链）追加一条设计事件记录，需配合 --design-history-event。把「试点校准 → 设计修订 → 新预注册」的血缘变成机器可核对的链条，替代人工共同归档；每次追加前先核对已有链条，断链即拒绝追加')
+    parser.add_argument('--design-history-event', type=str, default=None, choices=_DESIGN_HISTORY_EVENTS, metavar='EVENT', help='配合 --design-history-append：设计事件类型（plan_frozen=设计计划冻结 / pilot_evidence=试点证据归档 / preregistration_frozen=预注册冻结 / design_revised=试点后修订（note 必须写明原因） / analysis_locked=分析口径锁定 / note=备注）；被引用文件的 SHA-256 写进记录，之后被原地改写会在核对时暴露')
+    parser.add_argument('--design-history-note', type=str, default=None, metavar='TEXT', help='配合 --design-history-append：本次事件的说明（如修订原因、依据的证据）')
+    parser.add_argument('--design-history-ref', nargs='+', default=None, metavar='FILE', help='配合 --design-history-append：参与本次事件的文件（设计计划、预注册、试点证据、报告等），逐个记录 SHA-256；核对时文件被改写即判失败')
+    parser.add_argument('--check-design-history', type=str, default=None, metavar='FILE', help='不训练：核对设计沿革账本（哈希链 + 引用文件指纹），发现记录被删改/插入/重排或冻结文件被原地改写时以非零状态码退出；用于归档前与开跑前确认设计血缘完整')
+    parser.add_argument('--record-peek', type=str, default=None, metavar='FILE', help='不训练：向查看账本（只追加 JSONL，SHA-256 哈希链）追加一条「查看过中间结果」的记录，需配合 --peek-note。多种子套件每加一个种子看过一次对比就记一条；最终分析时 --sequential-testing --peek-ledger 从账本取实际查看次数 K，替代自报')
+    parser.add_argument('--peek-note', type=str, default=None, metavar='TEXT', help='配合 --record-peek：本次查看了什么（如「seed 45 完成后看了 A vs smelt 对比」）')
+    parser.add_argument('--peek-ledger', type=str, default=None, metavar='FILE', help='配合 --sequential-testing：从查看账本读取实际查看次数 K（账本缺失/为空/断链即报错），替代 --sequential-looks 的自报数字；两者互斥')
+    parser.add_argument('--check-seed-set', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把运行目录里实际出现的 (mode, seed) 与 --preregistration 的种子集合逐单元核对，需配合 --preregistration。预注册之外新出现的种子单元即失败（「加种子必须换新预注册」的机械执行）；同时报告未跑单元、伪重复（同单元多目录）与无法解析的目录（按脱落处理）')
+    parser.add_argument('--allow-seed-addition', action='store_true', help='配合 --check-seed-set：显式承认存在预注册之外的种子单元，仍输出报告并把豁免写进报告（探索性分析用；确证结论必须换新预注册重新冻结）')
     parser.add_argument('--write-data-plan', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_plan.json（语料/切分/清洗指纹、split 边界与隔离记录），并打印可直接粘进预注册的 data 块与 metadata.data_plan_id。用于冻结预注册前固定数据协议；同一冻结路径拒绝被不同内容的计划覆盖')
     parser.add_argument('--check-data-plan', type=str, default=None, metavar='PLAN_FILE', help='不训练：把冻结的 data_plan.json 与 --preregistration 声明的 data 块、以及当前语料/命令行口径三方逐项核对（内容与 plan_id 一致性、训练入口同一数据核对口径）；不一致时以非零状态码退出。需配合 --preregistration 与 --data')
     parser.add_argument('--data-plan', type=str, default=None, metavar='FILE', help='训练时的数据计划核对伴侣（需配合 --preregistration）：开跑前核对冻结的 data_plan.json 完整性（内容与 plan_id 一致）、预注册 metadata.data_plan_id 声明与 data 块是否与计划一致；预注册声明了 data_plan_id 而未提供该参数时拒绝训练。核对结果随 config.json 的 preregistration 记录落盘')
@@ -431,6 +441,43 @@ def _MAIN_part_001():
         if not manifest_report['ok']:
             raise SystemExit(1)
         print('[data-manifest] 当前语料/切分事实与冻结清单一致')
+        raise _SC_RETURN(None)
+    research_ledger_error = research_ledger_mode_error(args)
+    if research_ledger_error is not None:
+        parser.error(research_ledger_error)
+    if args.design_history_append is not None:
+        try:
+            history_record = design_history_append(args.design_history_append, str(args.design_history_event), note=args.design_history_note, refs=list(args.design_history_ref or []))
+        except (OSError, ValueError) as error:
+            parser.error(f'--design-history-append 失败: {error}')
+        print(f'[design-history] 已追加事件 {history_record["event"]}（index={history_record["index"]}，record_sha256={str(history_record["record_sha256"])[:12]}...）→ {args.design_history_append}')
+        raise _SC_RETURN(None)
+    if args.check_design_history is not None:
+        history_report = design_history_verify(args.check_design_history)
+        for line in print_design_history_verify(history_report):
+            print(line)
+        if not history_report['ok']:
+            raise SystemExit(1)
+        raise _SC_RETURN(None)
+    if args.record_peek is not None:
+        try:
+            peek_record = peek_ledger_append(args.record_peek, note=args.peek_note)
+        except (OSError, ValueError) as error:
+            parser.error(f'--record-peek 失败: {error}')
+        print(f'[peek-ledger] 已记录一次中间查看（index={peek_record["index"]}，record_sha256={str(peek_record["record_sha256"])[:12]}...）→ {args.record_peek}')
+        raise _SC_RETURN(None)
+    if args.check_seed_set is not None:
+        try:
+            seed_report = seed_set_check(list(args.check_seed_set), args.preregistration)
+        except ValueError as error:
+            parser.error(f'--check-seed-set 失败: {error}')
+        for line in print_seed_set_check(seed_report):
+            print(line)
+        if seed_report['blocked']:
+            if not args.allow_seed_addition:
+                raise SystemExit(1)
+            seed_report['allow_seed_addition_override'] = True
+            print('[seed-set] [warn] 已显式允许预注册之外的种子单元（override）：报告不能作为确证结论，确证分析必须换新预注册重新冻结')
         raise _SC_RETURN(None)
     if args.preregistration is not None and (not args.design_readiness):
         if any((flag for flag in (args.compare is not None, args.final_test_comparison is not None, args.sanity_only, args.statistical_baseline, args.suite_baseline_tuning))):
@@ -751,7 +798,14 @@ def _MAIN_part_002():
             'bayesian': bool(getattr(args, 'bayesian', False)),
         }
         if enabled_extensions['sequential_testing']:
-            sequential_analysis = run_sequential_analysis(compare_contrasts, n_looks=getattr(args, 'sequential_looks', None), shape=str(getattr(args, 'sequential_boundary', 'obrien_fleming')))
+            peek_k = None
+            if getattr(args, 'peek_ledger', None) is not None:
+                try:
+                    peek_k = peek_ledger_looks(args.peek_ledger)
+                except ValueError as error:
+                    parser.error(f'--peek-ledger 无法使用: {error}')
+                print(f'[peek-ledger] 查看次数 K={peek_k}（取自账本 {args.peek_ledger} 的机器记录，替代自报）')
+            sequential_analysis = run_sequential_analysis(compare_contrasts, n_looks=peek_k, shape=str(getattr(args, 'sequential_boundary', 'obrien_fleming')))
             compare_analysis['sequential_analysis'] = sequential_analysis
             for line in format_sequential_summary(sequential_analysis):
                 print(line)

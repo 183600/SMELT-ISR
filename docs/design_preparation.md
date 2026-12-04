@@ -15,6 +15,7 @@
 
 - [实验确证协议](experiment_protocol.md) —— 冻结→预注册→运行→统一解封流程
 - [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
+- [研究过程账本](design_preparation_improvements_20261204.md) —— 设计沿革/查看次数/种子集合三条证据链（2026-12-04 批次）
 - [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
 - [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
 
