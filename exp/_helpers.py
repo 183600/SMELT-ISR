@@ -408,26 +408,37 @@ def _safe_ratio(num: float, denom: float) -> float | None:
     return num / denom
 
 
-def _json_safe(obj) -> object:
+def _json_safe(obj, _seen=None) -> object:
     """把对象递归转成 JSON 可序列化形式（处理 set、numpy、NaN/Inf 等）。
 
     对于 JSON，NaN/Inf 不能序列化；这里统一转成 null 保持字段可见，
     同时不引入非标准 JSON 字面量。
+
+    _seen: internal parameter to track visited object ids and detect cycles.
     """
-    result: object
-    if obj is None or isinstance(obj, (bool, int, str)):
-        result = obj
-    elif isinstance(obj, float):
-        result = obj if math.isfinite(obj) else None
-    elif isinstance(obj, dict):
-        result = {str(k): _json_safe(v) for k, v in obj.items()}
-    elif isinstance(obj, (list, tuple)):
-        result = [_json_safe(x) for x in obj]
-    elif isinstance(obj, (set, frozenset)):
-        result = [_json_safe(x) for x in sorted(obj, key=repr)]
-    else:
-        result = _json_safe_numpy(obj)
-    return result
+    if _seen is None:
+        _seen = set()
+    obj_id = id(obj)
+    if obj_id in _seen:
+        return "<circular>"
+    _seen.add(obj_id)
+    try:
+        result: object
+        if obj is None or isinstance(obj, (bool, int, str)):
+            result = obj
+        elif isinstance(obj, float):
+            result = obj if math.isfinite(obj) else None
+        elif isinstance(obj, dict):
+            result = {str(k): _json_safe(v, _seen) for k, v in obj.items()}
+        elif isinstance(obj, (list, tuple)):
+            result = [_json_safe(x, _seen) for x in obj]
+        elif isinstance(obj, (set, frozenset)):
+            result = [_json_safe(x, _seen) for x in sorted(obj, key=repr)]
+        else:
+            result = _json_safe_numpy(obj)
+        return result
+    finally:
+        _seen.discard(obj_id)
 
 
 def _json_safe_numpy(obj) -> object:
