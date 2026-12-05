@@ -54,13 +54,42 @@ verdict 选项：
 变分推断估计每个超参数的效应贡献
 输出 `sensitivity_landscape.html` 交互式可视化
 
-## 4. 复现性提升
+## 4. 数据处理方法学增强
 
-### 4.1 可执行复现脚本
+### 4.1 数据分层指纹体系
+支持分层数据指纹：`raw_sha256 → split_sha256 → clean_sha256 → effective_train_sha256`
+每个环节都有独立的 hash，便于定位数据变异来源
+
+### 4.2 数据血缘可视化
+CLI 接口：`--export-data-lineage` 输出 JSONL/GraphViz DOT/Mermaid 格式
+支持：`--export-data-lineage-dot` `--export-data-lineage-mermaid`
+
+### 4.3 子群体公平性审计
+CLI 接口：`--subpopulation-shift-audit` 按领域/自动聚类分组统计偏移
+输出：`data_audit.subpopulation_shift` 记录每个子群体在不同 split 的分布
+
+### 4.4 数据方法论CLI接线
+CLI 接口：`--data-methodology-audit` 主开关，启用以下只读诊断：
+- `--shift-null-permutations N`：分布偏移零假设标定
+- `--train-drift-blocks K`：train 内部 K 块漂移扫描
+- `--group-length-diagnostics`：群组长度分布诊断
+- `--near-dup-threshold-sensitivity [MARGIN]`：阈值敏感性披露
+- `--near-dup-containment`：包含度审计（containment≥阈值 且 Jaccard<阈值）
+- `--resplit-sensitivity-audit`：种子化重切分敏感性审计
+- `--resplit-count N`：重切分次数（默认 12）
+
+### 4.5 置换检验配对切分
+CLI 接口：`--cv-folds K` K-fold 交叉验证式切分
+输出：`data_audit.cv_fold_stats` 记录每个 fold 的 JS 分布
+支持：`--resplit-sensitivity-runs N` 评估切分点的统计稳健性
+
+## 5. 复现性提升
+
+### 5.1 可执行复现脚本
 生成 `reproduce_analysis.py` 一键重跑 `--compare`
 包含依赖快照、环境指纹、数据指纹
 
-### 4.2 分层可复现性声明
+### 5.2 分层可复现性声明
 ```json
 {
   "numerical_reproducibility": true,
@@ -70,29 +99,29 @@ verdict 选项：
 }
 ```
 
-## 5. 实验设计防护
+## 6. 实验设计防护
 
-### 5.1 事后泄露检测
+### 6.1 事后泄露检测
 分析期间检查：`preregistration` 中声明的模式是否被事后添加
 报告中加入 `[reg_pre_register_violation]` 警告
 
-### 5.2 多重检验显微分解法
+### 6.2 多重检验显微分解法
 采用 Hochberg 方法作为 Holm 的备选
 报告比较两种方法的判定差异
 
-## 6. 文档完善
+## 7. 文档完善
 
-### 6.1 交互式实验指南
+### 7.1 交互式实验指南
 每个模式增加 `usage_examples/` 下的具体命令
 包括论文复现、消融、调试等不同场景
 
-### 6.2 决策树文档
+### 7.2 决策树文档
 `docs/experiment_decision_tree.md`：根据你的问题选择合适的运行模式
 包括 A/B、local_base_k2、B_early 等模式的使用时机
 
-## 7. 代码层改进
+## 8. 代码层改进
 
-### 7.1 假设声明 API
+### 8.1 假设声明 API
 ```python
 def mainflow_hypothesis_check(
     args: argparse.Namespace,
@@ -113,11 +142,11 @@ def mainflow_hypothesis_check(
     return True
 ```
 
-### 7.2 结果解读增强
+### 8.2 结果解读增强
 `--explain-comparison` 输出自然语言解读
 结合 effect_size、CI、p_value、fragility 生成完整结论段落
 
-## 实施优先级
+## 9. 实施优先级
 
 | 优先级 | 项目 | 预计工时 |
 |--------|------|----------|
@@ -125,7 +154,16 @@ def mainflow_hypothesis_check(
 | 中 | 结果表述模板 + 复现性声明 | 1-2天 |
 | 低 | 决策树文档 + 交互式指南 | 0.5-1天 |
 
-## 注意事项
+## 数据处理方法学增强优先级
+
+| 优先级 | 项目 | 预计工时 |
+|--------|------|----------|
+| 高 | 数据分层指纹 + 血缘可视化 | 1.5 天 |
+| 高 | 子群体公平性审计 | 2 天 |
+| 中 | 置换检验配对切分 | 1.5 天 |
+| 中 | 数据方法论CLI接线完备 | 1 天 |
+
+## 10. 注意事项
 
 - 所有改进保持向后兼容，旧命令行行为不变
 - 新增字段添加在 `config.json`/`comparison_analysis.json` 末端
