@@ -521,7 +521,7 @@ def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
             eta_squared = 2.0 * mu * mu * series
         else:
             ratio = x / a
-            if np.isclose(ratio, 0.0):
+            if ratio == 0.0:
                 return 0.0, 1.0
             eta_squared = 2.0 * (
                 ratio - 1.0 - math.log(max(ratio, 1e-10))

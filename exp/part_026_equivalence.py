@@ -28,7 +28,7 @@ def _noncentral_t_cdf(
         return None
     if df <= 0.0:
         return None
-    if np.isclose(noncentrality, 0.0):
+    if noncentrality == 0.0:
         return _t_cdf(value, df)
     if math.isinf(noncentrality):
         # δ→±∞ 时 T' 几乎必然同号发散；两端都无定义时返回
@@ -40,7 +40,7 @@ def _noncentral_t_cdf(
         return _normal_cdf(value - noncentrality)
     if math.isinf(value):
         return 1.0 if value > 0.0 else 0.0
-    if np.isclose(value, 0.0):
+    if value == 0.0:
         # T'=0 当且仅当 Z+δ<=0，与 V 无关；直接由正态 CDF 给出，
         # 避免低自由度截断积分少算 chi 尾部概率。
         return _normal_cdf(-noncentrality)
@@ -842,7 +842,7 @@ def _attach_power_equivalence(
             contrast["power_at_effect"] = power
 
         sd_observed = _observed_seed_sd(contrast, se_value)
-        if sd_observed is not None and not np.isclose(baseline_abs, 0.0):
+        if sd_observed is not None and not baseline_abs == 0.0:
             design = (
                 "welch"
                 if contrast.get("test") == "welch_t"

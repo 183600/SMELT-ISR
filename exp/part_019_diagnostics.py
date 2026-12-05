@@ -719,7 +719,7 @@ def _safe_ratio(
         if (
             not math.isfinite(left)
             or not math.isfinite(right)
-            or np.isclose(right, 0.0)
+            or right == 0.0
         ):
             return None
         try:

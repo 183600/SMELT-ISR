@@ -153,7 +153,7 @@ def _fragility_summary(
                                 entry,
                                 se_v,
                             )
-                            if sd_observed is not None and not np.isclose(bl_abs, 0.0):
+                            if sd_observed is not None and not bl_abs == 0.0:
                                 design = (
                                     "welch"
                                     if contrast.get("test") == "welch_t"
@@ -882,7 +882,7 @@ def _t_power_large_shift_normal_mix(
         else:
             simpson = 4.0 * step / 3.0
         y = noncentrality + t
-        if np.isclose(y, 0.0):
+        if y == 0.0:
             continue
         log_u = math.log(abs(y)) - log_scale
         density = math.exp(-0.5 * t * t) / math.sqrt(
@@ -2941,7 +2941,7 @@ def _window_size_sensitivity_analysis(
             direction_same = bool(
                 (subset_mean > 0.0 and full_mean > 0.0)
                 or (subset_mean < 0.0 and full_mean < 0.0)
-                or (subset_mean == 0.0 and np.isclose(full_mean, 0.0))
+                or (subset_mean == 0.0 and full_mean == 0.0)
             )
             subset_se = None
             subset_significant = None
