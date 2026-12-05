@@ -1,4 +1,5 @@
 from __future__ import annotations
+import numpy as np
 
 import hashlib
 import math
@@ -1107,10 +1108,25 @@ def _paired_difference_diagnostics(
         }
     if std <= 0.0 or not math.isfinite(std):
         return {
-            "available": False,
-            "reason": "zero_variance",
+            "available": True,
             "n": n,
             "mean": mean,
+            "median": median,
+            "std": std,
+            "skewness": None,
+            "excess_kurtosis": None,
+            "skewness_se": None,
+            "kurtosis_se": None,
+            "skewness_flag": False,
+            "kurtosis_flag": False,
+            "n_positive": sum(1 for v in values if v > 0.0),
+            "n_negative": sum(1 for v in values if v < 0.0),
+            "mean_median_shift_sd": 0.0,
+            "status": "zero_variance",
+            "notes": [
+                "配对差值方差为零（所有差值相同）；偏度/峰度无定义，"
+                "不标记偏离"
+            ],
         }
     # 中心矩按总体矩口径（除 n）：偏度 g1 = m3/m2^{3/2}，
     # 超额峰度 g2 = m4/m2^2 - 3。逐项先除以尺度再求幂，
@@ -1119,10 +1135,25 @@ def _paired_difference_diagnostics(
     m2 = math.fsum(c * c for c in centered) / max(n, 1)
     if m2 <= 0.0 or not math.isfinite(m2):
         return {
-            "available": False,
-            "reason": "zero_variance",
+            "available": True,
             "n": n,
             "mean": mean,
+            "median": median,
+            "std": std,
+            "skewness": None,
+            "excess_kurtosis": None,
+            "skewness_se": None,
+            "kurtosis_se": None,
+            "skewness_flag": False,
+            "kurtosis_flag": False,
+            "n_positive": sum(1 for v in values if v > 0.0),
+            "n_negative": sum(1 for v in values if v < 0.0),
+            "mean_median_shift_sd": 0.0,
+            "status": "zero_variance",
+            "notes": [
+                "配对差值方差为零（所有差值相同）；偏度/峰度无定义，"
+                "不标记偏离"
+            ],
         }
     scale = math.sqrt(max(0.0, m2))
     m3 = math.fsum((c / scale) ** 3 for c in centered) / max(n, 1)

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import numpy as np
 
 from .part_021_comparison import _REPRODUCIBILITY_HARD_KEYS
 from .part_022_comparison_protocol import _MIN_SEEDS_FOR_STATS

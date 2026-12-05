@@ -1,4 +1,5 @@
 # 数据处理科研方法扩展（2026-11-29 批次；2026-12-01 批次追加
+import numpy as np
 # CLI 接线与预注册冻结，见文件末尾与
 # docs/data_processing_methodology_improvements_20261201.md）。
 #
