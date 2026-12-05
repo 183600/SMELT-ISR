@@ -1053,7 +1053,10 @@ def _t_power(
     if se_value <= 0.0:
         # 零标准误：非零效应必然被检出；零效应必然不显著。
         return 1.0 if effect_value > 0.0 else alpha_value
-    if np.isclose(effect_value, 0.0):
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把 1e-10 这类
+    # 非零极小效应量误判成零，跳过非中心参数计算直接返回 alpha，
+    # 实际功效可能远高于 alpha。
+    if effect_value == 0.0:
         # 非中心参数恰为 0 时低功效积分在数值上仍可能因网格
         # 截断而偏离 alpha；这是可精确知道的值，直接返回。
         return alpha_value

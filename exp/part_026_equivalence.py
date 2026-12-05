@@ -566,8 +566,10 @@ def _paired_effect_size(
     se_value = _finite_float(test.get("se"))
     if se_value is None or se_value < 0.0:
         return {}
-    if np.isclose(se_value, 0.0):
-        if np.isclose(delta_value, 0.0):
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把 1e-10 这类
+    # 非零极小 SE 误判成零方差，效应量被错误截断。
+    if se_value == 0.0:
+        if delta_value == 0.0:
             return {"cohens_dz": 0.0}
         return {}
     sd_difference = se_value * math.sqrt(float(n_pairs))

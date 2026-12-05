@@ -881,8 +881,10 @@ def _ar1_adjusted_mean_test(
     if not math.isfinite(se):
         result["note"] = "invalid_values"
         return result
-    if np.isclose(se, 0.0):
-        if np.isclose(mean, 0.0):
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把 1e-10 这类
+    # 非零极小 SE 误判成零方差，t 统计量由极大值塌成 0.0。
+    if se == 0.0:
+        if mean == 0.0:
             result["p_value"] = 1.0
             result["df"] = None
             result["note"] = "zero_variance"
