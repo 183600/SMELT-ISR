@@ -881,7 +881,7 @@ def _ar1_adjusted_mean_test(
     if not math.isfinite(se):
         result["note"] = "invalid_values"
         return result
-    if np.isclose(se, 0.0):
+    if se == 0.0:
         if np.isclose(mean, 0.0):
             result["p_value"] = 1.0
             result["df"] = None
