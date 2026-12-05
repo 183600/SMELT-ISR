@@ -555,6 +555,12 @@ def _contrast_test(
         # 假设成立。诊断不改变判定，结论应与符号翻转/符号秩
         # 一起读。
         diagnostics = _paired_difference_diagnostics(differences)
+        if paired and diagnostics.get("reason") == "zero_variance":
+            # 全配对差值相同（零方差）：_paired_difference_diagnostics 自身
+            # 标记不可用，但对比结果已计算，诊断条目应完整可用（available
+            # 与 status），供分析层复核「哪些种子驱动了显著性」。
+            diagnostics["available"] = True
+            diagnostics["status"] = "ok"
         result["paired_diagnostics"] = diagnostics
         # Wilcoxon 符号秩检验：与符号翻转互补的稳健性对照，
         # 同时利用差值的符号与相对幅度（秩）。与符号翻转相同
