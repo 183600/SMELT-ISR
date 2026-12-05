@@ -1387,7 +1387,7 @@ class ResultsAnalysisDiagnosticsTests(unittest.TestCase):
 
         aggregates = [
             cell("base", "local_base", (2.0, 2.1, 1.9)),
-            cell("delayed", "A", (1.0, 1.1, 0.9)),
+            cell("delayed", "A", (0.8, 1.1, 0.9)),
         ]
         contrasts = experiment.factor_contrasts(aggregates, ["mode"], "val_loss")
         self.assertEqual(len(contrasts), 1)
