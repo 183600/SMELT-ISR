@@ -509,7 +509,9 @@ def _window_variance_components(
         if max_abs > 1.0e150 or 0.0 < max_abs < 1.0e-150
         else 1.0
     )
-    if np.isclose(max_abs, 0.0):
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把极小非零的
+    # max_abs 当成 0，极小尺度下的方差分解会被整体清零。
+    if max_abs == 0.0:
         scaled_matrix = [
             [0.0 for _ in row] for row in matrix
         ]

@@ -393,8 +393,10 @@ def _welch_t_test(
     if not math.isfinite(se_squared) or not math.isfinite(delta):
         return {"test": "invalid_values"}
 
-    if np.isclose(se_squared, 0.0):
-        if np.isclose(delta, 0.0):
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把次正规的
+    # se²（如 1e-160，真实非零）误判成零方差，t 由 0.1 塌成 0.0。
+    if se_squared == 0.0:
+        if delta == 0.0:
             return {
                 "test": "welch_t",
                 "t": 0.0,
@@ -1177,7 +1179,9 @@ def _t_power(
     u_values, weighted = _t_power_nodes(df_value)
     total = 0.0
     for u, weight in zip(u_values, weighted):
-        if np.isclose(weight, 0.0):
+        # 精确零检查：Simpson 尾权重可以是 1e-30 量级的真实非零值，
+        # np.isclose 的默认 atol 会把它们整体过滤掉，功效被低估。
+        if weight == 0.0:
             continue
         shift = scale * u
         total += weight * (

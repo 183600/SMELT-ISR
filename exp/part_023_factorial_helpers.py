@@ -848,8 +848,10 @@ def _paired_t_test(
     if mean is None or std is None:
         return {"test": "invalid_values"}
 
-    if np.isclose(std, 0.0):
-        if np.isclose(mean, 0.0):
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把极小非零的
+    # std/mean 误判成零方差，t 统计量随之塌成 0.0。
+    if std == 0.0:
+        if mean == 0.0:
             return {
                 "test": "paired_t",
                 "t": 0.0,
@@ -1107,26 +1109,13 @@ def _paired_difference_diagnostics(
             "n": n,
         }
     if std <= 0.0 or not math.isfinite(std):
+        # 零方差（所有差值相同）：偏度/峰度无定义，诊断整体不可用，
+        # 由调用方（如 _contrast_test）决定如何呈现。
         return {
-            "available": True,
+            "available": False,
+            "reason": "zero_variance",
             "n": n,
             "mean": mean,
-            "median": median,
-            "std": std,
-            "skewness": None,
-            "excess_kurtosis": None,
-            "skewness_se": None,
-            "kurtosis_se": None,
-            "skewness_flag": False,
-            "kurtosis_flag": False,
-            "n_positive": sum(1 for v in values if v > 0.0),
-            "n_negative": sum(1 for v in values if v < 0.0),
-            "mean_median_shift_sd": 0.0,
-            "status": "zero_variance",
-            "notes": [
-                "配对差值方差为零（所有差值相同）；偏度/峰度无定义，"
-                "不标记偏离"
-            ],
         }
     # 中心矩按总体矩口径（除 n）：偏度 g1 = m3/m2^{3/2}，
     # 超额峰度 g2 = m4/m2^2 - 3。逐项先除以尺度再求幂，
@@ -1135,25 +1124,10 @@ def _paired_difference_diagnostics(
     m2 = math.fsum(c * c for c in centered) / max(n, 1)
     if m2 <= 0.0 or not math.isfinite(m2):
         return {
-            "available": True,
+            "available": False,
+            "reason": "zero_variance",
             "n": n,
             "mean": mean,
-            "median": median,
-            "std": std,
-            "skewness": None,
-            "excess_kurtosis": None,
-            "skewness_se": None,
-            "kurtosis_se": None,
-            "skewness_flag": False,
-            "kurtosis_flag": False,
-            "n_positive": sum(1 for v in values if v > 0.0),
-            "n_negative": sum(1 for v in values if v < 0.0),
-            "mean_median_shift_sd": 0.0,
-            "status": "zero_variance",
-            "notes": [
-                "配对差值方差为零（所有差值相同）；偏度/峰度无定义，"
-                "不标记偏离"
-            ],
         }
     scale = math.sqrt(max(0.0, m2))
     m3 = math.fsum((c / scale) ** 3 for c in centered) / max(n, 1)
