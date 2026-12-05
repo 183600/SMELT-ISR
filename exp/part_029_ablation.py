@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import numpy as np
+
 
 
 def factorial_effects(
@@ -166,7 +168,7 @@ def factorial_effects(
                 positive_balances[
                     _stable_factor_key(balance)
                 ] = balance
-            level = "off" if balance == 0.0 else "on"
+            level = "off" if np.isclose(balance, 0.0) else "on"
             cells_by_key[(mode, level)] = aggregate
 
         # 「开启臂」必须只有一个明确的均衡强度。若同一上下文里

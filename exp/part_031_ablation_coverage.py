@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import numpy as np
+
 from typing import Dict, List, Optional, Tuple
 
 # 本 part 不再重复定义以下共享名字，统一复用共享命名空间里的
@@ -137,7 +139,7 @@ def ablation_coverage(
         )
         if balance is None:
             continue
-        cell_key = (mode, "off" if balance == 0.0 else "on")
+        cell_key = (mode, "off" if np.isclose(balance, 0.0) else "on")
         attempted_cells[cell_key] = (
             attempted_cells.get(cell_key, 0) + 1
         )
