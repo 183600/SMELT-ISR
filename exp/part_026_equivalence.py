@@ -567,7 +567,7 @@ def _paired_effect_size(
     if se_value is None or se_value < 0.0:
         return {}
     if se_value == 0.0:
-        if np.isclose(delta_value, 0.0):
+        if delta_value == 0.0:
             return {"cohens_dz": 0.0}
         return {}
     sd_difference = se_value * math.sqrt(float(n_pairs))
