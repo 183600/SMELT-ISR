@@ -508,7 +508,7 @@ def _window_variance_components(
         if max_abs > 1.0e150 or 0.0 < max_abs < 1.0e-150
         else 1.0
     )
-    if np.isclose(scale, 0.0):
+    if max_abs == 0.0:
         scaled_matrix = [
             [0.0 for _ in row] for row in matrix
         ]
