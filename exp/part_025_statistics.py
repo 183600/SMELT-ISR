@@ -393,8 +393,8 @@ def _welch_t_test(
     if not math.isfinite(se_squared) or not math.isfinite(delta):
         return {"test": "invalid_values"}
 
-    if np.isclose(se_squared, 0.0):
-        if np.isclose(delta, 0.0):
+    if se_squared == 0.0:
+        if delta == 0.0:
             return {
                 "test": "welch_t",
                 "t": 0.0,
