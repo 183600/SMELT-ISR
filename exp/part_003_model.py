@@ -438,7 +438,7 @@ class SparseMoE(nn.Module):
 
         gate_up = torch.bmm(
             inputs,
-            gate_up_weight.transpose(1, 2),
+            gate_up_weight,
         )
 
         down_weight = self._cached_weight_stack(
@@ -455,7 +455,7 @@ class SparseMoE(nn.Module):
 
         return torch.bmm(
             hidden,
-            down_weight.transpose(1, 2),
+            down_weight,
         )
 
     def dispatch(

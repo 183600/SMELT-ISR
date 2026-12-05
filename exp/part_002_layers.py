@@ -291,7 +291,7 @@ class _SwiGLUDown(torch.autograd.Function):
             down_weight = down_weight.to(hidden.dtype)
 
         if down_weight.dim() == 3:
-            return torch.bmm(hidden, down_weight.transpose(1, 2))
+            return torch.bmm(hidden, down_weight)
         return F.linear(hidden, down_weight)
 
     @staticmethod
@@ -318,7 +318,7 @@ class _SwiGLUDown(torch.autograd.Function):
             grad_weight = torch.bmm(
                 hidden.transpose(1, 2),
                 grad_out,
-            ).transpose(1, 2)
+            )
         else:
             # Matches F.linear(hidden, W) backward order; input may have
             # arbitrary leading dims (e.g., dense [batch, time, dim]);
