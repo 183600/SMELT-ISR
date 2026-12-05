@@ -847,8 +847,8 @@ def _paired_t_test(
     if mean is None or std is None:
         return {"test": "invalid_values"}
 
-    if std == 0.0:
-        if mean == 0.0:
+    if np.isclose(std, 0.0):
+        if np.isclose(mean, 0.0):
             return {
                 "test": "paired_t",
                 "t": 0.0,

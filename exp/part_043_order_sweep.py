@@ -520,7 +520,7 @@ def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
             eta_squared = 2.0 * mu * mu * series
         else:
             ratio = x / a
-            if ratio == 0.0:
+            if np.isclose(ratio, 0.0):
                 return 0.0, 1.0
             eta_squared = 2.0 * (
                 ratio - 1.0 - math.log(max(ratio, 1e-10))
@@ -588,7 +588,7 @@ def _regularized_incomplete_gamma_parts(
         return None
     a = a_value
     x = x_value
-    if x == 0.0:
+    if np.isclose(x, 0.0):
         return 0.0, 1.0
     if a >= _GAMMA_TEMME_MIN_A:
         return _gamma_parts_temme(a, x)

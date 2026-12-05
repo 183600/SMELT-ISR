@@ -114,7 +114,7 @@ def _cost_comparison(
                 if exponent <= 709.0:
                     low = ratio * math.exp(-exponent)
                     high = ratio * math.exp(exponent)
-                elif ratio == 0.0:
+                elif np.isclose(ratio, 0.0):
                     low = 0.0
                     high = 0.0
                 if (
@@ -1465,7 +1465,7 @@ def _paired_linear_effect(
         effect = None
     else:
         scale = max((abs(term) for term in terms), default=0.0)
-        if scale == 0.0:
+        if np.isclose(scale, 0.0):
             effect = 0.0
         else:
             effect = math.fsum(

@@ -27,7 +27,7 @@ def _noncentral_t_cdf(
         return None
     if df <= 0.0:
         return None
-    if noncentrality == 0.0:
+    if np.isclose(noncentrality, 0.0):
         return _t_cdf(value, df)
     if math.isinf(noncentrality):
         # δ→±∞ 时 T' 几乎必然同号发散；两端都无定义时返回
@@ -39,7 +39,7 @@ def _noncentral_t_cdf(
         return _normal_cdf(value - noncentrality)
     if math.isinf(value):
         return 1.0 if value > 0.0 else 0.0
-    if value == 0.0:
+    if np.isclose(value, 0.0):
         # T'=0 当且仅当 Z+δ<=0，与 V 无关；直接由正态 CDF 给出，
         # 避免低自由度截断积分少算 chi 尾部概率。
         return _normal_cdf(-noncentrality)
@@ -80,7 +80,7 @@ def _noncentral_t_cdf(
                 )
                 total = 0.0
                 for u, weight in zip(u_values, weighted):
-                    if weight == 0.0:
+                    if np.isclose(weight, 0.0):
                         continue
                     total += weight * _normal_cdf(
                         value * u * scale - noncentrality
@@ -90,7 +90,7 @@ def _noncentral_t_cdf(
     u_values, weighted = _t_power_nodes(df)
     total = 0.0
     for u, weight in zip(u_values, weighted):
-        if weight == 0.0:
+        if np.isclose(weight, 0.0):
             continue
         total += weight * _normal_cdf(
             value * u * scale - noncentrality
@@ -217,7 +217,7 @@ def _tost_power_normal_mix(
         u_values, weighted = _t_power_nodes(df_value)
         total = 0.0
         for u, weight in zip(u_values, weighted):
-            if weight == 0.0:
+            if np.isclose(weight, 0.0):
                 continue
             total += weight * _normal_interval_probability(
                 -a * u - noncentrality,
@@ -565,8 +565,8 @@ def _paired_effect_size(
     se_value = _finite_float(test.get("se"))
     if se_value is None or se_value < 0.0:
         return {}
-    if se_value == 0.0:
-        if delta_value == 0.0:
+    if np.isclose(se_value, 0.0):
+        if np.isclose(delta_value, 0.0):
             return {"cohens_dz": 0.0}
         return {}
     sd_difference = se_value * math.sqrt(float(n_pairs))

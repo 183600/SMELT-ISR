@@ -100,7 +100,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
         finite_value = packed[0]
         squared = packed[1]
 
-        if finite_value == 0.0:
+        if np.isclose(finite_value, 0.0):
             probe["n_nonfinite_grad"] = (
                 int(probe["n_nonfinite_grad"]) + 1
             )
@@ -109,7 +109,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
 
         total_sq += squared
 
-        if squared == 0.0:
+        if np.isclose(squared, 0.0):
             probe["n_zero_grad"] = int(probe["n_zero_grad"]) + 1
             if not is_expert:
                 zero_non_expert.append(name)
@@ -120,7 +120,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
 
     if int(probe["n_nonfinite_grad"]) > 0:
         failures.append("nonfinite_gradients")
-    if int(probe["n_with_grad"]) == 0 or total_sq == 0.0:
+    if int(probe["n_with_grad"]) == 0 or np.isclose(total_sq, 0.0):
         failures.append("no_nonzero_gradient")
     if missing_non_expert:
         failures.append("missing_non_expert_gradients")

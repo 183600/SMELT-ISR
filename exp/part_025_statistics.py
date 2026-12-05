@@ -393,8 +393,8 @@ def _welch_t_test(
     if not math.isfinite(se_squared) or not math.isfinite(delta):
         return {"test": "invalid_values"}
 
-    if se_squared == 0.0:
-        if delta == 0.0:
+    if np.isclose(se_squared, 0.0):
+        if np.isclose(delta, 0.0):
             return {
                 "test": "welch_t",
                 "t": 0.0,
@@ -488,12 +488,12 @@ def _t_critical(
 
     # Special case: df=1 (Cauchy distribution)
     # P(|T| > |t|) = 1 - (2/pi) * arctan(|t|), so critical = cot(pi*alpha/2)
-    if df_value == 1.0:
+    if np.isclose(df_value, 1.0):
         critical = 1.0 / math.tan(math.pi * alpha_value / 2.0)
         return critical
     # Special case: df=2
     # t = (1-alpha)*sqrt(max(2/(alpha*(2-alpha, 0.0))))
-    if df_value == 2.0:
+    if np.isclose(df_value, 2.0):
         critical = (1.0 - alpha_value) * math.sqrt(
             2.0 / (alpha_value * (2.0 - alpha_value))
         )
@@ -880,7 +880,7 @@ def _t_power_large_shift_normal_mix(
         else:
             simpson = 4.0 * step / 3.0
         y = noncentrality + t
-        if y == 0.0:
+        if np.isclose(y, 0.0):
             continue
         log_u = math.log(abs(y)) - log_scale
         density = math.exp(-0.5 * t * t) / math.sqrt(
@@ -1051,7 +1051,7 @@ def _t_power(
     if se_value <= 0.0:
         # 零标准误：非零效应必然被检出；零效应必然不显著。
         return 1.0 if effect_value > 0.0 else alpha_value
-    if effect_value == 0.0:
+    if np.isclose(effect_value, 0.0):
         # 非中心参数恰为 0 时低功效积分在数值上仍可能因网格
         # 截断而偏离 alpha；这是可精确知道的值，直接返回。
         return alpha_value
@@ -1177,7 +1177,7 @@ def _t_power(
     u_values, weighted = _t_power_nodes(df_value)
     total = 0.0
     for u, weight in zip(u_values, weighted):
-        if weight == 0.0:
+        if np.isclose(weight, 0.0):
             continue
         shift = scale * u
         total += weight * (
@@ -1731,7 +1731,7 @@ def _jzs_posterior_mixture(
             (0.5 * chi_df - 1.0) * np.log(max(y[positive_y], 1e-10))
             - 0.5 * y[positive_y]
         )
-    elif chi_df == 2.0:
+    elif np.isclose(chi_df, 2.0):
         log_density[positive_y] = -0.5 * y[positive_y]
         # y→0 时 χ²₂ 密度收敛到 1/2（形状参数恰为 1）。
         log_density[0] = math.log(max(0.5, 1e-10))
@@ -2934,7 +2934,7 @@ def _window_size_sensitivity_analysis(
             direction_same = bool(
                 (subset_mean > 0.0 and full_mean > 0.0)
                 or (subset_mean < 0.0 and full_mean < 0.0)
-                or (subset_mean == 0.0 and full_mean == 0.0)
+                or (subset_mean == 0.0 and np.isclose(full_mean, 0.0))
             )
             subset_se = None
             subset_significant = None

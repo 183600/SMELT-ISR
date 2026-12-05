@@ -965,7 +965,7 @@ def _attrition_bounds(
         if any(not math.isfinite(term) for term in terms):
             return None
         scale = max(abs(term) for term in terms)
-        if scale == 0.0:
+        if np.isclose(scale, 0.0):
             return 0.0
         scaled = sum(term / scale for term in terms)
         result = scaled * scale

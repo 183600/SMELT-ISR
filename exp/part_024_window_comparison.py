@@ -125,7 +125,7 @@ def paired_window_comparison(
         / n_windows
     )
     tie_fraction = (
-        sum(1 for value in loss_differences if value == 0.0)
+        sum(1 for value in loss_differences if np.isclose(value, 0.0))
         / n_windows
     )
     bootstrap = _paired_window_bootstrap_ci(
@@ -508,7 +508,7 @@ def _window_variance_components(
         if max_abs > 1.0e150 or 0.0 < max_abs < 1.0e-150
         else 1.0
     )
-    if scale == 0.0:
+    if np.isclose(scale, 0.0):
         scaled_matrix = [
             [0.0 for _ in row] for row in matrix
         ]
@@ -606,7 +606,7 @@ def _window_variance_components(
             return None
         # 正的归一化分量还原后下溢为 0：真实方差/均方小于
         # float 可表示范围，报告为缺失而不是伪造零方差。
-        if value != 0.0 and result == 0.0:
+        if value != 0.0 and np.isclose(result, 0.0):
             return None
         return result
 

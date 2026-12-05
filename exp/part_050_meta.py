@@ -42,7 +42,7 @@ def _meta_gamma_upper_regularized(
     """
     if shape <= 0.0 or value < 0.0:
         raise ValueError("gamma 参数非法")
-    if value == 0.0:
+    if np.isclose(value, 0.0):
         return 1.0
     if value < shape + 1.0:
         # 级数计算 P，再取补。
