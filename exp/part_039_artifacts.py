@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 
+from ._helpers import _MANIFEST_CONFLICT_FLAGS, _active_flags
+
 
 def _manifest_run_summary(
     root: Path,
@@ -507,96 +509,7 @@ def manifest_mode_error(args) -> Optional[str]:
     if write_mode is None and verify_mode is None:
         return None
 
-    conflicts = [
-        flag
-        for flag, active in (
-            ("--compare", getattr(args, "compare", None) is not None),
-            (
-                "--compare-report",
-                getattr(args, "compare_report", None) is not None,
-            ),
-            (
-                "--compare-csv",
-                getattr(args, "compare_csv", None) is not None,
-            ),
-            (
-                "--compare-preregistration",
-                getattr(
-                    args, "compare_preregistration", None
-                )
-                is not None,
-            ),
-            (
-                "--allow-preregistration-coverage-deviation",
-                bool(
-                    getattr(
-                        args,
-                        "allow_preregistration_coverage_deviation",
-                        False,
-                    )
-                ),
-            ),
-            (
-                "--final-test-comparison",
-                getattr(args, "final_test_comparison", None)
-                is not None,
-            ),
-            ("--sanity-only", bool(getattr(args, "sanity_only", False))),
-            (
-                "--statistical-baseline",
-                bool(getattr(args, "statistical_baseline", False)),
-            ),
-            (
-                "--suite-baseline-tuning",
-                bool(getattr(args, "suite_baseline_tuning", False)),
-            ),
-            (
-                "--preregistration",
-                getattr(args, "preregistration", None) is not None,
-            ),
-            (
-                "--plan-design",
-                bool(getattr(args, "plan_design", False)),
-            ),
-            (
-                "--design-pilot-runs",
-                getattr(args, "design_pilot_runs", None) is not None,
-            ),
-            (
-                "--suite-modes",
-                getattr(args, "suite_modes", None) is not None,
-            ),
-            (
-                "--suite-ablation",
-                bool(getattr(args, "suite_ablation", False)),
-            ),
-            ("--data", getattr(args, "data", None) is not None),
-            ("--out", getattr(args, "out", None) is not None),
-            ("--seeds", getattr(args, "seeds", None) is not None),
-            ("--resume", getattr(args, "resume", None) is not None),
-            (
-                "--evaluate-test",
-                bool(getattr(args, "evaluate_test", False)),
-            ),
-            (
-                "--paper-cell",
-                getattr(args, "paper_cell", None) is not None,
-            ),
-            (
-                "--write-data-plan",
-                getattr(args, "write_data_plan", None) is not None,
-            ),
-            (
-                "--check-data-plan",
-                getattr(args, "check_data_plan", None) is not None,
-            ),
-            (
-                "--data-plan",
-                getattr(args, "data_plan", None) is not None,
-            ),
-        )
-        if active
-    ]
+    conflicts = _active_flags(args, _MANIFEST_CONFLICT_FLAGS)
     if conflicts:
         return (
             "清单模式（--write-manifest/--verify-manifest）是"

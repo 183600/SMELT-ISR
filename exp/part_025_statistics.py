@@ -3769,17 +3769,35 @@ def _compute_cohens_d(group1, group2):
     return d * correction
 
 
+def _t_test_summary(
+    result: Dict[str, object],
+    expected_test: str,
+) -> Tuple[float, float]:
+    """把内部 t 检验结果压成对外的 (t_stat, p_value) 二元组。
+
+    内部实现返回带诊断字段的字典；对外接口只暴露两个数。检验不可用
+    （样本量不足、数值退化等）时统一退化为 (0.0, 1.0)，即「没有证据」。
+    """
+    if result.get("test") != expected_test:
+        return 0.0, 1.0
+    t_stat = result.get("t")
+    p_value = result.get("p_value")
+    return (
+        float(t_stat) if t_stat is not None else 0.0,
+        float(p_value) if p_value is not None else 1.0,
+    )
+
+
+
 def welch_t_test(
     values_a: List[float],
     values_b: List[float],
 ) -> Tuple[float, float]:
     """Welch t-test returning (t_stat, p_value)."""
-    result = _welch_t_test(values_a, values_b)
-    if result.get("test") != "welch_t":
-        return 0.0, 1.0
-    t_stat = result.get("t")
-    p_value = result.get("p_value")
-    return float(t_stat) if t_stat is not None else 0.0, float(p_value) if p_value is not None else 1.0
+    return _t_test_summary(
+        _welch_t_test(values_a, values_b),
+        "welch_t",
+    )
 
 
 def cohens_d(group1: List[float], group2: List[float]) -> float:
@@ -3796,9 +3814,7 @@ def paired_t_test(
     differences: List[float],
 ) -> Tuple[float, float]:
     """Paired t-test returning (t_stat, p_value)."""
-    result = _paired_t_test(differences)
-    if result.get("test") != "paired_t":
-        return 0.0, 1.0
-    t_stat = result.get("t")
-    p_value = result.get("p_value")
-    return float(t_stat) if t_stat is not None else 0.0, float(p_value) if p_value is not None else 1.0
+    return _t_test_summary(
+        _paired_t_test(differences),
+        "paired_t",
+    )

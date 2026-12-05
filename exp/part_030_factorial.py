@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ._helpers import _safe_count
+
 
 
 def factorial_common_step_sensitivity(
@@ -244,10 +246,7 @@ def _format_seed_count(value: float) -> str:
 
 def _display_count(value: object) -> int:
     """展示用非负计数；损坏/超范围值按 0，避免 int(inf) 崩溃。"""
-    number = _finite_float(value)
-    if number is None or number < 0.0:
-        return 0
-    return int(number)
+    return _safe_count(value)
 
 
 

@@ -968,6 +968,23 @@ def _finite_probability(value: object) -> Optional[float]:
 
 
 
+def _ranked_probability_indices(
+    numeric: List[Optional[float]],
+) -> List[int]:
+    """把可用的 p 值按升序排名，返回它们在原列表中的下标。
+
+    三条多重性校正路径（Holm 校正值、Holm 位置阈值、BH 校正值）
+    共享同一份「窄化 → 计数 → 排名」的前置处理：``None``
+    （未执行检验，如种子不足）不参与家族计数，也不参与排名。
+    """
+    ranked = sorted(
+        (index for index, p in enumerate(numeric) if p is not None),
+        key=lambda index: float(numeric[index]),
+    )
+    return ranked
+
+
+
 def _holm_bonferroni(
     p_values: List[Optional[float]],
 ) -> List[Optional[float]]:
@@ -983,10 +1000,7 @@ def _holm_bonferroni(
     if total == 0:
         return adjusted
 
-    ranked = sorted(
-        (index for index, p in enumerate(numeric) if p is not None),
-        key=lambda index: float(numeric[index]),
-    )
+    ranked = _ranked_probability_indices(numeric)
 
     running = 0.0
     for position, index in enumerate(ranked):
@@ -1017,10 +1031,7 @@ def _holm_rank_thresholds(
     thresholds: List[Optional[float]] = [None] * len(p_values)
     if total == 0:
         return thresholds
-    ranked = sorted(
-        (index for index, p in enumerate(numeric) if p is not None),
-        key=lambda index: float(numeric[index]),
-    )
+    ranked = _ranked_probability_indices(numeric)
     for position, index in enumerate(ranked):
         thresholds[index] = float(alpha) / float(total - position)
     return thresholds
@@ -1043,10 +1054,7 @@ def _benjamini_hochberg(
     if total == 0:
         return adjusted
 
-    ranked = sorted(
-        (index for index, p in enumerate(numeric) if p is not None),
-        key=lambda index: float(numeric[index]),
-    )
+    ranked = _ranked_probability_indices(numeric)
 
     running = 1.0
     for position in range(len(ranked) - 1, -1, -1):

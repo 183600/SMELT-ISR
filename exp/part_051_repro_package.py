@@ -11,28 +11,15 @@ import zipfile
 from pathlib import Path
 from typing import Optional
 
-def _resolve_repo_root() -> Path:
-    """
-    定位仓库根目录（experiment.py 所在目录）。
-
-    本文件有两种装载方式：随 exp 包被 exec 到共享命名空间时，
-    exp/__init__.py 会把 ``__file__`` 重定向到 <repo>/experiment.py；
-    作为独立子模块导入时 ``__file__`` 是 <repo>/exp/本文件。
-    两种情况都要得到同一仓库根，否则源码树指纹会指向错误目录、
-    静默产出空指纹（空串的 SHA-256），归档看起来成功实则无效。
-    """
-    entry = Path(__file__).resolve()
-    if entry.name == "experiment.py":
-        return entry.parent
-    if entry.parent.name == "exp":
-        return entry.parent.parent
-    for parent in entry.parents:
-        if (parent / "experiment.py").is_file():
-            return parent
-    return entry.parent
+from ._helpers import _git_output, _repo_root, _sha256_file
 
 
-_REPO_ROOT = _resolve_repo_root()
+# 仓库根目录由共享助手统一解析：本文件既可能被 exec 进 exp 命名
+# 空间（此时 exp/__init__.py 把 __file__ 重定向到 <repo>/experiment.py），
+# 也可能作为独立子模块导入（__file__ 是 <repo>/exp/本文件）。两种情况
+# 必须得到同一仓库根，否则源码树指纹会指向错误目录、静默产出空指纹
+# （空串的 SHA-256），归档看起来成功实则无效。
+_REPO_ROOT = _repo_root()
 _ENTRY_SCRIPT = _REPO_ROOT / "experiment.py"
 _RUNTIME_DIRS = ("exp", "selfcheck")
 _SKIP_NAMES = frozenset({".pyc", ".pyo"})
@@ -49,14 +36,6 @@ EVIDENCE_FILES = (
     "environment.json",
     "comparison_analysis.json",
 )
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _read_json(path: Path) -> Optional[object]:
@@ -158,20 +137,6 @@ def _source_tree_fingerprint() -> dict:
     }
 
 
-def _git_output(*args: str) -> Optional[str]:
-    try:
-        result = subprocess.run(
-            ["git", *args],
-            cwd=str(_REPO_ROOT),
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip()
 
 
 def _git_archive_into(dest: Path) -> bool:

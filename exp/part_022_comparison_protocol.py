@@ -491,16 +491,33 @@ def _missing_efficiency_cell_labels(
 
 
 
-def _cell_cost_mean(
+def _cell_cost_entry(
     cell: Dict[str, object],
     field: str,
-) -> Optional[float]:
-    """取一个实验单元在某效率字段上的平均值（缺失时 None）。"""
+) -> Optional[Dict[str, object]]:
+    """取一个实验单元在某效率字段上的原始记录；缺失时 None。
+
+    ``costs`` 是旧/损坏记录里最容易缺层的一处：顶层不是字典、
+    字段缺失、字段值不是字典都按「该字段没有测量」处理，而不是
+    抛异常中断整份效率对比。
+    """
     costs = cell.get("costs")
     if not isinstance(costs, dict):
         return None
     entry = costs.get(field)
     if not isinstance(entry, dict):
+        return None
+    return entry
+
+
+
+def _cell_cost_mean(
+    cell: Dict[str, object],
+    field: str,
+) -> Optional[float]:
+    """取一个实验单元在某效率字段上的平均值（缺失时 None）。"""
+    entry = _cell_cost_entry(cell, field)
+    if entry is None:
         return None
     # 旧/损坏的分析记录可能把 mean 写成 10**400；float() 会
     # 溢出并让整份效率对比崩溃。不可用值按缺失处理。
@@ -513,11 +530,8 @@ def _cell_cost_std(
     field: str,
 ) -> Optional[float]:
     """取一个实验单元在某效率字段上的样本标准差。"""
-    costs = cell.get("costs")
-    if not isinstance(costs, dict):
-        return None
-    entry = costs.get(field)
-    if not isinstance(entry, dict):
+    entry = _cell_cost_entry(cell, field)
+    if entry is None:
         return None
     return _finite_float(entry.get("std"))
 
@@ -528,11 +542,8 @@ def _cell_cost_n(
     field: str,
 ) -> int:
     """取一个实验单元在某效率字段上的有效观测数。"""
-    costs = cell.get("costs")
-    if not isinstance(costs, dict):
-        return 0
-    entry = costs.get(field)
-    if not isinstance(entry, dict):
+    entry = _cell_cost_entry(cell, field)
+    if entry is None:
         return 0
     count = entry.get("n")
     if (

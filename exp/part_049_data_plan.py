@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ._helpers import _plan_fingerprint, _sha256_text
+
 import hashlib
 
 
@@ -248,19 +250,7 @@ def data_plan_id(payload: Dict[str, object]) -> str:
     新的文件会仅凭字段值通过核对。``plan_id`` 是结果、
     ``created_utc`` 只是写入时间，都不参与指纹。
     """
-    core = {
-        key: value
-        for key, value in payload.items()
-        if key not in ("plan_id", "created_utc")
-    }
-    return _sha256_text(
-        json.dumps(
-            _json_safe(core),
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-    )
+    return _plan_fingerprint(payload, ("plan_id", "created_utc"))
 
 
 

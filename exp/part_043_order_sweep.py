@@ -655,7 +655,15 @@ def _regularized_incomplete_gamma_upper(
 
 
 
-def _chi_square_cdf(value: float, df: float) -> Optional[float]:
+def _chi_square_arguments(
+    value: float,
+    df: float,
+) -> Optional[Tuple[float, float]]:
+    """校验卡方分布的自变量与自由度，返回 (a, x) 两个不完全 Gamma 参数。
+
+    ``value`` 必须非负、``df`` 必须为正；任一不合法或非有限时返回
+    None，让下侧/上侧概率两条路径共享同一套门槛判定。
+    """
     value_value = _finite_float(value)
     df_value = _finite_float(df)
     if (
@@ -665,10 +673,15 @@ def _chi_square_cdf(value: float, df: float) -> Optional[float]:
         or df_value <= 0.0
     ):
         return None
-    return _regularized_incomplete_gamma(
-        df_value / 2.0,
-        value_value / 2.0,
-    )
+    return (df_value / 2.0, value_value / 2.0)
+
+
+
+def _chi_square_cdf(value: float, df: float) -> Optional[float]:
+    arguments = _chi_square_arguments(value, df)
+    if arguments is None:
+        return None
+    return _regularized_incomplete_gamma(*arguments)
 
 
 
@@ -677,19 +690,10 @@ def _chi_square_survival(
     df: float,
 ) -> Optional[float]:
     """卡方分布的上尾概率 P(X > value)。"""
-    value_value = _finite_float(value)
-    df_value = _finite_float(df)
-    if (
-        value_value is None
-        or df_value is None
-        or value_value < 0.0
-        or df_value <= 0.0
-    ):
+    arguments = _chi_square_arguments(value, df)
+    if arguments is None:
         return None
-    return _regularized_incomplete_gamma_upper(
-        df_value / 2.0,
-        value_value / 2.0,
-    )
+    return _regularized_incomplete_gamma_upper(*arguments)
 
 
 

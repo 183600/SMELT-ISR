@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from ._helpers import _safe_count
+
 # 共同步数派生指标的常量（后缀、基础指标集合、曲线均值指标名）
 # 由 part_019_diagnostics 唯一定义；这里直接复用共享命名空间，
 # 避免同一组常量在多个 part 各抄一份后逐渐漂移。
@@ -61,19 +63,6 @@ def bad_case_comparison_report(
     frequency_totals: Dict[str, List[int]] = {}
     frequency_bases = set()
     runs = []
-
-    def _safe_count(value: object) -> int:
-        """把来自旧/损坏记录的计数转成非负整数，坏值按 0。
-
-        bad_cases 记录是 metrics.jsonl 中的普通 JSON；手工编辑、
-        旧版本或崩溃留下的半条记录可能把计数字段写成 NaN/
-        Infinity/字符串/列表。对比报告必须跳过这些值而不是让
-        整份 `--compare` 抛 ValueError/TypeError。
-        """
-        number = _finite_float(value)
-        if number is None or number < 0.0:
-            return 0
-        return int(number)
 
     for row in available:
         tokens = _safe_count(

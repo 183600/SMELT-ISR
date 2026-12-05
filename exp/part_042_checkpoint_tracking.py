@@ -1,9 +1,56 @@
 from __future__ import annotations
 
 import hashlib
+from typing import Iterator
 
 from .part_021_comparison import COMPARISON_PROTOCOL_KEYS
 from .part_029_ablation import _DELAYED_MERGE_MECHANISM_CONTROLS
+
+
+
+def _map_nested_payload(
+    value: object,
+    transform,
+) -> object:
+    """递归重建嵌套负载，对每个叶子调用 ``transform``。
+
+    字典保持字典、元组/列表统一重建为列表（与 ``torch.save``
+    的既有存档口径一致），其余对象原样交给 ``transform``。
+    """
+    if isinstance(value, dict):
+        return {
+            key: _map_nested_payload(entry, transform)
+            for key, entry in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [
+            _map_nested_payload(entry, transform)
+            for entry in value
+        ]
+    return transform(value)
+
+
+
+def _iter_nested_tensors(
+    value: object,
+    prefix: str = "",
+) -> Iterator[Tuple[str, object]]:
+    """深度优先遍历嵌套负载，逐个产出 (路径, 张量)。
+
+    路径与既有诊断口径一致：字典键用 ``a.b``，序列下标用 ``a[0]``，
+    顶层张量的路径为空串（调用方按需显示为 ``<tensor>``）。
+    """
+    if torch.is_tensor(value):
+        yield prefix, value
+        return
+    if isinstance(value, dict):
+        for key, entry in value.items():
+            child = f"{prefix}.{key}" if prefix else str(key)
+            yield from _iter_nested_tensors(entry, child)
+        return
+    if isinstance(value, (list, tuple)):
+        for index, entry in enumerate(value):
+            yield from _iter_nested_tensors(entry, f"{prefix}[{index}]")
 
 
 
@@ -182,29 +229,22 @@ def _snapshot_to_cpu(value: object) -> object:
     memo: Dict[Tuple[object, ...], torch.Tensor] = {}
 
     def snapshot(item: object) -> object:
-        if torch.is_tensor(item):
-            key = (
-                item.untyped_storage().data_ptr(),
-                item.storage_offset(),
-                item.dtype,
-                tuple(item.size()),
-                tuple(item.stride()),
-            )
-            cached = memo.get(key)
-            if cached is None:
-                cached = item.detach().to("cpu", copy=True)
-                memo[key] = cached
-            return cached
-        if isinstance(item, dict):
-            return {
-                key: snapshot(entry)
-                for key, entry in item.items()
-            }
-        if isinstance(item, (list, tuple)):
-            return [snapshot(entry) for entry in item]
-        return item
+        if not torch.is_tensor(item):
+            return item
+        key = (
+            item.untyped_storage().data_ptr(),
+            item.storage_offset(),
+            item.dtype,
+            tuple(item.size()),
+            tuple(item.stride()),
+        )
+        cached = memo.get(key)
+        if cached is None:
+            cached = item.detach().to("cpu", copy=True)
+            memo[key] = cached
+        return cached
 
-    return snapshot(value)
+    return _map_nested_payload(value, snapshot)
 
 
 
@@ -221,28 +261,16 @@ def _nonfinite_named_tensors(
     ``limit`` 限制返回条数，检查大模型时不必构造完整列表。
     """
     found: List[str] = []
-
-    def visit(item: object, path: str) -> None:
+    for path, tensor in _iter_nested_tensors(value, prefix):
         if limit is not None and len(found) >= limit:
-            return
-        if torch.is_tensor(item):
-            if not (
-                item.is_floating_point()
-                or item.is_complex()
-            ):
-                return
-            if not bool(torch.isfinite(item.detach()).all()):
-                found.append(path or "<tensor>")
-            return
-        if isinstance(item, dict):
-            for key, entry in item.items():
-                visit(entry, f"{path}.{key}" if path else str(key))
-            return
-        if isinstance(item, (list, tuple)):
-            for index, entry in enumerate(item):
-                visit(entry, f"{path}[{index}]")
-
-    visit(value, prefix)
+            break
+        if not (
+            tensor.is_floating_point()
+            or tensor.is_complex()
+        ):
+            continue
+        if not bool(torch.isfinite(tensor.detach()).all()):
+            found.append(path or "<tensor>")
     return found
 
 

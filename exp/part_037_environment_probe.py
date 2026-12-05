@@ -9,6 +9,7 @@ import os
 import json
 import torch
 from .part_000_config import _PYTHONHASHSEED_AT_START
+from ._helpers import _git_output, _sha256_text
 
 
 
@@ -821,30 +822,6 @@ def sanity_repeat_report(
 # Experiment tracking
 # ============================================================
 
-def _git_output(*args: str) -> Optional[str]:
-    """
-    在仓库根目录运行 git 命令并返回 stdout；失败时返回 None。
-    """
-    try:
-        result = subprocess.run(
-            ["git", *args],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            cwd=str(Path(__file__).resolve().parent),
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-
-    if result.returncode != 0:
-        return None
-
-    return result.stdout.strip()
-
-
-
-def _sha256_text(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 

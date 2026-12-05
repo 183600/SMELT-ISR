@@ -1,5 +1,39 @@
+"""SMELT-ISR 跨拆分文件复用的共享助手。
+
+本模块集中放置**被 ruff / mypy 静态检查**的共享助手：数值归一化、
+统计口径、多重性校正、JSON 序列化、内容指纹、原子写入，以及只读入口
+与训练/分析入口之间的命令行互斥策略。拆分文件
+（``exp/part_*.py``）通过 ``from ._helpers import ...`` 复用它们，
+避免同一份统计/序列化/开关策略在几十个 part 里各写一遍。
+
+约定：
+
+- **纯函数**：不读全局状态、不产生文件副作用（原子写入是唯一例外，
+  且显式以「写文件」命名），便于在 exec 组合命名空间里跨 part 复用；
+- **宽松取值**：来自 JSON / 外部记录的值一律先窄化——取不到、类型不对
+  或非有限都折叠成 ``None`` 或空容器，而不是抛异常，让调用方不必
+  在每个字段上重复写 ``isinstance`` 分支；
+- **同名不同义**：本模块的 ``_safe_ratio`` / ``_cliffs_delta`` /
+  ``_exact_sign_test`` / ``_attrition_bounds`` 与拆分文件里的同名函数
+  是**两套实现**——本模块的版本面向「外部数据」做宽松取值与过滤，
+  part 内的版本面向实验内部结构做严格校验并返回报告字典。修改前
+  先确认调用点属于哪一侧。
+
+分区顺序与下方小节标题一一对应：数值归一化 → 统计口径 → 多重性校正
+→ JSON 序列化 → 因子键 → 指纹与原子写入 → 命令行互斥检查。
+"""
+
+from collections.abc import Callable, Mapping, Sequence
 import contextlib
+import hashlib
+import json
 import math
+import os
+from pathlib import Path
+import random
+import subprocess
+import tempfile
+from typing import Any
 
 try:
     import numpy as np
@@ -15,6 +49,54 @@ _MIN_SAMPLES = 2
 _OVERFLOW_THRESHOLD_HIGH = 1.0e150
 _OVERFLOW_THRESHOLD_LOW = 1.0e-150
 _WILCOXON_EXACT_THRESHOLD = 25
+_HASH_CHUNK_BYTES = 1024 * 1024
+
+
+# ============================================================
+# 数值归一化
+# ============================================================
+
+def _finite_float(value: object) -> float | None:
+    """转换为有限浮点数；无法转换、溢出或非有限时返回 None。"""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
+        return number if math.isfinite(number) else None
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _finite_values(values: list[object]) -> list[float] | None:
+    """提取有限浮点数列表；无有限值或输入非序列时返回 None。"""
+    if not isinstance(values, (list, tuple)):
+        return None
+    out = []
+    for v in values:
+        f = _finite_float(v)
+        if f is not None:
+            out.append(f)
+    return out if out else None
+
+
+def _mean(values: list[float]) -> float | None:
+    """计算均值；空列表或非有限结果返回 None。"""
+    if not values:
+        return None
+    try:
+        n = len(values)
+        m = sum(v / n for v in values)
+        return m if math.isfinite(m) else None
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def _sample_std(values: list[float]) -> float | None:
@@ -50,8 +132,49 @@ def _sample_std(values: list[float]) -> float | None:
     return result
 
 
+def _safe_ratio(num: float, denom: float) -> float | None:
+    """安全除法：分母为 0 或任一为非有限时返回 None。"""
+    if not math.isfinite(num) or not math.isfinite(denom) or denom == 0:
+        return None
+    return num / denom
+
+
+def _safe_count(value: object) -> int:
+    """把来自旧/损坏记录的计数转成非负整数，坏值按 0。
+
+    bad_cases 记录是 metrics.jsonl 中的普通 JSON；手工编辑、旧版本
+    或崩溃留下的半条记录可能把计数字段写成 NaN/Infinity/字符串/列表。
+    报告必须跳过这些值而不是让整份 ``--compare`` 抛
+    ValueError/TypeError。
+    """
+    number = _finite_float(value)
+    if number is None or number < 0.0:
+        return 0
+    return int(number)
+
+
+def _normalize_finite_number(number: float) -> tuple[str, object]:
+    """把一个浮点数归一化成 ``(kind, value)``。
+
+    有限整数归一化成 ``int``（避免 1.0 与 1 在指纹/排序上不一致），
+    有限小数保留 ``float``；非有限值归一化成 ``"nan"`` /
+    ``"inf"`` / ``"-inf"`` 标签。
+    """
+    if math.isfinite(number):
+        if number.is_integer():
+            return ("number", int(number))
+        return ("number", number)
+    if math.isnan(number):
+        return ("nonfinite", "nan")
+    return ("nonfinite", "inf" if number > 0 else "-inf")
+
+
+# ============================================================
+# 统计口径
+# ============================================================
+
 def _bootstrap_ci(
-    values: list[float], replicates: int, alpha: float, stat_fn
+    values: list[float], replicates: int, alpha: float, stat_fn: Callable[[list[float]], float]
 ) -> tuple[float, float] | None:
     """非参数 bootstrap 置信区间（百分位法）。
 
@@ -60,7 +183,7 @@ def _bootstrap_ci(
     n = len(values)
     if n < _MIN_SAMPLES or replicates <= 0:
         return None
-    rng = __import__("random").Random(0)
+    rng = random.Random(0)
     stats = []
     for _ in range(replicates):
         sample = [rng.choice(values) for _ in range(n)]
@@ -188,6 +311,50 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     return float(st.beta.ppf(1.0 - alpha, k + 1, n - k))
 
 
+def _tie_group_bounds(sorted_values: list[float]) -> list[tuple[int, int]]:
+    """在**已排序**的序列里找出相等值分组。
+
+    返回 ``[(start, stop), ...]`` 列表，``stop`` 为开区间；每个元素
+    代表一段取值相同的连续区间。``_midranks`` 与 ``_tie_group_sizes``
+    共用这一份扫描逻辑，避免两处各自实现「并列分组」。
+    """
+    bounds: list[tuple[int, int]] = []
+    total = len(sorted_values)
+    start = 0
+    while start < total:
+        stop = start + 1
+        while stop < total and sorted_values[stop] == sorted_values[start]:
+            stop += 1
+        bounds.append((start, stop))
+        start = stop
+    return bounds
+
+
+def _tie_group_sizes(values: list[float]) -> list[int]:
+    """从排序后的值序列中提取 tie group 的大小（仅返回 size > 1 的组）。"""
+    if not values:
+        return []
+    return [
+        stop - start
+        for start, stop in _tie_group_bounds(sorted(values))
+        if stop - start > 1
+    ]
+
+
+def _midranks(values: list[float]) -> list[float]:
+    """平均秩（处理 ties）。
+
+    返回与 values 同长的秩序列（1-based）。
+    """
+    pairs = sorted((v, i) for i, v in enumerate(values))
+    ranks = [0.0] * len(values)
+    for start, stop in _tie_group_bounds([pair[0] for pair in pairs]):
+        avg = (start + 1 + stop) / 2.0
+        for k in range(start, stop):
+            ranks[pairs[k][1]] = avg
+    return ranks
+
+
 def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     """Wilcoxon 符号秩检验（双侧）。
 
@@ -226,43 +393,6 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     return (stat, p)
 
 
-def _tie_group_sizes(values: list[float]) -> list[int]:
-    """从排序后的值序列中提取 tie group 的大小（仅返回 size > 1 的组）。"""
-    if not values:
-        return []
-    sorted_vals = sorted(values)
-    groups = []
-    i = 0
-    while i < len(sorted_vals):
-        j = i
-        while j < len(sorted_vals) and sorted_vals[j] == sorted_vals[i]:
-            j += 1
-        group_size = j - i
-        if group_size > 1:
-            groups.append(group_size)
-        i = j
-    return groups
-
-
-def _midranks(values: list[float]) -> list[float]:
-    """平均秩（处理 ties）。
-
-    返回与 values 同长的秩序列（1-based）。
-    """
-    pairs = sorted((v, i) for i, v in enumerate(values))
-    ranks = [0.0] * len(values)
-    i = 0
-    while i < len(pairs):
-        j = i
-        while j < len(pairs) and pairs[j][0] == pairs[i][0]:
-            j += 1
-        avg = (i + 1 + j) / 2.0
-        for k in range(i, j):
-            ranks[pairs[k][1]] = avg
-        i = j
-    return ranks
-
-
 def _exact_sign_test(positive: int, negative: int) -> tuple[float, float]:
     """精确符号检验（双侧）。
 
@@ -275,61 +405,6 @@ def _exact_sign_test(positive: int, negative: int) -> tuple[float, float]:
     tail = sum(math.comb(n, i) for i in range(k + 1))
     p = 2 * tail / (2**n)
     return (min(1.0, p), 1.0 / (2**n))
-
-
-def _sorted_ranks(p_values: list[float]) -> list[tuple[float, int]]:
-    """按 p 值升序排列并保留原下标：(p, original_index) 序列。"""
-    return sorted((p, i) for i, p in enumerate(p_values))
-
-
-def _map_sorted_back(indexed: list[tuple[float, int]], sorted_adjusted: list[float]) -> list[float]:
-    """把排序序上的校正 p 值映射回原始输入顺序。"""
-    corrected = [0.0] * len(indexed)
-    for rank, (_, original_index) in enumerate(indexed):
-        corrected[original_index] = sorted_adjusted[rank]
-    return corrected
-
-
-def _holm_correction(p_values: list[float]) -> list[float]:
-    """Holm-Bonferroni 校正（step-down）。
-
-    输入原始 p 值列表；返回校正后 p 值列表（同阶）。
-    单调性在排序序（升序 p）上以 cummax 执行，确保较小原始 p 值
-    对应不超过较大原始 p 值的校正后 p 值，然后映射回原顺序。
-    """
-    if not p_values:
-        return []
-    indexed = _sorted_ranks(p_values)
-    m = len(indexed)
-    sorted_adjusted = [0.0] * m
-    for rank, (p, _) in enumerate(indexed):
-        sorted_adjusted[rank] = min(1.0, p * (m - rank))
-    # 在排序序（升序 p）上执行 cummax，保证 step-down 单调性
-    for rank in range(1, m):
-        sorted_adjusted[rank] = max(sorted_adjusted[rank], sorted_adjusted[rank - 1])
-    return _map_sorted_back(indexed, sorted_adjusted)
-
-
-def _bh_correction(p_values: list[float]) -> list[float]:
-    """Benjamini-Hochberg FDR 校正（step-up）。
-
-    输入原始 p 值列表；返回校正后 q 值列表（同阶）。
-    单调性在排序序（升序 p）上以 cummin（从最大秩到最小秩）执行，
-    确保较小原始 p 值对应不超过较大原始 p 值的校正后 q 值，然后映射回原顺序。
-    """
-    if not p_values:
-        return []
-    indexed = _sorted_ranks(p_values)
-    m = len(indexed)
-    sorted_adjusted = [0.0] * m
-    for rank in range(m):
-        p = indexed[rank][0]
-        q = p * m / (rank + 1)
-        sorted_adjusted[rank] = min(1.0, q)
-    # 在排序序上从最大秩到最小秩执行 cummin，保证 step-up 单调性
-    for rank in range(m - 2, -1, -1):
-        sorted_adjusted[rank] = min(sorted_adjusted[rank], sorted_adjusted[rank + 1])
-    return _map_sorted_back(indexed, sorted_adjusted)
 
 
 def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
@@ -383,31 +458,76 @@ def _attrition_bounds(
     return (lower, upper)
 
 
-def _finite_float(value: object) -> float | None:
-    """转换为有限浮点数；无法转换、溢出或非有限时返回 None。"""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        try:
-            f = float(value)
-        except OverflowError:
-            return None
-        return f if math.isfinite(f) else None
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    try:
-        f = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return f if math.isfinite(f) else None
+# ============================================================
+# 多重性校正
+# ============================================================
+
+def _sorted_ranks(p_values: list[float]) -> list[tuple[float, int]]:
+    """按 p 值升序排列并保留原下标：(p, original_index) 序列。"""
+    return sorted((p, i) for i, p in enumerate(p_values))
 
 
-def _safe_ratio(num: float, denom: float) -> float | None:
-    """安全除法：分母为 0 或任一为非有限时返回 None。"""
-    if not math.isfinite(num) or not math.isfinite(denom) or denom == 0:
-        return None
-    return num / denom
+def _map_sorted_back(indexed: list[tuple[float, int]], sorted_adjusted: list[float]) -> list[float]:
+    """把排序序上的校正 p 值映射回原始输入顺序。"""
+    corrected = [0.0] * len(indexed)
+    for rank, (_, original_index) in enumerate(indexed):
+        corrected[original_index] = sorted_adjusted[rank]
+    return corrected
 
+
+def _stepwise_correction(p_values: list[float], *, step_down: bool) -> list[float]:
+    """step-down / step-up 多重性校正的共同骨架。
+
+    两条路径共享「按 p 值升序排名 → 按名次缩放 → 强制单调 → 映射回
+    原输入顺序」；差别只在缩放公式与单调化方向：
+
+    - **step-down**（Holm）：第 i 名（0 起）乘 ``m - i``，再从前向后
+      取累积最大值，保证校正后的 p 值随原始 p 值单调不减；
+    - **step-up**（BH）：第 i 名乘 ``m / (i + 1)``，再从后向前取累积
+      最小值，保证校正后的 q 值随原始 p 值单调不增。
+    """
+    if not p_values:
+        return []
+    indexed = _sorted_ranks(p_values)
+    m = len(indexed)
+    sorted_adjusted = [0.0] * m
+    if step_down:
+        running = 0.0
+        for rank, (p, _) in enumerate(indexed):
+            running = max(running, min(1.0, p * (m - rank)))
+            sorted_adjusted[rank] = running
+    else:
+        running = 1.0
+        for rank in range(m - 1, -1, -1):
+            p = indexed[rank][0]
+            running = min(running, 1.0, p * m / (rank + 1))
+            sorted_adjusted[rank] = running
+    return _map_sorted_back(indexed, sorted_adjusted)
+
+
+def _holm_correction(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni 校正（step-down）。
+
+    输入原始 p 值列表；返回校正后 p 值列表（同阶）。
+    单调性在排序序（升序 p）上以 cummax 执行，确保较小原始 p 值
+    对应不超过较大原始 p 值的校正后 p 值，然后映射回原顺序。
+    """
+    return _stepwise_correction(p_values, step_down=True)
+
+
+def _bh_correction(p_values: list[float]) -> list[float]:
+    """Benjamini-Hochberg FDR 校正（step-up）。
+
+    输入原始 p 值列表；返回校正后 q 值列表（同阶）。
+    单调性在排序序（升序 p）上以 cummin（从最大秩到最小秩）执行，
+    确保较小原始 p 值对应不超过较大原始 p 值的校正后 q 值，然后映射回原顺序。
+    """
+    return _stepwise_correction(p_values, step_down=False)
+
+
+# ============================================================
+# JSON 序列化
+# ============================================================
 
 def _json_safe(obj, _seen=None) -> object:
     """把对象递归转成 JSON 可序列化形式（处理 set、numpy、NaN/Inf 等）。
@@ -443,6 +563,7 @@ def _json_safe(obj, _seen=None) -> object:
 
 
 def _json_safe_numpy(obj) -> object:
+    """把 numpy 标量/数组转成 JSON 原生类型；非 numpy 对象回退为字符串。"""
     if np is not None:
         if isinstance(obj, np.ndarray):
             return _json_safe(obj.tolist())
@@ -453,38 +574,28 @@ def _json_safe_numpy(obj) -> object:
     return str(obj)
 
 
-def _normalize_numpy(value) -> tuple[str, object] | None:
-    vtype = type(value)
-    vname = vtype.__name__
+# ============================================================
+# 因子键
+# ============================================================
 
+def _normalize_numpy(value) -> tuple[str, object] | None:
+    """归一化 numpy 标量（按类型名判断，未安装 numpy 时同样可用）。"""
+    vname = type(value).__name__
     if vname.startswith("int") or vname.startswith("uint"):
         return ("number", int(value))
     if vname.startswith("float"):
-        fval = float(value)
-        if math.isfinite(fval):
-            if fval.is_integer():
-                return ("number", int(fval))
-            return ("number", fval)
-        return (
-            "nonfinite",
-            "nan" if math.isnan(fval) else ("inf" if fval > 0 else "-inf"),
-        )
+        return _normalize_finite_number(float(value))
     if vname == "bool":
         return ("bool", bool(value))
     return None
 
 
 def _normalize_number(value) -> tuple[str, object] | None:
+    """归一化 Python 内建数值；bool 按 int 处理（调用方需先排除 bool）。"""
     if isinstance(value, int):
         return ("number", value)
     if isinstance(value, float):
-        if math.isfinite(value):
-            if value.is_integer():
-                return ("number", int(value))
-            return ("number", value)
-        if math.isnan(value):
-            return ("nonfinite", "nan")
-        return ("nonfinite", "inf" if value > 0 else "-inf")
+        return _normalize_finite_number(value)
     return None
 
 
@@ -519,13 +630,9 @@ def _stable_factor_key(value):
     if isinstance(value, bool):
         return ("bool", value)
 
-    vtype = type(value)
-    vmodule = vtype.__module__
     result = None
-
-    if vmodule == "numpy":
+    if type(value).__module__ == "numpy":
         result = _normalize_numpy(value)
-
     if result is None:
         result = _normalize_number(value)
 
@@ -557,32 +664,6 @@ def _row_factor_value(
     return None
 
 
-def _finite_values(values: list[object]) -> list[float] | None:
-    """提取有限浮点数列表；无有限值或输入非序列时返回 None。"""
-    if not isinstance(values, (list, tuple)):
-        return None
-    out = []
-    for v in values:
-        f = _finite_float(v)
-        if f is not None:
-            out.append(f)
-    return out if out else None
-
-
-def _mean(values: list[float]) -> float | None:
-    """计算均值；空列表或非有限结果返回 None。"""
-    if not values:
-        return None
-    try:
-        n = len(values)
-        if n == 0:
-            return None
-        m = sum(v / n for v in values)
-        return m if math.isfinite(m) else None
-    except (TypeError, ValueError, OverflowError):
-        return None
-
-
 def _format_factor_value(value) -> str:
     """把因子值格式化成表格里的一格文本。"""
     if value is None:
@@ -590,3 +671,299 @@ def _format_factor_value(value) -> str:
     if isinstance(value, float):
         return f"{value:g}"
     return str(value)
+
+
+# ============================================================
+# 指纹与原子写入
+# ============================================================
+
+def _sha256_text(text: str) -> str:
+    """文本的 SHA-256 十六进制摘要（UTF-8 编码）。"""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    """流式计算文件 SHA-256，避免把大检查点整块读入内存。"""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(_HASH_CHUNK_BYTES), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _plan_fingerprint(payload: Mapping[str, Any], excluded: tuple[str, ...]) -> str:
+    """计划类文档的规范化内容指纹。
+
+    ``excluded`` 列出**不参与内容身份**的键：通常是「结果字段」与
+    「写入时间」——它们由生成过程决定，改写它们不应改变文档身份。
+    写入与核对必须使用同一套规范化规则；否则一个被改写、但 id 字段
+    没有同步更新的文件会仅凭字段值通过核对。
+    """
+    core = {key: value for key, value in payload.items() if key not in excluded}
+    return _sha256_text(
+        json.dumps(
+            _json_safe(core),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+    )
+
+
+def _write_json_atomically(
+    path: Path,
+    payload: object,
+    *,
+    sort_keys: bool = False,
+    trailing_newline: bool = True,
+) -> None:
+    """原子写出 JSON：先写临时文件再 os.replace，失败不留半截文件。
+
+    ``sort_keys`` 控制是否按键排序输出；``trailing_newline`` 控制是否
+    在文件末尾补一个换行。不同调用方对文件字节的既有约定不同（归档
+    清单要求稳定键序并以换行收尾，调参报告保持插入序且不补换行），
+    因此这里保留为显式开关而不是全局统一一种行为。
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=str(path.parent),
+            prefix=path.name + ".",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temp_path = Path(handle.name)
+            json.dump(
+                _json_safe(payload),
+                handle,
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=sort_keys,
+            )
+            if trailing_newline:
+                handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        temp_path.replace(path)
+        temp_path = None
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
+# ============================================================
+# 仓库定位与 git 读取
+# ============================================================
+
+def _repo_root() -> Path:
+    """定位仓库根目录（``experiment.py`` 所在的那一层目录）。
+
+    仓库有三种可能的入口：被 exec 组合进 ``exp`` 命名空间时
+    ``exp.__file__`` 指向 ``<repo>/experiment.py``；作为独立子模块
+    导入时 ``__file__`` 是 ``<repo>/exp/<file>.py``；以源码树形式
+    安装时可能根本没有 ``experiment.py``。三种情况都要得到同一目录，
+    否则源码树指纹会指向错误位置、静默产出空指纹（空串的 SHA-256），
+    归档看起来成功实则无效。
+    """
+    entry = Path(__file__).resolve()
+    package_root = (
+        entry.parent.parent if entry.parent.name == "exp" else entry.parent
+    )
+    if (package_root / "experiment.py").is_file():
+        return package_root
+    for parent in entry.parents:
+        if (parent / "experiment.py").is_file():
+            return parent
+    return package_root
+
+
+def _git_output(*args: str, timeout: float = 15.0) -> str | None:
+    """在仓库根目录运行 git 命令并返回 stdout；失败时返回 None。
+
+    git 不可用、命令超时或返回非零退出码都折叠成 ``None``，让调用方
+    把「没有版本信息」当作缺失处理，而不是让整份对比报告崩掉。
+    """
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=str(_repo_root()),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip()
+
+
+# ============================================================
+# 命令行互斥检查
+# ============================================================
+
+# 只读入口（清单归档、运行级审计、环境核对）与训练/分析入口不能
+# 混用：混用时用户很容易以为「生成了审计报告」而实际又启动了一次
+# 训练，或反过来把训练参数静默忽略。下面三张表是这套互斥策略的
+# 唯一事实来源——同一个 CLI 标志在不同入口下的语义相同，逐处
+# 手写 ``getattr`` 样板容易让某一处漏改。
+#
+# 取值方式：
+# - ``path``：属性值非 None 即视为启用（``--data`` / ``--out`` 等）；
+# - ``flag``：属性值为真即视为启用（``--sanity-only`` 等布尔开关）。
+_FLAG_ATTRIBUTES: dict[str, tuple[str, str]] = {
+    "--allow-preregistration-coverage-deviation": (
+        "allow_preregistration_coverage_deviation",
+        "flag",
+    ),
+    "--audit-data": ("audit_data", "path"),
+    "--audit-preregistration": ("audit_preregistration", "path"),
+    "--audit-report": ("audit_report", "path"),
+    "--audit-source": ("audit_source", "path"),
+    "--audit-strict": ("audit_strict", "flag"),
+    "--check-data-plan": ("check_data_plan", "path"),
+    "--check-environment": ("check_environment", "path"),
+    "--check-environment-strict": ("check_environment_strict", "flag"),
+    "--compare": ("compare", "path"),
+    "--compare-csv": ("compare_csv", "path"),
+    "--compare-preregistration": ("compare_preregistration", "path"),
+    "--compare-report": ("compare_report", "path"),
+    "--data": ("data", "path"),
+    "--data-plan": ("data_plan", "path"),
+    "--design-pilot-runs": ("design_pilot_runs", "path"),
+    "--evaluate-test": ("evaluate_test", "flag"),
+    "--expect-manifest-sha256": ("expect_manifest_sha256", "path"),
+    "--final-test-comparison": ("final_test_comparison", "path"),
+    "--out": ("out", "path"),
+    "--paper-cell": ("paper_cell", "path"),
+    "--plan-design": ("plan_design", "flag"),
+    "--preregistration": ("preregistration", "path"),
+    "--resume": ("resume", "path"),
+    "--sanity-only": ("sanity_only", "flag"),
+    "--seeds": ("seeds", "path"),
+    "--statistical-baseline": ("statistical_baseline", "flag"),
+    "--suite-ablation": ("suite_ablation", "flag"),
+    "--suite-baseline-tuning": ("suite_baseline_tuning", "flag"),
+    "--suite-modes": ("suite_modes", "path"),
+    "--verify-manifest": ("verify_manifest", "path"),
+    "--verify-manifest-strict": ("verify_manifest_strict", "flag"),
+    "--write-data-plan": ("write_data_plan", "path"),
+    "--write-manifest": ("write_manifest", "path"),
+}
+
+# 清单归档模式（--write-manifest / --verify-manifest）的冲突集合。
+_MANIFEST_CONFLICT_FLAGS: tuple[str, ...] = (
+    "--compare",
+    "--compare-report",
+    "--compare-csv",
+    "--compare-preregistration",
+    "--allow-preregistration-coverage-deviation",
+    "--final-test-comparison",
+    "--sanity-only",
+    "--statistical-baseline",
+    "--suite-baseline-tuning",
+    "--preregistration",
+    "--plan-design",
+    "--design-pilot-runs",
+    "--suite-modes",
+    "--suite-ablation",
+    "--data",
+    "--out",
+    "--seeds",
+    "--resume",
+    "--evaluate-test",
+    "--paper-cell",
+    "--write-data-plan",
+    "--check-data-plan",
+    "--data-plan",
+)
+
+# 运行级审计模式（--audit-run）的冲突集合：与清单模式相同的部分
+# 之外，还要禁止清单自身的开关与环境核对开关（两者同样是只读
+# 入口，混用会让审计范围变得含糊）。
+_AUDIT_CONFLICT_FLAGS: tuple[str, ...] = (
+    "--compare",
+    "--compare-report",
+    "--compare-csv",
+    "--compare-preregistration",
+    "--allow-preregistration-coverage-deviation",
+    "--final-test-comparison",
+    "--write-manifest",
+    "--verify-manifest",
+    "--expect-manifest-sha256",
+    "--verify-manifest-strict",
+    "--check-environment",
+    "--check-environment-strict",
+    "--sanity-only",
+    "--statistical-baseline",
+    "--suite-baseline-tuning",
+    "--preregistration",
+    "--plan-design",
+    "--design-pilot-runs",
+    "--suite-modes",
+    "--suite-ablation",
+    "--data",
+    "--out",
+    "--seeds",
+    "--resume",
+    "--evaluate-test",
+    "--paper-cell",
+    "--write-data-plan",
+    "--check-data-plan",
+    "--data-plan",
+)
+
+# 环境核对模式（--check-environment）的冲突集合。
+_ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = (
+    "--write-manifest",
+    "--verify-manifest",
+    "--expect-manifest-sha256",
+    "--verify-manifest-strict",
+    "--compare",
+    "--compare-report",
+    "--compare-csv",
+    "--compare-preregistration",
+    "--allow-preregistration-coverage-deviation",
+    "--final-test-comparison",
+    "--preregistration",
+    "--data",
+    "--out",
+    "--seeds",
+    "--resume",
+    "--evaluate-test",
+    "--plan-design",
+    "--design-pilot-runs",
+    "--suite-modes",
+    "--suite-ablation",
+    "--suite-baseline-tuning",
+    "--statistical-baseline",
+    "--sanity-only",
+    "--paper-cell",
+    "--write-data-plan",
+    "--check-data-plan",
+    "--data-plan",
+)
+
+
+def _active_flags(args: object, labels: Sequence[str]) -> list[str]:
+    """挑出已启用的命令行开关（保持 ``labels`` 给出的顺序）。
+
+    开关的取值方式查 :data:`_FLAG_ATTRIBUTES`；未登记的标签按
+    「路径型」处理（非 None 即启用），避免新增开关时静默失效。
+    """
+    active: list[str] = []
+    for label in labels:
+        attribute, kind = _FLAG_ATTRIBUTES.get(
+            label,
+            (label.lstrip("-").replace("-", "_"), "path"),
+        )
+        value = getattr(args, attribute, None)
+        enabled = bool(value) if kind == "flag" else value is not None
+        if enabled:
+            active.append(label)
+    return active

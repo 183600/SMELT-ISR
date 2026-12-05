@@ -4,6 +4,8 @@ from pathlib import Path
 
 import hashlib
 
+from ._helpers import _write_json_atomically
+
 
 
 def _design_power_for_family(
@@ -157,31 +159,7 @@ def _atomic_write_json(
     payload: Dict[str, object],
 ) -> None:
     """原子写 JSON：中途失败不留下半截文件。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path: Optional[Path] = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=str(path.parent),
-            prefix=path.name + ".",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
-            json.dump(
-                _json_safe(payload),
-                handle,
-                ensure_ascii=False,
-                indent=2,
-            )
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp_path, path)
-        temp_path = None
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    _write_json_atomically(path, payload, trailing_newline=False)
 
 
 

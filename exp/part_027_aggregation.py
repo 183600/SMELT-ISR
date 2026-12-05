@@ -388,11 +388,6 @@ def aggregate_runs(
 
 
 
-def metric_higher_is_better(metric: str) -> bool:
-    return metric not in _LOWER_IS_BETTER_METRICS
-
-
-
 def _contrast_test(
     samples_a: List[Dict[str, object]],
     samples_b: List[Dict[str, object]],

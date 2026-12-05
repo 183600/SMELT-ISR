@@ -7,6 +7,47 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 
+def _jaccard_from_values(
+    left_values: object,
+    right_values: object,
+) -> float:
+    """由两组 shingle 值容器算 Jaccard 相似度。
+
+    两组值可以来自「bottom-k 草图」（候选筛选）或「完整 shingle
+    集合」（精确判定）；容器类型随是否安装 numpy 而不同（numpy
+    数组 / Python set），两条分支的算术口径完全一致。
+    """
+    if np is not None:
+        if left_values.size == 0 or right_values.size == 0:
+            return 0.0
+        intersection = int(
+            np.intersect1d(
+                left_values,
+                right_values,
+                assume_unique=True,
+            ).size
+        )
+        union = (
+            int(left_values.size)
+            + int(right_values.size)
+            - intersection
+        )
+    else:
+        if not left_values or not right_values:
+            return 0.0
+        intersection = len(
+            left_values & right_values
+        )
+        union = (
+            len(left_values)
+            + len(right_values)
+            - intersection
+        )
+    if union <= 0:
+        return 0.0
+    return intersection / max(union, 1e-8)
+
+
 def _plan_train_near_duplicate_cleaning(
     raw: bytearray,
     separator: bytes,
@@ -192,37 +233,10 @@ def _plan_train_near_duplicate_cleaning(
         left: Tuple[int, int],
         right: Tuple[int, int],
     ) -> float:
-        left_values = _full_shingle_values(left)
-        right_values = _full_shingle_values(right)
-        if np is not None:
-            if left_values.size == 0 or right_values.size == 0:
-                return 0.0
-            intersection = int(
-                np.intersect1d(
-                    left_values,
-                    right_values,
-                    assume_unique=True,
-                ).size
-            )
-            union = (
-                int(left_values.size)
-                + int(right_values.size)
-                - intersection
-            )
-        else:
-            if not left_values or not right_values:
-                return 0.0
-            intersection = len(
-                left_values & right_values
-            )
-            union = (
-                len(left_values)
-                + len(right_values)
-                - intersection
-            )
-        if union <= 0:
-            return 0.0
-        return intersection / max(union, 1e-8)
+        return _jaccard_from_values(
+            _full_shingle_values(left),
+            _full_shingle_values(right),
+        )
 
     split_rank = {"val": 0, "test": 1, "train": 2}
     prior_spans: List[Tuple[int, int]] = []
@@ -543,40 +557,10 @@ def _eval_near_duplicate_audit(
         left: Tuple[int, int],
         right: Tuple[int, int],
     ) -> float:
-        left_values = _full_shingle_set(left)
-        right_values = _full_shingle_set(right)
-        if np is not None:
-            if (
-                left_values.size == 0
-                or right_values.size == 0
-            ):
-                return 0.0
-            intersection = int(
-                np.intersect1d(
-                    left_values,
-                    right_values,
-                    assume_unique=True,
-                ).size
-            )
-            union = (
-                int(left_values.size)
-                + int(right_values.size)
-                - intersection
-            )
-        else:
-            if not left_values or not right_values:
-                return 0.0
-            intersection = len(
-                left_values & right_values
-            )
-            union = (
-                len(left_values)
-                + len(right_values)
-                - intersection
-            )
-        if union <= 0:
-            return 0.0
-        return intersection / max(union, 1e-8)
+        return _jaccard_from_values(
+            _full_shingle_set(left),
+            _full_shingle_set(right),
+        )
 
     # 只用 bottom-k 草图生成候选；是否近重复由完整 shingle
     # 集合的精确 Jaccard 决定。所有群组按 split 与位置顺序进入

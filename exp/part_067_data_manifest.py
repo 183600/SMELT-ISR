@@ -21,6 +21,8 @@
 # 排除 manifest_id 本身；无时间戳字段（数据身份完全由
 # sha256 界定，同一语料 + 同一口径永远生成同一清单）。
 
+from ._helpers import _plan_fingerprint, _sha256_text
+
 
 def data_manifest_id(payload: Dict[str, object]) -> str:
     """
@@ -30,19 +32,7 @@ def data_manifest_id(payload: Dict[str, object]) -> str:
     用同一函数，否则清单被改写而 id 字段没有同步更新时会仅凭
     字段值通过核对。
     """
-    core = {
-        key: value
-        for key, value in payload.items()
-        if key != "manifest_id"
-    }
-    return _sha256_text(
-        json.dumps(
-            _json_safe(core),
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-    )
+    return _plan_fingerprint(payload, ("manifest_id",))
 
 
 def build_data_manifest(

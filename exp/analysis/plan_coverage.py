@@ -79,6 +79,17 @@ _EXTENSION_KEYS = (
 )
 
 
+def _all_contrasts(analysis: Mapping[str, Any]) -> list[Any]:
+    """本轮分析的全部对比：主对比 + 参考基线对比。
+
+    功效、元分析与零结果登记三个维度关心的是同一批对比；放在一处
+    收集，避免某个维度漏掉参考基线那一半。
+    """
+    contrasts = list(as_sequence(analysis.get("contrasts")))
+    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
+    return contrasts
+
+
 def _dimension(
     key: str,
     title: str,
@@ -483,8 +494,7 @@ def _equivalence_testing_dimension(
 
 
 def _power_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    contrasts = list(as_sequence(analysis.get("contrasts")))
-    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
+    contrasts = _all_contrasts(analysis)
     evaluated = 0
     underpowered: list[str] = []
     for contrast in contrasts:
@@ -629,8 +639,7 @@ def _meta_analysis_dimension(
     enabled_extensions: Mapping[str, bool],
 ) -> dict[str, Any]:
     report = as_mapping(analysis.get("meta_analysis"))
-    contrasts = list(as_sequence(analysis.get("contrasts")))
-    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
+    contrasts = _all_contrasts(analysis)
     n_contrasts = len(contrasts)
     # 原始元分析结果没有 available 字段：有内容即视为可用。
     meta_available = bool(report.get("available")) if "available" in report else bool(report)
@@ -680,8 +689,7 @@ def _meta_analysis_dimension(
 
 
 def _null_results_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    contrasts = list(as_sequence(analysis.get("contrasts")))
-    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
+    contrasts = _all_contrasts(analysis)
     null_labels = [
         f"{contrast.get('baseline')}→{contrast.get('variant')}"
         for contrast in contrasts

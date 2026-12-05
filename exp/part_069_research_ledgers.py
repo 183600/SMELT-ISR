@@ -215,39 +215,59 @@ def design_history_append(
     return _research_ledger_append(Path(path), _DESIGN_HISTORY_SCHEMA, body)
 
 
-def design_history_verify(path: object, *, check_refs: bool = True) -> Dict[str, object]:
-    """核对设计沿革账本：哈希链 + 引用文件指纹，返回报告。"""
+def _research_ledger_verify_report(
+    path: object,
+    *,
+    schema: str,
+    report_schema: str,
+    check_refs: bool,
+) -> Dict[str, object]:
+    """核对研究账本并返回统一形状的报告。
+
+    设计沿革账本与查看账本共用同一套哈希链格式，只有 schema 名与
+    「是否核对引用文件」不同。账本缺失或断链时返回 ``ok=False`` 的
+    同构报告（字段与成功路径一致），调用方只负责呈现。
+    """
     ledger_path = Path(path)
+    empty: Dict[str, object] = {
+        "schema": report_schema,
+        "ledger": str(ledger_path),
+        "ok": False,
+        "records": 0,
+        "events": [],
+        "head_sha256": "",
+        "issues": [],
+        "ref_issues": [],
+    }
     if not ledger_path.exists():
-        return {
-            "schema": "smelt-isr/design-history-verify/v1",
-            "ledger": str(ledger_path),
-            "ok": False,
-            "records": 0,
-            "events": [],
-            "head_sha256": "",
-            "issues": ["账本文件不存在"],
-            "ref_issues": [],
-        }
+        empty["issues"] = ["账本文件不存在"]
+        return empty
     try:
-        records = _research_ledger_read(ledger_path, _DESIGN_HISTORY_SCHEMA)
+        records = _research_ledger_read(ledger_path, schema)
     except ValueError as error:
-        return {
-            "schema": "smelt-isr/design-history-verify/v1",
-            "ledger": str(ledger_path),
-            "ok": False,
-            "records": 0,
-            "events": [],
-            "head_sha256": "",
-            "issues": [str(error)],
-            "ref_issues": [],
-        }
-    verify = _research_ledger_verify_records(records, _DESIGN_HISTORY_SCHEMA, check_refs=check_refs)
+        empty["issues"] = [str(error)]
+        return empty
+    verify = _research_ledger_verify_records(
+        records,
+        schema,
+        check_refs=check_refs,
+    )
     return {
-        "schema": "smelt-isr/design-history-verify/v1",
+        "schema": report_schema,
         "ledger": str(ledger_path),
         **verify,
     }
+
+
+
+def design_history_verify(path: object, *, check_refs: bool = True) -> Dict[str, object]:
+    """核对设计沿革账本：哈希链 + 引用文件指纹，返回报告。"""
+    return _research_ledger_verify_report(
+        path,
+        schema=_DESIGN_HISTORY_SCHEMA,
+        report_schema="smelt-isr/design-history-verify/v1",
+        check_refs=check_refs,
+    )
 
 
 def print_design_history_verify(report: Dict[str, object]) -> List[str]:
@@ -294,37 +314,12 @@ def peek_ledger_append(path: object, note: Optional[str] = None) -> Dict[str, ob
 
 def peek_ledger_verify(path: object) -> Dict[str, object]:
     """核对查看账本：哈希链完整性（引用文件核对不适用）。"""
-    ledger_path = Path(path)
-    if not ledger_path.exists():
-        return {
-            "schema": "smelt-isr/peek-ledger-verify/v1",
-            "ledger": str(ledger_path),
-            "ok": False,
-            "records": 0,
-            "events": [],
-            "head_sha256": "",
-            "issues": ["账本文件不存在"],
-            "ref_issues": [],
-        }
-    try:
-        records = _research_ledger_read(ledger_path, _PEEK_LEDGER_SCHEMA)
-    except ValueError as error:
-        return {
-            "schema": "smelt-isr/peek-ledger-verify/v1",
-            "ledger": str(ledger_path),
-            "ok": False,
-            "records": 0,
-            "events": [],
-            "head_sha256": "",
-            "issues": [str(error)],
-            "ref_issues": [],
-        }
-    verify = _research_ledger_verify_records(records, _PEEK_LEDGER_SCHEMA, check_refs=False)
-    return {
-        "schema": "smelt-isr/peek-ledger-verify/v1",
-        "ledger": str(ledger_path),
-        **verify,
-    }
+    return _research_ledger_verify_report(
+        path,
+        schema=_PEEK_LEDGER_SCHEMA,
+        report_schema="smelt-isr/peek-ledger-verify/v1",
+        check_refs=False,
+    )
 
 
 def peek_ledger_looks(path: object) -> int:

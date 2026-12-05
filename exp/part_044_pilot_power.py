@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ._helpers import _plan_fingerprint, _sha256_text
+
 
 
 def _pilot_seed_values(value: object) -> Tuple[object, ...]:
@@ -1898,16 +1900,4 @@ def _design_plan_id(payload: Dict[str, object]) -> str:
     ``plan_id`` / ``created_utc`` 不参与指纹：前者是结果，后者
     只是写入时间，重复生成同一计划时应得到同一个 id。
     """
-    core = {
-        key: value
-        for key, value in payload.items()
-        if key not in ("plan_id", "created_utc")
-    }
-    return _sha256_text(
-        json.dumps(
-            _json_safe(core),
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-    )
+    return _plan_fingerprint(payload, ("plan_id", "created_utc"))

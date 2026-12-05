@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 
+from ._helpers import _write_json_atomically
 from exp.part_022_comparison_protocol import _DEFAULT_EQUIVALENCE_MARGIN
 from exp.part_025_statistics import _JZS_DEFAULT_PRIOR_SCALE
 
@@ -1398,37 +1399,7 @@ def blind_analysis_plan(
 
 def _atomic_json_write(path: Path, payload: Dict[str, object]) -> None:
     """原子写出 JSON：先写临时文件再 os.replace，失败不留半截文件。"""
-    import os as _os
-    import tempfile as _tempfile
-
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path: Optional[Path] = None
-    try:
-        with _tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=str(path.parent),
-            prefix=path.name + ".",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
-            json.dump(
-                _json_safe(payload),
-                handle,
-                ensure_ascii=False,
-                indent=2,
-                sort_keys=True,
-            )
-            handle.write("\n")
-            handle.flush()
-            _os.fsync(handle.fileno())
-        _os.replace(temp_path, path)
-        temp_path = None
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    _write_json_atomically(path, payload, sort_keys=True)
 
 
 def load_blind_mapping(mapping_path: Path) -> Dict[str, object]:

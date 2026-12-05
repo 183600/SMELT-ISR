@@ -2,6 +2,12 @@ from __future__ import annotations
 
 import hashlib
 
+from ._helpers import (
+    _ENVIRONMENT_CONFLICT_FLAGS,
+    _active_flags,
+    _sha256_file,
+    _sha256_text,
+)
 
 
 def build_environment_snapshot(
@@ -630,130 +636,7 @@ def environment_mode_error(args) -> Optional[str]:
     if check_path is None:
         return None
 
-    conflicts = [
-        flag
-        for flag, active in (
-            (
-                "--write-manifest",
-                getattr(args, "write_manifest", None) is not None,
-            ),
-            (
-                "--verify-manifest",
-                getattr(args, "verify_manifest", None) is not None,
-            ),
-            (
-                "--expect-manifest-sha256",
-                getattr(
-                    args, "expect_manifest_sha256", None
-                )
-                is not None,
-            ),
-            (
-                "--verify-manifest-strict",
-                bool(
-                    getattr(
-                        args, "verify_manifest_strict", False
-                    )
-                ),
-            ),
-            (
-                "--compare",
-                getattr(args, "compare", None) is not None,
-            ),
-            (
-                "--compare-report",
-                getattr(args, "compare_report", None) is not None,
-            ),
-            (
-                "--compare-csv",
-                getattr(args, "compare_csv", None) is not None,
-            ),
-            (
-                "--compare-preregistration",
-                getattr(
-                    args, "compare_preregistration", None
-                )
-                is not None,
-            ),
-            (
-                "--allow-preregistration-coverage-deviation",
-                bool(
-                    getattr(
-                        args,
-                        "allow_preregistration_coverage_deviation",
-                        False,
-                    )
-                ),
-            ),
-            (
-                "--final-test-comparison",
-                getattr(args, "final_test_comparison", None)
-                is not None,
-            ),
-            (
-                "--preregistration",
-                getattr(args, "preregistration", None) is not None,
-            ),
-            ("--data", getattr(args, "data", None) is not None),
-            ("--out", getattr(args, "out", None) is not None),
-            ("--seeds", getattr(args, "seeds", None) is not None),
-            (
-                "--resume",
-                getattr(args, "resume", None) is not None,
-            ),
-            (
-                "--evaluate-test",
-                bool(getattr(args, "evaluate_test", False)),
-            ),
-            (
-                "--plan-design",
-                bool(getattr(args, "plan_design", False)),
-            ),
-            (
-                "--design-pilot-runs",
-                getattr(args, "design_pilot_runs", None) is not None,
-            ),
-            (
-                "--suite-modes",
-                getattr(args, "suite_modes", None) is not None,
-            ),
-            (
-                "--suite-ablation",
-                bool(getattr(args, "suite_ablation", False)),
-            ),
-            (
-                "--suite-baseline-tuning",
-                bool(
-                    getattr(args, "suite_baseline_tuning", False)
-                ),
-            ),
-            (
-                "--statistical-baseline",
-                bool(getattr(args, "statistical_baseline", False)),
-            ),
-            (
-                "--sanity-only",
-                bool(getattr(args, "sanity_only", False)),
-            ),
-            (
-                "--paper-cell",
-                getattr(args, "paper_cell", None) is not None,
-            ),
-            (
-                "--write-data-plan",
-                getattr(args, "write_data_plan", None) is not None,
-            ),
-            (
-                "--check-data-plan",
-                getattr(args, "check_data_plan", None) is not None,
-            ),
-            (
-                "--data-plan",
-                getattr(args, "data_plan", None) is not None,
-            ),
-        )
-        if active
-    ]
+    conflicts = _active_flags(args, _ENVIRONMENT_CONFLICT_FLAGS)
     if conflicts:
         return (
             "--check-environment 是只读环境核对入口，不能与"
@@ -1151,18 +1034,6 @@ _ARTIFACT_MANIFEST_MAX_ENTRIES = 200_000
 
 _ARTIFACT_MANIFEST_MAX_DEPTH = 64
 
-
-
-def _sha256_file(path: Path) -> str:
-    """流式计算文件 SHA-256，避免把大检查点整块读入内存。"""
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(
-            lambda: handle.read(1024 * 1024),
-            b"",
-        ):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 
