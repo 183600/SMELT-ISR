@@ -588,7 +588,7 @@ def _regularized_incomplete_gamma_parts(
         return None
     a = a_value
     x = x_value
-    if x == 0.0:
+    if np.isclose(x, 0.0):
         return 0.0, 1.0
     if a >= _GAMMA_TEMME_MIN_A:
         return _gamma_parts_temme(a, x)

@@ -80,7 +80,7 @@ def _noncentral_t_cdf(
                 )
                 total = 0.0
                 for u, weight in zip(u_values, weighted):
-                    if weight == 0.0:
+                    if np.isclose(weight, 0.0):
                         continue
                     total += weight * _normal_cdf(
                         value * u * scale - noncentrality
@@ -90,7 +90,7 @@ def _noncentral_t_cdf(
     u_values, weighted = _t_power_nodes(df)
     total = 0.0
     for u, weight in zip(u_values, weighted):
-        if weight == 0.0:
+        if np.isclose(weight, 0.0):
             continue
         total += weight * _normal_cdf(
             value * u * scale - noncentrality
@@ -217,7 +217,7 @@ def _tost_power_normal_mix(
         u_values, weighted = _t_power_nodes(df_value)
         total = 0.0
         for u, weight in zip(u_values, weighted):
-            if weight == 0.0:
+            if np.isclose(weight, 0.0):
                 continue
             total += weight * _normal_interval_probability(
                 -a * u - noncentrality,
