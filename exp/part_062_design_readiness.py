@@ -1216,6 +1216,11 @@ def build_design_readiness_report(
             "design_plan_preview": report_state.get(
                 "design_plan_preview"
             ),
+            "power_status": report_state.get("power_status"),
+            "n_seeds": report_state.get("n_seeds"),
+            "planned_comparisons": report_state.get("planned_comparisons"),
+            "binding_contrast": report_state.get("binding_contrast"),
+            "power_adequate": report_state.get("power_adequate"),
         },
         "note": (
             "设计就绪度预检是只读诊断：fail 表示按当前参数启动"
@@ -1225,6 +1230,53 @@ def build_design_readiness_report(
         ),
     }
     return _json_safe(report)
+
+
+def _format_design_recommendations(
+    report: Dict[str, object],
+) -> List[str]:
+    """根据就绪度报告生成行动建议列表。"""
+    next_actions = report.get("next_actions") or []
+    return [
+        f"{i + 1}. {action}"
+        for i, action in enumerate(next_actions)
+    ]
+
+
+def _format_power_recommendations(
+    report: Dict[str, object],
+) -> List[str]:
+    """根据功效门状态生成功效相关的建议。"""
+    details = report.get("context", {}).get("details", {}) or {}
+    power_status = details.get("power_status", "not_declared")
+    n_seeds = details.get("n_seeds", 0)
+    planned_comparisons = details.get("planned_comparisons", 0)
+    binding_contrast = details.get("binding_contrast")
+    power_adequate = details.get("power_adequate")
+
+    recommendations: List[str] = []
+    if power_status == "recompute_failed":
+        recommendations.append(
+            "先验功效重算失败：检查预注册 power 块是否缺少 min_effect/"
+            "planned_seeds 等字段，并确保与实际计划家族规模一致"
+        )
+    if power_status == "declared" and not power_adequate and binding_contrast:
+        recommendations.append(
+            f"先验功效不足：最吃种子的对比类型为 {binding_contrast}，"
+            f"需要至少 {planned_comparisons} 个启动种子（考虑脱落折算后）"
+            "方可达到 80% 功效"
+        )
+    if power_adequate is True:
+        recommendations.append(
+            "种子数已满足先验功效要求：可在预注册中声明 plan_equivalence=true"
+            "进一步检查等价性功效"
+        )
+    if power_status == "not_declared" and n_seeds < 3:
+        recommendations.append(
+            "未声明先验功效且种子数 < 3：正式确证研究需在预注册中声明"
+            " power（expected_seed_sd_relative/target_power/alpha/planned_comparisons）"
+        )
+    return recommendations
 
 
 def print_design_readiness(report: Dict[str, object]) -> None:
@@ -1250,6 +1302,11 @@ def print_design_readiness(report: Dict[str, object]) -> None:
     warning = report.get("warning_gates") or []
     verdict = str(report.get("verdict"))
     if verdict == "ready":
+        power_recs = _format_power_recommendations(report)
+        if power_recs:
+            print("[readiness] 功效建议：")
+            for rec in power_recs:
+                print(f"  - {rec}")
         print(
             "[readiness] 裁决: ready（"
             f"{len(warning)} 个警告）——按当前参数启动不会被"
@@ -1261,7 +1318,8 @@ def print_design_readiness(report: Dict[str, object]) -> None:
             + ", ".join(str(item) for item in blocking)
             + f"；另有 {len(warning)} 个警告）——先解决阻塞项再开跑"
         )
-    for index, action in enumerate(
-        report.get("next_actions") or [], start=1
-    ):
-        print(f"[readiness] 建议 {index}. {action}")
+    next_actions = _format_design_recommendations(report)
+    if next_actions:
+        print("[readiness] 建议：")
+        for index, action in enumerate(next_actions, start=1):
+            print(f"  {index}. {action}")

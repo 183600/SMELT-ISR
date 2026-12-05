@@ -578,6 +578,27 @@ def write_design_plan(
         # 不含此字段，不能在重新生成时因「多了一个 null」而
         # 被误判成另一份设计、拒绝覆盖。
         core["pilot_evidence"] = pilot_evidence
+        # 添加试点校准敏感性分析：报告不同置信水平下的 sd/脱落率上界，
+        # 供研究者在冻结前看到「若真实噪声更大，需要多大样本」的警告。
+        # 仅在有试点证据时写入；无试点时不影响设计计划生成。
+        sensitivity: Dict[str, object] = {}
+        uncertainty = pilot_evidence.get("uncertainty")
+        if isinstance(uncertainty, dict):
+            by_conf = uncertainty.get("by_confidence_level")
+            if isinstance(by_conf, dict):
+                sensitivity["by_confidence_level"] = by_conf
+        sd_check = pilot_evidence.get("sd_check")
+        if isinstance(sd_check, dict) and sd_check.get("status") not in (None, "not_recorded"):
+            sensitivity["sd_status"] = sd_check.get("status")
+            sensitivity["sd_observed"] = sd_check.get("observed")
+            sensitivity["sd_declared"] = sd_check.get("declared")
+        attrition_check = pilot_evidence.get("attrition_check")
+        if isinstance(attrition_check, dict) and attrition_check.get("status") not in (None, "not_recorded"):
+            sensitivity["attrition_status"] = attrition_check.get("status")
+            sensitivity["attrition_observed"] = attrition_check.get("observed")
+            sensitivity["attrition_declared"] = attrition_check.get("declared")
+        if sensitivity:
+            core["pilot_calibration_sensitivity"] = sensitivity
     if pilot_size_plan is not None:
         # 同上：只有 power 块存在（声明了先验 sd）时才写入
         # 试点规模规划，避免旧计划重新生成时指纹漂移。

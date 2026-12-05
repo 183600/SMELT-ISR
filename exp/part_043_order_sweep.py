@@ -1570,3 +1570,102 @@ def _pilot_comparability_item(
         "missing_runs": missing_runs,
         "status": status,
     }
+
+
+def recommend_run_order(plan: List[Dict[str, object]]) -> Dict[str, str]:
+    """根据计划特征推荐最合适的运行顺序方案。
+
+    返回包含 ``scheme``（方案名称）和 ``rationale``（推荐理由）的字典。
+    仅作方法学指导，实际选择仍应结合研究目标与实验资源。
+
+    判断逻辑：
+    - 1 种治疗：直接使用 randomized
+    - 2 种治疗、种子 ≥ 6：randomized 作为默认完整区组设计
+    - 2 种治疗、种子 < 6：counterbalanced 以平衡位置效应
+    - 超过 2 种治疗：检查 Williams 设计可行性
+      - 偶数治疗：需 n 个区组，有足够区组时优先
+      - 奇数治疗：需 2n 个区组
+    - 无法确定时回退到 randomized
+    """
+    # 收集计划中的治疗单元标识（排除 identity 键）
+    identity_keys = {"label", "seed", "order_index", "block", "position_in_block"}
+    treatment_identifiers: set = set()
+    for item in plan:
+        for key in item:
+            if key not in identity_keys:
+                treatment_identifiers.add(key)
+
+    n_treatments = len(treatment_identifiers)
+    n_seeds = len(
+        {int(item.get("seed", 0)) for item in plan if item.get("seed") is not None}
+    )
+
+    # 收集模式信息 - 使用 mode 字段实际计数不同的治疗
+    modes = {item.get("mode") for item in plan if item.get("mode") is not None}
+    n_treatment_arms = len(modes) if modes else n_treatments
+
+    # 基本判断：1 种治疗无需区组随机化
+    if n_treatment_arms <= 1:
+        return {
+            "scheme": "randomized",
+            "rationale": "单处理设计无需复杂区组随机化，直接使用 randomized",
+        }
+
+    # 2 种治疗：根据种子数决定
+    if n_treatment_arms == 2:
+        if n_seeds >= 6:
+            return {
+                "scheme": "randomized",
+                "rationale": f"2 种治疗、{n_seeds} 种子：randomized 作为默认完整区组设计，"
+                "已足以平衡时间漂移与机器负载漂移",
+            }
+        else:
+            return {
+                "scheme": "counterbalanced",
+                "rationale": f"2 种治疗、{n_seeds} 种子：建议使用 counterbalanced（循环拉丁方），"
+                "可将位置计数极差控制在 1 以内，减少机器热漂移风险",
+            }
+
+    # 超过 2 种治疗：检查 Williams 设计可行性
+    if n_treatment_arms >= 3:
+        # 计算实际区组数
+        n_blocks = len({
+            item.get("block") for item in plan if item.get("block") is not None
+        })
+
+        if n_treatment_arms % 2 == 0 and n_seeds >= n_treatment_arms:
+            # 偶数治疗：Williams 需要 n 个区组
+            if n_blocks >= n_treatment_arms:
+                return {
+                    "scheme": "williams",
+                    "rationale": f"{n_treatment_arms} 种治疗、{n_seeds} 种子、{n_blocks} 个区组："
+                    "Williams 设计可同时平衡位置与一阶 carryover 效应",
+                }
+            # 区组不足，回退到 counterbalanced
+            return {
+                "scheme": "counterbalanced",
+                "rationale": f"{n_treatment_arms} 种治疗、{n_seeds} 种子：Williams 设计需要至少 "
+                f"{n_treatment_arms} 个区组，但只有 {n_blocks} 个区组，"
+                "建议使用 counterbalanced 平衡位置",
+            }
+
+        if n_treatment_arms % 2 == 1 and n_seeds >= 2 * n_treatment_arms:
+            # 奇数治疗：Williams 需要 2n 个区组
+            if n_blocks >= 2 * n_treatment_arms:
+                return {
+                    "scheme": "williams",
+                    "rationale": f"{n_treatment_arms} 种治疗、{n_seeds} 种子、{n_blocks} 个区组："
+                    "Williams 设计（奇数需 2n 区组）可平衡位置与 carryover",
+                }
+            # 区组不足
+            return {
+                "scheme": "counterbalanced",
+                "rationale": f"{n_treatment_arms} 种治疗、{n_seeds} 种子：Williams 设计需要 2n={2*n_treatment_arms} "
+                f"个区组，但只有 {n_blocks} 个区组，建议使用 counterbalanced",
+            }
+
+    # 回退方案
+    return {
+        "scheme": "randomized",
+        "rationale": "默认使用 randomized 完整区组设计",
+    }
