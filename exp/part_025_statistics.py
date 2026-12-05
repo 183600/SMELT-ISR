@@ -490,12 +490,12 @@ def _t_critical(
 
     # Special case: df=1 (Cauchy distribution)
     # P(|T| > |t|) = 1 - (2/pi) * arctan(|t|), so critical = cot(pi*alpha/2)
-    if np.isclose(df_value, 1.0):
+    if df_value == 1.0:
         critical = 1.0 / math.tan(math.pi * alpha_value / 2.0)
         return critical
     # Special case: df=2
     # t = (1-alpha)*sqrt(max(2/(alpha*(2-alpha, 0.0))))
-    if np.isclose(df_value, 2.0):
+    if df_value == 2.0:
         critical = (1.0 - alpha_value) * math.sqrt(
             2.0 / (alpha_value * (2.0 - alpha_value))
         )
@@ -1738,7 +1738,7 @@ def _jzs_posterior_mixture(
             (0.5 * chi_df - 1.0) * np.log(max(y[positive_y], 1e-10))
             - 0.5 * y[positive_y]
         )
-    elif np.isclose(chi_df, 2.0):
+    elif chi_df == 2.0:
         log_density[positive_y] = -0.5 * y[positive_y]
         # y→0 时 χ²₂ 密度收敛到 1/2（形状参数恰为 1）。
         log_density[0] = math.log(max(0.5, 1e-10))
