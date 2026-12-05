@@ -1177,7 +1177,7 @@ def _t_power(
     u_values, weighted = _t_power_nodes(df_value)
     total = 0.0
     for u, weight in zip(u_values, weighted):
-        if np.isclose(weight, 0.0):
+        if weight == 0.0:
             continue
         shift = scale * u
         total += weight * (

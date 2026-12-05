@@ -120,7 +120,7 @@ def _sample_std(values: list[float]) -> float | None:
     except OverflowError:
         return None
     max_abs = max(abs(x - mean) for x in values)
-    if np.isclose(max_abs, 0.0):
+    if max_abs == 0.0:
         return 0.0
 
     result: float | None = None
