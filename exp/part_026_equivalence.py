@@ -566,7 +566,7 @@ def _paired_effect_size(
     se_value = _finite_float(test.get("se"))
     if se_value is None or se_value < 0.0:
         return {}
-    if np.isclose(se_value, 0.0):
+    if se_value == 0.0:
         if np.isclose(delta_value, 0.0):
             return {"cohens_dz": 0.0}
         return {}
