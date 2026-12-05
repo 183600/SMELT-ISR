@@ -1,8 +1,8 @@
 """SMELT-ISR 跨拆分文件复用的共享助手。
 
 本模块集中放置**被 ruff / mypy 静态检查**的共享助手：数值归一化、
-统计口径、多重性校正、JSON 序列化、内容指纹、原子写入，以及只读入口
-与训练/分析入口之间的命令行互斥策略。拆分文件
+统计口径、多重性校正、JSON 序列化、内容指纹、原子写入，以及
+只读入口与训练/分析入口之间的命令行互斥策略。拆分文件
 （``exp/part_*.py``）通过 ``from ._helpers import ...`` 复用它们，
 避免同一份统计/序列化/开关策略在几十个 part 里各写一遍。
 
@@ -19,8 +19,9 @@
   part 内的版本面向实验内部结构做严格校验并返回报告字典。修改前
   先确认调用点属于哪一侧。
 
-分区顺序与下方小节标题一一对应：数值归一化 → 统计口径 → 多重性校正
-→ JSON 序列化 → 因子键 → 指纹与原子写入 → 命令行互斥检查。
+分区顺序与下方小节标题一一对应：
+数值归一化 → 统计口径 → 多重性校正 → JSON 序列化 → 因子键 →
+指纹与原子写入 → 命令行互斥检查。
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -57,7 +58,11 @@ _HASH_CHUNK_BYTES = 1024 * 1024
 # ============================================================
 
 def _finite_float(value: object) -> float | None:
-    """转换为有限浮点数；无法转换、溢出或非有限时返回 None。"""
+    """Convert to a finite float; returns None if conversion fails or value is non-finite.
+
+    Handles booleans (explicitly returns None), integers, floats, and arbitrary
+    objects that can be coerced via float().  Overflow, NaN, Inf all produce None.
+    """
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -100,7 +105,13 @@ def _mean(values: list[float]) -> float | None:
 
 
 def _sample_std(values: list[float]) -> float | None:
-    """样本标准差（n-1 分母）；溢出或非有限返回 None。"""
+    """Sample standard deviation (n-1 denominator); returns None on overflow/non-finite.
+
+    Uses a scaling guard for max_abs outside normal range to avoid squaring to
+    overflow; the scaling is reversed after variance computation.  The two-arithmetic-
+    path structure (try variance → verify finite → suppress sqrt) is preserved
+    exactly as before.
+    """
     n = len(values)
     if n < _MIN_SAMPLES:
         return None
@@ -113,9 +124,8 @@ def _sample_std(values: list[float]) -> float | None:
         return 0.0
 
     result: float | None = None
-    # 偏差幅度跨越溢出/下溢阈值时按 max_abs 缩放，避免平方溢出；
-    # 缩放后再开方乘回。两个分支的算术路径保持独立，仅共享
-    # 「try 求方差 → 校验有限 → suppress 开方」的守卫结构。
+    # Magnitude outside normal range: scale to avoid square overflow;
+    # scale back after sqrt.  The try/finite/suppress guard structure is unchanged.
     scaled = max_abs > _OVERFLOW_THRESHOLD_HIGH or max_abs < _OVERFLOW_THRESHOLD_LOW
     scale = max_abs if scaled else None
     try:
@@ -133,19 +143,23 @@ def _sample_std(values: list[float]) -> float | None:
 
 
 def _safe_ratio(num: float, denom: float) -> float | None:
-    """安全除法：分母为 0 或任一为非有限时返回 None。"""
+    """Safe division: returns None if denominator is zero or either operand is non-finite.
+
+    This is the 'external data' version — permissive: any non-finite or zero
+    denominator yields None, and the caller is responsible for handling it.
+    """
     if not math.isfinite(num) or not math.isfinite(denom) or denom == 0:
         return None
     return num / denom
 
 
 def _safe_count(value: object) -> int:
-    """把来自旧/损坏记录的计数转成非负整数，坏值按 0。
+    """Convert a count from old/damaged records to a non-negative integer; bad values become 0.
 
-    bad_cases 记录是 metrics.jsonl 中的普通 JSON；手工编辑、旧版本
-    或崩溃留下的半条记录可能把计数字段写成 NaN/Infinity/字符串/列表。
-    报告必须跳过这些值而不是让整份 ``--compare`` 抛
-    ValueError/TypeError。
+    bad_cases records are plain JSON from metrics.jsonl; manual editing, old versions,
+    or crash-left-half-records may write count fields as NaN/Infinity/string/list.
+    Reports must skip these values rather than letting the whole ``--compare``
+    raise ValueError/TypeError.
     """
     number = _finite_float(value)
     if number is None or number < 0.0:
@@ -176,9 +190,11 @@ def _normalize_finite_number(number: float) -> tuple[str, object]:
 def _bootstrap_ci(
     values: list[float], replicates: int, alpha: float, stat_fn: Callable[[list[float]], float]
 ) -> tuple[float, float] | None:
-    """非参数 bootstrap 置信区间（百分位法）。
+    """Non-parametric bootstrap confidence interval (percentile method).
 
-    返回 (low, high)。输入应已是配对差分或单样本统计量序列。
+    Returns (low, high).  Input should already be a sequence of paired differences
+    or single-sample statistics.  A deterministic RNG seed (0) is used so results
+    are reproducible across processes.
     """
     n = len(values)
     if n < _MIN_SAMPLES or replicates <= 0:
@@ -197,9 +213,12 @@ def _bootstrap_ci(
 
 
 def _trapezoid_mean(x: list[float], y: list[float]) -> float | None:
-    """梯形积分求曲线下面积，再除以 x 跨度得到时均值。
+    """Trapezoidal integration: area under (x, y) curve divided by x-span for
+    a time-mean.
 
-    x, y 同长；x 严格单调递增；返回 None 表示无法计算。
+    x and y same length; x strictly monotonically increasing; returns None if
+    unable to compute.  The x[i+1] > x[i] guard preserves exact previous
+    behaviour — flat or reversed steps abort.
     """
     if len(x) < _MIN_SAMPLES or len(x) != len(y):
         return None
@@ -216,10 +235,11 @@ def _trapezoid_mean(x: list[float], y: list[float]) -> float | None:
 
 
 def _common_step_interpolate(runs, target_step):
-    """在共同步数 target_step 处对各运行的验证曲线做线性插值。
+    """Linear interpolation of each run's validation curve at the common step target_step.
 
-    runs: list of (steps, values)，steps 严格单调递增。
-    返回 list of (run_idx, interpolated_value)；超出范围或无法插值的运行被跳过。
+    runs: list of (steps, values), steps strictly monotonically increasing.
+    Returns list of (run_idx, interpolated_value); runs outside range or where
+    interpolation is not possible are skipped.
     """
     out = []
     for idx, (steps, values) in enumerate(runs):
@@ -257,10 +277,11 @@ def _mean_diff_t_tail(mean_diff: float, se: float, df: float) -> tuple[float, fl
 def _linear_effect_common_seeds(
     control: list[float], treatment: list[float]
 ) -> tuple[float, float, float, float] | None:
-    """配对种子的线性效应估计（均值差 + 标准误 + t 值 + p 值）。
+    """Paired-seed linear effect estimate (mean diff + SE + t + p).
 
-    control, treatment: 同长序列，对应同一随机种子的配对观测。
-    返回 (mean_diff, se, t_stat, p_two_sided)；若样本量不足返回 None。
+    control, treatment: same-length sequences, paired by the same random seed.
+    Returns (mean_diff, se, t_stat, p_two_sided); returns None if sample size
+    is insufficient.
     """
     n = len(control)
     if n < _MIN_SAMPLES or n != len(treatment):
@@ -275,10 +296,11 @@ def _linear_effect_common_seeds(
 def _linear_effect_no_common_seed(
     control: list[float], treatment: list[float]
 ) -> tuple[float, float, float, float] | None:
-    """非配对种子的线性效应估计（Welch t 检验）。
+    """Unpaired-seed linear effect estimate (Welch's t test).
 
-    control, treatment: 两个独立样本序列。
-    返回 (mean_diff, se, t_stat, p_two_sided)；若样本量不足返回 None。
+    control, treatment: two independent sample sequences.
+    Returns (mean_diff, se, t_stat, p_two_sided); returns None if sample size
+    is insufficient for either arm.
     """
     n1, n2 = len(control), len(treatment)
     if n1 < _MIN_SAMPLES or n2 < _MIN_SAMPLES:
@@ -342,9 +364,10 @@ def _tie_group_sizes(values: list[float]) -> list[int]:
 
 
 def _midranks(values: list[float]) -> list[float]:
-    """平均秩（处理 ties）。
+    """Average ranks (handling ties).
 
-    返回与 values 同长的秩序列（1-based）。
+    Returns a rank sequence with the same length as values (1-based).
+    Tied values receive the average of their positions.
     """
     pairs = sorted((v, i) for i, v in enumerate(values))
     ranks = [0.0] * len(values)
@@ -394,9 +417,11 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
 
 
 def _exact_sign_test(positive: int, negative: int) -> tuple[float, float]:
-    """精确符号检验（双侧）。
+    """Exact two-sided sign test.
 
-    返回 (p_value, resolution)。resolution = 1 / 2**n 表示最小可区分 p 值。
+    Returns (p_value, resolution).  resolution = 1 / 2**n is the minimum
+    distinguishable p-value at n = positive + negative trials; it indicates
+    the granularity of the p-value scale.
     """
     n = positive + negative
     if n == 0:
@@ -408,10 +433,11 @@ def _exact_sign_test(positive: int, negative: int) -> tuple[float, float]:
 
 
 def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
-    """Cliff's δ 效应量（非参数）。
+    """Cliff's delta effect size (non-parametric).
 
-    返回 (-1, 1) 之间的值；0 表示无差异，正值表示 y 倾向于大于 x。
-    非有限值会被过滤掉；若过滤后任一为空则返回 None。
+    Returns a value in (-1, 1); 0 indicates no difference, positive means y
+    tends to be larger than x.  Non-finite values are filtered out; if either
+    filtered sequence is empty the result is None.
     """
 
     def _filter_finite(seq):

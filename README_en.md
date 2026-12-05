@@ -790,7 +790,7 @@ runs/<exp_name>/
 
 The `docs/` directory contains two kinds of documents: **methodology
 guides** (how the current implementation is meant to be used) and
-**dated audit/improvement records** (process evidence, append-only).
+dated audit/improvement records (process evidence, append-only).
 
 Methodology guides:
 
@@ -803,8 +803,9 @@ Methodology guides:
 - [Paper reproduction protocol](docs/paper_reproduction.md) — grid cell presets,
   derivation rules and reproduction boundaries for arXiv:2609.01343v1.
 - [Architecture](docs/architecture/index.md) / [API reference](docs/api/index.md) /
-  [Reproducibility](docs/reproducibility/index.md) / [Experiment design](docs/experiment-design/index.md) —
-  module tours, function signatures and the three reproduction tiers.
+  [Reproducibility](docs/reproducibility/index.md) / [Experiment design]
+  (docs/experiment-design/index.md) — module tours, function signatures and
+  the three reproduction tiers.
 - [Environment determinism guide](docs/environment_determinism.md) — environment
   fingerprints, reproducible builds and FAQ.
 - [Config defaults reference](docs/config_defaults.md) — common `Config` field
@@ -815,7 +816,8 @@ Dated audit/improvement records (kept as process evidence):
 - [Methodology audit record](docs/methodology_audit.md) — 23 external-audit
   findings and their fixes.
 - [External verification record](docs/external_verification_2026-10-26.md) and the
-  remaining dated `*_improvements_*` / `*_enhancement_*` documents under `docs/`.
+  remaining dated `*_improvements_*` / `*_enhancement_*` documents under
+  `docs/`.
 
 Other:
 

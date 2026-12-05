@@ -1,6 +1,10 @@
-# 对比实验与消融的科研方法改进指南
+# Comparative ablation guide for SMELT-ISR
 
-本指南在现有 SMELT-ISR 基座上，围绕**受控变量对比**、**全因子消融**、**统计可靠性**与**计算量口径**四方面，明确可操作的改进点与默认检查清单，是 README 使用说明的方法学补充；README、`.github` CI 配置与各文档均保持原有位置不变。
+On the existing SMELT-ISR base, this guide clarifies four aspects of
+research best practice: controlled comparisons, full-factorial ablations,
+statistical reliability, and compute accounting. It supplements the README
+and does not change the `.github` CI configuration or the positions of
+other documents.
 
 ## 相关文档
 

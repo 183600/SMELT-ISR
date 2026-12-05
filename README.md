@@ -611,35 +611,35 @@ runs/<exp_name>/
 
 ## 📖 文档与示例
 
-`docs/` 下的文档按用途分为两类：**方法学指南**（描述当前实现的使用
-方式）与**审计/改进记录**（带日期的过程留痕，只增不改）。
+`docs/`下的文档分为两类：**方法学指南**（描述当前实现的使用方式）
+与**审计/改进记录**（带日期的过程留痕，只增不改）。
 
 方法学指南：
 
-- [实验确证协议](docs/experiment_protocol.md) —— 冻结 → 预注册 → 运行 →
-  统一解封 → 归档的完整流程。
-- [实验设计与准备](docs/design_preparation.md) —— 先验功效、随机化区组、
-  设计计划与试点校准。
-- [对比实验与消融指南](docs/comparative_ablation_guide.md) —— 受控变量
-  硬门、全因子消融完整性与单因素机制对照。
-- [论文复现口径](docs/paper_reproduction.md) —— arXiv:2609.01343v1 的
-  网格单元预设、推导规则与复现边界。
+- [实验确证协议](docs/experiment_protocol.md) — freeze → preregister → run →
+  unified test-unsealing → archive workflow.
+- [实验设计与准备](docs/design_preparation.md) — prior power, randomized blocks,
+  design plans and pilot calibration.
+- [对比实验与消融指南](docs/comparative_ablation_guide.md) — controlled hard gates,
+  full-factorial coverage and single-factor mechanism controls.
+- [论文复现口径](docs/paper_reproduction.md) — arXiv:2609.01343v1 grid cell presets,
+  derivation rules and reproduction boundaries.
 - [架构文档](docs/architecture/index.md) / [API 参考](docs/api/index.md) /
-  [复现性](docs/reproducibility/index.md) / [实验设计](docs/experiment-design/index.md) ——
-  模块导览、函数签名与复现三层级的速查。
-- [环境确定性指南](docs/environment_determinism.md) —— 环境指纹、
-  可重现构建与常见问题。
-- [配置默认值参考](docs/config_defaults.md) —— `Config` 常用字段默认值
-  与变更政策。
+  [复现性](docs/reproducibility/index.md) / [实验设计](docs/experiment-design/index.md) —
+  module tours, function signatures and the three reproduction tiers.
+- [环境确定性指南](docs/environment_determinism.md) — environment fingerprints,
+  reproducible builds and FAQ.
+- [配置默认值参考](docs/config_defaults.md) — common `Config` field defaults
+  and the change policy.
 
 审计/改进记录（按时间归档，作为过程证据保留）：
 
-- [方法学审计记录](docs/methodology_audit.md) —— 外部审计 23 项问题及修正。
-- [外部验证记录](docs/external_verification_2026-10-26.md) 及 `docs/` 下
-  其余带日期的 `*_improvements_*` / `*_enhancement_*` 文档。
+- [方法学审计记录](docs/methodology_audit.md) — 23 external-audit findings and fixes.
+- [外部验证记录](docs/external_verification_2026-10-26.md) and the remaining
+  dated `*_improvements_*` / `*_enhancement_*` documents under `docs/`.
 
 其他：
 
-- 消融示例脚本见 `examples/rq1_comparative_ablation.sh`。
-- 预注册 JSON 模板见 `preregistration.example.json`。
-- 算力申请材料见 `算力申请.md`。
+- 消融示例脚本见 `examples/rq1_comparative_ablation.sh`.
+- 预注册 JSON 模板见 `preregistration.example.json`.
+- 算力申请材料见 `算力申请.md`.

@@ -13,25 +13,23 @@
 
 ## 1. 冻结
 
-1. 在仓库根目录创建 `EXPERIMENT_FREEZE`（或把仓库变量
-   `EXPERIMENT_FREEZE` 设为 `true`）。持续集成循环会跳过 agent
-   阶段，不再修改代码或产生新提交。
+1. 在仓库根目录创建 `EXPERIMENT_FREEZE`（或把仓库变量 `EXPERIMENT_FREEZE` 设为 `true`）。持续集成循环会跳过 agent 阶段，不再修改代码或产生新提交。
+
 2. 记录冻结信息：
 
    ```bash
    git rev-parse HEAD
-   sha256sum experiment.py        # 入口脚本指纹（frozen_script_sha256）
+   sha256sum experiment.py           # 入口脚本指纹（frozen_script_sha256）
    python experiment.py --print-source-fingerprint \
-     > source_tree_fingerprint.json  # 完整源码树指纹（含 exp/、selfcheck/）
-   git archive --format=tar HEAD | sha256sum  # 完整源码包指纹
-   git status --porcelain         # 必须为空
+     > source_tree_fingerprint.json     # 完整源码树指纹（含 exp/、selfcheck/）
+   git archive --format=tar HEAD | sha256sum   # 完整源码包指纹
+   git status --porcelain               # 必须为空
    ```
 
    `source_tree_fingerprint.json` 里的 `sha256` 就是
-   `frozen_source_tree_sha256`；它只由相对路径、字节数与
-   文件 SHA-256 决定，不依赖仓库目录名、mtime 或 git，因此
-   同一份源码换目录/解压到别的主机后指纹不变。预注册前把
-   该文件与源码包、数据清单一起归档。
+   `frozen_source_tree_sha256`；它只由相对路径、字节数与文件 SHA-256 决定，
+   不依赖仓库目录名、mtime 或 git，因此同一份源码换目录/解压到别的主机后
+   指纹不变。预注册前把该文件与源码包、数据清单一起归档。
 
 3. 把 `git archive HEAD`、`requirements-ci.txt`、数据清单（SHA-256、
    切分边界、`split_sha256`）与预注册文件放到同一个只读目录；

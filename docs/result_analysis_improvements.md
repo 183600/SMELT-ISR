@@ -1,6 +1,10 @@
-# 结果分析角度的科研方法改进建议
+# Research methodology improvements for result analysis
 
-本文件基于当前代码与 `methodology_audit.md` 的审计结果，从**结果分析**与**可复现性/工程规范**两个维度提出可进一步强化的科研方法点。所有建议均不涉及 `.github` 文件与 `README*.md`（中英文版均不可删除或移动）。
+Based on the current code and the audit results in `methodology_audit.md`, this file
+proposes further enhancements to result analysis and reproducibility/engineering
+practices from two dimensions: result analysis and engineering robustness. All
+suggestions do not involve `.github` files or `README*.md` (neither Chinese nor
+English versions may be deleted or moved).
 
 ## 相关文档
 

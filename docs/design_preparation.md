@@ -57,7 +57,7 @@ python experiment.py \
 它能检出预注册的最小效应。`power` 块把预期噪声也写死：
 
 ```json
-"power": {
+{
   "expected_seed_sd_relative": 0.02,
   "target_power": 0.8,
   "alpha": 0.05,
@@ -78,6 +78,11 @@ python experiment.py \
 | 字段 | 必填 | 含义 |
 |---|---|---|
 | `expected_seed_sd_relative` | 是 | 预期**两格配对差值**的种子间标准差，相对对照臂均值（0.02 = 2%）；若只有单配置跨种子的标准差 σ_cell，配对差值通常不超过 √2·σ_cell，应乘 √2 或直接用配对差值估计，否则会低估所需种子 |
+| `target_power` | 是 | 目标功效水平，默认 0.80（80%） |
+| `alpha` | 是 | 显著性水平，默认 0.05； Holm 校正后的家族内 α 为 α/m |
+| `planned_comparisons` | 是 | 计划进行的对比数量，用于 Holm 校正的家族规模 m |
+| `expected_attrition_rate` | 否 | 预期的运行脱落率，取值范围 [0,1)。按 `ceil(required_seeds/(1-r))` 折算启动种子数，`floor(planned_seeds×(1-r))` 给出可用种子数。未声明时默认 0，意味着不预期脱落 |
+| `underpowered_acknowledged` | 否 | 是否承认计划可能功效不足；若为 true，开跑时不因种子不足而拒绝，而是在报告中标记 |
 | `target_power` | 是 | 目标功效，惯例 0.8 |
 | `alpha` | 是 | 未校正的家族错误率，惯例 0.05 |
 | `planned_comparisons` | 否 | 检验家族规模，默认等于 `comparisons` 数量；**不得小于**它（低报会高估功效） |
