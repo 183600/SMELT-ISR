@@ -307,9 +307,12 @@ class _SwiGLUDown(torch.autograd.Function):
             compute_weight = compute_weight.to(grad_out.dtype)
 
         if down_weight.dim() == 3:
-            # Matches bmm(hidden, W^T) backward order: grad_hidden from
-            # grad_out @ W; grad_W from hidden^T @ grad_out transposed view.
-            grad_hidden = torch.bmm(grad_out, compute_weight)
+            # Matches bmm(hidden, down_weight) backward order:
+            # hidden: [E, rows, H], down_weight: [E, H, D]
+            # grad_out: [E, rows, D]
+            # grad_hidden = grad_out @ down_weight^T = bmm(grad_out, down_weight.T)
+            # grad_down_weight = hidden^T @ grad_out
+            grad_hidden = torch.bmm(grad_out, compute_weight.swapaxes(-1, -2))
             grad_gate_up, hidden = _swiglu_backward(
                 grad_hidden,
                 gate_up,

@@ -438,7 +438,7 @@ class SparseMoE(nn.Module):
 
         gate_up = torch.bmm(
             inputs,
-            gate_up_weight,
+            gate_up_weight.swapaxes(-1, -2),
         )
 
         down_weight = self._cached_weight_stack(
@@ -448,14 +448,14 @@ class SparseMoE(nn.Module):
 
         if gate_up.requires_grad:
             # SwiGLU 与下投影的组合节点。
-            return _SwiGLUDown.apply(gate_up, down_weight)
+            return _SwiGLUDown.apply(gate_up, down_weight.swapaxes(-1, -2))
 
         gate, up = gate_up.chunk(2, dim=-1)
         hidden = F.silu(gate, inplace=True).mul_(up)
 
         return torch.bmm(
             hidden,
-            down_weight,
+            down_weight.swapaxes(-1, -2),
         )
 
     def dispatch(
