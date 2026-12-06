@@ -180,6 +180,8 @@ def _MAIN_part_001():
     parser.add_argument('--design-readiness', action='store_true', help='不训练：只读聚合设计就绪度预检（hypothesis/preregistration/data/statistical_design/compute_budget/pilot_calibration/source_and_environment 七道门），每道门复用训练入口的同一批检查函数，给出 pass/warn/fail 与建议动作；fail 表示按当前参数启动会被既有硬门拒绝，以非零状态码退出。设计计划写入临时目录核对，不在运行目录留下文件')
     parser.add_argument('--readiness-report', type=str, default=None, metavar='FILE', help='配合 --design-readiness：把完整就绪度报告写入指定 JSON 文件（默认只打印），可作为「开跑前已就绪」的证据随设计材料归档')
     parser.add_argument('--design-pilot-runs', nargs='+', default=None, metavar='RUN', help='试点/先前运行目录（必须包含失败目录）：从相同 seed 的配对差值估计实际种子间 sd，并按处理单元估计脱落率，与预注册 power 的 expected_seed_sd_relative / expected_attrition_rate 对照。观测值更大时设计计划按观测值强制重算功效并写入 pilot_evidence；仍不足则在第一个子进程前拒绝。需配合 --preregistration 与 --seeds/--plan-design')
+    parser.add_argument('--design-simulate', type=int, default=0, metavar='N', help='设计阶段蒙特卡洛验证的模拟次数（0=关闭，默认）：以预注册 power 的声明先验（配对差值 sd、最小效应、脱落率）模拟完整 Holm step-down 决策与随机脱落（Binomial），估计经验功效、零假设 FWER 与经验 MDE，写入 design_plan.json 的 design_simulation 块并被 plan_id 冻结。经验功效明显低于解析值或 FWER 超出 alpha 时在计划里写警告，供冻结前调查；解析 adequate 仍是启动判定口径。需配合 --preregistration 的 power 块')
+    parser.add_argument('--design-simulation-seed', type=int, default=0, metavar='SEED', help='配合 --design-simulate：模拟的 RNG 种子（默认 0）。同一设计必须用同一种子才能复现模拟结果；换种子 = 换设计计划指纹')
     parser.add_argument('--design-history-append', type=str, default=None, metavar='FILE', help='不训练：向设计沿革账本（只追加 JSONL，SHA-256 哈希链）追加一条设计事件记录，需配合 --design-history-event。把「试点校准 → 设计修订 → 新预注册」的血缘变成机器可核对的链条，替代人工共同归档；每次追加前先核对已有链条，断链即拒绝追加')
     parser.add_argument('--design-history-event', type=str, default=None, choices=_DESIGN_HISTORY_EVENTS, metavar='EVENT', help='配合 --design-history-append：设计事件类型（plan_frozen=设计计划冻结 / pilot_evidence=试点证据归档 / preregistration_frozen=预注册冻结 / design_revised=试点后修订（note 必须写明原因） / analysis_locked=分析口径锁定 / note=备注）；被引用文件的 SHA-256 写进记录，之后被原地改写会在核对时暴露')
     parser.add_argument('--design-history-note', type=str, default=None, metavar='TEXT', help='配合 --design-history-append：本次事件的说明（如修订原因、依据的证据）')
@@ -528,6 +530,26 @@ def _MAIN_part_001():
         missing_pilot = [path for path in args.design_pilot_runs if not _path_is_dir(path)]
         if missing_pilot:
             parser.error('--design-pilot-runs 的试点运行目录不存在: ' + ', '.join(missing_pilot))
+    if args.design_simulate:
+        simulate_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--design-readiness', bool(args.design_readiness))) if active]
+        if simulate_conflicts:
+            parser.error('--design-simulate 只用于训练/设计计划入口的设计验证，不能与以下只读/评估/恢复入口同时使用: ' + ', '.join(simulate_conflicts))
+        if args.design_simulate < 0:
+            parser.error('--design-simulate 不能为负；0 表示关闭设计模拟')
+        if args.design_simulate < 100:
+            parser.error('--design-simulate 至少需要 100 次模拟才能给出可判读的功效估计（更小规模的 MC 误差无法区分设计好坏）')
+        if args.design_simulate > 200000:
+            parser.error('--design-simulate 最多 200000 次模拟：更大的规模只增加运行时间，解析功效公式在此精度下已足够')
+        prereg_power_simulate = None
+        if isinstance(getattr(args, 'preregistration_record', None), dict):
+            prereg_power_simulate = args.preregistration_record.get('power')
+        elif args.design_readiness and args.preregistration is not None:
+            try:
+                prereg_power_simulate = load_preregistration(args.preregistration)[0].get('power')
+            except ValueError:
+                prereg_power_simulate = None
+        if not isinstance(prereg_power_simulate, dict):
+            parser.error('--design-simulate 需要预注册 power 块：模拟以声明的 expected_seed_sd_relative / min_effect / expected_attrition_rate 为输入，没有先验声明就没有可模拟的设计')
     if args.readiness_report is not None and not args.design_readiness:
         parser.error('--readiness-report 只能配合 --design-readiness 使用：它保存的是只读就绪度报告，不参与训练')
     if args.design_readiness:

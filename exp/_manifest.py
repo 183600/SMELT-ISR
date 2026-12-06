@@ -78,6 +78,7 @@ CORE_PARTS = [
     'part_069_research_ledgers.py',
     'part_070_data_mixture.py',
     'part_071_train_scaling.py',
+    'part_072_design_simulation.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',

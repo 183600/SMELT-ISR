@@ -410,6 +410,47 @@ def write_design_plan(
             }
         if pilot_size_plan is not None:
             pilot_size_plan = _json_safe(pilot_size_plan)
+    # 设计阶段蒙特卡洛验证（--design-simulate N，默认 0 关闭）：
+    # 用声明先验模拟完整 Holm 决策流程与随机脱落，交叉验证
+    # 解析功效口径。解析 adequate 仍是启动判定口径；模拟不
+    # 一致时只在计划与摘要里写警告，供冻结前调查。模拟块随
+    # core 落盘并被 plan_id 覆盖：改模拟次数/种子即改设计。
+    design_simulation: Optional[Dict[str, object]] = None
+    if power is not None:
+        simulate_requested = getattr(args, "design_simulate", None)
+        if isinstance(simulate_requested, bool) or simulate_requested is None:
+            simulate_requested = 0
+        try:
+            simulate_runs = int(simulate_requested)
+        except (TypeError, ValueError, OverflowError):
+            simulate_runs = 0
+        if simulate_runs > 0:
+            simulation_seed = getattr(args, "design_simulation_seed", 0)
+            if isinstance(simulation_seed, bool) or simulation_seed is None:
+                simulation_seed = 0
+            try:
+                simulation_seed = int(simulation_seed)
+            except (TypeError, ValueError, OverflowError):
+                simulation_seed = 0
+            try:
+                design_simulation = run_design_simulation(
+                    power,
+                    power.get("min_effect_relative"),
+                    power.get("planned_seeds"),
+                    int(planned_comparisons),
+                    contrast_types=list(planned_contrasts),
+                    n_simulations=simulate_runs,
+                    rng_seed=simulation_seed,
+                )
+            except (KeyError, TypeError, ValueError, OverflowError) as error:
+                # 模拟失败不能让整个设计计划不可用；如实记录原因。
+                design_simulation = {
+                    "schema": "smelt-isr/design-simulation/v1",
+                    "available": False,
+                    "error": str(error),
+                }
+            if design_simulation is not None:
+                design_simulation = _json_safe(design_simulation)
     seeds = [
         int(seed)
         for seed in (getattr(args, "seeds", None) or [])
@@ -603,6 +644,12 @@ def write_design_plan(
         # 同上：只有 power 块存在（声明了先验 sd）时才写入
         # 试点规模规划，避免旧计划重新生成时指纹漂移。
         core["pilot_size_plan"] = pilot_size_plan
+    if design_simulation is not None:
+        # 只有显式 --design-simulate > 0 时才写入该键：旧计划
+        # 的 plan_id 不含此字段，重新生成时不能因「多了一个
+        # 块」被误判成另一份设计。模拟次数/种子进入 plan_id：
+        # 冻结后改模拟口径 = 改设计，必须换新计划。
+        core["design_simulation"] = design_simulation
     plan_id = _design_plan_id(core)
     payload = dict(core)
     payload["plan_id"] = plan_id
@@ -662,6 +709,7 @@ def write_design_plan(
         "power": power,
         "pilot_evidence": pilot_evidence,
         "pilot_size_plan": pilot_size_plan,
+        "design_simulation": design_simulation,
         "stopping_rules": stopping_rules_echo,
         "meta_analysis": (
             dict(meta_analysis_echo)

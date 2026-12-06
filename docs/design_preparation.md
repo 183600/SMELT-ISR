@@ -352,6 +352,73 @@ python experiment.py \
 - 已有试点证据时设计计划不重复生成该块：不确定性已由
   `pilot_evidence` 的实测 UCB 敏感性表披露。
 
+### 2.5 用蒙特卡洛模拟交叉验证解析功效
+
+解析功效公式（第 2 节）做了两类保守近似：可用种子数按
+`floor(planned × (1 − attrition))` 折算（把随机脱落当成确定性
+损失），多重校正只用 Holm/Bonferroni 的首步阈值 `alpha/m`
+（不模拟 step-down 的完整通过规则）。公式本身也可能有实现
+错误，而解析值永远不会与自己交叉验证。`--design-simulate N`
+在冻结设计前用同一套声明先验模拟 N 次伪实验，回答三个
+解析公式回答不了的问题：
+
+- **零假设 FWER 是否真的被控制**：全部家族成员真实效应为零
+  时，Holm step-down 家族层面至少一项显著的比例（经验 FWER）
+  应 ≤ alpha。超出 `alpha + 3σ`（σ 为 MC 标准误）说明设计与
+  实际分析流程的多重校正口径不一致，冻结前必须先调查；
+- **经验功效与解析功效是否一致**：只有目标对比达到最小效应
+  （最保守场景）时的经验拒绝率，与解析
+  `achieved_power_at_min_effect` 对比。经验值明显**更低**
+  （超过 0.05）说明解析口径或先验声明高估了设计；明显更高
+  则是随机脱落与 step-down 带来的轻微乐观——解析值仍是
+  启动判定口径，不能按模拟值缩水种子数；
+- **经验 MDE 是多大**：二分搜索「单效应场景下经验功效达到
+  `target_power` 的最小效应」，直接回答「这个设计实际能检出
+  多小」。
+
+```bash
+python experiment.py \
+  --data corpus.txt --out runs/confirm-design \
+  --preregistration preregistration.json \
+  --seeds 42 43 44 45 46 47 48 \
+  --suite-modes smelt local_base local_base_k2 A B B_early \
+  --design-simulate 2000 --design-simulation-seed 13 \
+  --plan-design
+```
+
+模拟模型与解析公式同口径：配对差值 ~ Normal(效应,
+sd_contrast²) 时，配对 t 统计量精确服从非中心 t（df = 可用
+配对数 − 1），因此直接抽样非中心 t 而不是逐对抽样；脱落按
+Binomial(planned, 1 − attrition) 建模且**全家共享同一次抽样**
+（一次真实运行失败会同时从所有对比中扣掉该种子——这个
+相关性正是解析 floor 口径丢掉的部分）。每个对比类型按自己的
+方差乘数（`interaction` 2×、`main` 0.5×）独立模拟。
+
+输出写入 `design_plan.json` 的 `design_simulation` 块
+（schema `smelt-isr/design-simulation/v1`），逐对比类型报告
+`null_fwer_empirical`、`power_single_effect_empirical`、
+`power_all_effects_empirical`（全部成员都达到最小效应的乐观
+上界）、`power_delta_vs_analytic`、`empirical_mde_relative` 与
+`consistent`；`simulation_consistent=false` 时摘要打印
+`[design][simulate][warn]`。块随 `plan_id` 冻结：改模拟次数
+或种子 = 换一份设计，必须用新的 `--out` 重新生成。
+
+口径与限制：
+
+- 模拟一致性**不是启动门槛**：`adequate` 仍由解析功效与
+  `design_power_gate_error` 判定，模拟只提供交叉验证证据；
+- 模拟在声明的正态配对差值模型下执行，不覆盖非正态结果
+  分布、跨运行共享漂移与试点 sd 估计误差——这些仍由分析
+  阶段诊断（偏度/峰度、Wilcoxon、顺序漂移）与第 2.3 节的
+  试点校准负责；
+- `N` 的合法区间是 [100, 200000]：更小估计不出可判读的功效，
+  更大只增加运行时间（2000 次的 MC 误差约 ±0.02，已足够
+  0.05 容差的一致性判定）；种子数按解析公式同样的 1_000_000
+  封顶折算；
+- 换 `--design-simulation-seed` 只改变 MC 噪声，不改变设计；
+  同一份设计必须用同一种子复现模拟结果，看到结果后换种子
+  重跑并挑更好看的一次，与挑种子重跑同属选择性报告。
+
 ## 3. 运行顺序：随机化/平衡完整区组
 
 旧行为（`grouped`）按模式分组：
@@ -512,8 +579,10 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
 2. 用 `--plan-design` 检查运行清单、随机化/平衡顺序、位置与
    一阶 carryover 平衡（担心残留效应时选 `williams` 并确认
    区组数是设计行数的整数倍）、对比类型功效（`binding_contrast`
-   通常是交互）、`pilot_evidence` 与 token 预算；调整种子数或
-   最小效应后再冻结；
+   通常是交互）、`pilot_evidence` 与 token 预算；加
+   `--design-simulate 2000` 用蒙特卡洛交叉验证解析功效
+   （经验 FWER ≤ alpha、经验功效不低于解析值、经验 MDE
+   与预注册最小效应同量级）；调整种子数或最小效应后再冻结；
 3. 把 `design_plan.json`、预注册文件、`git archive` 与数据清单
    放入同一只读目录；
 4. 正式运行时使用同一 `--run-order-seed`；子进程核对计划；
@@ -623,7 +692,7 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
 
 1. **预注册前试点校准**：在提交预注册前，务必使用 `--design-pilot-runs` 结合至少 3 个共同种子的已完成运行目录，观测配对差值的样本标准差与脱落率，并让工具按单向上调规则自动更新 `power.expected_seed_sd_relative` 与 `power.expected_attrition_rate`。若观测值显著高于声明值，须在冻结前显式决定是调大样本、调大等价界仍在合理范围内，还是记 `underpowered_acknowledged` 与 `justification`。
 
-2. **功效敏感性报告**：每次 `--plan-design` 运行后，自动生成 `power_sensitivity` 表，展示 `expected_seed_sd_relative` 乘以 0.5/0.75/1.0/1.25/1.5/2.0 对所需启动种子数的影响。在报告中明确列出「若真实 sd 偏小 25%，所需种子将减少约 X%，风险提示：可能低估方差」。将该表随预注册文件一并归档。
+2. **功效敏感性报告**：每次 `--plan-design` 运行后，自动生成 `power_sensitivity` 表，展示 `expected_seed_sd_relative` 乘以 0.5/0.75/1.0/1.25/1.5/2.0 对所需启动种子数的影响。在报告中明确列出「若真实 sd 偏小 25%，所需种子将减少约 X%，风险提示：可能低估方差」。将该表随预注册文件一并归档。确证设计建议同时加 `--design-simulate 2000`：解析功效的 floor 脱落与首步校正近似、以及公式实现本身，都由模拟交叉验证；`design_simulation` 块与 `power_sensitivity` 一起随设计计划归档。
 
 3. **区组平衡选型指南**：
    - 若种子数 ≥ 6 且两个处理，默认 `randomized` 即可，但在机器热漂移风险高的集群上倾向使用 `counterbalanced`（循环拉丁方）以将位置计数极差控制在 1 以内。

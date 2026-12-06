@@ -1304,6 +1304,9 @@ def print_design_summary(design: Dict[str, object]) -> None:
             "增加种子/臂必须作为新研究阶段重新预注册，"
             "不能在同一份预注册下扩展"
         )
+    print_design_simulation_summary(
+        design.get("design_simulation")
+    )
     print(
         f"[design] 设计计划已写入 {design['path']}"
         "（子进程开跑前会重新核对指纹与自己的分配）"

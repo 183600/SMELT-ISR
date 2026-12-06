@@ -87,6 +87,7 @@
 | P2 | 预注册 Schema 机器校验 | `validate_preregistration()` 违规阻断 `--compare` | 已完成（覆盖审计口径：偏离 → blocking → 结论强度降为 exploratory） |
 | P2 | 帕累托前沿分析 | `pareto_frontier_analysis()` 输出 HV/R2 与 CSV | 已完成 |
 | P2 | 序贯检验 α 花费校正 | `--sequential-testing` 给出 union bound 标定边界与机器可读裁决 | 已完成（2026-12-02） |
+| P2 | 设计阶段蒙特卡洛验证 | `--design-simulate N` 模拟完整 Holm 决策与随机脱落，`design_simulation` 块随 plan_id 冻结；经验 FWER/功效/经验 MDE 交叉验证解析功效 | 已完成（2026-12-06，见 design_preparation.md §2.5） |
 | P2 | 负对照与置换零分布 | `--negative-controls` 给出全局零分布 p 与逐对比参数/置换一致性 | 已完成（2026-12-02） |
 | P2 | 零结果显性登记 | `[null-result]` 小节 + `null_results_registry.jsonl` + Markdown 表 | 已完成（2026-12-02） |
 
