@@ -1,3 +1,7 @@
+import hashlib
+import json
+import math
+
 # 文档级加权采样（2026-12-03 批次）。
 #
 # 此前的训练窗口采样在整个训练 split 上均匀采样字节窗口：

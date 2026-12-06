@@ -832,6 +832,9 @@ def _ar1_adjusted_mean_test(
     低于阈值时不调整。n_eff<3 时不给 p 值（有效证据不足），
     避免用 1 个有效窗口伪造显著性。
     """
+    from .part_025_statistics import _MIN_SEEDS_FOR_STATS
+    from .part_023_factorial_helpers import _finite_values, _mean
+
     n = len(values)
     if n < _MIN_SEEDS_FOR_STATS:
         return {

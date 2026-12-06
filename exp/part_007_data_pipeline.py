@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 
+from .part_006_dataset import _expected_window_pairs
+
 
 
 def probe_data_pipeline(

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from ._helpers import _plan_fingerprint, _sha256_text
+from .part_019_diagnostics import _as_dict
+from .part_043_order_sweep import _pilot_calibration_setting
 
 
 
