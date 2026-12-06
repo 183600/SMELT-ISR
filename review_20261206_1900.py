@@ -2,17 +2,18 @@
 """Comprehensive code review for SMELT-ISR (2026-12-06 19:00)."""
 
 import ast
-import os
-import re
+from datetime import datetime, timezone
 import json
-from datetime import datetime
 from pathlib import Path
+import re
 
 REPO_ROOT = Path(__file__).parent
 CORE_PKG = REPO_ROOT / "exp"
 REPORT_PATH = REPO_ROOT / "reviews" / "CODE_REVIEW_2026-12-06_1900.md"
 
-findings = []
+_MIN_ASSERT_TUPLE_ELTS = 2
+
+findings: list[dict[str, object]] = []
 
 
 class BugFinder(ast.NodeVisitor):
@@ -33,20 +34,22 @@ class BugFinder(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node):
         self.func_stack.append(node.name)
-        for default in node.args.defaults + node.args.kw_defaults:
-            if isinstance(default, (ast.List, ast.Dict, ast.Set)):
-                findings.append({
-                    "file": str(self.filepath.relative_to(REPO_ROOT)),
-                    "line": default.lineno,
-                    "severity": "warning",
-                    "category": "mutable-default",
-                    "message": f"Mutable default argument in '{node.name}'. Use None and create inside function."
-                })
+        findings.extend([
+            {
+                "file": str(self.filepath.relative_to(REPO_ROOT)),
+                "line": default.lineno,
+                "severity": "warning",
+                "category": "mutable-default",
+                "message": f"Mutable default argument in '{node.name}'. Use None and create inside function."
+            }
+            for default in node.args.defaults + node.args.kw_defaults
+            if isinstance(default, (ast.List, ast.Dict, ast.Set))
+        ])
         self.generic_visit(node)
         self.func_stack.pop()
 
     def visit_Compare(self, node):
-        for op, comparator in zip(node.ops, node.comparators):
+        for op, comparator in zip(node.ops, node.comparators, strict=False):
             if isinstance(op, (ast.Eq, ast.NotEq)) and isinstance(comparator, ast.Constant) and comparator.value is None:
                 findings.append({
                     "file": str(self.filepath.relative_to(REPO_ROOT)),
@@ -58,7 +61,7 @@ class BugFinder(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Assert(self, node):
-        if isinstance(node.test, ast.Tuple) and len(node.test.elts) >= 2:
+        if isinstance(node.test, ast.Tuple) and len(node.test.elts) >= _MIN_ASSERT_TUPLE_ELTS:
             findings.append({
                 "file": str(self.filepath.relative_to(REPO_ROOT)),
                 "line": node.lineno,
@@ -120,26 +123,25 @@ def check_text_patterns(filepath, source):
             })
 
         # Check for MoE-specific issues
-        if 'top_k' in stripped or 'topk' in stripped:
-            if 'sorted' not in stripped and 'sort' not in stripped:
-                findings.append({
-                    "file": str(filepath.relative_to(REPO_ROOT)),
-                    "line": i,
-                    "severity": "info",
+        if ('top_k' in stripped or 'topk' in stripped) and 'sorted' not in stripped and 'sort' not in stripped:
+            findings.append({
+                "file": str(filepath.relative_to(REPO_ROOT)),
+                "line": i,
+                "severity": "info",
                     "category": "moe-topk-sort",
                     "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
                 })
 
         # Check for residual scaling issues
-        if 'residual' in stripped.lower() and 'scale' in stripped.lower():
-            if '1/' in stripped or '1.0/' in stripped:
-                findings.append({
-                    "file": str(filepath.relative_to(REPO_ROOT)),
-                    "line": i,
-                    "severity": "info",
-                    "category": "residual-scaling",
-                    "message": "Residual scaling detected. Verify scaling factor matches the paper's protocol."
-                })
+        if ('residual' in stripped.lower() and 'scale' in stripped.lower()
+                and ('1/' in stripped or '1.0/' in stripped)):
+            findings.append({
+                "file": str(filepath.relative_to(REPO_ROOT)),
+                "line": i,
+                "severity": "info",
+                "category": "residual-scaling",
+                "message": "Residual scaling detected. Verify scaling factor matches the paper's protocol."
+            })
 
 
 def check_methodology(filepath, source):
@@ -148,58 +150,59 @@ def check_methodology(filepath, source):
     # MoE routing correctness
     if 'rout' in filepath.stem.lower() or 'routing' in content_lower:
         # Check for load balancing
-        if 'balance' not in content_lower and 'load' not in content_lower:
-            if 'gate' in content_lower or 'dispatch' in content_lower:
-                findings.append({
-                    "file": str(filepath.relative_to(REPO_ROOT)),
-                    "line": 0,
-                    "severity": "warning",
-                    "category": "moe-load-balance",
-                    "message": "Routing without load balancing check. MoE may suffer from expert collapse."
-                })
-
-        # Check for auxiliary loss
-        if 'aux' not in content_lower and 'load_balanc' not in content_lower:
-            if 'gate' in content_lower and 'loss' not in content_lower:
-                findings.append({
-                    "file": str(filepath.relative_to(REPO_ROOT)),
-                    "line": 0,
-                    "severity": "info",
-                    "category": "moe-aux-loss",
-                    "message": "No auxiliary load-balancing loss detected. Consider adding for training stability."
-                })
-
-    # Check for proper second-round routing (ISR specific)
-    if 'isr' in filepath.stem.lower() or 'second_round' in content_lower or 'delayed' in content_lower:
-        if 'merge' not in content_lower and 'combine' not in content_lower:
+        if ('balance' not in content_lower and 'load' not in content_lower
+                and ('gate' in content_lower or 'dispatch' in content_lower)):
             findings.append({
                 "file": str(filepath.relative_to(REPO_ROOT)),
                 "line": 0,
                 "severity": "warning",
-                "category": "isr-merge-check",
-                "message": "ISR/delayed routing without explicit merge step. Verify second-round outputs are properly combined."
+                "category": "moe-load-balance",
+                "message": "Routing without load balancing check. MoE may suffer from expert collapse."
             })
 
+        # Check for auxiliary loss
+        if ('aux' not in content_lower and 'load_balanc' not in content_lower
+                and 'gate' in content_lower and 'loss' not in content_lower):
+            findings.append({
+                "file": str(filepath.relative_to(REPO_ROOT)),
+                "line": 0,
+                "severity": "info",
+                "category": "moe-aux-loss",
+                "message": "No auxiliary load-balancing loss detected. Consider adding for training stability."
+            })
+
+    # Check for proper second-round routing (ISR specific)
+    if (('isr' in filepath.stem.lower() or 'second_round' in content_lower
+            or 'delayed' in content_lower)
+            and 'merge' not in content_lower and 'combine' not in content_lower):
+        findings.append({
+            "file": str(filepath.relative_to(REPO_ROOT)),
+            "line": 0,
+            "severity": "warning",
+            "category": "isr-merge-check",
+            "message": "ISR/delayed routing without explicit merge step. Verify second-round outputs are properly combined."
+        })
+
     # Data pipeline checks
-    if 'data' in filepath.stem.lower():
-        if 'decontamin' not in content_lower and 'leak' not in content_lower:
-            if 'train' in content_lower and 'test' in content_lower:
-                findings.append({
-                    "file": str(filepath.relative_to(REPO_ROOT)),
-                    "line": 0,
-                    "severity": "info",
-                    "category": "data-decontamination",
-                    "message": "Train/test data pipeline without explicit decontamination check."
-                })
+    if ('data' in filepath.stem.lower()
+            and 'decontamin' not in content_lower and 'leak' not in content_lower
+            and 'train' in content_lower and 'test' in content_lower):
+        findings.append({
+            "file": str(filepath.relative_to(REPO_ROOT)),
+            "line": 0,
+            "severity": "info",
+            "category": "data-decontamination",
+            "message": "Train/test data pipeline without explicit decontamination check."
+        })
 
     # Check for proper loop iteration (SMELT loops middle layers twice)
-    if 'loop' in content_lower or 'repeat' in content_lower:
-        if 'weight_sharing' not in content_lower and 'shared' not in content_lower:
-            if 'layer' in content_lower:
-                findings.append({
-                    "file": str(filepath.relative_to(REPO_ROOT)),
-                    "line": 0,
-                    "severity": "info",
+    if (('loop' in content_lower or 'repeat' in content_lower)
+            and 'weight_sharing' not in content_lower and 'shared' not in content_lower
+            and 'layer' in content_lower):
+        findings.append({
+            "file": str(filepath.relative_to(REPO_ROOT)),
+            "line": 0,
+            "severity": "info",
                     "category": "loop-weight-sharing",
                     "message": "Layer loop detected. Verify whether weights should be shared across iterations (SMELT protocol)."
                 })
@@ -255,17 +258,18 @@ def main():
     warnings = [f for f in findings if f["severity"] == "warning"]
     infos = [f for f in findings if f["severity"] == "info"]
 
+    now = datetime.now(timezone.utc)
     report_lines = [
         "# Code Review Report — SMELT-ISR",
         "",
-        f"**Date**: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
-        f"**Reviewer**: Automated Code Review Agent",
-        f"**Scope**: Full repository analysis (exp/ package + top-level scripts)",
+        f"**Date**: {now.strftime('%Y-%m-%d %H:%M')}",
+        "**Reviewer**: Automated Code Review Agent",
+        "**Scope**: Full repository analysis (exp/ package + top-level scripts)",
         "",
         "## Summary",
         "",
-        f"| Severity | Count |",
-        f"|----------|-------|",
+        "| Severity | Count |",
+        "|----------|-------|",
         f"| Error    | {len(errors)}     |",
         f"| Warning  | {len(warnings)}     |",
         f"| Info     | {len(infos)}     |",
@@ -278,7 +282,7 @@ def main():
         report_lines.append("")
         for f in errors:
             report_lines.append(f"### [{f['category']}] {f['file']}:{f['line']}")
-            report_lines.append(f"")
+            report_lines.append("")
             report_lines.append(f"{f['message']}")
             report_lines.append("")
 
@@ -287,7 +291,7 @@ def main():
         report_lines.append("")
         for f in warnings:
             report_lines.append(f"### [{f['category']}] {f['file']}:{f['line']}")
-            report_lines.append(f"")
+            report_lines.append("")
             report_lines.append(f"{f['message']}")
             report_lines.append("")
 
@@ -296,7 +300,7 @@ def main():
         report_lines.append("")
         for f in infos:
             report_lines.append(f"### [{f['category']}] {f['file']}:{f['line']}")
-            report_lines.append(f"")
+            report_lines.append("")
             report_lines.append(f"{f['message']}")
             report_lines.append("")
 
@@ -314,7 +318,7 @@ def main():
 
     json_path = REPO_ROOT / "reviews" / "CODE_REVIEW_2026-12-06_1900.json"
     json_path.write_text(json.dumps({
-        "date": datetime.now().isoformat(),
+        "date": now.isoformat(),
         "repo": "SMELT-ISR",
         "findings": findings,
         "summary": {"errors": len(errors), "warnings": len(warnings), "infos": len(infos)}
