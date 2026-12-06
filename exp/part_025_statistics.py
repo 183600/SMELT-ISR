@@ -741,7 +741,7 @@ def _t_power_nodes(
             else:
                 simpson = 4.0 * step / 3.0
 
-if t <= 0.0:
+    if t <= 0.0:
         weight = 0.0
     else:
         log_weight = (
