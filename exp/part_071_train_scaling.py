@@ -44,6 +44,7 @@
 # 入口默认关闭；新字段只增不改，未启用时协议记录不含
 # train_scaling 键（旧运行记录不受影响）。
 
+import argparse
 import hashlib
 import json
 import math
