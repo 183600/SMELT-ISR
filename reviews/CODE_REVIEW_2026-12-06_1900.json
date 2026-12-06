@@ -1,0 +1,1488 @@
+{
+  "date": "2026-12-06T19:06:19.633185",
+  "repo": "SMELT-ISR",
+  "findings": [
+    {
+      "file": "exp/part_003_model.py",
+      "line": 1369,
+      "severity": "warning",
+      "category": "numpy-no-detach",
+      "message": ".numpy() without .detach(). May fail if tensor requires grad."
+    },
+    {
+      "file": "exp/part_006_dataset.py",
+      "line": 1417,
+      "severity": "warning",
+      "category": "numpy-no-detach",
+      "message": ".numpy() without .detach(). May fail if tensor requires grad."
+    },
+    {
+      "file": "exp/part_006_dataset.py",
+      "line": 2376,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'stats[\"mean\"] = sum(lengths_sorted) / len(lengths_sorted)'."
+    },
+    {
+      "file": "exp/part_017_bad_cases.py",
+      "line": 0,
+      "severity": "warning",
+      "category": "isr-merge-check",
+      "message": "ISR/delayed routing without explicit merge step. Verify second-round outputs are properly combined."
+    },
+    {
+      "file": "exp/part_018_routing.py",
+      "line": 0,
+      "severity": "warning",
+      "category": "isr-merge-check",
+      "message": "ISR/delayed routing without explicit merge step. Verify second-round outputs are properly combined."
+    },
+    {
+      "file": "exp/part_019_diagnostics.py",
+      "line": 0,
+      "severity": "warning",
+      "category": "isr-merge-check",
+      "message": "ISR/delayed routing without explicit merge step. Verify second-round outputs are properly combined."
+    },
+    {
+      "file": "exp/part_021_comparison.py",
+      "line": 0,
+      "severity": "warning",
+      "category": "isr-merge-check",
+      "message": "ISR/delayed routing without explicit merge step. Verify second-round outputs are properly combined."
+    },
+    {
+      "file": "exp/part_025_statistics.py",
+      "line": 2896,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'math.sqrt(sum(window_variances) / len(window_variances))'."
+    },
+    {
+      "file": "exp/part_028_contrasts.py",
+      "line": 0,
+      "severity": "warning",
+      "category": "moe-load-balance",
+      "message": "Routing without load balancing check. MoE may suffer from expert collapse."
+    },
+    {
+      "file": "exp/part_028_contrasts.py",
+      "line": 686,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'float(sum(deltas) / len(deltas)) if deltas else None'."
+    },
+    {
+      "file": "exp/part_037_environment_probe.py",
+      "line": 233,
+      "severity": "warning",
+      "category": "numpy-no-detach",
+      "message": ".numpy() without .detach(). May fail if tensor requires grad."
+    },
+    {
+      "file": "exp/part_037_environment_probe.py",
+      "line": 290,
+      "severity": "warning",
+      "category": "numpy-no-detach",
+      "message": ".numpy() without .detach(). May fail if tensor requires grad."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 96,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'sum(permuted[i]) / len(permuted[i]) -'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 97,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'sum(permuted[j]) / len(permuted[j])'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 114,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: '\"mean\": sum(null_distribution) / len(null_distribution) if null_distribution els'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 116,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'sum((x - sum(null_distribution) / len(null_distribution)) ** 2'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 117,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'for x in null_distribution) / len(null_distribution)'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 189,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'baseline_mean = sum(baseline_values) / len(baseline_values)'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 190,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'shuffle_mean = sum(results) / len(results)'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 261,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'mean_val = sum(results) / len(results)'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 438,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'exp_mean = sum(exp_values) / len(exp_values)'."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 439,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'null_mean = sum(null_values) / len(null_values)'."
+    },
+    {
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 131,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'mean_val = sum(seed_results) / len(seed_results)'."
+    },
+    {
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 312,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'mean_val = sum(seed_results) / len(seed_results)'."
+    },
+    {
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 368,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'level: sum(vals) / len(vals)'."
+    },
+    {
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 352,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'mean_effect = sum(effect_vals) / len(effect_vals)'."
+    },
+    {
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 353,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'var_effect = sum((e - mean_effect) ** 2 for e in effect_vals) / len(effect_vals)'."
+    },
+    {
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 441,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: '\"consistency_rate\": consistent_count / len(loo_results) if loo_results else 0,'."
+    },
+    {
+      "file": "exp/part_061_data_methodology.py",
+      "line": 678,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: '\"mean\": round(total / len(ordered), 1),'."
+    },
+    {
+      "file": "exp/part_070_data_mixture.py",
+      "line": 262,
+      "severity": "warning",
+      "category": "division-by-zero",
+      "message": "Potential division by zero: 'mean_weight = math.fsum(positive) / len(positive)'."
+    },
+    {
+      "file": "exp/analysisflow/part_000.py",
+      "line": 0,
+      "severity": "info",
+      "category": "loop-weight-sharing",
+      "message": "Layer loop detected. Verify whether weights should be shared across iterations (SMELT protocol)."
+    },
+    {
+      "file": "exp/analysisflow/part_000.py",
+      "line": 698,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 24,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 104,
+      "severity": "info",
+      "category": "residual-scaling",
+      "message": "Residual scaling detected. Verify scaling factor matches the paper's protocol."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 105,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 1065,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 1066,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 1067,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 1072,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/mainflow/part_000.py",
+      "line": 1263,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 0,
+      "severity": "info",
+      "category": "loop-weight-sharing",
+      "message": "Layer loop detected. Verify whether weights should be shared across iterations (SMELT protocol)."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 123,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 135,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 235,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 261,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 288,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 289,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 411,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 428,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 433,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 445,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 459,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 482,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 486,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 490,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 571,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 572,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 574,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 578,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 581,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 585,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 589,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 609,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 614,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 970,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 983,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 996,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 1121,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 1126,
+      "severity": "info",
+      "category": "residual-scaling",
+      "message": "Residual scaling detected. Verify scaling factor matches the paper's protocol."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 1204,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_000_config.py",
+      "line": 1239,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_001_paper.py",
+      "line": 0,
+      "severity": "info",
+      "category": "loop-weight-sharing",
+      "message": "Layer loop detected. Verify whether weights should be shared across iterations (SMELT protocol)."
+    },
+    {
+      "file": "exp/part_001_paper.py",
+      "line": 199,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_001_paper.py",
+      "line": 439,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_001_paper.py",
+      "line": 445,
+      "severity": "info",
+      "category": "residual-scaling",
+      "message": "Residual scaling detected. Verify scaling factor matches the paper's protocol."
+    },
+    {
+      "file": "exp/part_002_layers.py",
+      "line": 281,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_002_layers.py",
+      "line": 285,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_002_layers.py",
+      "line": 372,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 0,
+      "severity": "info",
+      "category": "loop-weight-sharing",
+      "message": "Layer loop detected. Verify whether weights should be shared across iterations (SMELT protocol)."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 236,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 253,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 254,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 260,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 267,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 285,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 312,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 454,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 470,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 480,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 482,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 489,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 499,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 503,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 506,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 518,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 539,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 541,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 543,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 548,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 571,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 702,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 707,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 716,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 729,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 735,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 740,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 773,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 776,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 781,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 784,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 787,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 820,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 833,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 834,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 847,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 851,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 929,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 933,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 949,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 965,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 970,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 1088,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 1101,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_003_model.py",
+      "line": 1102,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 213,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 238,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 269,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 317,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 334,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 348,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 364,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_004_model_data.py",
+      "line": 504,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 1112,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 1118,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_007_data_pipeline.py",
+      "line": 1119,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_009_data_cleaning.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_010_data_gates.py",
+      "line": 169,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_013_evaluation.py",
+      "line": 534,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_014_ngram.py",
+      "line": 127,
+      "severity": "info",
+      "category": "inplace-op",
+      "message": "In-place operation may cause autograd issues."
+    },
+    {
+      "file": "exp/part_017_bad_cases.py",
+      "line": 136,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_017_bad_cases.py",
+      "line": 677,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_017_bad_cases.py",
+      "line": 985,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_018_routing.py",
+      "line": 242,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_018_routing.py",
+      "line": 308,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_018_routing.py",
+      "line": 613,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_018_routing.py",
+      "line": 1369,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_018_routing.py",
+      "line": 1375,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_021_comparison.py",
+      "line": 394,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_021_comparison.py",
+      "line": 1100,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_022_comparison_protocol.py",
+      "line": 664,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_022_comparison_protocol.py",
+      "line": 1078,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_022_comparison_protocol.py",
+      "line": 1309,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_027_aggregation.py",
+      "line": 0,
+      "severity": "info",
+      "category": "moe-aux-loss",
+      "message": "No auxiliary load-balancing loss detected. Consider adding for training stability."
+    },
+    {
+      "file": "exp/part_030_factorial.py",
+      "line": 894,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_030_factorial.py",
+      "line": 958,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_030_factorial.py",
+      "line": 1231,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_030_factorial.py",
+      "line": 1236,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_031_ablation_coverage.py",
+      "line": 25,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_031_ablation_coverage.py",
+      "line": 56,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_031_ablation_coverage.py",
+      "line": 56,
+      "severity": "info",
+      "category": "residual-scaling",
+      "message": "Residual scaling detected. Verify scaling factor matches the paper's protocol."
+    },
+    {
+      "file": "exp/part_031_ablation_coverage.py",
+      "line": 274,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_031_ablation_coverage.py",
+      "line": 274,
+      "severity": "info",
+      "category": "residual-scaling",
+      "message": "Residual scaling detected. Verify scaling factor matches the paper's protocol."
+    },
+    {
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 966,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 976,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 982,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 990,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_032_baseline_adequacy.py",
+      "line": 1014,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_036_checks.py",
+      "line": 406,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_036_checks.py",
+      "line": 600,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_036_checks.py",
+      "line": 641,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_036_checks.py",
+      "line": 642,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_036_checks.py",
+      "line": 647,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_040_run_audit.py",
+      "line": 1403,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_043_order_sweep.py",
+      "line": 1025,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_044_pilot_power.py",
+      "line": 385,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_044_pilot_power.py",
+      "line": 469,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_044_pilot_power.py",
+      "line": 486,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_047_baseline_tuning_provenance.py",
+      "line": 451,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_047_baseline_tuning_provenance.py",
+      "line": 694,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_049_data_plan.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 31,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 32,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 33,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 34,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_053_multi_scale_ablation.py",
+      "line": 42,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 0,
+      "severity": "info",
+      "category": "loop-weight-sharing",
+      "message": "Layer loop detected. Verify whether weights should be shared across iterations (SMELT protocol)."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 165,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_054_negative_controls.py",
+      "line": 245,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 21,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 43,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_055_sensitivity_analysis.py",
+      "line": 247,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 33,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 42,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 48,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 69,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_056_enhanced_ablation.py",
+      "line": 200,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 20,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 30,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_057_scaling_laws.py",
+      "line": 120,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_058_cross_dataset.py",
+      "line": 116,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 0,
+      "severity": "info",
+      "category": "loop-weight-sharing",
+      "message": "Layer loop detected. Verify whether weights should be shared across iterations (SMELT protocol)."
+    },
+    {
+      "file": "exp/part_059_sequential_testing.py",
+      "line": 140,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_060_cross_metric.py",
+      "line": 155,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    },
+    {
+      "file": "exp/part_061_data_methodology.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_063_data_card.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_065_data_lineage.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "exp/part_067_data_manifest.py",
+      "line": 0,
+      "severity": "info",
+      "category": "data-decontamination",
+      "message": "Train/test data pipeline without explicit decontamination check."
+    },
+    {
+      "file": "scripts/validate_config.py",
+      "line": 6,
+      "severity": "info",
+      "category": "moe-topk-sort",
+      "message": "top-k selection without sorting verification. Ensure expert indices are correctly ordered."
+    }
+  ],
+  "summary": {
+    "errors": 0,
+    "warnings": 30,
+    "infos": 181
+  }
+}
