@@ -15,5 +15,10 @@
 #   python -m pip install -r requirements-ci.txt \
 #     --extra-index-url https://download.pytorch.org/whl/cpu
 # 注意：安装失败是**非致命**的（workflow 里带 `|| echo`），不会中断循环。
+#
+# 需要逐位一致的可复现环境（例如复跑某次实验产出）时，请改用完整锁文件
+# （含全部传递依赖，由 `make freeze` 生成）：
+#   python -m pip install -r requirements-lock.txt \
+#     --extra-index-url https://download.pytorch.org/whl/cpu
 numpy==2.5.4
 torch==2.14.1

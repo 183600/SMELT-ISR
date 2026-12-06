@@ -222,3 +222,7 @@ __marimo__/
 # Experiment outputs
 runs/
 
+# 临时实验/脚手架目录（一次性验证脚本不入库；正式脚本放 scripts/）
+tmp/
+temp/
+
