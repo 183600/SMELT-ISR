@@ -1,0 +1,154 @@
+[
+  {
+    "file": "exp/part_001_paper.py",
+    "line": 1027,
+    "severity": "warning",
+    "category": "reproducibility",
+    "description": "Direct os.environ mutation",
+    "fix": null
+  },
+  {
+    "file": "exp/part_038_environment_snapshot.py",
+    "line": 533,
+    "severity": "warning",
+    "category": "reproducibility",
+    "description": "Direct os.environ mutation",
+    "fix": null
+  },
+  {
+    "file": "tests/_core_ProcessTests.py",
+    "line": 24,
+    "severity": "warning",
+    "category": "reproducibility",
+    "description": "Direct os.environ mutation",
+    "fix": null
+  },
+  {
+    "file": "selfcheck/checks_003.py",
+    "line": 36,
+    "severity": "warning",
+    "category": "reproducibility",
+    "description": "Direct os.environ mutation",
+    "fix": null
+  },
+  {
+    "file": "selfcheck/checks_003.py",
+    "line": 42,
+    "severity": "warning",
+    "category": "reproducibility",
+    "description": "Direct os.environ mutation",
+    "fix": null
+  },
+  {
+    "file": "selfcheck/checks_003.py",
+    "line": 60,
+    "severity": "warning",
+    "category": "reproducibility",
+    "description": "Direct os.environ mutation",
+    "fix": null
+  },
+  {
+    "file": "exp/part_005_data_manifest.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "exp/part_007_data_pipeline.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "exp/part_009_data_cleaning.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Statistical analysis without explicit confidence intervals",
+    "fix": null
+  },
+  {
+    "file": "exp/part_009_data_cleaning.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "exp/part_010_data_gates.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Statistical analysis without explicit confidence intervals",
+    "fix": null
+  },
+  {
+    "file": "exp/part_049_data_plan.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "exp/part_050_meta.py",
+    "line": 0,
+    "severity": "warning",
+    "category": "reproducibility",
+    "description": "Uses randomness without explicit seed setting",
+    "fix": null
+  },
+  {
+    "file": "exp/part_063_data_card.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Statistical analysis without explicit confidence intervals",
+    "fix": null
+  },
+  {
+    "file": "exp/part_063_data_card.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "exp/part_065_data_lineage.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "exp/part_067_data_manifest.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "exp/part_070_data_mixture.py",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Data splitting without explicit leakage check",
+    "fix": null
+  },
+  {
+    "file": "preregistration.example.json",
+    "line": 0,
+    "severity": "info",
+    "category": "methodology",
+    "description": "Preregistration template missing hypotheses section",
+    "fix": null
+  }
+]
