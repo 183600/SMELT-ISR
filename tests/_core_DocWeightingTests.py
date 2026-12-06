@@ -66,9 +66,7 @@ class DocWeightingTests(unittest.TestCase):
         values = weights if weights is not None else [1.0] * groups
         with path.open("w", encoding="utf-8") as handle:
             for group_id, weight in enumerate(values):
-                handle.write(
-                    json.dumps({"group_id": group_id, "weight": weight}) + "\n"
-                )
+                handle.write(json.dumps({"group_id": group_id, "weight": weight}) + "\n")
         return path
 
     def _args(self, corpus: Path, weights: Path | None, **overrides) -> argparse.Namespace:
@@ -110,35 +108,33 @@ class DocWeightingTests(unittest.TestCase):
             self.assertEqual(payload["violations"], [])
             self.assertEqual(payload["records"], 6)
             self.assertEqual(len(payload["sha256"]), 64)
-            self.assertEqual(
-                payload["weights"], [0.0, 1.0, 2.5, 0.5, 1.0, 3.0]
-            )
+            self.assertEqual(payload["weights"], [0.0, 1.0, 2.5, 0.5, 1.0, 3.0])
 
     def test_read_manifest_rejects_duplicates_and_gaps(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             path = root / "bad.jsonl"
             path.write_text(
-                json.dumps({"group_id": 0, "weight": 1.0}) + "\n"
-                + json.dumps({"group_id": 0, "weight": 2.0}) + "\n",
+                json.dumps({"group_id": 0, "weight": 1.0})
+                + "\n"
+                + json.dumps({"group_id": 0, "weight": 2.0})
+                + "\n",
                 encoding="utf-8",
             )
             payload = experiment.read_doc_weight_manifest(str(path))
             self.assertFalse(payload["ok"])
-            self.assertTrue(
-                any("重复" in violation for violation in payload["violations"])
-            )
+            self.assertTrue(any("重复" in violation for violation in payload["violations"]))
 
             path.write_text(
-                json.dumps({"group_id": 0, "weight": 1.0}) + "\n"
-                + json.dumps({"group_id": 2, "weight": 2.0}) + "\n",
+                json.dumps({"group_id": 0, "weight": 1.0})
+                + "\n"
+                + json.dumps({"group_id": 2, "weight": 2.0})
+                + "\n",
                 encoding="utf-8",
             )
             payload = experiment.read_doc_weight_manifest(str(path))
             self.assertFalse(payload["ok"])
-            self.assertTrue(
-                any("缺失" in violation for violation in payload["violations"])
-            )
+            self.assertTrue(any("缺失" in violation for violation in payload["violations"]))
 
     def test_read_manifest_rejects_invalid_weights_and_all_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,29 +142,23 @@ class DocWeightingTests(unittest.TestCase):
             path = root / "bad.jsonl"
             path.write_text(
                 "".join(
-                    json.dumps({"group_id": index, "weight": -1.0}) + "\n"
-                    for index in range(4)
+                    json.dumps({"group_id": index, "weight": -1.0}) + "\n" for index in range(4)
                 ),
                 encoding="utf-8",
             )
             payload = experiment.read_doc_weight_manifest(str(path))
             self.assertFalse(payload["ok"])
-            self.assertTrue(
-                any("有限非负" in violation for violation in payload["violations"])
-            )
+            self.assertTrue(any("有限非负" in violation for violation in payload["violations"]))
 
             path.write_text(
                 "".join(
-                    json.dumps({"group_id": index, "weight": 0.0}) + "\n"
-                    for index in range(4)
+                    json.dumps({"group_id": index, "weight": 0.0}) + "\n" for index in range(4)
                 ),
                 encoding="utf-8",
             )
             payload = experiment.read_doc_weight_manifest(str(path))
             self.assertFalse(payload["ok"])
-            self.assertTrue(
-                any("权重都是 0" in violation for violation in payload["violations"])
-            )
+            self.assertTrue(any("权重都是 0" in violation for violation in payload["violations"]))
 
     def test_read_manifest_extra_fields_are_warning_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -183,9 +173,7 @@ class DocWeightingTests(unittest.TestCase):
             )
             payload = experiment.read_doc_weight_manifest(str(path))
             self.assertTrue(payload["ok"])
-            self.assertTrue(
-                any("未使用字段" in violation for violation in payload["violations"])
-            )
+            self.assertTrue(any("未使用字段" in violation for violation in payload["violations"]))
 
     def test_read_manifest_group_count_must_match_corpus(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -193,18 +181,12 @@ class DocWeightingTests(unittest.TestCase):
             manifest = self._write_weights(root, 5)
             payload = experiment.read_doc_weight_manifest(str(manifest), expected_groups=6)
             self.assertFalse(payload["ok"])
-            self.assertTrue(
-                any("不一致" in violation for violation in payload["violations"])
-            )
+            self.assertTrue(any("不一致" in violation for violation in payload["violations"]))
 
     def test_missing_manifest_file_reports_violation(self):
-        payload = experiment.read_doc_weight_manifest(
-            str(Path("does-not-exist weights.jsonl"))
-        )
+        payload = experiment.read_doc_weight_manifest(str(Path("does-not-exist weights.jsonl")))
         self.assertFalse(payload["ok"])
-        self.assertTrue(
-            any("无法读取" in violation for violation in payload["violations"])
-        )
+        self.assertTrue(any("无法读取" in violation for violation in payload["violations"]))
 
     # ---- CLI/构造入口校验 ----
 
@@ -252,12 +234,7 @@ class DocWeightingTests(unittest.TestCase):
             )
             self.assertIsNotNone(dataset.doc_weighting)
             generator = torch.Generator().manual_seed(2026)
-            starts = torch.cat(
-                [
-                    dataset._sample_train_starts(400, generator)
-                    for _ in range(30)
-                ]
-            )
+            starts = torch.cat([dataset._sample_train_starts(400, generator) for _ in range(30)])
             total_starts = len(dataset.train) - 32
             self.assertTrue(int(starts.min()) >= 0)
             self.assertTrue(int(starts.max()) < total_starts)
@@ -287,13 +264,9 @@ class DocWeightingTests(unittest.TestCase):
             valid_counts = []
             for index, group_start in enumerate(group_starts):
                 group_end = (
-                    group_starts[index + 1]
-                    if index + 1 < len(group_starts)
-                    else len(dataset.train)
+                    group_starts[index + 1] if index + 1 < len(group_starts) else len(dataset.train)
                 )
-                valid_counts.append(
-                    max(0, min(group_end, total_starts) - group_start)
-                )
+                valid_counts.append(max(0, min(group_end, total_starts) - group_start))
             masses = [
                 weight * count
                 for weight, count in zip(
@@ -319,12 +292,8 @@ class DocWeightingTests(unittest.TestCase):
             dataset = experiment.build_byte_dataset(
                 self._args(corpus, weights), 16, b"\n\n", device=None
             )
-            first = dataset._sample_train_starts(
-                128, torch.Generator().manual_seed(11)
-            )
-            second = dataset._sample_train_starts(
-                128, torch.Generator().manual_seed(11)
-            )
+            first = dataset._sample_train_starts(128, torch.Generator().manual_seed(11))
+            second = dataset._sample_train_starts(128, torch.Generator().manual_seed(11))
             self.assertTrue(torch.equal(first, second))
 
     def test_weighted_sampling_respects_cleaning_intervals(self):
@@ -338,9 +307,7 @@ class DocWeightingTests(unittest.TestCase):
             dataset = experiment.build_byte_dataset(args, 16, b"\n\n", device=None)
             self.assertTrue(dataset.train_excluded_spans)
             generator = torch.Generator().manual_seed(3)
-            starts = torch.cat(
-                [dataset._sample_train_starts(500, generator) for _ in range(10)]
-            )
+            starts = torch.cat([dataset._sample_train_starts(500, generator) for _ in range(10)])
             valid = torch.zeros(len(starts), dtype=torch.bool)
             lows = dataset._train_interval_lows.tolist()
             highs = (dataset._train_interval_lows + dataset._train_interval_lengths - 1).tolist()
@@ -487,6 +454,4 @@ class TestLedgerEnvironmentTests(unittest.TestCase):
             self.assertIsNone(experiment.effective_test_ledger_path(args))
 
     def test_env_var_constant_name(self):
-        self.assertEqual(
-            experiment.TEST_LEDGER_ENV_VAR, "SMELT_ISR_TEST_LEDGER"
-        )
+        self.assertEqual(experiment.TEST_LEDGER_ENV_VAR, "SMELT_ISR_TEST_LEDGER")

@@ -118,9 +118,7 @@ def apply_blind_analysis(
         entry = _match_entry(row, by_path, by_basename)
         if entry is None:
             # 映射之外的运行不允许「部分盲」：与模块文档一致，直接拒绝。
-            raise ValueError(
-                f"运行不在盲分析映射中，拒绝部分盲分析: {row.get('run')!r}"
-            )
+            raise ValueError(f"运行不在盲分析映射中，拒绝部分盲分析: {row.get('run')!r}")
         prepared.append({**row, "run": str(entry.get("run"))})
     return _apply_blind_labels()(prepared, Path(mapping_path))
 

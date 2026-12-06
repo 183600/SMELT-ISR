@@ -23,9 +23,7 @@ class DesignPreparationTestsPart5(_DesignPreparationTestsBase):
         # 拒绝；p=0.03 > 0.025 在第二步停止——p=0.049 虽然本可通过
         # 第三步阈值 0.05，但 step-down 在第一个不满足的成员处
         # 停止，不能回头。
-        rejected = experiment._holm_rejections(
-            [0.01, 0.03, 0.049], 0.05
-        )
+        rejected = experiment._holm_rejections([0.01, 0.03, 0.049], 0.05)
         self.assertEqual(rejected, [True, False, False])
         # 全部 p 都很小：全部拒绝。
         self.assertEqual(
@@ -83,9 +81,7 @@ class DesignPreparationTestsPart5(_DesignPreparationTestsBase):
             rng_seed=7,
         )
         self.assertEqual(
-            repeated["contrast_simulation"]["pairwise"][
-                "power_single_effect_empirical"
-            ],
+            repeated["contrast_simulation"]["pairwise"]["power_single_effect_empirical"],
             entry["power_single_effect_empirical"],
         )
 
@@ -110,9 +106,7 @@ class DesignPreparationTestsPart5(_DesignPreparationTestsBase):
             rng_seed=11,
         )
         entry = simulation["contrast_simulation"]["pairwise"]
-        self.assertLess(
-            entry["power_single_effect_empirical"], 0.8
-        )
+        self.assertLess(entry["power_single_effect_empirical"], 0.8)
         mde = entry["empirical_mde_relative"]
         self.assertIsNotNone(mde)
         self.assertGreater(mde, 0.01)
@@ -123,9 +117,7 @@ class DesignPreparationTestsPart5(_DesignPreparationTestsBase):
         # 也被模拟捕捉。
         def _single_power(attrition):
             power = self._power(expected_attrition_rate=attrition)
-            plan = experiment.preregistration_power_plan(
-                power, 0.01, 10, 3
-            )
+            plan = experiment.preregistration_power_plan(power, 0.01, 10, 3)
             simulation = experiment.run_design_simulation(
                 plan,
                 0.01,
@@ -135,13 +127,9 @@ class DesignPreparationTestsPart5(_DesignPreparationTestsBase):
                 n_simulations=800,
                 rng_seed=23,
             )
-            return simulation["contrast_simulation"]["pairwise"][
-                "power_single_effect_empirical"
-            ]
+            return simulation["contrast_simulation"]["pairwise"]["power_single_effect_empirical"]
 
-        self.assertGreater(
-            _single_power(0.0) - _single_power(0.3), 0.02
-        )
+        self.assertGreater(_single_power(0.0) - _single_power(0.3), 0.02)
 
     def test_design_simulation_interaction_is_harder_than_pairwise(self):
         # 交互方差是两两对比的 2 倍：同一声明先验下，交互的
@@ -161,9 +149,7 @@ class DesignPreparationTestsPart5(_DesignPreparationTestsBase):
             rng_seed=31,
         )
         pairwise_entry = simulation["contrast_simulation"]["pairwise"]
-        interaction_entry = simulation["contrast_simulation"][
-            "interaction"
-        ]
+        interaction_entry = simulation["contrast_simulation"]["interaction"]
         self.assertGreater(
             pairwise_entry["power_single_effect_empirical"],
             interaction_entry["power_single_effect_empirical"],
@@ -233,39 +219,29 @@ class DesignPreparationTestsPart5(_DesignPreparationTestsBase):
                 default_mode="B",
             )
             ordered = experiment.order_sweep_plan(plan, "randomized", 5)
-            design = experiment.write_design_plan(
-                root, ordered, "randomized", 5, args
-            )
+            design = experiment.write_design_plan(root, ordered, "randomized", 5, args)
             simulation = design["design_simulation"]
             self.assertTrue(simulation["available"])
             self.assertEqual(simulation["rng_seed"], 13)
             self.assertTrue(simulation["simulation_consistent"])
             # 模拟块随 plan_id 冻结：改模拟次数 = 另一份设计。
-            payload = json.loads(
-                Path(design["path"]).read_text(encoding="utf-8")
-            )
+            payload = json.loads(Path(design["path"]).read_text(encoding="utf-8"))
             self.assertIn("design_simulation", payload)
             changed_args = argparse.Namespace(**vars(args))
             changed_args.design_simulate = 800
             with self.assertRaises(ValueError):
-                experiment.write_design_plan(
-                    root, ordered, "randomized", 5, changed_args
-                )
+                experiment.write_design_plan(root, ordered, "randomized", 5, changed_args)
             # 关闭模拟（默认 0）时不写入该键：旧计划不因多出一个
             # null 块而指纹漂移。
             off_args = argparse.Namespace(**vars(args))
             off_args.design_simulate = 0
             off_root = root / "off"
             off_root.mkdir()
-            off_design = experiment.write_design_plan(
-                off_root, ordered, "randomized", 5, off_args
-            )
+            off_design = experiment.write_design_plan(off_root, ordered, "randomized", 5, off_args)
             self.assertIsNone(off_design["design_simulation"])
             self.assertNotIn(
                 "design_simulation",
-                json.loads(
-                    Path(off_design["path"]).read_text(encoding="utf-8")
-                ),
+                json.loads(Path(off_design["path"]).read_text(encoding="utf-8")),
             )
 
     def test_print_design_summary_shows_simulation_lines(self):

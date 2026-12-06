@@ -31,13 +31,10 @@ def _meta_block(**overrides):
     return block
 
 
-def _eligible_row(run, *, declared=True, effect_size="hedges_g",
-                  model="der_simonian_laird"):
+def _eligible_row(run, *, declared=True, effect_size="hedges_g", model="der_simonian_laird"):
     record = {"study_id": "smelt-isr-design-test"}
     if declared is True:
-        record["meta_analysis"] = _meta_block(
-            effect_size=effect_size, random_effects_model=model
-        )
+        record["meta_analysis"] = _meta_block(effect_size=effect_size, random_effects_model=model)
         record["meta_analyze_eligible"] = True
     elif declared is False:
         record["meta_analyze_eligible"] = False
@@ -70,9 +67,7 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
 
     def test_schema_rejects_unimplemented_random_effects_model(self):
         payload = self._payload()
-        payload["meta_analysis"] = _meta_block(
-            random_effects_model="reml"
-        )
+        payload["meta_analysis"] = _meta_block(random_effects_model="reml")
         error = experiment.preregistration_schema_error(payload)
         self.assertIsNotNone(error)
         self.assertIn("random_effects_model", error)
@@ -123,9 +118,7 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
             self._args(),
         )
         self.assertTrue(record["meta_analyze_eligible"])
-        self.assertEqual(
-            record["meta_analysis"]["effect_size"], "hedges_g"
-        )
+        self.assertEqual(record["meta_analysis"]["effect_size"], "hedges_g")
         self.assertEqual(
             record["meta_analysis"]["random_effects_model"],
             "der_simonian_laird",
@@ -183,20 +176,15 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
                 "meta_analysis": _meta_block(),
             }
             design = self._write_plan(root, prereg_record)
-            self.assertEqual(
-                design["meta_analysis"]["effect_size"], "hedges_g"
-            )
-            payload = json.loads(
-                Path(design["path"]).read_text(encoding="utf-8")
-            )
+            self.assertEqual(design["meta_analysis"]["effect_size"], "hedges_g")
+            payload = json.loads(Path(design["path"]).read_text(encoding="utf-8"))
             self.assertEqual(
                 payload["meta_analysis"]["random_effects_model"],
                 "der_simonian_laird",
             )
 
     def test_design_plan_meta_analysis_change_alters_plan_id(self):
-        with tempfile.TemporaryDirectory() as first, \
-                tempfile.TemporaryDirectory() as second:
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
             design_one = self._write_plan(
                 Path(first),
                 {"study_id": "s", "meta_analysis": _meta_block()},
@@ -208,19 +196,13 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
                     "meta_analysis": _meta_block(effect_size="cohens_dz"),
                 },
             )
-            self.assertNotEqual(
-                design_one["plan_id"], design_two["plan_id"]
-            )
+            self.assertNotEqual(design_one["plan_id"], design_two["plan_id"])
 
     def test_design_plan_without_meta_analysis_has_no_echo(self):
         with tempfile.TemporaryDirectory() as tmp:
-            design = self._write_plan(
-                Path(tmp), {"study_id": "smelt-isr-design-test"}
-            )
+            design = self._write_plan(Path(tmp), {"study_id": "smelt-isr-design-test"})
             self.assertIsNone(design["meta_analysis"])
-            payload = json.loads(
-                Path(design["path"]).read_text(encoding="utf-8")
-            )
+            payload = json.loads(Path(design["path"]).read_text(encoding="utf-8"))
             self.assertNotIn("meta_analysis", payload)
 
     # --------------------------------------------------
@@ -248,9 +230,7 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
             _eligible_row("run_b", effect_size="cohens_dz"),
         ]
         report = experiment.meta_eligibility_report(rows)
-        self.assertEqual(
-            report["declared_effect_sizes"], ["hedges_g", "cohens_dz"]
-        )
+        self.assertEqual(report["declared_effect_sizes"], ["hedges_g", "cohens_dz"])
         self.assertFalse(report["consistent"])
         self.assertIn("效应量标准不一致", report["note"])
 
@@ -276,10 +256,7 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
         report = experiment.meta_eligibility_report(
             [
                 _eligible_row("run_a"),
-                *(
-                    _eligible_row(f"run_{index:02d}", declared=False)
-                    for index in range(1, 7)
-                ),
+                *(_eligible_row(f"run_{index:02d}", declared=False) for index in range(1, 7)),
             ]
         )
         text = experiment.format_meta_eligibility_summary(report)
@@ -292,16 +269,12 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
     # --------------------------------------------------
     def test_schema_json_declares_meta_analysis(self):
         schema = json.loads(
-            (REPO_ROOT / "schemas" / "preregistration.v1.json").read_text(
-                encoding="utf-8"
-            )
+            (REPO_ROOT / "schemas" / "preregistration.v1.json").read_text(encoding="utf-8")
         )
         properties = schema["properties"]
         self.assertIn("meta_analysis", properties)
         meta_schema = properties["meta_analysis"]
-        self.assertEqual(
-            meta_schema["required"], ["effect_size", "random_effects_model"]
-        )
+        self.assertEqual(meta_schema["required"], ["effect_size", "random_effects_model"])
         self.assertFalse(meta_schema.get("additionalProperties", True))
         self.assertEqual(
             meta_schema["properties"]["effect_size"]["enum"],
@@ -325,22 +298,20 @@ class DesignPreparationTestsPart4(_DesignPreparationTestsBase):
 
     def test_example_file_declares_meta_analysis(self):
         example = json.loads(
-            (REPO_ROOT / "preregistration.example.json").read_text(
-                encoding="utf-8"
-            )
+            (REPO_ROOT / "preregistration.example.json").read_text(encoding="utf-8")
         )
         block = example["meta_analysis"]
-        self.assertIn(
-            block["effect_size"], experiment._META_ANALYSIS_EFFECT_SIZES
+        self.assertIn(block["effect_size"], experiment._META_ANALYSIS_EFFECT_SIZES)
+        self.assertIn(block["random_effects_model"], experiment._META_ANALYSIS_MODELS)
+        self.assertIsNone(
+            experiment.preregistration_schema_error(
+                {
+                    **example,
+                    "power": {
+                        **example["power"],
+                        "underpowered_acknowledged": True,
+                        "justification": "示例文件",
+                    },
+                }
+            )
         )
-        self.assertIn(
-            block["random_effects_model"], experiment._META_ANALYSIS_MODELS
-        )
-        self.assertIsNone(experiment.preregistration_schema_error({
-            **example,
-            "power": {
-                **example["power"],
-                "underpowered_acknowledged": True,
-                "justification": "示例文件",
-            },
-        }))

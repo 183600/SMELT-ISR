@@ -85,9 +85,7 @@ class DesignHistoryLedgerTests(ResearchLedgerBase):
                 ledger, "design_revised", note="试点 sd 高于预期，重算功效", refs=[prereg]
             )
             self.assertEqual(second["index"], 1)
-            self.assertEqual(
-                second["prev_record_sha256"], first["record_sha256"]
-            )
+            self.assertEqual(second["prev_record_sha256"], first["record_sha256"])
             report = experiment.design_history_verify(ledger)
             self.assertTrue(report["ok"])
             self.assertEqual(report["records"], 2)
@@ -294,9 +292,7 @@ class SeedSetGuardTests(ResearchLedgerBase):
             root = Path(tmp)
             prereg = self._write_prereg(root)
             runs = [
-                self._make_run(root, mode, seed)
-                for mode in ("smelt", "B")
-                for seed in (42, 43)
+                self._make_run(root, mode, seed) for mode in ("smelt", "B") for seed in (42, 43)
             ]
             # 预注册之外补跑的种子 99：必须拦截，除非显式豁免。
             runs.append(self._make_run(root, "B", 99))
