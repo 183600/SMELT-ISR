@@ -745,6 +745,15 @@ def preregistration_power_plan(
         for entry in sensitivity
         if entry["required_seeds_with_attrition"] is not None
     ]
+    binding_contrasts_across_sd = {
+        entry["binding_contrast"] for entry in sensitivity
+    }
+    binding_contrast_unstable = len(binding_contrasts_across_sd) > 1
+    binding_contrast_stable_note = (
+        "（绑定对比在不同 sd 区间保持不变，便于定型）"
+        if not binding_contrast_unstable
+        else "（绑定对比在不同 sd 区间切换：冻结前请确认对比类型或增加种子）"
+    )
     sensitivity_summary: Dict[str, object] = {
         "sd_range": {
             "min_multiplier": min(
@@ -775,12 +784,11 @@ def preregistration_power_plan(
                 sensitivity,
             )
         },
-        "binding_contrast_unstable": len(
-            set(
-                entry["binding_contrast"] for entry in sensitivity
-            )
-        )
-        > 1,
+        "binding_contrast_unstable": binding_contrast_unstable,
+        "binding_contrast_stable_note": binding_contrast_stable_note,
+        "binding_contrasts_across_sd": sorted(
+            binding_contrasts_across_sd
+        ),
     }
 
     return {
@@ -832,10 +840,8 @@ def preregistration_power_plan(
             "能否在预注册界内主张等价」的概率，不保证真实"
             "差异为零"
             + (
-                " 若 binding_contrast 在敏感性分析中不稳定（"
-                "在不同 sd 区间切换，当前设计的对比类型假设可能"
-                "不稳健），请在冻结前确认对比类型或增加种子。"
-                if sensitivity_summary["binding_contrast_unstable"]
+                f" {binding_contrast_stable_note}"
+                if binding_contrast_stable_note
                 else ""
             )
         ),
