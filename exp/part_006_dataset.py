@@ -1414,7 +1414,7 @@ class ByteDataset:
                 ).item()
             ),
             "effective_weights_sha256": hashlib.sha256(
-                per_start.contiguous().numpy().tobytes()
+                per_start.cpu().contiguous().numpy().tobytes()
             ).hexdigest(),
         }
         if self._mixture_solved is not None:
