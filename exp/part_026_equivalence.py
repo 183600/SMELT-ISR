@@ -85,7 +85,7 @@ def _noncentral_t_cdf(
                 for u, weight in zip(u_values, weighted):
                     if np.isclose(weight, 0.0):
                         continue
-                    total += weight * _normal_cdf(
+    total += weight * _normal_cdf(
                         value * u * scale - noncentrality
                     )
                 return min(1.0, max(0.0, total))
@@ -95,10 +95,10 @@ total = 0.0
 for u, weight in zip(u_values, weighted):
     if np.isclose(weight, 0.0):
         continue
-         total += weight * _normal_cdf(
-             value * u * scale - noncentrality
-         )
-     return min(1.0, max(0.0, total))
+    total += weight * _normal_cdf(
+            value * u * scale - noncentrality
+        )
+    return min(1.0, max(0.0, total))
 
 
 
