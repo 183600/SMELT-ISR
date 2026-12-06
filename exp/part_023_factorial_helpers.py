@@ -850,8 +850,8 @@ def _paired_t_test(
 
     # 精确零检查：np.isclose 的默认 atol=1e-8 会把极小非零的
     # std/mean 误判成零方差，t 统计量随之塌成 0.0。
-    if std <= 1e-15:
-        if np.isclose(mean, 0.0):
+    if std == 0.0:
+        if mean == 0.0:
             return {
                 "test": "paired_t",
                 "t": 0.0,
