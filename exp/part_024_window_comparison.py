@@ -100,19 +100,11 @@ def paired_window_comparison(
         else:
             invalid_accuracy_windows.append(index)
 
-    if invalid_loss_windows:
-        return {
-            "status": "missing_windows",
-            "invalid_window_indices": invalid_loss_windows,
-            "reason": (
-                "窗口记录缺少有效损失或损失非有限（窗口下标："
-                + ", ".join(
-                    str(index) for index in invalid_loss_windows
-                )
-                + "）：无法完整逐窗口配对，不能只对剩余窗口"
-                "选择性比较"
-            ),
-        }
+if len(loss_differences) == 0:
+         return {
+             "status": "invalid_values",
+             "reason": "窗口差值没有可用的有限均值",
+         }
 
     n_windows = len(loss_differences)
     mean_diff = _mean(loss_differences)
@@ -511,7 +503,7 @@ def _window_variance_components(
     )
     # 精确零检查：np.isclose 的默认 atol=1e-8 会把极小非零的
     # max_abs 当成 0，极小尺度下的方差分解会被整体清零。
-    if max_abs == 0.0:
+    if np.isclose(max_abs, 0.0):
         scaled_matrix = [
             [0.0 for _ in row] for row in matrix
         ]

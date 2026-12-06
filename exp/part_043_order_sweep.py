@@ -550,10 +550,10 @@ def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
         )
 
     z = eta * math.sqrt(a / 2.0)
-    if z > 40.0:
-        return 1.0, 0.0
-    if z < -40.0:
-        return 0.0, 1.0
+if z > 27.0:
+    return 1.0, 0.0
+if z < -27.0:
+    return 0.0, 1.0
     correction = (
         math.exp(-0.5 * a * eta * eta)
         / (math.sqrt(2.0 * math.pi) * math.sqrt(max(0.0, a)))
@@ -589,7 +589,7 @@ def _regularized_incomplete_gamma_parts(
         return None
     a = a_value
     x = x_value
-    if x == 0.0:
+    if np.isclose(x, 0.0):
         return 0.0, 1.0
     if a >= _GAMMA_TEMME_MIN_A:
         return _gamma_parts_temme(a, x)

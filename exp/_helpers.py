@@ -120,8 +120,7 @@ def _sample_std(values: list[float]) -> float | None:
     except OverflowError:
         return None
     max_abs = max(abs(x - mean) for x in values)
-    # 精确零检查：np.isclose 的默认 atol=1e-8 会把 1e-200 这类
-    # 非零极小离差当成 0，把真实方差报成零方差。
+    # 精确零检查：直接比较 max_abs 是否为 0.0，避免 np.isclose 的默认 atol=1e-8 误判
     if max_abs == 0.0:
         return 0.0
 

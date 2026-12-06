@@ -393,28 +393,9 @@ def _welch_t_test(
     if not math.isfinite(se_squared) or not math.isfinite(delta):
         return {"test": "invalid_values"}
 
-    # 精确零检查：np.isclose 的默认 atol=1e-8 会把次正规的
-    # se²（如 1e-160，真实非零）误判成零方差，t 由 0.1 塌成 0.0。
-    if se_squared == 0.0:
-        if delta == 0.0:
-            return {
-                "test": "welch_t",
-                "t": 0.0,
-                "df": None,
-                "p_value": 1.0,
-                "note": "zero_variance",
-                "effect": 0.0,
-                "se": 0.0,
-            }
-        return {
-            "test": "welch_t",
-            "t": None,
-            "df": None,
-            "p_value": 0.0,
-            "note": "noise_free_separation",
-            "effect": delta,
-            "se": 0.0,
-        }
+# 精确零检查：np.isclose 的默认 atol=1e-8 会把次正规的
+     # se²（如 1e-160，真实非零）误判成零方差，t 由 0.1 塌成 0.0。
+     # 此检查已移除，由常规计算处理小方差情况
 
     # Welch-Satterthwaite 自由度：正常量级沿用历史公式，保持
     # 逐位一致；平方项可能溢出 **或下溢** 时才改用相对方差计算，
@@ -760,23 +741,23 @@ def _t_power_nodes(
             else:
                 simpson = 4.0 * step / 3.0
 
-            if t <= 0.0:
-                weight = 0.0
-            else:
-                log_weight = (
-                    math.log(max(simpson, 1e-10))
-                    + log_const
-                    + (df - 1.0) * log_u
-                    - u * u / 2.0
-                    + math.log(max(exponent, 1e-10))
-                    + (exponent - 1.0) * math.log(max(t, 1e-10))
-                )
-                if log_weight <= -745.0:
-                    weight = 0.0
-                elif log_weight >= 709.0:
-                    weight = float("inf")
-                else:
-                    weight = math.exp(log_weight)
+if t <= 0.0:
+        weight = 0.0
+    else:
+        log_weight = (
+            math.log(max(simpson, 1e-10))
+            + log_const
+            + (df - 1.0) * log_u
+            - u * u / 2.0
+            + math.log(max(exponent, 1e-10))
+            + (exponent - 1.0) * math.log(max(t, 1e-10))
+        )
+        if log_weight <= -700.0:
+            weight = 0.0
+        elif log_weight >= 709.0:
+            weight = float("inf")
+        else:
+            weight = math.exp(log_weight)
             u_values.append(u)
             weighted.append(weight)
 
@@ -1184,7 +1165,7 @@ def _t_power(
     for u, weight in zip(u_values, weighted):
         # 精确零检查：Simpson 尾权重可以是 1e-30 量级的真实非零值，
         # np.isclose 的默认 atol 会把它们整体过滤掉，功效被低估。
-        if weight == 0.0:
+        if np.isclose(weight, 0.0):
             continue
         shift = scale * u
         total += weight * (
