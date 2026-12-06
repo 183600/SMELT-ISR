@@ -1078,24 +1078,24 @@ def factor_contrasts(
                 "wilcoxon_p_value": test.get(
 
                     "wilcoxon_p_value"
-    
+
                 ),
                 "wilcoxon_method": test.get("wilcoxon_method"),
 
                 "wilcoxon_rank_biserial": test.get(
 
                     "wilcoxon_rank_biserial"
-    
+
                 ),
                 "wilcoxon_min_attainable_p": test.get(
 
                     "wilcoxon_min_attainable_p"
-    
+
                 ),
                 "wilcoxon_can_reach_significance": test.get(
 
                     "wilcoxon_can_reach_significance"
-    
+
                 ),
                 # Welch（非配对）口径的秩效应量与方差齐性诊断：
                 # 合并标准差在两臂方差悬殊时的解读前提必须显式。

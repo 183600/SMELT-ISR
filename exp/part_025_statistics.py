@@ -500,7 +500,7 @@ def _t_critical(
             2.0 / (alpha_value * (2.0 - alpha_value))
         )
         return critical
-            
+
     low = 0.0
     high = 1.0
     while True:
@@ -3711,7 +3711,7 @@ def _cost_efficiency_assessment(
 
 def _benjamini_hochberg_fdr(p_values: List[float], alpha: float = 0.05) -> Tuple[List[float], List[bool]]:
     """Benjamini-Hochberg FDR correction.
-    
+
     Returns (adjusted_p_values, rejected_hypotheses).
     """
     import numpy as np
@@ -3732,7 +3732,7 @@ def _benjamini_hochberg_fdr(p_values: List[float], alpha: float = 0.05) -> Tuple
     for i in range(n):
         if rejected_sorted[i]:
             k_max = i + 1  # 1-indexed
-    
+
     # Compute adjusted p-values
     adjusted = np.empty(n)
     for i in range(n):
@@ -3750,7 +3750,7 @@ def _benjamini_hochberg_fdr(p_values: List[float], alpha: float = 0.05) -> Tuple
     rejected = np.zeros(n, dtype=bool)
     if k_max > 0:
         rejected[sorted_indices[:k_max]] = True
-    
+
     return list(adjusted), list(rejected)
 
 
