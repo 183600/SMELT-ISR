@@ -6,6 +6,11 @@ import tempfile
 import torch
 import exp
 from exp import *
+import exp.part_018_routing
+from exp.part_018_routing import _routing_shuffle_seed
+from exp.part_002_layers import _MergeExpertOutputs
+from exp.part_022_comparison_protocol import _SELECTION_METRIC_KEYS
+from exp.part_031_ablation_coverage import _TRIVIAL_REFERENCE_FIELDS
 
 def _selfcheck_top_51350_0001():
     global common, grad, gradients, key, mode, model, named_dense, named_dense_state, named_moe, named_moe_state, named_shared, ordered_moe, result, x, y
