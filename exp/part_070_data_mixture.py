@@ -190,8 +190,9 @@ def solve_mixture_weights(
 
     返回记录：
 
-    - ``weights``：按群组序号对齐的权重列表（w_g = p_d / n_g，
-      n_g = 0 时为 0；对 n_g > 0 的群组归一化到均值 1）；
+    - ``weights``：按群组序号对齐的权重列表（w_g = p_d / n_d，
+      n_d = Σ_{g∈d} n_g 为领域 d 内可采样窗口起点总数；n_g = 0
+      时为 0；对 n_g > 0 的群组归一化到均值 1）；
     - ``achieved_proportions``：把权重代回采样质量口径
       （sum_{g∈d} w_g n_g / 总质量）得到的逐域份额——求解口径
       下逐域精确等于目标（浮点误差级）；
@@ -253,7 +254,12 @@ def solve_mixture_weights(
             if starts <= 0:
                 unrepresentable += 1
             continue
-        weight = target / starts
+        # 闭式解：w_g = p_d / n_d（n_d 为领域内窗口起点总数）。
+        # 每群组质量 w_g·n_g = p_d·n_g/n_d，领域总质量恰为 p_d，
+        # 总质量 Σ_d p_d = 1，share_d = p_d 精确成立。按「单群组
+        # 起点数 n_g」反解会让每群组质量恒等于 p_d，领域份额变成
+        # N_d·p_d/Σ_j N_j·p_j——只有各域群组数相同时才等于目标。
+        weight = target / float(starts_by_domain[domain])
         weights.append(weight)
         representable_mass.append(weight * starts)
     record["unrepresentable_groups"] = unrepresentable
