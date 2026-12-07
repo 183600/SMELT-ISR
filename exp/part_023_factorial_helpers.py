@@ -1513,9 +1513,26 @@ def _welch_variance_ratio(
     df_a = len(finite_a) - 1.0
     df_b = len(finite_b) - 1.0
     f_statistic = ratio
+    # 统计量是 max/min：分子是方差更大的那一臂。F 统计量的
+    # 分布由「分子臂 / 分母臂」的自由度决定，方差在 B 臂时
+    # 是 F(df_b, df_a)，不能固定用 F(df_a, df_b)——否则 p 值
+    # 会随哪臂方差更大而系统性偏移（不交换时方差更大的臂
+    # 若样本更少，p 被显著低估）。
+    if var_a >= var_b:
+        df_numerator, df_denominator = df_a, df_b
+    else:
+        df_numerator, df_denominator = df_b, df_a
     # F(v1, v2) 的 CDF：P(F <= f) = I_{v1 f / (v1 f + v2)}(v1/2, v2/2)。
-    x = df_a * f_statistic / (df_a * f_statistic + df_b)
-    cdf = _regularized_incomplete_beta(x, df_a / 2.0, df_b / 2.0)
+    x = (
+        df_numerator
+        * f_statistic
+        / (df_numerator * f_statistic + df_denominator)
+    )
+    cdf = _regularized_incomplete_beta(
+        x,
+        df_numerator / 2.0,
+        df_denominator / 2.0,
+    )
     if cdf is None:
         return {"available": False, "reason": "invalid_values"}
     p_value = 2.0 * min(cdf, 1.0 - cdf)
@@ -1524,8 +1541,8 @@ def _welch_variance_ratio(
         "available": True,
         "variance_ratio": ratio,
         "f_statistic": f_statistic,
-        "df_numerator": df_a,
-        "df_denominator": df_b,
+        "df_numerator": df_numerator,
+        "df_denominator": df_denominator,
         "p_value": p_value,
         "status": (
             "heteroscedastic"
