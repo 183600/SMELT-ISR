@@ -1250,13 +1250,6 @@ def _routing_set_bool(
     neg_rows = (indices_int < 0).any(dim=1)
     out[neg_rows, :] = False
     return out
-    out = torch.zeros(
-        indices.size(0),
-        n_experts,
-        dtype=torch.bool,
-    )
-    out.scatter_(1, indices, True)
-    return out
 
 
 
