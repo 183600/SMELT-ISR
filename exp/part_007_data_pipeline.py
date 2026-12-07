@@ -1099,7 +1099,7 @@ def _interval_length_summary(
     return {
         "spans": len(lengths),
         "bytes": sum(lengths),
-        "mean": (round(sum(lengths) / max(len(lengths), 1)) if lengths else float("nan"), 3),
+        "mean": round(sum(lengths) / max(len(lengths), 1), 3) if lengths else float("nan"),
         "median": _quantile(0.5),
         "p90": _quantile(0.9),
         "max": lengths[-1],
