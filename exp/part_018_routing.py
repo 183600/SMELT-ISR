@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import warnings
 from typing import Dict, List, Optional, Tuple
 
 import torch
@@ -136,6 +137,7 @@ class RoutingProbe:
                 top_indices.size(-1),
             )
             if indices.numel() == 0:
+                warnings.warn("Empty indices encountered in record(), skipping batch.", stacklevel=2)
                 return
 
             n_experts = int(module.n_experts)
@@ -195,9 +197,6 @@ class RoutingProbe:
                 and is_middle
                 and cfg.k1 >= 2
                 and len(shape) == 3
-                and not (
-                    block == cfg.middle_start and call == 1
-                )
                 and shape[0] % cfg.k1 == 0
             ):
                 rows = int(shape[0])
