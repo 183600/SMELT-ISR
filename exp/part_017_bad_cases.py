@@ -1238,10 +1238,18 @@ def _routing_set_bool(
     # 不能用原地 clamp_：.to(int64) 对已经是 int64 的输入返回
     # 同一张量，会改写调用方数据；对 expand 出来的 stride-0
     # 视图则直接抛「multiple elements refer to single memory」。
-    indices = indices.to(torch.int64).clamp(
-        min=0,
-        max=n_experts - 1,
-    )
+    # 关键修复：保留负索引信息，避免 clamp min=0 将 -1 等 sentinel
+    # 值错误转换为 0，从而错误地标记 expert 0 为被选中。
+    # 对负索引位置，散布时将被忽略（保持为 False），语义上 -1 表示“该 token 没有选专家”。
+    indices_int = indices.to(torch.int64)
+    valid = indices_int.ge(0)
+    clamped = indices_int.clamp(min=0, max=n_experts - 1)
+    out = torch.zeros(indices.size(0), n_experts, dtype=torch.bool, device=indices.device)
+    out.scatter_(1, clamped, True)
+    # 如果原始索引有负值，该行语义为“无专家”，将整行重置为 False
+    neg_rows = (indices_int < 0).any(dim=1)
+    out[neg_rows, :] = False
+    return out
     out = torch.zeros(
         indices.size(0),
         n_experts,
