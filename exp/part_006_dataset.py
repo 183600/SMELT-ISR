@@ -2103,12 +2103,22 @@ def _byte_distribution_js(
     p = counts1.to(torch.float64) / max(total1, 1)
     q = counts2.to(torch.float64) / max(total2, 1)
     m = 0.5 * (p + q)
-    mask = m > 0
-    if not mask.any():
+    # Each KL term must be masked separately: p[i]*log2(p[i]/m[i])
+    # produces NaN when p[i]=0 but m[i]>0 (i.e. q[i]>0), because
+    # 0*log2(0) is NaN in IEEE 754.  Using a joint mask (m>0) is
+    # insufficient; we must exclude zero-probability bins from each
+    # summand independently.  When p[i]>0, m[i]>=0.5*p[i]>0, so the
+    # denominator in log2(p/m) is always positive under mask_p.
+    mask_p = p > 0
+    mask_q = q > 0
+    if not mask_p.any() and not mask_q.any():
         return 1.0
-    kl_pm = (p[mask] * (p[mask] / m[mask]).log2()).sum()
-    kl_qm = (q[mask] * (q[mask] / m[mask]).log2()).sum()
-    return math.sqrt(0.5 * kl_pm + 0.5 * kl_qm)
+    kl_pm = (p[mask_p] * (p[mask_p] / m[mask_p]).log2()).sum() if mask_p.any() else 0.0
+    kl_qm = (q[mask_q] * (q[mask_q] / m[mask_q]).log2()).sum() if mask_q.any() else 0.0
+    js = 0.5 * kl_pm + 0.5 * kl_qm
+    # Clamp to zero to guard against negative values from floating-point
+    # cancellation (both kl terms are non-negative in exact arithmetic).
+    return math.sqrt(max(float(js), 0.0))
 
 
 def recommend_cleaning(
