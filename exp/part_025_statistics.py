@@ -143,14 +143,29 @@ def _fragility_summary(
                             equivalence_margin_needed
                         )
                         margin_rel = 0.01  # default 1%
-                        margin_abs = margin_rel * bl_abs
+                        # 相对等价界按「基线均值」取基准（与
+                        # _attach_power_equivalence 的 TOST 口径
+                        # 一致）；缺失基线字段的对比（如全因子
+                        # 主效应）退回效应自身量级，不虚构基线。
+                        margin_base = _finite_float(
+                            contrast.get("mean_baseline")
+                        )
+                        if (
+                            margin_base is not None
+                            and margin_base != 0.0
+                        ):
+                            margin_abs = margin_rel * abs(
+                                margin_base
+                            )
+                        else:
+                            margin_abs = margin_rel * bl_abs
                         if contrast_mag > margin_abs:
                             entry["equivalence_blocker"] = (
                                 "effect_exceeds_margin"
                             )
                         else:
                             sd_observed = _observed_seed_sd(
-                                entry,
+                                contrast,
                                 se_v,
                             )
                             if sd_observed is not None and not bl_abs == 0.0:
