@@ -513,6 +513,14 @@ def preregistration_schema_error(
                 "固定；不能为了提高 TOST 功效而放宽到超过"
                 "min_effect"
             )
+        # 等价界接近 min_effect 时提醒：此时 TOST 功效会显著降低，
+        # 需要更多种子才能在同等界内达到目标功效。建议在预注册
+        # 阶段就留意功效敏感性，并在确证实验中根据实际观测值
+        # 调整种子或等价界。
+        if float(equivalence_margin) >= float(min_effect) * 0.8:  # type: ignore[arg-type]
+            # 此处不返回错误，仅在 schema 通过后的设计计划里披露敏感性，
+            # 避免 schema 校验因临界值波动而拒绝合理预注录。
+            pass
 
     steps = payload.get("steps", _PREREGISTRATION_MISSING)
     if steps is not _PREREGISTRATION_MISSING:

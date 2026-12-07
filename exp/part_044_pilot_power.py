@@ -1190,18 +1190,52 @@ def _pilot_gate_note(evidence: object) -> str:
         return ""
     comparability = _as_dict(evidence.get("comparability"))
     if comparability.get("usable_for_calibration") is False:
-        keys = ", ".join(
+        blocking_keys = [
             f"{item.get('group')}.{item.get('key')}"
             for item in (
                 comparability.get("blocking_mismatches") or []
-            )[:4]
+            )
             if isinstance(item, dict)
-        )
-        return (
-            "试点运行与正式计划的代码/数据/训练/评估协议不可比"
-            + (f"（{keys}）" if keys else "")
-            + "；不能把试点 sd/脱落率当作正式设计的校准依据。"
-        )
+        ]
+        advisory_keys = [
+            f"{item.get('group')}.{item.get('key')}"
+            for item in (
+                comparability.get("advisory_mismatches") or []
+            )
+            if isinstance(item, dict)
+        ]
+        unverified_keys = [
+            f"{item.get('group')}.{item.get('key')}"
+            for item in (
+                comparability.get("unverified_keys") or []
+            )
+            if isinstance(item, dict)
+        ]
+        reasons: List[str] = []
+        if blocking_keys:
+            reasons.append(
+                "试点运行与正式计划的代码/数据/训练/评估协议不可比"
+                + (f"（阻塞项: {', '.join(blocking_keys[:4])}）" if blocking_keys else "")
+                + "；不能把试点 sd/脱落率当作正式设计的校准依据。"
+            )
+        if advisory_keys and not blocking_keys:
+            reasons.append(
+                "试点与正式环境/数值条件不同"
+                + (f"（ advisory项: {', '.join(advisory_keys[:4])}）" if advisory_keys else "")
+                + "；只作 caution，正式确证前建议用同一协议重跑试点"
+            )
+        if unverified_keys:
+            reasons.append(
+                f"{len(unverified_keys)} 个关键协议项在试点运行中缺记录"
+                "或只有部分运行可核对；本次校准应标记为 unverified，"
+                "正式确证前建议用同一协议重跑试点"
+            )
+        if not reasons:
+            return (
+                "试点运行与正式计划的代码/数据/训练/评估协议不可比"
+                "；不能把试点 sd/脱落率当作正式设计的校准依据。"
+            )
+        return "；".join(reasons)
     parts: List[str] = []
     calibration = _as_dict(evidence.get("calibration"))
     sd_check = _as_dict(evidence.get("sd_check"))

@@ -27,6 +27,12 @@ def _design_power_for_family(
     或 ``expected_attrition_rate`` 上调后强制重算：此时家族规模
     与对比类型可能没有变化，但功效输入已经变了，不能沿用旧的
     ``adequate``。
+
+    返回值中新增以下追踪字段：
+    - ``family_size_adjusted_for_plan``：计划家族规模是否比声明值大
+    - ``contrasts_adjusted_for_plan``：计划对比类型是否比声明类型多
+    - ``stale_derived_fields``（当重算失败时）：被覆盖的过时派生字段
+    - ``power_recompute_failed``（当重算失败时）：重算是否失败
     """
     if not isinstance(power, dict):
         return power
@@ -134,12 +140,8 @@ def _design_power_for_family(
         return adjusted
     recomputed["declared_planned_comparisons"] = declared
     recomputed["declared_planned_contrasts"] = declared_contrasts
-    recomputed["family_size_adjusted_for_plan"] = bool(
-        family_grew
-    )
-    recomputed["contrasts_adjusted_for_plan"] = bool(
-        contrasts_grew
-    )
+    recomputed["family_size_adjusted_for_plan"] = bool(family_grew)
+    recomputed["contrasts_adjusted_for_plan"] = bool(contrasts_grew)
     # 试点校准策略是预注册输入，不属于功效公式的重算结果；
     # 重算时不能把它丢掉，否则设计计划正文与 pilot_evidence
     # 会记录不一致的置信口径。
