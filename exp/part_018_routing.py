@@ -198,6 +198,14 @@ class RoutingProbe:
                 and cfg.k1 >= 2
                 and len(shape) == 3
                 and shape[0] % cfg.k1 == 0
+                # 分支创建块（middle_start）的第 1 次调用是
+                # 第一轮路由，输入是 [B, T, D]——分支还不存在；
+                # B % k1 == 0 时仅凭形状无法与真正的分支输入
+                # [B*k1, T, D] 区分，会把不同评估窗口伪造成
+                # 「分支」算出无意义的余弦。用轮次计数区分：
+                # middle_start 上第 2 次调用才是分支输入；
+                # 其余中间块的所有调用都已是分支级输入。
+                and (block > cfg.middle_start or call >= 2)
             ):
                 rows = int(shape[0])
                 batch = rows // cfg.k1
@@ -416,7 +424,14 @@ class RoutingProbe:
                 return result
             rows = a.size(0)
             b_branch = b.reshape(rows, k1, k2)
-            a_expanded = a.repeat_interleave(k1, dim=0)
+            # 与 B 的分支创建口径一致：分支 j 的第二轮只和「该
+            # 分支携带的第一轮专家 a[i, j]」比较，而不是和父
+            # token 的整个 top-k 集合比较。b 展平后的行 i*k1+j
+            # 对应 (parent i, branch j)，a 按行主序展平恰好给出
+            # a[i, j]；repeat_interleave 会把父集合整体复制给每
+            # 个分支，系统性压低 branch 级重合（与 token 级、
+            # branch_self_reuse_share 口径互相矛盾）。
+            a_expanded = a.reshape(-1, 1)
             result["branch_level"] = _routing_set_metrics(
                 a_expanded,
                 b_branch.reshape(-1, k2).contiguous(),
