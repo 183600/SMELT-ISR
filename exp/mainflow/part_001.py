@@ -76,6 +76,7 @@ def _MAIN_part_005():
     last_completed_step = start_step
     prefetched_batch = None
     checkpoint_gen_state = None
+    recent_grad_norms = []
     for step in range(start_step, args.steps):
         current_lr = scheduler.get_last_lr()[0]
         optimizer.zero_grad(set_to_none=True)
