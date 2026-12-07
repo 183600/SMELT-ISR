@@ -191,6 +191,10 @@ def read_doc_weight_manifest(
             float(entries.get(group_id, 0.0))
             for group_id in range(0, max_group + 1)
         ]
+    else:
+        payload["records"] = 0
+        payload["groups"] = 0
+        payload["weights"] = []
     payload["ok"] = not any(
         "未使用字段" not in violation
         for violation in payload["violations"]
