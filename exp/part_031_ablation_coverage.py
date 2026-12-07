@@ -312,6 +312,25 @@ def ablation_coverage(
             }
         )
 
+    # 额外结构混杂诊断：检查各结构键的具体取值范围
+    for structural_key in _ABLATION_STRUCTURAL_KEYS:
+        values = {
+            _stable_factor_key(
+                _row_factor_value(row, structural_key)
+            )
+            for row in ablation_rows
+        }
+        if len(values) > 1:
+            # 记录具体的取值范围，帮助用户理解混杂的本质
+            sorted_values = sorted(values, key=_factor_sort_rank)
+            report["structural_confounds"].append(
+                f"结构因子 {structural_key} 在消融单元间变化"
+                f"（{len(values)} 个取值: {', '.join(str(v) for v in sorted_values)}）："
+                "当该结构参数在单元间变化时，延迟合并/均衡损失的"
+                "主效应与交互会与该参数的差异混杂，不能单纯归因"
+                "于延迟合并机制"
+            )
+
     # 全因子设计只允许 mode × balance_coef 两轴变化。调用方若
     # 把其它键显式声明为实验因子（如 n_kv_heads、split_policy），
     # 受控变量检查会因「已声明因子」跳过它们；这些键在消融
@@ -383,11 +402,13 @@ def ablation_coverage(
             continue
         raw_by_key: Dict[object, object] = {}
         seed_sets = []
+        per_cell_seed_counts: Dict[str, int] = {}
         for key in cell_keys:
             seeds = merge_pair_seeds.get(key, [])
             seed_sets.append({
                 _stable_factor_key(seed) for seed in seeds
             })
+            per_cell_seed_counts[key] = len(seeds)
             for seed in seeds:
                 raw_by_key.setdefault(
                     _stable_factor_key(seed), seed
@@ -398,7 +419,7 @@ def ablation_coverage(
             (raw_by_key[key] for key in common),
             key=_factor_sort_rank,
         )
-        report["seed_alignment"].append({
+        seed_alignment_entry = {
             "delayed_mode": mode,
             "cells": [
                 f"{cell_mode}/b={level}"
@@ -407,20 +428,27 @@ def ablation_coverage(
             "common_seeds": common_raw,
             "n_common_seeds": len(common),
             "aligned": aligned,
-        })
+            "per_cell_seed_counts": per_cell_seed_counts,
+        }
+        # 记录种子对齐质量诊断
         if len(common) < _MIN_SEEDS_FOR_STATS:
+            seed_alignment_entry["quality"] = "insufficient_seeds"
             report["low_replicate_cells"].append(
                 f"{mode} 的 2×2 消融共同随机种子只有 {len(common)} 个种子"
                 f"（< {_MIN_SEEDS_FOR_STATS}）：主效应/交互"
                 "无法做配对检验，不能据此声称各组件有效"
             )
         elif not aligned:
+            seed_alignment_entry["quality"] = "misaligned"
             report["advisories"].append(
                 f"{mode} 的 2×2 消融各单元格种子集合不一致"
                 f"（共同种子 {len(common)} 个）：主效应/交互"
                 "只在该共同子集上可配对，未对齐的种子不能"
                 "当作额外重复"
             )
+        else:
+            seed_alignment_entry["quality"] = "aligned"
+        report["seed_alignment"].append(seed_alignment_entry)
 
     # 机制对照臂（local_base_k2 / B_early）是延迟合并的单因素
     # 归因证据：它们与对应的延迟合并方案必须共用同一组随机
@@ -594,7 +622,8 @@ def ablation_coverage(
             )
             continue
         matched = ratio < _COST_RATIO_MATERIAL
-        report["compute_parity"].append({
+        # 记录详细的成本比分析
+        cost_analysis = {
             "delayed_mode": mode,
             "field": field,
             "baseline_value": baseline_cost,
@@ -606,7 +635,9 @@ def ablation_coverage(
                 if ratio != ratio  # NaN guard
                 else f"{ratio:.4f}"
             ),
-        })
+            "materiality_threshold": _COST_RATIO_MATERIAL,
+        }
+        report["compute_parity"].append(cost_analysis)
         if not matched:
             report["advisories"].append(
                 f"{mode} 的 {field} 是 local_base 的 "
@@ -655,7 +686,8 @@ def ablation_coverage(
         parameter_matched = (
             parameter_ratio < _COST_RATIO_MATERIAL
         )
-        report["capacity_parity"].append({
+        # 记录详细的容量比分析
+        capacity_analysis = {
             "delayed_mode": mode,
             "field": "n_params",
             "baseline_value": baseline_params,
@@ -667,7 +699,9 @@ def ablation_coverage(
                 if parameter_ratio != parameter_ratio  # NaN guard
                 else f"{parameter_ratio:.4f}×"
             ),
-        })
+            "materiality_threshold": _COST_RATIO_MATERIAL,
+        }
+        report["capacity_parity"].append(capacity_analysis)
         if not parameter_matched:
             report["advisories"].append(
                 f"{mode} 的 n_params 是 local_base 的 "

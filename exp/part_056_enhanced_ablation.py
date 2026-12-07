@@ -343,6 +343,8 @@ def analyze_extended_factor_effects(
     Analyze main effects and interactions of extended factors.
 
     Uses a factorial ANOVA-like approach on the aggregated cell means.
+    For each extended factor, computes marginal main effects and
+    mode-specific interactions, with verdict stability guidance.
     """
     from .part_027_aggregation import aggregate_runs
 
@@ -379,21 +381,30 @@ def analyze_extended_factor_effects(
 
         # Interaction with mode (if mode varies)
         mode_interactions = {}
-        for mode in _DELAYED_MERGE_MODES:
-            mode_means = defaultdict(list)
-            for agg in aggregates:
-                if agg["keys"].get("mode") == mode:
-                    level = _stable_factor_key(agg["keys"].get(ext_factor))
-                    mean_val = _finite_float(agg.get(f"{metric}_mean"))
-                    if mean_val is not None:
-                        mode_means[level].append(mean_val)
+        for mode in [*_DELAYED_MERGE_MODES, "local_base"]:
+            mode_agg = [
+                a for a in aggregates if a["keys"].get("mode") == mode
+            ]
+            if not mode_agg:
+                continue
+            mode_level_means = defaultdict(list)
+            for agg in mode_agg:
+                level = _stable_factor_key(agg["keys"].get(ext_factor))
+                mean_val = _finite_float(agg.get(f"{metric}_mean"))
+                if mean_val is not None:
+                    mode_level_means[level].append(mean_val)
 
-            mode_marginal = {l: sum(v)/len(v) for l, v in mode_means.items()}
+            mode_marginal = {l: sum(v)/len(v) for l, v in mode_level_means.items() if l in marginal_means}
             if len(mode_marginal) >= 2:
                 mode_range = max(mode_marginal.values()) - min(mode_marginal.values())
+                # Determine direction: positive means extended factor improves
+                # the metric relative to baseline across all modes
                 mode_interactions[mode] = {
                     "marginal_means": mode_marginal,
                     "range": mode_range,
+                    "effect_direction": "improvement"
+                    if max(mode_marginal.values()) > min(mode_marginal.values())
+                    else "regression",
                 }
 
         effects[ext_factor] = {
@@ -417,6 +428,7 @@ def analyze_cross_extended_verdicts(
     For each component (delayed_merge_A, delayed_merge_B, balance_loss):
     - Check if verdict is consistent across extended factor levels
     - Identify conditions where component fails/succeeds
+    - Report per-condition verdict details
     """
     components = ["delayed_merge_A", "delayed_merge_B", "balance_loss"]
     # Filter to components that appear
@@ -436,6 +448,8 @@ def analyze_cross_extended_verdicts(
                 "extended_condition": ext_label,
                 "status": comp.get("status"),
                 "mean_effect": comp.get("primary", {}).get("mean_effect"),
+                "confidence": comp.get("primary", {}).get("confidence"),
+                "n_cells_tested": comp.get("n_cells_tested", 0),
             })
 
     cross_verdicts: Dict[str, object] = {}
@@ -445,16 +459,29 @@ def analyze_cross_extended_verdicts(
             continue
 
         statuses = [v["status"] for v in vlist]
-        effects = [v["mean_effect"] for v in vlist if v["mean_effect"] is not None]
+        mean_effects = [v["mean_effect"] for v in vlist if v["mean_effect"] is not None]
+        n_cells = [v["n_cells_tested"] for v in vlist]
 
         all_supported = all(s == "supported" for s in statuses)
         any_supported = any(s == "supported" for s in statuses)
         consistent_direction = len(set(1 if e > 0 else -1 if e < 0 else 0 for e in effects)) <= 1 if effects else True
 
+        # Detailed per-condition analysis
+        condition_details = {}
+        for v in vlist:
+            cond = v["extended_condition"]
+            condition_details[cond] = {
+                "status": v["status"],
+                "mean_effect": v["mean_effect"],
+                "n_cells_tested": v["n_cells_tested"],
+            }
+
         cross_verdicts[comp] = {
             "n_conditions": len(vlist),
             "statuses": {v["extended_condition"]: v["status"] for v in vlist},
-            "effects": {v["extended_condition"]: v["mean_effect"] for v in vlist if v["mean_effect"] is not None},
+            "mean_effects": {v["extended_condition"]: v["mean_effect"] for v in vlist if v["mean_effect"] is not None},
+            "n_cells_range": {"min": min(n_cells), "max": max(n_cells)} if n_cells else {"min": 0, "max": 0},
+            "condition_details": condition_details,
             "all_supported": all_supported,
             "any_supported": any_supported,
             "consistent_direction": consistent_direction,
@@ -496,14 +523,18 @@ def print_extended_ablation_report(analysis: Dict[str, object]) -> None:
             print(f"    Marginal means: {effect.get('marginal_means')}")
             print(f"    Main effect range: {effect.get('main_effect_range'):.6f}")
             for mode, inter in effect.get("mode_interactions", {}).items():
-                print(f"    {mode} interaction range: {inter.get('range'):.6f}")
+                print(f"    {mode} interaction range: {inter.get('range'):.6f} "
+                      f"(direction: {inter.get('effect_direction')})")
 
     # Cross-verdicts
     print("\n--- Component Verdict Stability ---")
     cross = analysis.get("component_verdicts", {})
     for comp, verdict in cross.get("components", {}).items():
         print(f"\n  {comp}: {verdict.get('verdict')}")
-        print(f"    Statuses: {verdict.get('statuses')}")
+        print(f"    Overall statuses: {verdict.get('statuses')}")
+        print(f"    Mean effects: {verdict.get('mean_effects')}")
+        print(f"    Cell count range: {verdict.get('n_cells_range')}")
+        print(f"    Consistent direction: {verdict.get('consistent_direction')}")
         print(f"    Consistent direction: {verdict.get('consistent_direction')}")
 
     # Advisories

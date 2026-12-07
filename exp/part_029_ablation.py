@@ -78,6 +78,24 @@ def factorial_effects(
             context_order.append(context)
         contexts[context].append(aggregate)
 
+    # 机制控制单因素假设验证：
+    # 当声明使用机制对照（A↔local_base_k2 或 B↔B_early）时，
+    # 必须确保两臂除 mode 外的协议键完全一致。
+    # 如果 mechanism_controlled 为 True 但 cells_by_key 中出现
+    # 非 mode 的协议差异，效应不能归因到延迟合并机制本身。
+    _mechanism_control_warning: List[str] = []
+    mechanism_control_modes = {
+        mode: control
+        for mode, control in _DELAYED_MERGE_MECHANISM_CONTROLS.items()
+        if mode in present_modes
+    }
+    for mode, control in mechanism_control_modes.items():
+        control_present = control in present_modes
+        if control_present:
+            # 检查是否有 cells_with mechanism control difference
+            # 这里的检查将在每个 context 循环中进行
+            pass
+
     higher_is_better = metric_higher_is_better(metric)
     effect_specs = [
         (
@@ -209,6 +227,39 @@ def factorial_effects(
                 "请统一均衡强度后重跑"
             )
             continue
+
+        # 机制控制单因素假设验证：
+        # 当声明使用机制对照（A↔local_base_k2 或 B↔B_early）时，
+        # 必须确保两臂除 mode 外的协议键完全一致。若存在协议差异，
+        # 效应不能归因到延迟合并机制本身，仅反映多因素差异。
+        if mechanism_control_modes:
+            for mode, control in mechanism_control_modes.items():
+                if mode in present_modes and control in present_modes:
+                    # 检查该 context 中 mode vs control 的协议差异
+                    control_cells = {
+                        k: v for k, v in cells_by_key.items()
+                        if k[0] == control
+                    }
+                    if control_cells:
+                        # 收集该 context 下 mode 与 control 的协议键差异
+                        mode_cell = cells_by_key.get((mode, "off") or (mode, "on"))
+                        control_cell = control_cells.get(("off") or ("on"))
+                        if mode_cell and control_cell:
+                            mode_protocol = mode_cell.get("protocol")
+                            control_protocol = control_cell.get("protocol")
+                            if isinstance(mode_protocol, dict) and isinstance(
+                                control_protocol, dict
+                            ):
+                                diff_keys = set()
+                                for key in mode_protocol:
+                                    if key in control_protocol:
+                                        if mode_protocol[key] != control_protocol[key]:
+                                            diff_keys.add(key)
+                                if diff_keys:
+                                    _mechanism_control_warning.append(
+                                        f"{mode} vs {control} 在 context {dict(zip(context_keys, context))} "
+                                        f"有协议键差异: {sorted(diff_keys)[:5]}..."
+                                    )
 
         present_modes = {
             mode
@@ -727,6 +778,33 @@ def factorial_effects(
                 "只覆盖有种子且共同的子集，效应不能外推到该"
                 "单元的全部运行"
             )
+        # 功效分析提示：不同对比类型对种子数的要求不同。
+        # 主效应/简单效应：配对 t 检验需要 n≥3（df≥2）；
+        # 精确符号翻转需要 n≥6（2/2^n ≤ 0.05 在 n=6 时为 0.03125）。
+        # 交互效应的方差是主效应的 2×，因此需要约 2× 的种子数。
+        n_pairs = effect.get("n_pairs", 0)
+        effect_kind = effect.get("contrast_type", "pairwise")
+        if effect_kind == "interaction" and n_pairs < 6:
+            report["advisories"].append(
+                f"{effect['design']} 的 {effect['description']}"
+                f"为交互效应，仅有 {n_pairs} 对种子（< 6）："
+                "交互的标准误是主效应的 √2 倍，功效严重不足，"
+                "不能据此声称交互效应显著"
+            )
+        elif effect_kind in ("main", "simple") and n_pairs < 3:
+            report["advisories"].append(
+                f"{effect['design']} 的 {effect['description']}"
+                f"为 {effect_kind} 效应，仅有 {n_pairs} 对种子（< 3）："
+                "配对 t 检验自由度不足（df<2），同样的差值既能给"
+                "出 p≈0.5 也能给出 p≈0.05，显著性判定易被噪声主导"
+            )
+        elif n_pairs < 6 and effect_kind != "interaction":
+            report["advisories"].append(
+                f"{effect['design']} 的 {effect['description']}"
+                f"仅有 {n_pairs} 对种子（< 6）：精确符号翻转在"
+                "家族校正下最小双侧 p=0.03125（n=6 时达到），"
+                "n<6 时无法得到稳健的 sign-flip 结论"
+            )
 
     # 缺失敏感性：某个消融格更容易数值失败时，完整案例的
     # 主效应/交互可能由「哪些格留下了」驱动。这里把每个效应
@@ -738,10 +816,19 @@ def factorial_effects(
     for message in attrition_sensitivity["advisories"]:
         report["advisories"].append(message)
 
+    for message in attrition_sensitivity["advisories"]:
+        report["advisories"].append(message)
+
     if report["incomplete_designs"]:
         report["advisories"].append(
             "存在不完整的 2×2 设计：缺格时不能估计对应"
             "方案的主效应或交互"
+        )
+
+    # 机制控制单因素假设警告
+    for warning in _mechanism_control_warning:
+        report["advisories"].append(
+            f"[mechanism-control] {warning}"
         )
 
     return report

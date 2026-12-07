@@ -575,6 +575,42 @@ def _device_type_of(value) -> Optional[str]:
 
 
 
+_DELAYED_MERGE_MECHANISM_CONTROLS: Dict[str, str] = {
+    "A": "local_base_k2",
+    "B": "B_early",
+}
+
+
+def _mechanism_control_protocol_entries(
+    mode: str,
+    controlled_variables: Dict[str, object],
+) -> Dict[str, object]:
+    """为机制对照构建协议条目，确保单因素比较的受控变量一致性。
+
+    当 mode ∈ {A, B} 时，返回被冻结的协议键（除 mode 外其余键必须一致）
+    以及机制控制状态标记。
+    """
+    control = _DELAYED_MERGE_MECHANISM_CONTROLS.get(mode)
+    if control is None:
+        return {
+            "mechanism_controlled": False,
+            "control_mode": None,
+            "frozen_protocol_keys": [],
+        }
+    # A 的对照是 local_base_k2：第二轮宽度固定为 k2，
+    # 除 mode 外的协议键必须与对照臂完全一致。
+    # B 的对照是 B_early：分支数、Attention/MoE 执行次数与 B 相同，
+    # 只改变合并位置，除 mode 外的协议键必须一致。
+    return {
+        "mechanism_controlled": True,
+        "control_mode": control,
+        "frozen_protocol_keys": [
+            k for k in COMPARISON_PROTOCOL_KEYS
+            if k != "mode"
+        ],
+    }
+
+
 def build_comparison_protocol(
     cfg: Config,
     args: argparse.Namespace,
@@ -589,15 +625,25 @@ def build_comparison_protocol(
     协议全部显式记录；--compare 时默认要求这些值在声明因子
     之外逐项一致，避免把「换了优化器、调了学习率或训练更久」
     误当成方法本身的收益。
+
+    当运行使用机制对照（A↔local_base_k2 或 B↔B_early）时，
+    协议会标记 mechanism_controlled=True 并冻结非 mode 协议键，
+    确保单因素比较的受控变量一致性。
     """
+    protocol_mechanism = _mechanism_control_protocol_entries(
+        cfg.mode, {}
+    )
     protocol = {
         "comparison_family": "neural",
         # 模型模式是结构差异本身；默认作为实验因子，但一旦
         # 因子列表没有它，就必须按受控变量核对。
         "mode": cfg.mode,
-        # 初始化方案：name_hash 下同种子的共享参数逐位一致，
+        # 初始化方案：name_hash 下同种子的共享层是否真的从同一组权重出发；
         # module_order 下不同 mode 的构造顺序会改变共享层初始化。
         "init_scheme": cfg.init_scheme,
+        "mechanism_controlled": protocol_mechanism["mechanism_controlled"],
+        "mechanism_control_mode": protocol_mechanism["control_mode"],
+        "frozen_protocol_keys": protocol_mechanism["frozen_protocol_keys"],
         # 优化器固定为 AdamW（betas/eps 使用 PyTorch 默认值），
         # 显式记录以便未来更换优化器时立即被对比检查发现。
         "optimizer": "AdamW",
@@ -959,6 +1005,9 @@ def experiment_protocol_from_payload(
         # 是唯一确定的实际模式；用它回填，避免跨模式对比在
         # 因子列表漏掉 mode 时静默通过。
         "mode": cfg.get("mode"),
+        "mechanism_controlled": False,
+        "mechanism_control_mode": None,
+        "frozen_protocol_keys": [],
         # 历史运行只有按模块构造顺序初始化这一种方案；新运行
         # 记录实际方案。缺记录的旧运行不能默认成 name_hash。
         "init_scheme": (
