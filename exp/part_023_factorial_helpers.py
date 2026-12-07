@@ -874,11 +874,14 @@ def _paired_t_test(
     # 先算 mean/std 再乘 √n：极小尺度下 std/√n 可能下溢为 0，
     # 直接做 mean / se 会抛 ZeroDivisionError；该写法对公共尺度
     # 不变，也不改变正常量级的逐位结果。
-    try:
-        t = (mean / std) * math.sqrt(max(0.0, n))
-    except (OverflowError, ZeroDivisionError):
+    if not math.isfinite(std):
         t = None
-    se = std / math.sqrt(max(0.0, n))
+    else:
+        try:
+            t = (mean / std) * math.sqrt(max(0.0, n))
+        except (OverflowError, ZeroDivisionError):
+            t = None
+    se = std / math.sqrt(max(0.0, n)) if math.isfinite(std) else float("nan")
     if t is None or not math.isfinite(t):
         return {
             "test": "paired_t",
