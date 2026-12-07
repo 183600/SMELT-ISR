@@ -236,12 +236,12 @@ def compute_sequential_boundaries(
                 z_eff = 2.33
         elif boundary_type == "obrien_fleming":
             # O'Brien-Fleming: z = z_alpha/2 / sqrt(t)
-            z_alpha = _t_critical(float('inf'), alpha / 2) or 1.96
+            z_alpha = _t_critical(float('inf'), alpha) or 1.96
             z_eff = z_alpha / math.sqrt(t)
         elif boundary_type == "wang_tsiatis":
             # Wang-Tsiatis with rho=0.5
             rho = 0.5
-            z_alpha = _t_critical(float('inf'), alpha / 2) or 1.96
+            z_alpha = _t_critical(float('inf'), alpha) or 1.96
             z_eff = z_alpha / (t ** (rho / 2))
         else:
             z_eff = 1.96
@@ -413,7 +413,7 @@ def conditional_power(
         conditional power is systematically underestimated at interim looks,
         potentially triggering premature futility stopping.
     """
-    z_alpha = _t_critical(float('inf'), alpha / 2) or 1.96
+    z_alpha = _t_critical(float('inf'), alpha) or 1.96
 
     # Adjust current_z for information fraction: the interim z has
     # se_interim = sigma/sqrt(n_interim), while the final z will have
