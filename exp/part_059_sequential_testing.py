@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple, Any, Callable
 from collections import defaultdict
+import functools
 import math
 import random
 
@@ -208,6 +209,106 @@ def run_sequential_ablation(
     return report
 
 
+def _pocock_crossing_probability(
+    scale: float,
+    max_looks: int,
+    grid_points: int = 161,
+) -> float:
+    """
+    等分信息下、常数边界（Z 尺度 ``scale``）至少一次越界的概率。
+
+    标准 Brownian 运动递归（Armitage–McPherson–Rowe）：Z_k =
+    B(t_k)/√t_k（t_k = k/K），B 尺度边界 b_k = scale·√t_k。
+    把 B(t_{k-1}) 的截断密度在继续区域上离散，用梯形积分卷积
+    出 B(t_k) 的截断密度；1 − 最终存活密度积分即越界概率。
+    K=1 退化为单次正态越界概率。
+    """
+    if max_looks <= 1:
+        return 2.0 * (0.5 * math.erfc(scale / math.sqrt(2.0)))
+
+    def _pdf(x: float) -> float:
+        return math.exp(-0.5 * x * x) / math.sqrt(2.0 * math.pi)
+
+    t_prev = 1.0 / max_looks
+    b_prev = scale * math.sqrt(t_prev)
+    xs = [
+        -b_prev + 2.0 * b_prev * i / grid_points
+        for i in range(grid_points + 1)
+    ]
+    sigma_prev = math.sqrt(t_prev)
+    dens = [
+        _pdf(x / sigma_prev) / sigma_prev for x in xs
+    ]
+    for look in range(2, max_looks + 1):
+        t_k = look / max_looks
+        b_k = scale * math.sqrt(t_k)
+        sigma = math.sqrt(t_k - t_prev)
+        ys = [
+            -b_k + 2.0 * b_k * i / grid_points
+            for i in range(grid_points + 1)
+        ]
+        new_dens = [0.0] * (grid_points + 1)
+        for j, y in enumerate(ys):
+            acc = 0.0
+            for i in range(grid_points):
+                h = xs[i + 1] - xs[i]
+                upper = xs[i + 1] - y
+                lower = xs[i] - y
+                f_upper = dens[i] * _pdf(upper / sigma)
+                f_lower = dens[i + 1] * _pdf(lower / sigma)
+                acc += 0.5 * (f_upper + f_lower) * h
+            new_dens[j] = acc / sigma
+        dens = new_dens
+        xs = ys
+        t_prev = t_k
+    survived = 0.0
+    for i in range(grid_points):
+        survived += 0.5 * (dens[i] + dens[i + 1]) * (
+            xs[i + 1] - xs[i]
+        )
+    return 1.0 - survived
+
+
+@functools.lru_cache(maxsize=None)
+def _pocock_constant(max_looks: int, alpha: float) -> Optional[float]:
+    """
+    双侧 Pocock 常数：解常数 c 使「任一次查看越界」概率恰为
+    ``alpha``（数值递归标定，结果与标准表一致：K=2: 2.178、
+    K=3: 2.289、K=5: 2.413、K=10: 2.556）。
+
+    旧实现按 max_looks 分段硬编码（K≤5 取 2.24 等），低于
+    标准常数，家族错误率会超过声明的 alpha；且注释给出的
+    参考值（2.04）与代码自身（2.24）互相矛盾。无法标定时
+    返回 None，由调用方退化处理。
+    """
+    try:
+        looks_value = int(max_looks)
+        alpha_value = float(alpha)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if (
+        looks_value < 1
+        or not math.isfinite(alpha_value)
+        or not 0.0 < alpha_value < 1.0
+    ):
+        return None
+    if looks_value == 1:
+        return _t_critical(float("inf"), alpha_value)
+    lo, hi = 1.0, 20.0
+    if _pocock_crossing_probability(hi, looks_value) > alpha_value:
+        return None
+    for _ in range(48):
+        middle = 0.5 * (lo + hi)
+        if (
+            _pocock_crossing_probability(middle, looks_value)
+            > alpha_value
+        ):
+            lo = middle
+        else:
+            hi = middle
+    return 0.5 * (lo + hi)
+
+
 def compute_sequential_boundaries(
     max_looks: int,
     alpha: float,
@@ -224,16 +325,10 @@ def compute_sequential_boundaries(
         t = look / max_looks  # Information fraction
 
         if boundary_type == "pocock":
-            # Pocock: constant critical value
-            # Approximation: z = 2.04 for max_looks=5, alpha=0.05
-            if max_looks <= 2:
-                z_eff = 2.18
-            elif max_looks <= 5:
-                z_eff = 2.24
-            elif max_looks <= 10:
-                z_eff = 2.29
-            else:
-                z_eff = 2.33
+            # Pocock: constant critical value across looks; the
+            # constant is calibrated so the family-wise crossing
+            # probability equals alpha (see _pocock_constant).
+            z_eff = _pocock_constant(max_looks, alpha) or 1.96
         elif boundary_type == "obrien_fleming":
             # O'Brien-Fleming: z = z_alpha/2 / sqrt(t)
             z_alpha = _t_critical(float('inf'), alpha) or 1.96
