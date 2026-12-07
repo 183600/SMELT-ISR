@@ -867,16 +867,14 @@ def resume_amp_change_error(
         return None
 
     saved_dtype = saved_args.get("amp_dtype")
-    saved_text = (
-        str(saved_dtype)
-        if saved_dtype is not None
-        else "float32"
-    )
-    current_text = (
-        str(current_amp_dtype)
-        if current_amp_dtype is not None
-        else "float32"
-    )
+    if saved_dtype is None:
+        saved_text = "float32"
+    else:
+        saved_text = str(saved_dtype).strip().lower() if isinstance(saved_dtype, str) else str(saved_dtype)
+    if current_amp_dtype is None:
+        current_text = "float32"
+    else:
+        current_text = str(current_amp_dtype).strip().lower() if isinstance(current_amp_dtype, str) else str(current_amp_dtype)
     if saved_text == current_text:
         return None
 
