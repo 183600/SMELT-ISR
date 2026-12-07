@@ -3759,8 +3759,9 @@ def _compute_cohens_d(group1, group2):
 
     共享命名空间里的唯一实现：``cohens_d`` / ``hedges_g`` 以及
     需要效应量的报告层都从这里取值，避免各 part 各写一份后
-    逐渐漂移。样本量不足或合并标准差退化时返回 0.0（表示
-    「不可判定」而不是伪造出一个巨大的效应量）。
+    逐渐漂移。样本量不足时返回 0.0；合并标准差退化时区分均值
+    是否相同——相同返回 0.0（无效应），不同返回带方向的大有限
+    值（无噪声分离，sign * 1e6），避免把确定性差异误报为零效应。
     """
     import numpy as np
     n1, n2 = len(group1), len(group2)
@@ -3768,9 +3769,14 @@ def _compute_cohens_d(group1, group2):
         return 0.0
     var1, var2 = np.var(group1, ddof=1), np.var(group2, ddof=1)
     pooled_std = np.sqrt(((n1 - 1) * var1 + (n2 - 1) * var2) / (n1 + n2 - 2))
+    mean_diff = np.mean(group1) - np.mean(group2)
     if pooled_std < 1e-12:
-        return 0.0
-    d = (np.mean(group1) - np.mean(group2)) / pooled_std
+        if abs(mean_diff) < 1e-12:
+            return 0.0
+        # 无噪声分离：均值确定不同但组内方差为零，
+        # 返回带方向的大有限值而非 inf，避免下游代码溢出。
+        return float(np.sign(mean_diff) * 1e6)
+    d = mean_diff / pooled_std
     # Hedges' g correction for small sample bias
     correction = 1 - 3 / (4 * (n1 + n2) - 9)
     return d * correction
