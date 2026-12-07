@@ -128,7 +128,7 @@ def _MAIN_part_005():
         if finite_grad:
             recent_grad_norms.append((step + 1, grad_norm_value))
             if len(recent_grad_norms) > _NAN_GRAD_TREND_WINDOW:
-                recent_grad_norms = recent_grad_norms[-_:_NAN_GRAD_TREND_WINDOW]
+                recent_grad_norms = recent_grad_norms[-_NAN_GRAD_TREND_WINDOW:]
         last_completed_step = step + 1
         pending_scalars.append(result['lm_loss'].detach())
         pending_scalars.append(result['aux_loss'].detach())
