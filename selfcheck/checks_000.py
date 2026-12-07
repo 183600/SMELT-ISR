@@ -52,7 +52,7 @@ def _selfcheck_top_51350_0001():
     set_seed(123)
 
 def _selfcheck_top_51483_0002():
-    global _BatchProbe, _batch_confound, _randomness_ok, _randomness_unverified, _rows_batch, _rows_ok, _rows_other_seed, _rows_unverified, _seed_split, _trace, _trace_a, _trace_b, _trace_c, ordered_dense, ordered_shared
+    global _BatchProbe, _batch_confound, _randomness_ok, _randomness_unverified, _rows_batch, _rows_ok, _rows_other_seed, _rows_unverified, _seed_split, _trace, _trace_a, _trace_b, _trace_c, ordered_dense, ordered_shared, x
     ordered_dense = LanguageModel(Config(**common, mode='dense', init_scheme='module_order'))
     ordered_shared = set(ordered_moe.state_dict()) & set(ordered_dense.state_dict())
     assert any((not torch.equal(ordered_moe.state_dict()[key], ordered_dense.state_dict()[key]) for key in ordered_shared)), 'module_order 下 MoE 与 dense 的共享层初始化应当不同（自测用于证明该历史方案确实存在初始化混杂）'
@@ -92,7 +92,7 @@ def _selfcheck_top_51483_0002():
     assert _trace_a['batches'] == 2
 
 def _selfcheck_top_51618_0003():
-    global RouteWidthProbe, _count_block_calls, block, dense_default, dense_explicit, local_probe, local_widths, middle_count, n_layers, original_route, probe, record_route
+    global RouteWidthProbe, _count_block_calls, block, dense_default, dense_explicit, local_probe, local_widths, middle_count, n_layers, original_route, probe, record_route, x, common
     def _count_block_calls(cfg: Config) -> int:
         probe_model = LanguageModel(cfg)
         calls = [0]
@@ -145,7 +145,7 @@ def _selfcheck_top_51618_0003():
         block.moe.route = record_route
 
 def _selfcheck_top_51755_0004():
-    global _, aux_moe, identical_metrics, middle_count, name, overlap_metrics, uniform_aux
+    global _, aux_moe, common, identical_metrics, middle_count, name, overlap_metrics, uniform_aux, local_probe, x
     with torch.no_grad():
         local_probe(x)
     middle_count = len(local_probe.middle_blocks)
@@ -175,7 +175,7 @@ def _selfcheck_top_51755_0004():
     assert _routing_shuffle_seed(7, 0) != _routing_shuffle_seed(8, 0)
 
 def _selfcheck_body_51842_0006():
-    global _, batch_index, block, block_report, event, events_by_block, metrics, middle_end, middle_start, name, probe, probe_x, round1_events, round2_events, routing_dataset, routing_device, routing_probe_model, routing_report
+    global _, batch_index, block, block_report, common, event, events_by_block, metrics, middle_end, middle_start, name, probe, probe_x, round1_events, round2_events, routing_dataset, routing_device, routing_probe_model, routing_report
     routing_data.write(bytes(range(256)))
     routing_data.flush()
     routing_dataset = ByteDataset(routing_data.name, seq_len=8)
@@ -228,7 +228,7 @@ def _selfcheck_body_51842_0006():
         assert block_report['round2']['dead_experts'] is not None
 
 def _selfcheck_body_51968_0007():
-    global a_model, a_report, block, block_report, dense_model, dense_report, smelt_model, smelt_report
+    global a_model, a_report, block, block_report, common, dense_model, dense_report, middle_start, middle_end, routing_dataset, routing_device, smelt_model, smelt_report
     a_model = LanguageModel(Config(**{**common, 'n_experts': 4, 'mode': 'A', 'k1': 2, 'k2': 2}))
     a_report = analyze_routing(a_model, routing_dataset, 2, 1, routing_device, split='val')
     for block in range(middle_start, middle_end):
@@ -254,7 +254,7 @@ def _selfcheck_top_1_0008():
     _selfcheck_top_51841_0005()
 
 def _selfcheck_top_52048_0009():
-    global a, b, branch, causal_model, ckpt_loss, ckpt_model, delayed, local_base, local_cfg, merge_counts, merge_perm, merged, plain_model, single_cfg, smelt, x_changed
+    global a, b, branch, causal_model, ckpt_loss, ckpt_model, common, delayed, local_base, local_cfg, merge_counts, merge_perm, merged, plain_model, single_cfg, smelt, x, x_changed, y
     merge_perm = torch.tensor([1, 0, 2])
     merge_counts = [0, 2, 1]
     merged = _MergeExpertOutputs.apply(merge_perm, merge_counts, torch.empty(0, 4, dtype=torch.float32), torch.tensor([[1.0] * 4, [2.0] * 4], dtype=torch.bfloat16), torch.tensor([[3.0] * 4], dtype=torch.bfloat16))
@@ -294,7 +294,7 @@ def _selfcheck_top_52048_0009():
     x_changed[:, -1] = (x_changed[:, -1] + 1) % 256
 
 def _selfcheck_top_52201_0010():
-    global _, block, branches, changed, logits_changed, logits_original, model, out1, out2
+    global _, block, branches, causal_model, changed, common, logits_changed, logits_original, model, out1, out2, x, x_changed
     with torch.no_grad():
         logits_original = causal_model(x)['logits']
         logits_changed = causal_model(x_changed)['logits']
@@ -313,7 +313,7 @@ def _selfcheck_top_52201_0010():
     assert not torch.allclose(out1[:, 1], out2[:, 1])
 
 def _selfcheck_body_52263_0012():
-    global _ShiftedTestDataset, eval_dataset, eval_device, first, probe_report, second, shifted_test_dataset, shifted_test_probe, test_probe_report, test_x, test_y, train_x, train_y
+    global _ShiftedTestDataset, data_file, eval_dataset, eval_device, first, probe_report, second, shifted_test_dataset, shifted_test_probe, test_probe_report, test_x, test_y, train_x, train_y
     data_file.write(bytes(range(256)))
     data_file.flush()
     eval_dataset = ByteDataset(data_file.name, seq_len=8)
@@ -364,7 +364,7 @@ def _selfcheck_body_52263_0012():
     assert any(('测试标签错位' in failure for failure in shifted_test_probe['failures'])), shifted_test_probe['failures']
 
 def _selfcheck_body_52408_0013():
-    global _OutOfRangeEvalDataset, _ShiftedLabelDataset, out_of_range_dataset, out_of_range_probe, shifted_dataset, shifted_report
+    global _OutOfRangeEvalDataset, _ShiftedLabelDataset, data_file, eval_device, out_of_range_dataset, out_of_range_probe, shifted_dataset, shifted_report
     class _ShiftedLabelDataset(ByteDataset):
 
         def batch(self, split, batch_size, generator, device):
@@ -396,7 +396,7 @@ def _selfcheck_top_1_0014():
     _selfcheck_top_52262_0011()
 
 def _selfcheck_top_52478_0015():
-    global auc_cap_before, auc_metrics, capped_auc_metrics, eval_model, manual_class_sums, manual_counts, overfull_empty, overfull_first, overfull_last, val_metrics, val_starts
+    global auc_cap_before, auc_metrics, capped_auc_metrics, eval_dataset, eval_device, eval_model, first, manual_class_sums, manual_counts, overfull_empty, overfull_first, overfull_last, second, val_metrics, val_starts
     assert torch.equal(first[0], second[0])
     assert torch.equal(first[1], second[1])
     overfull_first = eval_dataset.fixed_val_batch(0, batches=3, batch_size=4, device=eval_device)
@@ -437,7 +437,7 @@ def _selfcheck_top_52478_0015():
     manual_counts = torch.zeros(256, dtype=torch.float64)
 
 def _selfcheck_top_52613_0016():
-    global empty_balanced, lift_probe, manual_balanced, manual_batch_index, manual_logits, manual_losses, manual_target, manual_weighted, manual_x, manual_y, synthetic_balanced
+    global empty_balanced, eval_dataset, eval_device, eval_model, lift_probe, manual_balanced, manual_batch_index, manual_class_sums, manual_counts, manual_logits, manual_losses, manual_target, manual_weighted, manual_x, manual_y, synthetic_balanced, val_metrics
     with torch.no_grad():
         for manual_batch_index in range(2):
             manual_x, manual_y = eval_dataset.fixed_eval_batch('val', manual_batch_index, 2, 1, eval_device)
@@ -481,7 +481,7 @@ def _selfcheck_top_52613_0016():
     assert hypothesis_metric_unverifiable(['macro_nll'], None) == []
 
 def _selfcheck_top_52750_0017():
-    global boot_metrics_a, boot_metrics_b, byte_shift, clean_audit, high, low, name, shift_report, test_metrics
+    global boot_metrics_a, boot_metrics_b, byte_shift, clean_audit, eval_dataset, eval_device, eval_model, high, low, name, shift_report, test_metrics, val_metrics
     boot_metrics_a = evaluate(eval_model, eval_dataset, 2, 1, eval_device, bootstrap_replicates=64)
     boot_metrics_b = evaluate(eval_model, eval_dataset, 2, 1, eval_device, bootstrap_replicates=64)
     assert boot_metrics_a == boot_metrics_b
@@ -520,7 +520,7 @@ def _selfcheck_top_52750_0017():
     assert 'train_val' in byte_shift[0]
 
 def _selfcheck_top_52887_0018():
-    global boundary_shift, boundary_shift_report, chunk_audit, chunk_dataset, chunk_duplicate, chunk_file, chunk_payload, chunk_rng, chunk_test, chunk_train, chunk_val, repeated_audit, repeated_dataset, repeated_file
+    global boundary_shift, boundary_shift_report, chunk_audit, chunk_dataset, chunk_duplicate, chunk_file, chunk_payload, chunk_rng, clean_audit, chunk_test, chunk_train, chunk_val, repeated_audit, repeated_dataset, repeated_file, shift_report
     assert distribution_shift_violations(shift_report, max_bigram_js=0.04, max_conditional_js=0.21) == []
     assert enforce_distribution_shift_gate(shift_report, max_byte_js=0.12, max_bigram_js=0.03, max_conditional_js=0.2)
     assert not enforce_distribution_shift_gate(shift_report, max_byte_js=0.11)
@@ -559,7 +559,7 @@ def _selfcheck_top_52887_0018():
     assert chunk_audit['duplicate_windows']['train_val']['shared_signatures'] == 0
 
 def _selfcheck_top_53026_0019():
-    global chunk_coverage, clean_coverage, distance, info, order_audit, order_dataset, order_file, order_train, order_val, padded_audit, padded_dataset, padded_file, share
+    global chunk_coverage, clean_audit, clean_coverage, distance, info, order_audit, order_dataset, order_file, order_train, order_val, padded_audit, padded_dataset, padded_file, share
     assert chunk_audit['content_chunks']['cross_split']['train_val']['shared_chunks'] > 0
     assert chunk_audit['content_chunks']['cross_split']['train_val']['shared_bytes'] >= chunk_dataset.seq_len + 1
     assert any(('内容定义分块' in violation for violation in chunk_audit['leakage_violations']))
@@ -612,7 +612,7 @@ def _selfcheck_top_53026_0019():
     assert order_audit['unseen_transition_share']['train_val'] == 1.0
 
 def _selfcheck_top_53172_0020():
-    global corrupt_audit, corrupt_body, corrupt_dataset, corrupt_file, corrupt_rng, low_noise_audit, low_noise_body, low_noise_dataset, low_noise_file, low_noise_rng, val_noise_audit, val_noise_body, val_noise_dataset, val_noise_file, val_noise_rng
+    global corrupt_audit, corrupt_body, corrupt_dataset, corrupt_file, corrupt_rng, low_noise_audit, low_noise_body, low_noise_dataset, low_noise_file, low_noise_rng, order_audit, val_noise_audit, val_noise_body, val_noise_dataset, val_noise_file, val_noise_rng
     assert order_audit['seen_context_share']['train_val'] == 1.0
     assert any(('标签分布偏移' in warning for warning in order_audit['warnings']))
     with tempfile.NamedTemporaryFile() as corrupt_file:
@@ -656,7 +656,7 @@ def _selfcheck_top_53172_0020():
     assert any(('val: 验证集含标签噪声' in warning and '选型' in warning for warning in val_noise_audit['warnings']))
 
 def _selfcheck_top_53314_0021():
-    global boundary_audit, boundary_dataset, boundary_file, boundary_payload, invalid_scan, literal_audit, literal_body, literal_dataset, literal_file, literal_replacement, literal_rng, literal_scan, split_name, temporal_audit, temporal_dataset, temporal_file, temporal_pair, temporal_payload, temporal_shift
+    global boundary_audit, boundary_dataset, boundary_file, boundary_payload, invalid_scan, literal_audit, literal_body, literal_dataset, literal_file, literal_replacement, literal_rng, literal_scan, split_name, temporal_audit, temporal_dataset, temporal_file, temporal_pair, temporal_payload, temporal_shift, val_noise_audit
     assert val_noise_audit['violations']
     assert not enforce_strict_data_audit(val_noise_audit)
     literal_replacement = '�'.encode('utf-8')
@@ -710,7 +710,7 @@ def _selfcheck_top_53314_0021():
     assert parse_group_separator('\\\\n') == b'\\n'
 
 def _selfcheck_top_53462_0022():
-    global duplicate_eval_file, duplicate_eval_groups, duplicate_eval_payload, duplicate_val_audit, duplicate_val_dataset, grouped_audit, grouped_dataset, grouped_file, grouped_payload, grouped_val, grouped_x, grouped_y, groups, invalid, separator
+    global duplicate_eval_file, duplicate_eval_groups, duplicate_eval_payload, duplicate_val_audit, duplicate_val_dataset, eval_device, grouped_audit, grouped_dataset, grouped_file, grouped_payload, grouped_val, grouped_x, grouped_y, groups, invalid, separator
     for invalid in ('', '\\', '\\x1', '\\q', '\\ud800', '\ud800'):
         try:
             parse_group_separator(invalid)
@@ -758,7 +758,7 @@ def _selfcheck_top_53462_0022():
     assert any(('val' in violation and '重复' in violation for violation in duplicate_val_audit['evaluation_violations']))
 
 def _selfcheck_top_53597_0023():
-    global _, begin, dedup_bias, dedup_dataset, dedup_file, dedup_groups, dedup_payload, dedup_x, duplicate_test_audit, duplicate_test_dataset, duplicate_test_file, duplicate_test_groups, duplicate_test_payload, end, no_test_dataset, no_test_file, no_test_probe, split_name
+    global _, begin, dedup_bias, dedup_dataset, dedup_file, dedup_groups, dedup_payload, dedup_x, duplicate_test_audit, duplicate_test_dataset, duplicate_test_file, duplicate_test_groups, duplicate_test_payload, end, groups, no_test_dataset, no_test_file, no_test_probe, separator, split_name
     assert not enforce_evaluation_duplicate_gate(duplicate_val_audit)
     duplicate_test_groups = [b'A' * 10, b'B' * 10, b'C' * 10, b'D' * 10, b'E' * 10, b'E' * 10]
     duplicate_test_payload = separator.join(duplicate_test_groups) + separator
@@ -805,7 +805,7 @@ def _selfcheck_top_53597_0023():
     assert dedup_dataset.effective_train_sha256 == _effective_train_fingerprint(dedup_dataset._raw, 48, dedup_dataset.train_excluded_spans)
 
 def _selfcheck_top_53739_0024():
-    global cleaned_ngram, dedup_counts, isolation, leaky_dedup_audit, leaky_dedup_dataset, overlapping_isolation, raw_ngram, sealed_dedup_audit, sealed_dedup_dataset, sealed_dedup_file, sealed_dedup_groups, sealed_dedup_payload
+    global cleaned_ngram, dedup_counts, dedup_dataset, isolation, leaky_dedup_audit, leaky_dedup_dataset, overlapping_isolation, raw_ngram, sealed_dedup_audit, sealed_dedup_dataset, sealed_dedup_file, sealed_dedup_groups, sealed_dedup_payload, separator
     assert dedup_dataset.effective_train_sha256 != _effective_train_fingerprint(dedup_dataset._raw, 48, [])
     isolation = dedup_dataset.split_isolation
     assert isolation['split_order'] == ['train', 'val', 'test']
@@ -850,7 +850,7 @@ def _selfcheck_top_53739_0024():
     assert leaky_dedup_audit['leakage_violations'] == []
 
 def _selfcheck_top_53881_0025():
-    global key, ngram_auc, ngram_auc_available, ngram_auc_cap_before, ngram_batched_sink, ngram_boot, ngram_boot_repeat, ngram_boot_windows, ngram_capped_auc, ngram_window_sink, sink_correct, sink_loss, sink_tokens, value
+    global cleaned_ngram, key, ngram_auc, ngram_auc_available, ngram_auc_cap_before, ngram_batched_sink, ngram_boot, ngram_boot_repeat, ngram_boot_windows, ngram_boot_windows, ngram_capped_auc, ngram_window_sink, sink_correct, sink_loss, sink_tokens, value
     ngram_boot_windows = [torch.tensor([[65, 66, 65, 66, 65, 66, 65, 66, 65 + row % 2]], dtype=torch.uint8) for row in range(8)]
     ngram_window_sink = []
     ngram_boot = _ngram_extended_metrics(cleaned_ngram, ngram_boot_windows, alpha=1.0, order=2, split='val', include_auc=False, bootstrap_replicates=128, bootstrap_seed=2024, window_sink=ngram_window_sink)
@@ -890,7 +890,7 @@ def _selfcheck_top_53881_0025():
     ngram_batched_sink = []
 
 def _selfcheck_top_54012_0026():
-    global batched_loss, batched_tokens, boundary_best, boundary_tuning, ngram_batched, one_se_base, one_se_candidates, one_se_diagnostics, one_se_n, one_se_near, one_se_selection, one_se_windows, one_se_worse, point_best, tie_best, tie_runner, tie_tuning, tied_keys
+    global batched_loss, batched_tokens, boundary_best, boundary_tuning, cleaned_ngram, ngram_batched, ngram_boot_windows, ngram_batched_sink, one_se_base, one_se_candidates, one_se_diagnostics, one_se_n, one_se_near, one_se_selection, one_se_windows, one_se_worse, point_best, tie_best, tie_runner, tie_tuning, tied_keys
     ngram_batched = _ngram_extended_metrics(cleaned_ngram, [torch.cat(ngram_boot_windows[:2], dim=0)], alpha=1.0, order=2, split='val', include_auc=False, bootstrap_replicates=64, bootstrap_seed=2024, window_sink=ngram_batched_sink)
     assert len(ngram_batched_sink) == 2, ngram_batched_sink
     assert int(ngram_batched['val_bootstrap_windows']) == 2
@@ -930,7 +930,7 @@ def _selfcheck_top_54012_0026():
     assert any(('one-SE' in advisory for advisory in one_se_diagnostics['advisories']))
 
 def _selfcheck_top_54147_0027():
-    global _shared_random, dedup_audit, dedup_probe, dedup_reference, f1_base, f1_candidates, f1_near, f1_selection, f1_tied_keys, f1_windows, f1_worse, shared_alphabet, shared_fragment, shared_groups, shared_payload, shared_rng
+    global _shared_random, dedup_audit, dedup_probe, dedup_reference, f1_base, f1_candidates, f1_near, f1_selection, f1_tied_keys, f1_windows, f1_worse, one_se_n, shared_alphabet, shared_fragment, shared_groups, shared_payload, shared_rng
     f1_base = [0.8 + 0.01 * (index % 3 - 1) for index in range(one_se_n)]
     f1_near = [value - 0.001 + 0.02 * (index % 2 - 0.5) for index, value in enumerate(f1_base)]
     f1_worse = [value - 0.2 + 0.01 * (index % 2 - 0.5) for index, value in enumerate(f1_base)]
@@ -968,7 +968,7 @@ def _selfcheck_top_54147_0027():
     shared_payload = separator.join(shared_groups) + separator
 
 def _selfcheck_top_54278_0028():
-    global _near_random, cleaned_shared_audit, cleaned_shared_dataset, near_base, near_core, near_groups, near_payload, near_variant, raw_shared_audit, raw_shared_dataset, shared_file, shared_probe, split_name
+    global _near_random, cleaned_shared_audit, cleaned_shared_dataset, eval_device, near_base, near_core, near_groups, near_payload, near_variant, raw_shared_audit, raw_shared_dataset, shared_file, shared_payload, shared_probe, separator, split_name
     with tempfile.NamedTemporaryFile() as shared_file:
         shared_file.write(shared_payload)
         shared_file.flush()
@@ -1000,7 +1000,7 @@ def _selfcheck_top_54278_0028():
     near_payload = separator.join(near_groups) + separator
 
 def _selfcheck_top_54381_0029():
-    global _run_random, audited_near_dataset, audited_near_report, cleaned_near_dataset, near_file, near_probe, near_stats, raw_near_dataset, run_payload, run_rng, run_symbols, split_name
+    global _run_random, audited_near_dataset, audited_near_report, cleaned_near_dataset, eval_device, near_file, near_probe, near_stats, near_payload, raw_near_dataset, run_payload, run_rng, run_symbols, separator, split_name
     with tempfile.NamedTemporaryFile() as near_file:
         near_file.write(near_payload)
         near_file.flush()
@@ -1034,7 +1034,7 @@ def _selfcheck_top_54381_0029():
     assert len(run_payload) == 2400
 
 def _selfcheck_top_54493_0030():
-    global _, cleaned_run_audit, cleaned_run_dataset, cleaned_run_ngram, cleaned_run_probe, cleaned_run_values, cleaned_run_x, corrupt_groups, corrupt_payload, raw_run_audit, raw_run_dataset, run_file, split_name
+    global _, cleaned_run_audit, cleaned_run_dataset, cleaned_run_ngram, cleaned_run_probe, cleaned_run_values, cleaned_run_x, corrupt_groups, corrupt_payload, eval_device, grouped_audit, raw_run_audit, raw_run_dataset, run_file, run_payload, separator, split_name
     with tempfile.NamedTemporaryFile() as run_file:
         run_file.write(run_payload)
         run_file.flush()
@@ -1076,7 +1076,7 @@ def _selfcheck_top_54493_0030():
     corrupt_payload = separator.join(corrupt_groups) + separator
 
 def _selfcheck_top_54618_0031():
-    global _, byte_body, byte_payload, byte_rng, cleaned_corrupt_audit, cleaned_corrupt_counts, cleaned_corrupt_dataset, cleaned_corrupt_probe, cleaned_corrupt_x, cleaned_ngram, cleaned_reference, corrupt_clean_file, raw_corrupt_audit, raw_corrupt_dataset
+    global _, byte_body, byte_payload, byte_rng, cleaned_corrupt_audit, cleaned_corrupt_counts, cleaned_corrupt_dataset, cleaned_corrupt_probe, cleaned_corrupt_x, cleaned_ngram, cleaned_reference, corrupt_clean_file, corrupt_dataset, corrupt_payload, raw_corrupt_audit, raw_corrupt_dataset, separator
     with tempfile.NamedTemporaryFile() as corrupt_clean_file:
         corrupt_clean_file.write(corrupt_payload)
         corrupt_clean_file.flush()
@@ -1115,7 +1115,7 @@ def _selfcheck_top_54618_0031():
     assert len(byte_payload) == 1200
 
 def _selfcheck_top_54737_0032():
-    global _, byte_file, cleaned_byte_audit, cleaned_byte_audit_train, cleaned_byte_dataset, cleaned_byte_ngram, cleaned_byte_probe, cleaned_byte_reference, cleaned_byte_values, cleaned_byte_x, degenerate_groups, degenerate_payload, raw_byte_audit, raw_byte_dataset
+    global _, byte_file, byte_payload, cleaned_byte_audit, cleaned_byte_audit_train, cleaned_byte_dataset, cleaned_byte_ngram, cleaned_byte_probe, cleaned_byte_reference, cleaned_byte_values, cleaned_byte_x, degenerate_groups, degenerate_payload, eval_device, raw_byte_audit, raw_byte_dataset, separator
     with tempfile.NamedTemporaryFile() as byte_file:
         byte_file.write(byte_payload)
         byte_file.flush()
@@ -1156,7 +1156,7 @@ def _selfcheck_top_54737_0032():
     degenerate_payload = separator.join(degenerate_groups) + separator
 
 def _selfcheck_top_54856_0033():
-    global _, aligned_audit, aligned_dataset, aligned_file, aligned_payload, cleaned_degenerate_audit, cleaned_degenerate_dataset, cleaned_degenerate_ngram, cleaned_degenerate_probe, cleaned_degenerate_x, degenerate_file, groups_five, health, raw_degenerate_audit, raw_degenerate_dataset, separator_five
+    global _, aligned_audit, aligned_dataset, aligned_file, aligned_payload, cleaned_degenerate_audit, cleaned_degenerate_dataset, cleaned_degenerate_ngram, cleaned_degenerate_probe, cleaned_degenerate_x, degenerate_file, degenerate_payload, groups_five, health, raw_degenerate_audit, raw_degenerate_dataset, separator, separator_five
     with tempfile.NamedTemporaryFile() as degenerate_file:
         degenerate_file.write(degenerate_payload)
         degenerate_file.flush()
@@ -1200,7 +1200,7 @@ def _selfcheck_top_54856_0033():
     aligned_audit = audit_data_splits(aligned_dataset, include_test=True)
 
 def _selfcheck_top_54994_0034():
-    global metrics_dir, metrics_file, no_sep_file, oversized_file, seal_dir, seal_root, sealed_aligned_audit
+    global aligned_audit, aligned_dataset, metrics_dir, metrics_file, no_sep_file, oversized_file, seal_dir, seal_root, sealed_aligned_audit, aligned_file
     assert aligned_audit['split_fractions'] == {'train': 0.5, 'val': 0.25, 'test': 0.25}
     assert any(('偏离名义值' in warning for warning in aligned_audit['warnings']))
     sealed_aligned_audit = audit_data_splits(aligned_dataset, include_test=False)
@@ -1243,7 +1243,7 @@ def _selfcheck_top_54994_0034():
         assert test_evaluation_sealed(seal_root)
 
 def _selfcheck_top_55096_0035():
-    global base_lr, corrupt_selected_path, expected_lr, expected_state, group, new_optimizer, new_param, old_optimizer, old_param, old_scheduler, parameter, restored_state, resumed_scheduler, scheduler_state, selected_args, selected_dir, selected_path, selected_payload, selection_model
+    global base_lr, common, corrupt_selected_path, expected_lr, expected_state, group, new_optimizer, new_param, old_optimizer, old_param, old_scheduler, parameter, restored_state, resumed_scheduler, scheduler_state, selected_args, selected_dir, selected_path, selected_payload, selection_model
     with tempfile.TemporaryDirectory() as selected_dir:
         selected_path = Path(selected_dir) / 'best.pt'
         selection_model = LanguageModel(Config(**common, mode='B'))
@@ -1289,7 +1289,7 @@ def _selfcheck_top_55096_0035():
     resumed_scheduler.load_state_dict(scheduler_state)
 
 def _selfcheck_top_55229_0036():
-    global _, effective_change_error, isolation_a, legacy_optimizer, legacy_param, legacy_scheduler, original, original_lrs, rebuilt, rebuilt_lrs, rebuilt_optimizer, rebuilt_param, split_change_error, warmup_optimizer, warmup_param, wrong, wrong_lrs, wrong_optimizer, wrong_param
+    global _, common, effective_change_error, isolation_a, isolation_b, legacy_optimizer, legacy_param, legacy_scheduler, original, original_lrs, rebuilt, rebuilt_lrs, rebuilt_optimizer, rebuilt_param, split_change_error, warmup_optimizer, warmup_param, wrong, wrong_lrs, wrong_optimizer, wrong_param
     torch.testing.assert_close(new_optimizer.param_groups[0]['lr'], expected_lr)
     # NOTE: No random seed set in this function - results may not be reproducible
     legacy_param = nn.Parameter(torch.randn(2))
@@ -1344,7 +1344,7 @@ def _selfcheck_top_55229_0036():
     isolation_a = _split_isolation_record({'train': (0, 30), 'val': (30, 50), 'test': (50, 60)}, 60)
 
 def _selfcheck_top_55379_0037():
-    global amp_change_error, captured_rng, expected_rng_draw, first_cuda, first_draw, invalid_seed, isolation_b, isolation_change_error, saved_python_state, saved_torch_state, second_cuda, second_draw
+    global amp_change_error, captured_rng, expected_rng_draw, first_cuda, first_draw, invalid_seed, isolation_a, isolation_b, isolation_change_error, saved_python_state, saved_torch_state, second_cuda, second_draw
     isolation_b = _split_isolation_record({'train': (0, 28), 'val': (28, 50), 'test': (50, 60)}, 60)
     assert resume_split_isolation_change_error(None, isolation_a) is None
     assert resume_split_isolation_change_error(isolation_a, isolation_a) is None
@@ -1399,7 +1399,7 @@ def _selfcheck_top_55379_0037():
     assert random.random() == expected_rng_draw[0]
 
 def _selfcheck_top_55519_0038():
-    global _DuplicateGroupOptimizer, coverage, duplicate_coverage, grad_probe, partial_coverage, partial_optimizer, python_rng_before, rng_before, sanity_cfg, sanity_metrics, saved_matmul_precision, saved_tf32_cudnn, saved_tf32_matmul, tiny_probe_model
+    global _DuplicateGroupOptimizer, common, coverage, duplicate_coverage, eval_dataset, eval_device, expected_rng_draw, grad_probe, partial_coverage, partial_optimizer, python_rng_before, rng_before, sanity_cfg, sanity_metrics, saved_matmul_precision, saved_tf32_cudnn, saved_tf32_matmul, tiny_probe_model
     assert torch.equal(torch.rand(3), expected_rng_draw[1])
     if np is not None:
         # NOTE: No random seed set in this function - results may not be reproducible
