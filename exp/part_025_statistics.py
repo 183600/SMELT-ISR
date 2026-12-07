@@ -2961,8 +2961,14 @@ def _window_size_sensitivity_analysis(
             subset_se = None
             subset_significant = None
             if window_level_variance is not None:
+                # window_level_variance 是「完整 n 窗口均值」的
+                # 方差（σ²/n），子集(size)均值方差是 σ²/size =
+                # window_level_variance·n/size；直接再除 size 会
+                # 把子集标准误低估 √n 倍，伪报子集显著性翻转。
                 subset_se = math.sqrt(
-                    window_level_variance / float(max(size, 1))
+                    window_level_variance
+                    * float(window_count)
+                    / float(max(size, 1))
                 )
                 if subset_se > 0.0:
                     subset_significant = bool(
