@@ -148,6 +148,12 @@ def read_doc_weight_manifest(
                 f"第 {line_number} 行 group_id {group_id} 重复"
             )
             continue
+        if group_id < 0:
+            payload["violations"].append(
+                f"第 {line_number} 行 group_id 必须是非负整数，"
+                f"收到 {group_id}"
+            )
+            continue
         entries[group_id] = weight_value
 
     if not entries and not payload["violations"]:
