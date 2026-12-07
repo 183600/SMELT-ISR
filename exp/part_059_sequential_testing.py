@@ -16,10 +16,13 @@ from .part_023_factorial_helpers import (
     _stable_factor_key,
     check_controlled_variables,
 )
+from .part_026_equivalence import _tost_test
 from .part_029_ablation import (
+    _DELAYED_MERGE_MECHANISM_CONTROLS,
     factorial_effects,
     mechanism_control_report,
 )
+from .part_030_factorial import _DELAYED_MERGE_MODES
 from .part_031_ablation_coverage import ablation_coverage
 
 
