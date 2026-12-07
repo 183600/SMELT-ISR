@@ -480,8 +480,9 @@ class _MergeExpertOutputs(torch.autograd.Function):
     ) -> torch.Tensor:
         ctx.counts = counts
 
+        perm_long = perm.to(torch.int64)
         if any(t.requires_grad for t in expert_outputs):
-            ctx.save_for_backward(perm)
+            ctx.save_for_backward(perm_long)
 
         first = expert_outputs[0]
 
@@ -507,7 +508,7 @@ class _MergeExpertOutputs(torch.autograd.Function):
         # 空段仍按计数占位，不产生 index_copy_。
         for out, index, count in zip(
             expert_outputs,
-            perm.split(counts),
+            perm_long.split(counts),
             counts,
         ):
             if count == 0:
@@ -552,10 +553,11 @@ class _GatherPaddedExpertOutputs(torch.autograd.Function):
         ctx.dtype = padded.dtype
         ctx.device = padded.device
 
-        final = padded.index_select(0, source)
+        source_long = source.to(torch.int64)
+        final = padded.index_select(0, source_long)
 
         if ctx.needs_input_grad[0]:
-            ctx.save_for_backward(source)
+            ctx.save_for_backward(source_long)
         return final
 
     @staticmethod
