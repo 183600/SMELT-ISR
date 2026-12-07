@@ -626,7 +626,7 @@ def _balance_width_profile(
             parsed = int(value)
         except (TypeError, ValueError, OverflowError):
             return None
-        if parsed <= 0:
+        if parsed < 0:
             return None
         # 协议里的计数可能被手工/旧记录写成 10**400；int() 本身
         # 可以接受，但后续转成 float 计算强度会溢出。这里提前
