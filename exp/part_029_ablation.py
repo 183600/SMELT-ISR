@@ -51,6 +51,7 @@ def factorial_effects(
         "effects": [],
         "advisories": [],
     }
+    _mechanism_control_warning: List[str] = []
 
     if not report["applicable"]:
         report["advisories"].append(
@@ -77,24 +78,6 @@ def factorial_effects(
             contexts[context] = []
             context_order.append(context)
         contexts[context].append(aggregate)
-
-    # 机制控制单因素假设验证：
-    # 当声明使用机制对照（A↔local_base_k2 或 B↔B_early）时，
-    # 必须确保两臂除 mode 外的协议键完全一致。
-    # 如果 mechanism_controlled 为 True 但 cells_by_key 中出现
-    # 非 mode 的协议差异，效应不能归因到延迟合并机制本身。
-    _mechanism_control_warning: List[str] = []
-    mechanism_control_modes = {
-        mode: control
-        for mode, control in _DELAYED_MERGE_MECHANISM_CONTROLS.items()
-        if mode in present_modes
-    }
-    for mode, control in mechanism_control_modes.items():
-        control_present = control in present_modes
-        if control_present:
-            # 检查是否有 cells_with mechanism control difference
-            # 这里的检查将在每个 context 循环中进行
-            pass
 
     higher_is_better = metric_higher_is_better(metric)
     effect_specs = [
@@ -188,6 +171,16 @@ def factorial_effects(
                 ] = balance
             level = "off" if balance == 0.0 else "on"
             cells_by_key[(mode, level)] = aggregate
+
+        present_modes = {
+            mode
+            for mode, _ in cells_by_key
+        }
+        mechanism_control_modes = {
+            mode: control
+            for mode, control in _DELAYED_MERGE_MECHANISM_CONTROLS.items()
+            if mode in present_modes
+        }
 
         # 「开启臂」必须只有一个明确的均衡强度。若同一上下文里
         # 同时出现多个正 balance_coef，把它们的均值折叠成一个

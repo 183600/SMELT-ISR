@@ -312,6 +312,14 @@ def ablation_coverage(
             }
         )
 
+    ablation_rows = [
+        row
+        for row in rows
+        if str(_row_factor_value(row, "mode")) in (
+            ablation_related | mechanism_related
+        )
+    ]
+
     # 额外结构混杂诊断：检查各结构键的具体取值范围
     for structural_key in _ABLATION_STRUCTURAL_KEYS:
         values = {
