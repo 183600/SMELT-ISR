@@ -639,7 +639,8 @@ class SparseMoE(nn.Module):
                 dim,
             )
 
-        padded.index_copy_(0, dest, tokens_sorted)
+        dest_long = dest.to(torch.int64)
+        padded.index_copy_(0, dest_long, tokens_sorted)
 
         # Zero out scratch rows for overflow to avoid double gradient.
         # Scratch row (index cap within each expert's stride) receives
@@ -672,10 +673,10 @@ class SparseMoE(nn.Module):
         # Scatter back to original (unsorted) assignment order: sort_perm[j]
         # is original position of sorted row j, so source[sort_perm[j]] = dest[j].
         source = dest.new_empty(total)
-        source.scatter_(0, sort_perm, dest)
+        source.scatter_(0, sort_perm.to(torch.int64), dest_long)
         final = _GatherPaddedExpertOutputs.apply(
             out,
-            source,
+            source.to(torch.int64),
         )
 
         # Overflow fallback: capacity-excess assignments computed by
@@ -692,7 +693,7 @@ class SparseMoE(nn.Module):
                     )
                     final.index_copy_(
                         0,
-                        sort_perm[rows],
+                        sort_perm[rows].to(torch.int64),
                         experts[expert_index].forward(
                             tokens_sorted[rows]
                         ),
