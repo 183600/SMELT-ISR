@@ -1837,15 +1837,20 @@ def _write_null_results_registry(
     import json
     import uuid
 
-    contrasts = analysis.get("contrasts") or []
-    if not isinstance(contrasts, list):
-        return
+    # 与 _comparison_null_result_rows（摘要视图）同一来源：对比
+    # 分析的单因子对比与基线直接对比都进登记表；判定口径一致
+    # （显著或等价的不算零结果）。
+    sources: List[Dict[str, object]] = []
+    for key in ("contrasts", "reference_contrasts"):
+        entries = analysis.get(key)
+        if isinstance(entries, list):
+            sources.extend(
+                entry for entry in entries if isinstance(entry, dict)
+            )
     registry_path = out_dir / "null_results_registry.jsonl"
     registry_path.parent.mkdir(parents=True, exist_ok=True)
     rows = []
-    for c in contrasts:
-        if not isinstance(c, dict):
-            continue
+    for c in sources:
         significant = bool(c.get("significant"))
         equivalent = bool(c.get("equivalent"))
         if significant or equivalent:
@@ -1864,7 +1869,11 @@ def _write_null_results_registry(
                 "significant": significant,
                 "equivalent": equivalent,
                 "tost_p_value": c.get("tost_p_value"),
-                "holm_p": c.get("holm_p"),
+                # 生产方（part_028 多重性校正）写入的键是
+                # p_value_holm；旧代码读 holm_p（不存在）导致该
+                # 字段在登记表里恒为 null，Holm 校正 p 值从未
+                # 真正归档。
+                "p_value_holm": c.get("p_value_holm"),
                 "power_at_effect": c.get("power_at_effect"),
                 "mde_80": c.get("mde_80"),
                 "seeds_to_detect": c.get("seeds_to_detect"),
