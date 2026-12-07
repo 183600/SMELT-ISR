@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import json
+import math
+
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from ._helpers import _safe_count
+from ._helpers import _finite_float, _json_safe, _safe_count
 from .part_016_curve_analysis import _BAD_CASE_CATEGORIES
-from .part_019_diagnostics import _as_dict
+from .part_019_diagnostics import _as_dict, _format_finite, _COMMON_STEP_METRICS, _CURVE_MEAN_METRIC
+from .part_020_curve_metrics import _CURVE_ROW_FIELDS, _BAD_CASE_ROW_FIELDS
+
+from .part_041_run_records import read_metrics_records
+
+_SWEEP_FAILURE_FILENAME = "sweep_failure.json"
 
 # 共同步数派生指标的常量（后缀、基础指标集合、曲线均值指标名）
 # 由 part_019_diagnostics 唯一定义；这里直接复用共享命名空间，
@@ -578,6 +586,7 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
 
         # 受控变量协议：对比分析用它检查「除声明因子外，
         # 优化器 / 学习率 / 训练轮数 / 数据增强等设置是否一致」。
+        from .part_022_comparison_protocol import experiment_protocol_from_payload
         row["protocol"] = experiment_protocol_from_payload(
             config_payload
         )
@@ -1358,7 +1367,6 @@ COMPARISON_METRIC_KEYS: Tuple[str, ...] = (
     "val_pr_auc_macro_lift",
     "val_roc_auc_macro",
 )
-
 
 # --compare 行级的 RQ3/RQ4 路由诊断字段（来自各运行 config.json
 # 的 routing_analysis；旧运行缺失时保持 None，不虚报指标）。
