@@ -9,13 +9,18 @@ from exp.analysis import (
     analysis_plan_coverage,
     apply_blind_analysis,
     format_coverage_summary,
+    format_curve_phenotype_summary,
+    format_effect_calibration_summary,
     format_multiverse_summary,
     format_negative_controls_summary,
     format_sequential_summary,
+    run_curve_phenotype_analysis,
+    run_effect_size_calibration,
     run_multiverse_analysis,
     run_negative_controls,
     run_sequential_analysis,
     unblind_and_record,
+    validate_curve_phenotype_options,
     validate_multiverse_options,
 )
 
@@ -154,6 +159,12 @@ def _MAIN_part_000():
     parser.add_argument('--multiverse-analysis', action='store_true', help='配合 --compare：多重宇宙分析（specification curve）——枚举「同样可辩护、但未被预注册锁定」的分析口径（判定指标轴 + 稳健估计量轴：均值/20%% 截尾均值/中位数），报告效应与显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值。默认关闭：这是描述性稳健性展示，不进入 Holm 家族、不改变显著性/等价性判定；规范之间共享同一批种子，份额不是独立证据个数')
     parser.add_argument('--multiverse-trim', type=float, default=0.2, metavar='TRIM', help='配合 --multiverse-analysis：估计量轴对称截尾均值的截尾比例（默认 0.2；(0, 0.475]）。截尾估计量对 1~2 个极端种子稳健，是主均值口径的稳健性对照；小种子数（n=3~4）下截尾数为 0，会退化为主均值')
     parser.add_argument('--multiverse-bootstrap', type=int, default=2000, metavar='B', help='配合 --multiverse-analysis：估计量轴配对 bootstrap 区间的重分次数 B（默认 2000；0 = 关闭区间，只报点估计）。重采样单位是种子对，随机种子由对比标签确定性派生，同输入永远得到同一区间')
+    parser.add_argument('--effect-size-calibration', action='store_true', help='配合 --compare：效应量解释阈值的领域校准——把 Cohen 的 small/medium/large 通用阈值（行为科学经验值）与本领域（当前 + 可选历史对比报告的 Hedges g 分布）并排对照，报告通用阈值落在领域分布的分位位置与逐对比的领域内分位数。默认关闭：描述性校准，不改变 Holm/TOST 判定；没有历史报告时退回样本内校准并显式声明')
+    parser.add_argument('--effect-size-calibration-from', type=str, default=None, nargs='+', metavar='FILE', help='配合 --effect-size-calibration：历史 comparison_analysis.json 路径列表，其 hedges_g 条目（单因子/基线/全因子）构成领域基准；推荐提供，样本内校准只能描述本批对比的相对大小。文件损坏会记录并跳过，不中断分析')
+    parser.add_argument('--curve-phenotype', action='store_true', help='配合 --compare：收敛表型聚类——把各运行逐周期验证的损失曲线重采样到公共进度网格，按形状（逐曲线 z 归一化，剔除绝对水平差异）计算 DTW 距离并做平均连接层次聚类，报告典型收敛模式（早降/晚降/渐进/振荡）、每表型的代表中位数轨迹与逐臂构成。默认关闭：描述性稳健性展示，不进入 Holm 家族、不改变任何显著性/等价性判定；同臂种子散落在不同表型时提示 final/共同步数差异可能混入收敛时机差异')
+    parser.add_argument('--curve-phenotype-threshold', type=float, default=0.5, metavar='FRACTION', help='配合 --curve-phenotype：层次聚类的切割高度占最大合并高度的比例（默认 0.5；(0, 1]）。调大得到更少更大的表型簇，调小得到更细的划分')
+    parser.add_argument('--curve-phenotype-grid', type=int, default=64, metavar='N', help='配合 --curve-phenotype：公共进度网格的点数（默认 64；[8, 512]）。网格越细 DTW 越敏感于局部形态，计算量也越大')
+    parser.add_argument('--curve-phenotype-band', type=float, default=0.1, metavar='FRACTION', help='配合 --curve-phenotype：DTW 的 Sakoe-Chiba 带宽占网格比例（默认 0.1；(0, 0.5]）。带宽限制对齐步的最大偏移，防止过早在噪声上强行对齐')
     parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
     parser.add_argument('--export-repro-package', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把一个或多个运行目录的证据链（config/metrics/environment/comparison_analysis/routing、源码树内容指纹、git archive、依赖清单与复现命令样本）打包成自包含归档，供长期保存与跨机器复核；只读，不修改运行目录。配合 --repro-package-format 与 --repro-package-out')
     parser.add_argument('--repro-package-format', type=str, default='zip', choices=('zip', 'tar.gz'), help='--export-repro-package 的归档格式（默认 zip）')
@@ -290,6 +301,21 @@ def _MAIN_part_001():
         )
         if multiverse_trim_error is not None:
             parser.error(multiverse_trim_error)
+    if getattr(args, 'effect_size_calibration', False) and args.compare is None:
+        parser.error('--effect-size-calibration 只能配合 --compare 使用：它校准的是只读对比分析的效应量分布，不参与训练')
+    if getattr(args, 'effect_size_calibration_from', None) is not None and not getattr(args, 'effect_size_calibration', False):
+        parser.error('--effect-size-calibration-from 需要 --effect-size-calibration：单独使用会让历史基准静默失效')
+    if getattr(args, 'curve_phenotype', False) and args.compare is None:
+        parser.error('--curve-phenotype 只能配合 --compare 使用：它聚类的是只读对比分析的验证曲线，不参与训练')
+    if getattr(args, 'curve_phenotype', False):
+        try:
+            validate_curve_phenotype_options(
+                grid_points=int(getattr(args, 'curve_phenotype_grid', 64) or 64),
+                cut_fraction=float(getattr(args, 'curve_phenotype_threshold', 0.5)),
+                band_fraction=float(getattr(args, 'curve_phenotype_band', 0.1)),
+            )
+        except ValueError as curve_phenotype_error:
+            parser.error(str(curve_phenotype_error))
     if getattr(args, 'blind_analysis', None) is not None and getattr(args, 'unblind_with', None) is not None:
         parser.error('--blind-analysis 与 --unblind-with 不能同时使用：同一次分析不能既匿名化又解盲')
     if getattr(args, 'sequential_looks', None) is not None and not getattr(args, 'sequential_testing', False):
@@ -839,6 +865,8 @@ def _MAIN_part_002():
             'multiverse_analysis': bool(getattr(args, 'multiverse_analysis', False)),
             'blinding': bool(getattr(args, 'blind_analysis', None) is not None),
             'bayesian': bool(getattr(args, 'bayesian', False)),
+            'effect_size_calibration': bool(getattr(args, 'effect_size_calibration', False)),
+            'curve_phenotypes': bool(getattr(args, 'curve_phenotype', False)),
         }
         if enabled_extensions['sequential_testing']:
             peek_k = None
@@ -882,6 +910,29 @@ def _MAIN_part_002():
             )
             compare_analysis['multiverse_analysis'] = multiverse_report
             for line in format_multiverse_summary(multiverse_report):
+                print(line)
+        if enabled_extensions['effect_size_calibration']:
+            effect_calibration_report = run_effect_size_calibration(
+                compare_contrasts,
+                historical_reports=list(getattr(args, 'effect_size_calibration_from', None) or []),
+                metric=str(args.compare_metric),
+            )
+            compare_analysis['effect_size_calibration'] = effect_calibration_report
+            for line in format_effect_calibration_summary(effect_calibration_report):
+                print(line)
+        if enabled_extensions['curve_phenotypes']:
+            try:
+                curve_phenotype_report = run_curve_phenotype_analysis(
+                    compare_rows,
+                    metric='val_loss',
+                    grid_points=int(getattr(args, 'curve_phenotype_grid', 64) or 64),
+                    cut_fraction=float(getattr(args, 'curve_phenotype_threshold', 0.5)),
+                    band_fraction=float(getattr(args, 'curve_phenotype_band', 0.1)),
+                )
+            except (OSError, ValueError) as curve_phenotype_error:
+                parser.error(f'--curve-phenotype 无法执行: {curve_phenotype_error}')
+            compare_analysis['curve_phenotype'] = curve_phenotype_report
+            for line in format_curve_phenotype_summary(curve_phenotype_report):
                 print(line)
         analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
         compare_analysis['analysis_plan_coverage'] = analysis_coverage

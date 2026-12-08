@@ -44,6 +44,13 @@ from _core_AnalysisPlanCoverageTests import (
     ReportIntegrationTests,
     SequentialAnalysisTests,
 )
+from _core_MethodologyExtensionTests import (
+    CoverageDimensionTests,
+    CurvePhenotypeTests,
+    EffectCalibrationTests,
+    MethodologyCliWiringTests,
+    MethodologyReportIntegrationTests,
+)
 from _core_MultiverseAnalysisTests import (
     MultiverseCliWiringTests,
     MultiverseCoverageDimensionTests,

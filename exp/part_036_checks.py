@@ -2352,6 +2352,108 @@ def write_comparison_report_markdown(
         lines.append(f"> {multiverse.get('note')}")
         lines.append("")
 
+    calibration = _as_dict(analysis.get("effect_size_calibration"))
+    if calibration:
+        lines.append("## 效应量领域校准")
+        lines.append("")
+        if not calibration.get("available"):
+            lines.append(
+                f"- 不可用：{calibration.get('reason') or '未知原因'}"
+            )
+        else:
+            domain = _as_dict(calibration.get("domain"))
+            quantiles = _as_dict(domain.get("abs_g_quantiles"))
+            lines.append(
+                "- 领域分布（{source}，n={n}）：P25={p25}，P50={p50}，"
+                "P75={p75}，P90={p90}（|g|）".format(
+                    source=domain.get("source"),
+                    n=domain.get("n_effects"),
+                    p25=_format_finite(quantiles.get("p25"), '.4g'),
+                    p50=_format_finite(quantiles.get("p50"), '.4g'),
+                    p75=_format_finite(quantiles.get("p75"), '.4g'),
+                    p90=_format_finite(quantiles.get("p90"), '.4g'),
+                )
+            )
+            lines.append("")
+            lines.append("| 对比 | g | 领域内分位 | 领域裁决 | Cohen 标签 |")
+            lines.append("| --- | --- | --- | --- | --- |")
+            for entry in calibration.get("contrasts") or []:
+                if not isinstance(entry, dict):
+                    continue
+                lines.append(
+                    "| {label} | {g} | {pct} | {verdict} | {cohen} |".format(
+                        label=entry.get("label"),
+                        g=_format_finite(entry.get("hedges_g"), '+.4g'),
+                        pct=_format_finite(
+                            entry.get("percentile_in_domain"), '.0%'
+                        ),
+                        verdict=entry.get("domain_verdict"),
+                        cohen=entry.get("cohen_label"),
+                    )
+                )
+            for item in calibration.get("unreadable_sources") or []:
+                if isinstance(item, dict):
+                    lines.append(
+                        f"- [unreadable] {item.get('source')}："
+                        f"{item.get('reason')}"
+                    )
+        lines.append("")
+        lines.append(f"> {calibration.get('note')}")
+        lines.append("")
+
+    phenotype = _as_dict(analysis.get("curve_phenotype"))
+    if phenotype:
+        lines.append("## 收敛表型聚类（DTW）")
+        lines.append("")
+        if not phenotype.get("available"):
+            lines.append(f"- 不可用：{phenotype.get('reason') or '未知原因'}")
+        else:
+            clusters = [
+                item
+                for item in phenotype.get("clusters") or []
+                if isinstance(item, dict)
+            ]
+            lines.append(
+                f"- 已聚类 {phenotype.get('n_clustered')} 条曲线 → "
+                f"{len(clusters)} 个表型（网格 {phenotype.get('grid_points')}，"
+                f"切割 {phenotype.get('cut_fraction')}，DTW 带 "
+                f"{phenotype.get('dtw_band')}）"
+            )
+            lines.append("")
+            lines.append("| 表型 | 形状 | n | 成员 | 构成 |")
+            lines.append("| --- | --- | --- | --- | --- |")
+            for cluster in clusters:
+                shape = _as_dict(cluster.get("shape"))
+                members = ", ".join(
+                    str(member.get("run"))
+                    for member in cluster.get("members") or []
+                    if isinstance(member, dict)
+                )
+                counts = _as_dict(cluster.get("mode_counts"))
+                composition = ", ".join(
+                    f"{key}={value}"
+                    for key, value in sorted(counts.items())
+                )
+                lines.append(
+                    "| {label} | {shape} | {n} | {members} | {composition} |".format(
+                        label=cluster.get("label"),
+                        shape=shape.get("label"),
+                        n=cluster.get("n_runs"),
+                        members=members,
+                        composition=composition,
+                    )
+                )
+            for advisory in phenotype.get("advisories") or []:
+                lines.append(f"- [warn] {advisory}")
+            for item in phenotype.get("excluded") or []:
+                if isinstance(item, dict):
+                    lines.append(
+                        f"- [excluded] {item.get('run')}：{item.get('reason')}"
+                    )
+        lines.append("")
+        lines.append(f"> {phenotype.get('note')}")
+        lines.append("")
+
     null_rows = _comparison_null_result_rows(analysis)
     if null_rows:
         lines.append("## 零结果显性登记")
@@ -2507,6 +2609,10 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "multiverse_spec_median_improvement",
     "multiverse_primary_outlier",
     "multiverse_verdict",
+    # 效应量领域校准列（只增不改）：通用阈值在领域分布中的位置。
+    "effect_g_percentile_in_domain",
+    "effect_domain_verdict",
+    "effect_cohen_label",
 )
 
 _COMPARISON_CSV_AGGREGATE_COLUMNS = (
@@ -2851,6 +2957,39 @@ def _comparison_attach_multiverse(
     row["multiverse_verdict"] = entry.get("verdict")
 
 
+def _comparison_effect_calibration_lookup(
+    analysis: Dict[str, object],
+) -> Dict[str, Dict[str, object]]:
+    """把效应量领域校准按「基线→变体」标签索引，供 CSV 列填充。"""
+    calibration = _as_dict(analysis.get("effect_size_calibration"))
+    lookup: Dict[str, Dict[str, object]] = {}
+    for entry in calibration.get("contrasts") or []:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get("label")
+        if isinstance(label, str) and label not in lookup:
+            lookup[label] = entry
+    return lookup
+
+
+def _comparison_attach_effect_calibration(
+    row: Dict[str, object],
+    calibration_by_label: Dict[str, Dict[str, object]],
+) -> None:
+    """把效应量领域校准字段写进对比行（缺记录时留空）。"""
+    label = "{}→{}".format(
+        row.get("baseline"), row.get("variant")
+    )
+    entry = calibration_by_label.get(label)
+    if not entry:
+        return
+    row["effect_g_percentile_in_domain"] = entry.get(
+        "percentile_in_domain"
+    )
+    row["effect_domain_verdict"] = entry.get("domain_verdict")
+    row["effect_cohen_label"] = entry.get("cohen_label")
+
+
 
 def write_comparison_csv_files(
     path: Path,
@@ -2877,6 +3016,7 @@ def write_comparison_csv_files(
     metric = str(analysis.get("metric", "val_loss"))
     sequential_by_label = _comparison_sequential_lookup(analysis)
     multiverse_by_label = _comparison_multiverse_lookup(analysis)
+    calibration_by_label = _comparison_effect_calibration_lookup(analysis)
     contrast_rows: List[Dict[str, object]] = []
     for family, key in (
         ("single_factor", "contrasts"),
@@ -2890,6 +3030,9 @@ def write_comparison_csv_files(
                 row = _comparison_contrast_row(entry, family)
                 _comparison_attach_sequential(row, sequential_by_label)
                 _comparison_attach_multiverse(row, multiverse_by_label)
+                _comparison_attach_effect_calibration(
+                    row, calibration_by_label
+                )
                 contrast_rows.append(row)
     factorial = _as_dict(analysis.get("factorial_effects"))
     effects = factorial.get("effects")
@@ -2899,6 +3042,9 @@ def write_comparison_csv_files(
                 row = _comparison_contrast_row(entry, "factorial")
                 _comparison_attach_sequential(row, sequential_by_label)
                 _comparison_attach_multiverse(row, multiverse_by_label)
+                _comparison_attach_effect_calibration(
+                    row, calibration_by_label
+                )
                 contrast_rows.append(row)
     aggregate_rows: List[Dict[str, object]] = []
     aggregates = analysis.get("aggregates")

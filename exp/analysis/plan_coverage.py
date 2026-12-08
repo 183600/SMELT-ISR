@@ -31,6 +31,8 @@
 ``meta_analysis``            跨套件异质性被量化
 ``null_results``             零结果被显性登记（防文件柜效应）
 ``run_integrity``            运行完整、无失败/数值污染
+``effect_calibration``       效应量标签经过领域校准（防通用阈值误读）
+``curve_phenotypes``         收敛表型异质性被量化（防把收敛时机差异当方法差异）
 ===========================  ==========================================
 
 结论强度分级：
@@ -78,6 +80,8 @@ _EXTENSION_KEYS = (
     "multiverse_analysis",
     "blinding",
     "bayesian",
+    "effect_size_calibration",
+    "curve_phenotypes",
 )
 
 
@@ -812,6 +816,93 @@ def _run_integrity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
     )
 
 
+def _effect_calibration_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("effect_size_calibration"))
+    if enabled_extensions.get("effect_size_calibration") and report:
+        if report.get("available"):
+            domain = as_mapping(report.get("domain"))
+            n_contrasts = len(as_sequence(report.get("contrasts")))
+            return _dimension(
+                "effect_calibration",
+                "效应量领域校准",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                "已把 Cohen 通用 small/medium/large 阈值与本领域效应"
+                "分布并排校准，逐对比给出领域内分位数",
+                evidence={
+                    "domain_source": domain.get("source"),
+                    "n_domain_effects": domain.get("n_effects"),
+                    "n_contrasts": n_contrasts,
+                },
+            )
+        return _dimension(
+            "effect_calibration",
+            "效应量领域校准",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求效应量校准但不可用：" + str(report.get("reason") or "未知原因"),
+            remedy="提供更多包含 hedges_g 的对比或历史对比报告后重跑",
+        )
+    return _dimension(
+        "effect_calibration",
+        "效应量领域校准",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有效应量领域校准：Cohen 的 0.2/0.5/0.8 通用阈值来自行为"
+        "科学经验值，在效应普遍偏小的路由消融领域可能把「领域内很"
+        "大」的差异读成 small",
+        remedy="用 --effect-size-calibration（可配 "
+        "--effect-size-calibration-from 指向历史对比报告）重跑本轮分析",
+    )
+
+
+def _curve_phenotype_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("curve_phenotype"))
+    if enabled_extensions.get("curve_phenotypes") and report:
+        if report.get("available"):
+            clusters = as_sequence(report.get("clusters"))
+            verdict_text = ", ".join(
+                f"{cluster.get('label')}={cluster.get('n_runs')}"
+                for cluster in clusters
+                if isinstance(cluster, Mapping)
+            )
+            return _dimension(
+                "curve_phenotypes",
+                "收敛表型异质性",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                "已用 DTW + 层次聚类枚举损失曲线的收敛表型"
+                f"（{verdict_text}）；逐臂种子散落在不同表型时会显式提示",
+                evidence={
+                    "n_clustered": report.get("n_clustered"),
+                    "n_clusters": len(clusters),
+                },
+            )
+        return _dimension(
+            "curve_phenotypes",
+            "收敛表型异质性",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求曲线表型聚类但不可用："
+            + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "curve_phenotypes",
+        "收敛表型异质性",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有收敛表型分析：时均/终值指标对「早快晚慢 vs 晚快早慢」"
+        "盲视，两臂差异可能混入收敛时机差异而未被量化",
+        remedy="用 --curve-phenotype 重跑本轮分析",
+    )
+
+
 def analysis_plan_coverage(
     analysis: Mapping[str, Any],
     *,
@@ -853,6 +944,8 @@ def analysis_plan_coverage(
         _meta_analysis_dimension(analysis, extensions),
         _null_results_dimension(analysis),
         _run_integrity_dimension(analysis),
+        _effect_calibration_dimension(analysis, extensions),
+        _curve_phenotype_dimension(analysis, extensions),
     ]
     gaps = [
         dimension

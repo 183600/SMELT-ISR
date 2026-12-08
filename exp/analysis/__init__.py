@@ -13,9 +13,25 @@
 - ``multiverse``：多重宇宙分析（specification curve）——枚举
   同样可辩护的分析口径，量化预注册未锁定的残余分析者自由度。
 - ``blinding``：盲分析映射的匿名化与解盲留痕入口。
+- ``effect_calibration``：效应量解释阈值的领域校准——把 Cohen
+  通用 small/medium/large 阈值与本领域效应分布并排对照。
+- ``curve_phenotype``：收敛表型聚类——DTW 距离 + 层次聚类识别
+  「早快晚慢 / 晚快早慢」等收敛模式，量化逐臂种子是否落在同一
+  收敛表型。
 """
 
 from .blinding import apply_blind_analysis, unblind_and_record
+from .curve_phenotype import (
+    CURVE_PHENOTYPE_SCHEMA,
+    format_curve_phenotype_summary,
+    run_curve_phenotype_analysis,
+    validate_curve_phenotype_options,
+)
+from .effect_calibration import (
+    EFFECT_CALIBRATION_SCHEMA,
+    format_effect_calibration_summary,
+    run_effect_size_calibration,
+)
 from .extensions import (
     NEGATIVE_CONTROLS_SCHEMA,
     SEQUENTIAL_SCHEMA,
@@ -41,6 +57,8 @@ from .plan_coverage import (
 
 __all__ = [
     "ANALYSIS_COVERAGE_SCHEMA",
+    "CURVE_PHENOTYPE_SCHEMA",
+    "EFFECT_CALIBRATION_SCHEMA",
     "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
     "SEQUENTIAL_SCHEMA",
@@ -48,14 +66,19 @@ __all__ = [
     "apply_blind_analysis",
     "compute_sequential_boundaries",
     "format_coverage_summary",
+    "format_curve_phenotype_summary",
+    "format_effect_calibration_summary",
     "format_meta_summary",
     "format_multiverse_summary",
     "format_negative_controls_summary",
     "format_sequential_summary",
+    "run_curve_phenotype_analysis",
+    "run_effect_size_calibration",
     "run_meta_analysis",
     "run_multiverse_analysis",
     "run_negative_controls",
     "run_sequential_analysis",
     "unblind_and_record",
+    "validate_curve_phenotype_options",
     "validate_multiverse_options",
 ]
