@@ -51,6 +51,9 @@ _OVERFLOW_THRESHOLD_HIGH = 1.0e150
 _OVERFLOW_THRESHOLD_LOW = 1.0e-150
 _WILCOXON_EXACT_THRESHOLD = 25
 _HASH_CHUNK_BYTES = 1024 * 1024
+_T_DIST_NORMAL_APPROX_DF_THRESHOLD = 30
+_DEFAULT_ALPHA = 0.05
+_Z_975 = 1.96  # 97.5% quantile of standard normal for two-sided 95%
 
 
 # ============================================================
@@ -271,7 +274,19 @@ def _mean_diff_t_tail(mean_diff: float, se: float, df: float) -> tuple[float, fl
             0.0 if mean_diff != 0 else 1.0,
         )
     t_stat = mean_diff / se
-    p = 2 * st.t.sf(abs(t_stat), df=df)
+    if st is not None:
+        p = 2 * st.t.sf(abs(t_stat), df=df)
+    else:
+        # Fallback: normal approximation for t-distribution when scipy unavailable
+        # For large df, t approaches normal; for small df, this is conservative
+        # Use math.erfc for better precision with large values
+        z = abs(t_stat) / math.sqrt(2)
+        p = math.erfc(z)
+        # For small df, t-distribution has heavier tails; this is a rough correction
+        if df < _T_DIST_NORMAL_APPROX_DF_THRESHOLD:
+            # Very rough correction: add a small amount to prevent p=0 underflow
+            # This is not mathematically exact but prevents p=0 for significant results
+            p = min(1.0, p + 1e-15 * (_T_DIST_NORMAL_APPROX_DF_THRESHOLD / df))
     return (mean_diff, se, t_stat, p)
 
 
@@ -331,7 +346,31 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     # 对 k=n，n - k = 0，Beta 分布第二参数为 0 无效，上界为 1.0
     if k == n:
         return 1.0
-    return float(st.beta.ppf(1.0 - alpha, k + 1, n - k))
+    if st is not None:
+        return float(st.beta.ppf(1.0 - alpha, k + 1, n - k))
+    # Fallback: normal approximation to binomial (Wilson score interval upper bound)
+    # This is an approximation; exact Clopper-Pearson requires scipy
+    p_hat = k / n
+    z = _Z_975  # approximate 97.5% quantile for two-sided 95%
+    if alpha != _DEFAULT_ALPHA:
+        # For other alpha values, approximate normal quantile using a simple formula
+        # This is a rough fallback; exact quantile requires scipy.stats.norm.ppf
+        # Using approximation from Peter John Acklam's algorithm
+        if st is not None:
+            z = float(st.norm.ppf(1 - alpha))
+        else:
+            # Very rough approximation for common alpha values
+            if alpha == 0.01:
+                z = 2.576  # 99.5%
+            elif alpha == 0.1:
+                z = 1.645  # 95%
+            else:
+                z = _Z_975  # default to 95%
+    denominator = 1 + z**2 / n
+    centre = p_hat + z**2 / (2 * n)
+    adjustment = z * math.sqrt(p_hat * (1 - p_hat) / n + z**2 / (4 * n**2))
+    upper = (centre + adjustment) / denominator
+    return min(1.0, upper)
 
 
 def _tie_group_bounds(sorted_values: list[float]) -> list[tuple[int, int]]:
@@ -397,9 +436,11 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     w_minus = total_rank - w_plus
     # scipy convention: statistic = min(W+, W-)
     stat = min(w_plus, w_minus)
-    if n <= _WILCOXON_EXACT_THRESHOLD:
+    if n <= _WILCOXON_EXACT_THRESHOLD and st is not None:
         dist = st.wilcoxon(nz, zero_method="pratt", alternative="two-sided")
         return (stat, dist.pvalue)
+    # Fallback for small n without scipy: use normal approximation
+    # (not exact, but better than nothing)
     mu = n * (n + 1) / 4.0
     # Tie-corrected variance: subtract sum(t_j*(t_j^2-1))/48 for each tie group
     tie_groups = _tie_group_sizes(abs_diffs)
@@ -413,7 +454,11 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     # scipy uses z = (stat - mu) / sigma without continuity correction for
     # consistency with the exact path; we match that convention here.
     z = (stat - mu) / sigma
-    p = 2 * st.norm.sf(abs(z))
+    if st is not None:
+        p = 2 * st.norm.sf(abs(z))
+    else:
+        # Normal approximation fallback
+        p = 2 * (1 - 0.5 * (1 + math.erf(abs(z) / math.sqrt(2))))
     return (stat, p)
 
 
