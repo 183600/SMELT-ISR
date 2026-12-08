@@ -296,7 +296,7 @@ def _format_window_paired(
                 )
             )
         ar1_p_values = []
-        for entry in per_seed:
+        for entry in list(per_seed):
             if not isinstance(entry, dict):
                 continue
             if not entry.get("window_ar1_adjustment_applied"):
@@ -910,7 +910,7 @@ def compare_cells_to_baseline(
         keys = aggregate.get("keys") or {}
         if not isinstance(keys, dict):
             continue
-        for key in keys:
+        for key in list(keys):
             if key != "mode" and key not in context_keys:
                 context_keys.append(key)
 

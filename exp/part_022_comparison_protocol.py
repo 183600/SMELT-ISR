@@ -362,7 +362,7 @@ def _build_seed_plan(
     unique_seeds: List[int] = []
     seen_keys: set = set()
     repeated: List[int] = []
-    for seed in seeds:
+    for seed in list(seeds):
         value = int(seed)
         key = _stable_factor_key(value)
         if key in seen_keys:

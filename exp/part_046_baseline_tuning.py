@@ -652,7 +652,7 @@ def analyze_baseline_tuning_axes(
                 continue
             if not any(
                 _axis_value_equal(value, other)
-                for other in observed_values
+                for other in list(observed_values)
             ):
                 observed_values.append(value)
         observed_values.sort(key=_axis_value_sort_key)
