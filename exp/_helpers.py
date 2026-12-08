@@ -72,6 +72,9 @@ def _finite_float(value: object) -> float | None:
     """
     if isinstance(value, bool):
         return None
+    # numpy bool_ is a subclass of int, not bool; reject it explicitly
+    if np is not None and isinstance(value, np.bool_):
+        return None
     if isinstance(value, int):
         try:
             number = float(value)
@@ -204,6 +207,8 @@ def _bootstrap_ci(
     or single-sample statistics.  A deterministic RNG seed (0) is used so results
     are reproducible across processes.
     """
+    if not isinstance(values, (list, tuple)):
+        return None
     n = len(values)
     if n < _MIN_SAMPLES or replicates <= 0:
         return None
