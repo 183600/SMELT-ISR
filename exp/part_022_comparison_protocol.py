@@ -1,6 +1,15 @@
 from __future__ import annotations
 
-from .part_021_comparison import COMPARISON_PROTOCOL_KEYS
+from .part_019_diagnostics import _BALANCE_WIDTH_NORMALIZATION
+from .part_021_comparison import (
+    COMPARISON_METRIC_KEYS,
+    COMPARISON_PROTOCOL_KEYS,
+    _COMMON_STEP_METRIC_SUFFIX,
+    _COMPUTE_MATCHED_METRIC,
+    _CURVE_DERIVED_METRICS,
+    _CURVE_MEAN_METRIC,
+    _ROUTING_ROW_FIELDS,
+)
 
 
 _LOWER_IS_BETTER_METRICS = {
