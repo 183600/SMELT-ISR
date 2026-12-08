@@ -104,7 +104,7 @@ def bad_case_comparison_report(
         )
         seen_pairs = set()
         valid_pairs = []
-        for pair in pairs:
+        for pair in list(pairs):
             if not isinstance(pair, (list, tuple)) or len(pair) < 3:
                 continue
             target, predicted, count = pair[:3]
