@@ -47,6 +47,8 @@ python experiment.py \
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
 ```
 
+> For the full CLI parameter list, defaults, and controlled-comparison conventions, see [docs/cli_reference.md](docs/cli_reference.md); you can also run `python experiment.py --help` to view the options of the locally installed version.
+
 ## 📖 Table of contents
 
 - [Power allocation application](#-power-allocation-application)
