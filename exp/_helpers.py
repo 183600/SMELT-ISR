@@ -357,13 +357,8 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     p_hat = k / n
     z = _Z_975  # approximate 97.5% quantile for two-sided 95%
     if alpha != _DEFAULT_ALPHA:
-        # For other alpha values, approximate normal quantile using a simple formula
-        # This is a rough fallback; exact quantile requires scipy.stats.norm.ppf
-        # Using approximation from Peter John Acklam's algorithm
-        if st is not None:
-            z = float(st.norm.ppf(1 - alpha))
         # Very rough approximation for common alpha values
-        elif alpha == _ALPHA_01:
+        if alpha == _ALPHA_01:
             z = _Z_995  # 99.5%
         elif alpha == _ALPHA_10:
             z = _Z_95  # 95%

@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 
 sys.path.insert(0, ".")
-from exp.part_000_config import Config  # noqa: E402  (需先把仓库根加入 sys.path)
+from exp.part_000_config import Config
 
 
 def build_config() -> Config:
