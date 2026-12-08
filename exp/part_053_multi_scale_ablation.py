@@ -496,7 +496,7 @@ def compute_component_stability(
     """
     Compute overall component stability verdict across scales.
 
-    A component is "stable" if:
+    A component == "stable" if:
     - It is supported at all scales (or at largest scales)
     - Effect direction is consistent
     - No scale × component interaction detected
