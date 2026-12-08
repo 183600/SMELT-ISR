@@ -54,6 +54,10 @@ _HASH_CHUNK_BYTES = 1024 * 1024
 _T_DIST_NORMAL_APPROX_DF_THRESHOLD = 30
 _DEFAULT_ALPHA = 0.05
 _Z_975 = 1.96  # 97.5% quantile of standard normal for two-sided 95%
+_ALPHA_01 = 0.01  # 1% significance level
+_ALPHA_10 = 0.1   # 10% significance level
+_Z_995 = 2.576    # 99.5% quantile for two-sided 99%
+_Z_95 = 1.645     # 95% quantile for two-sided 90%
 
 
 # ============================================================
@@ -358,14 +362,13 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
         # Using approximation from Peter John Acklam's algorithm
         if st is not None:
             z = float(st.norm.ppf(1 - alpha))
+        # Very rough approximation for common alpha values
+        elif alpha == _ALPHA_01:
+            z = _Z_995  # 99.5%
+        elif alpha == _ALPHA_10:
+            z = _Z_95  # 95%
         else:
-            # Very rough approximation for common alpha values
-            if alpha == 0.01:
-                z = 2.576  # 99.5%
-            elif alpha == 0.1:
-                z = 1.645  # 95%
-            else:
-                z = _Z_975  # default to 95%
+            z = _Z_975  # default to 95%
     denominator = 1 + z**2 / n
     centre = p_hat + z**2 / (2 * n)
     adjustment = z * math.sqrt(p_hat * (1 - p_hat) / n + z**2 / (4 * n**2))
