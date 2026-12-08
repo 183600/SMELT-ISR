@@ -9,11 +9,14 @@ from exp.analysis import (
     analysis_plan_coverage,
     apply_blind_analysis,
     format_coverage_summary,
+    format_multiverse_summary,
     format_negative_controls_summary,
     format_sequential_summary,
+    run_multiverse_analysis,
     run_negative_controls,
     run_sequential_analysis,
     unblind_and_record,
+    validate_multiverse_options,
 )
 
 def _MAIN_part_000():
@@ -148,6 +151,9 @@ def _MAIN_part_000():
     parser.add_argument('--sequential-boundary', type=str, default='obrien_fleming', choices=('obrien_fleming', 'pocock'), help='配合 --sequential-testing：群体序贯边界的形状（默认 obrien_fleming：早期查看保守、末期宽松；pocock：各次查看同宽）。两种形状都经 union bound 标定，保证 K 次查看下 FWER ≤ α')
     parser.add_argument('--negative-controls', action='store_true', help='配合 --compare：负对照校验——把判定指标在实验单元之间随机重排得到「无真实差异」时的零分布，并逐对比核对参数检验与配对置换检验的显著性是否一致。默认关闭；不一致说明结论依赖小样本正态近似')
     parser.add_argument('--negative-control-permutations', type=int, default=1000, metavar='B', help='配合 --negative-controls：标签置换的重分次数 B（默认 1000；p 值分辨率 1/(B+1)）')
+    parser.add_argument('--multiverse-analysis', action='store_true', help='配合 --compare：多重宇宙分析（specification curve）——枚举「同样可辩护、但未被预注册锁定」的分析口径（判定指标轴 + 稳健估计量轴：均值/20%% 截尾均值/中位数），报告效应与显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值。默认关闭：这是描述性稳健性展示，不进入 Holm 家族、不改变显著性/等价性判定；规范之间共享同一批种子，份额不是独立证据个数')
+    parser.add_argument('--multiverse-trim', type=float, default=0.2, metavar='TRIM', help='配合 --multiverse-analysis：估计量轴对称截尾均值的截尾比例（默认 0.2；(0, 0.475]）。截尾估计量对 1~2 个极端种子稳健，是主均值口径的稳健性对照；小种子数（n=3~4）下截尾数为 0，会退化为主均值')
+    parser.add_argument('--multiverse-bootstrap', type=int, default=2000, metavar='B', help='配合 --multiverse-analysis：估计量轴配对 bootstrap 区间的重分次数 B（默认 2000；0 = 关闭区间，只报点估计）。重采样单位是种子对，随机种子由对比标签确定性派生，同输入永远得到同一区间')
     parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
     parser.add_argument('--export-repro-package', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把一个或多个运行目录的证据链（config/metrics/environment/comparison_analysis/routing、源码树内容指纹、git archive、依赖清单与复现命令样本）打包成自包含归档，供长期保存与跨机器复核；只读，不修改运行目录。配合 --repro-package-format 与 --repro-package-out')
     parser.add_argument('--repro-package-format', type=str, default='zip', choices=('zip', 'tar.gz'), help='--export-repro-package 的归档格式（默认 zip）')
@@ -275,6 +281,15 @@ def _MAIN_part_001():
         parser.error('--sequential-testing 只能配合 --compare 使用：它校正的是只读对比分析的查看次数，不参与训练')
     if getattr(args, 'negative_controls', False) and args.compare is None:
         parser.error('--negative-controls 只能配合 --compare 使用：它校验的是只读对比分析的分析管线，不参与训练')
+    if getattr(args, 'multiverse_analysis', False) and args.compare is None:
+        parser.error('--multiverse-analysis 只能配合 --compare 使用：它枚举的是只读对比分析的可辩护规范，不参与训练')
+    if getattr(args, 'multiverse_analysis', False):
+        multiverse_trim_error = validate_multiverse_options(
+            trim=getattr(args, 'multiverse_trim', 0.2),
+            n_bootstrap=int(getattr(args, 'multiverse_bootstrap', 2000) or 0),
+        )
+        if multiverse_trim_error is not None:
+            parser.error(multiverse_trim_error)
     if getattr(args, 'blind_analysis', None) is not None and getattr(args, 'unblind_with', None) is not None:
         parser.error('--blind-analysis 与 --unblind-with 不能同时使用：同一次分析不能既匿名化又解盲')
     if getattr(args, 'sequential_looks', None) is not None and not getattr(args, 'sequential_testing', False):
@@ -821,6 +836,7 @@ def _MAIN_part_002():
             'meta_analysis': bool(getattr(args, 'meta_analysis', False)),
             'sequential_testing': bool(getattr(args, 'sequential_testing', False)),
             'negative_controls': bool(getattr(args, 'negative_controls', False)),
+            'multiverse_analysis': bool(getattr(args, 'multiverse_analysis', False)),
             'blinding': bool(getattr(args, 'blind_analysis', None) is not None),
             'bayesian': bool(getattr(args, 'bayesian', False)),
         }
@@ -856,6 +872,17 @@ def _MAIN_part_002():
                     print(f'[methodology] [negative-control] 一致性: {consistency}')
                 else:
                     print(f'[data] [negative-control] 一致性: {consistency}')
+        if enabled_extensions['multiverse_analysis']:
+            multiverse_report = run_multiverse_analysis(
+                compare_contrasts,
+                metric=str(args.compare_metric),
+                higher_is_better=bool(metric_higher_is_better(str(args.compare_metric))),
+                trim=float(getattr(args, 'multiverse_trim', 0.2)),
+                n_bootstrap=int(getattr(args, 'multiverse_bootstrap', 2000) or 0),
+            )
+            compare_analysis['multiverse_analysis'] = multiverse_report
+            for line in format_multiverse_summary(multiverse_report):
+                print(line)
         analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
         compare_analysis['analysis_plan_coverage'] = analysis_coverage
         for line in format_coverage_summary(analysis_coverage):

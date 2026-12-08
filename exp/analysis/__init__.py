@@ -10,6 +10,8 @@
   方法得到的、缺了哪些方法学保障」。
 - ``extensions``：已实现但此前无法从 CLI 触达的纯分析扩展
   （元分析、序贯检验、负对照）。
+- ``multiverse``：多重宇宙分析（specification curve）——枚举
+  同样可辩护的分析口径，量化预注册未锁定的残余分析者自由度。
 - ``blinding``：盲分析映射的匿名化与解盲留痕入口。
 """
 
@@ -25,6 +27,12 @@ from .extensions import (
     run_negative_controls,
     run_sequential_analysis,
 )
+from .multiverse import (
+    MULTIVERSE_SCHEMA,
+    format_multiverse_summary,
+    run_multiverse_analysis,
+    validate_multiverse_options,
+)
 from .plan_coverage import (
     ANALYSIS_COVERAGE_SCHEMA,
     analysis_plan_coverage,
@@ -33,6 +41,7 @@ from .plan_coverage import (
 
 __all__ = [
     "ANALYSIS_COVERAGE_SCHEMA",
+    "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
     "SEQUENTIAL_SCHEMA",
     "analysis_plan_coverage",
@@ -40,10 +49,13 @@ __all__ = [
     "compute_sequential_boundaries",
     "format_coverage_summary",
     "format_meta_summary",
+    "format_multiverse_summary",
     "format_negative_controls_summary",
     "format_sequential_summary",
     "run_meta_analysis",
+    "run_multiverse_analysis",
     "run_negative_controls",
     "run_sequential_analysis",
     "unblind_and_record",
+    "validate_multiverse_options",
 ]

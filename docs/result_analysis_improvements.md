@@ -28,6 +28,7 @@ English versions may be deleted or moved).
 - 坏案例流式统计：全量 token 归因、位置/频率分层、跨运行混淆对出现频率聚合。
 - 受控变量协议与预注册核对，保证结果可归因。
 - **分析计划覆盖审计**（2026-12-02 新增）：15 个方法学维度逐项给出 `status`/`severity`/`evidence`/`message`/`remedy`，并汇总为结论强度分级（`confirmatory` / `supportive` / `exploratory`）与可执行补救清单——见本文件末尾新增的第 7 节。
+- **多重宇宙分析**（2026-12-08 新增，覆盖审计扩到 16 维）：`--multiverse-analysis` 枚举「同样可辩护、未被预注册锁定」的分析口径（判定指标轴 × 稳健估计量轴），报告效应/显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值——见 `docs/methodology_audit.md` 第 52 节。
 
 ## 可进一步改进的方向
 
@@ -112,7 +113,7 @@ English versions may be deleted or moved).
 ### 7.1 审计维度
 
 `exp.analysis.analysis_plan_coverage(analysis, *, preregistration_coverage=None, enabled_extensions=None)`
-对 15 个维度逐项给出 `status`（`applied` / `partial` / `missing` /
+对方法学维度逐项给出 `status`（`applied` / `partial` / `missing` /
 `not_evaluable`）、`severity`（`blocking` / `major` / `minor` /
 `info`）、`evidence`、`message` 与 `remedy`：
 
@@ -153,7 +154,7 @@ python experiment.py --compare runs/rq1/* \
     --compare-csv out/contrasts.csv
 ```
 
-- 终端新增「分析计划覆盖：N/15 项方法学保障已生效，M 项存在缺口；结论强度=…」。
+- 终端新增「分析计划覆盖：N/M 项方法学保障已生效，K 项存在缺口；结论强度=…」（2026-12-02 起为 15 维；2026-12-08 扩到 16 维，新增 `multiverse`）。
 - `comparison_analysis.json` 新增 `analysis_plan_coverage` 字段（含 `dimensions` / `gaps` / `action_items` / `conclusion_strength`）。
 - Markdown 摘要新增「分析计划覆盖」表与「待办」清单，以及「序贯检验」「负对照」「零结果显性登记」小节。
 - `--compare-csv` 对比表新增列 `p_value_sequential`、`p_value_sequential_bonferroni`、`significant_sequential_boundary`、`sequential_verdict`（列名只增不改）。

@@ -2,7 +2,7 @@
 
 覆盖本轮接入 ``--compare`` 的结果分析方法学能力：
 
-- **分析计划覆盖**（``analysis_plan_coverage``）：15 个维度的
+- **分析计划覆盖**（``analysis_plan_coverage``）：16 个维度的
   状态/严重度分级、结论强度（confirmatory/supportive/exploratory）、
   补救动作清单；缺预注册、缺盲分析、方向与预注册相反等情形必须
   被显式标出，不能默认「方法学齐备」；

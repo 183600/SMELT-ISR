@@ -2241,3 +2241,79 @@ schema 没有可核对的运行上限字段，设计计划与启动门也无法�
 - 在文档中添加「脚注」章节：脚注 1、2、3 分别对应「算力申请材料」、「实验冻结」、「结果归档」的解释；
 - 在 `part_000_config.py` 的 `paper_preset()` 函数 docstring 中添加脚注引用；
 - 脚注内容写入 `docs/footnotes.md`，便于维护与版本化。
+
+## 52. 结果分析：多重宇宙分析（specification curve，本轮补充）
+
+**判定：预注册锁定了主分析口径（判定指标、方向、最小效应、共同
+步数、等价界、对照臂），但分析阶段仍保留一批「同样可辩护、却没
+有被预注册锁定」的选择：换一个判定指标、换一个稳健位置估计量
+（截尾均值/中位数）。这些残余的「分析者自由度」是 p-hacking 的
+最后一个入口。现有能力只覆盖了它的碎片：跨指标剖面（`cross_metric`）
+给出逐指标效应但从未被当成「规范曲线」汇总；Wilcoxon/符号秩只在
+主指标上做检验稳健性对照；没有任何机制回答「预注册口径是不是
+规范分布里的有利离群值」。**
+
+**已修正（2026-12-08）：**
+
+- 新增独立可导入模块 `exp/analysis/multiverse.py`（ruff 与 mypy
+  都检查），`--multiverse-analysis` 配合 `--compare` 启用，结果随
+  `comparison_analysis.json` 的 `multiverse_analysis` 落盘：
+  - **指标轴**：复用每个对比已算出的 `cross_metric` 逐指标条目
+    （不重算主判定），枚举「该对比在所有可用最终评估点指标上的
+    效应与显著性」；份额统计显式声明同源指标族内高度相关、不是
+    独立证据。
+  - **估计量轴**：对逐种子配对差值分别取均值（与主 t 检验同
+    口径）、20% 对称截尾均值（`--multiverse-trim`，对 1~2 个极端
+    种子稳健）与中位数，各附确定性配对 bootstrap 95% 区间
+    （`--multiverse-bootstrap`，重采样单位是种子对，随机种子由
+    对比标签 blake2b 派生，不消耗全局 RNG）。配对差值少于 3 个
+    时不做估计量规范（与主统计管线 `_MIN_SEEDS_FOR_STATS` 同
+    口径），避免把 n=2 的「截尾=均值=中位数」伪装成三份证据。
+  - **规范曲线与裁决**：逐对比输出 `spec_curve`（按改善幅度排序
+    的全部规范）、`share_improving`、`share_significant_metric_specs`
+    （描述性、不做校正）、`spec_median_improvement` 与四类裁决：
+    `consistent`（主口径与规范中位数同向且不离群）、`divergent`
+    （主口径与规范中位数方向相反——换一个同样可辩护的口径结论
+    翻转）、`primary_outlier`（主口径显著、且落在**其余指标规范**
+    的 1.5×IQR 围栏之外——预注册口径挑中了多重宇宙里最有利的
+    角落）、`not_evaluable`（缺规范证据）；混杂对比显式判
+    `confounded` 并排除。
+  - 离群围栏只在指标轴上计算：估计量规范与主口径共享同一批配对
+    差值，不提供独立对照，放进围栏会把判据稀释成永不触发。
+- 分析计划覆盖审计从 15 维扩到 **16 维**：新增 `multiverse` 维度
+  （未启用 → `missing/minor` + 补救动作；启用且可用 → `applied/info`
+  并在消息里带出裁决分布；启用但不可用 → `not_evaluable/minor`）。
+  minor 级缺口不改变 `confirmatory/supportive/exploratory` 分级。
+- 展示与导出：终端新增 `[multiverse]` 小节；`--compare-report` 的
+  Markdown 摘要新增「多重宇宙分析（specification curve）」表；
+  `--compare-csv` 对比表新增列 `multiverse_n_specs`、
+  `multiverse_share_improving`、`multiverse_spec_median_improvement`、
+  `multiverse_primary_outlier`、`multiverse_verdict`（列名只增不改）。
+- 选项校验：`--multiverse-trim` 必须落在 (0, 0.475]（截尾过大时
+  样本被掏空）；`--multiverse-bootstrap` 为 0（关闭区间）或
+  ≥100（百分位区间在重分次数过少时不可判读）；缺 `--compare`
+  时被 `parser.error` 拒绝。
+- 新增回归测试 `tests/_core_MultiverseAnalysisTests.py`（30 项）：
+  截尾均值/中位数手算核对、极端种子的截尾稳健性、方向折算
+  （越低越好/越高越好）、bootstrap 确定性与区间包含点估计、
+  关闭区间的原因标记、五类裁决、指标轴份额聚合、覆盖维度三态、
+  Markdown/CSV 集成、CLI 参数校验与 `--help` 暴露。
+
+**仍有限制：**
+
+- 多重宇宙分析是**描述性稳健性展示**，不是新的确证检验：规范
+  之间共享同一批种子与数据（指标族内还高度相关），份额不是独立
+  证据个数；不进入 Holm 家族、不改变显著性/等价性判定，也不产生
+  可声称的确认性 p 值。预注册主口径仍是唯一确认性口径。
+- 规范集合只覆盖「能从已归档指标直接复算」的选择：指标轴限于
+  最终评估点指标（不含共同步数/等计算量等派生口径——重派生会
+  隐含重算主判定，超出只读边界）；估计量轴限于配对对比（Welch
+  非配对对比没有逐种子差值）。两边都如实报 `not_evaluable`，不
+  伪造规范。
+- `primary_outlier` 的 IQR 围栏是描述性离群判据（Tukey），不是
+  统计检验；其余指标规范少于 4 个时不判离群，避免小样本围栏
+  无意义。被标记的正确反应是在报告中披露并解释，而不是换口径
+  重挑。
+- 本分析不修复规范集合本身的偏差：如果分析者只把「对自己有利」
+  的指标纳入 runs 的评估范围，多重宇宙只能如实呈现被评估过规范
+  的分布，无法发现「没算过的口径」。

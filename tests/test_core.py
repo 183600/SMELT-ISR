@@ -44,6 +44,14 @@ from _core_AnalysisPlanCoverageTests import (
     ReportIntegrationTests,
     SequentialAnalysisTests,
 )
+from _core_MultiverseAnalysisTests import (
+    MultiverseCliWiringTests,
+    MultiverseCoverageDimensionTests,
+    MultiverseEstimatorTests,
+    MultiverseOptionTests,
+    MultiverseReportIntegrationTests,
+    MultiverseVerdictTests,
+)
 from _core_BlindAnalysisTests import (
     ApplyBlindLabelsTests,
     BlindAnalysisPlanTests,

@@ -2306,6 +2306,52 @@ def write_comparison_report_markdown(
             lines.append(f"- [warn] {advisory}")
         lines.append("")
 
+    multiverse = _as_dict(analysis.get("multiverse_analysis"))
+    if multiverse:
+        lines.append("## 多重宇宙分析（specification curve）")
+        lines.append("")
+        if not multiverse.get("available"):
+            lines.append(f"- 不可用：{multiverse.get('reason') or '未知原因'}")
+        else:
+            counts = _as_dict(multiverse.get("verdict_counts"))
+            count_text = ", ".join(
+                f"`{key}`={value}" for key, value in sorted(counts.items())
+            )
+            lines.append(
+                "- 规范集合：判定指标轴（复用跨指标剖面）× 估计量轴"
+                "（均值 / 截尾均值 / 中位数，截尾比例 "
+                f"{multiverse.get('trim')}，bootstrap {multiverse.get('n_bootstrap')} 次）；"
+                f"裁决分布：{count_text}"
+            )
+            lines.append("")
+            lines.append("| 对比 | 规范数 | 指向改善 | 规范中位数 | 主口径 | 裁决 |")
+            lines.append("| --- | --- | --- | --- | --- | --- |")
+            for entry in multiverse.get("entries") or []:
+                if not isinstance(entry, dict):
+                    continue
+                share_text = _format_finite(
+                    entry.get("share_improving"), '.0%'
+                )
+                lines.append(
+                    "| {label} | {n} | {share} | {median} | {primary} | {verdict} |".format(
+                        label=entry.get("label"),
+                        n=entry.get("n_specs") or 0,
+                        share=share_text,
+                        median=_format_finite(
+                            entry.get("spec_median_improvement"), '+.4g'
+                        ),
+                        primary=_format_finite(
+                            entry.get("primary_improvement"), '+.4g'
+                        ),
+                        verdict=entry.get("verdict"),
+                    )
+                )
+            for advisory in multiverse.get("advisories") or []:
+                lines.append(f"- [warn] {advisory}")
+        lines.append("")
+        lines.append(f"> {multiverse.get('note')}")
+        lines.append("")
+
     null_rows = _comparison_null_result_rows(analysis)
     if null_rows:
         lines.append("## 零结果显性登记")
@@ -2455,6 +2501,12 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "p_value_sequential_bonferroni",
     "significant_sequential_boundary",
     "sequential_verdict",
+    # 多重宇宙分析列（只增不改）：规范曲线稳健性汇总。
+    "multiverse_n_specs",
+    "multiverse_share_improving",
+    "multiverse_spec_median_improvement",
+    "multiverse_primary_outlier",
+    "multiverse_verdict",
 )
 
 _COMPARISON_CSV_AGGREGATE_COLUMNS = (
@@ -2761,6 +2813,44 @@ def _comparison_attach_sequential(
     row["sequential_verdict"] = entry.get("verdict")
 
 
+def _comparison_multiverse_lookup(
+    analysis: Dict[str, object],
+) -> Dict[str, Dict[str, object]]:
+    """把多重宇宙分析按「基线→变体」标签索引，供 CSV 列填充。"""
+    multiverse = _as_dict(analysis.get("multiverse_analysis"))
+    lookup: Dict[str, Dict[str, object]] = {}
+    entries = multiverse.get("entries")
+    if not isinstance(entries, list):
+        return lookup
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get("label")
+        if isinstance(label, str) and label not in lookup:
+            lookup[label] = entry
+    return lookup
+
+
+def _comparison_attach_multiverse(
+    row: Dict[str, object],
+    multiverse_by_label: Dict[str, Dict[str, object]],
+) -> None:
+    """把多重宇宙分析字段写进对比行（缺记录时留空）。"""
+    label = "{}→{}".format(
+        row.get("baseline"), row.get("variant")
+    )
+    entry = multiverse_by_label.get(label)
+    if not entry:
+        return
+    row["multiverse_n_specs"] = entry.get("n_specs")
+    row["multiverse_share_improving"] = entry.get("share_improving")
+    row["multiverse_spec_median_improvement"] = entry.get(
+        "spec_median_improvement"
+    )
+    row["multiverse_primary_outlier"] = entry.get("primary_spec_outlier")
+    row["multiverse_verdict"] = entry.get("verdict")
+
+
 
 def write_comparison_csv_files(
     path: Path,
@@ -2786,6 +2876,7 @@ def write_comparison_csv_files(
     """
     metric = str(analysis.get("metric", "val_loss"))
     sequential_by_label = _comparison_sequential_lookup(analysis)
+    multiverse_by_label = _comparison_multiverse_lookup(analysis)
     contrast_rows: List[Dict[str, object]] = []
     for family, key in (
         ("single_factor", "contrasts"),
@@ -2798,6 +2889,7 @@ def write_comparison_csv_files(
             if isinstance(entry, dict):
                 row = _comparison_contrast_row(entry, family)
                 _comparison_attach_sequential(row, sequential_by_label)
+                _comparison_attach_multiverse(row, multiverse_by_label)
                 contrast_rows.append(row)
     factorial = _as_dict(analysis.get("factorial_effects"))
     effects = factorial.get("effects")
@@ -2806,6 +2898,7 @@ def write_comparison_csv_files(
             if isinstance(entry, dict):
                 row = _comparison_contrast_row(entry, "factorial")
                 _comparison_attach_sequential(row, sequential_by_label)
+                _comparison_attach_multiverse(row, multiverse_by_label)
                 contrast_rows.append(row)
     aggregate_rows: List[Dict[str, object]] = []
     aggregates = analysis.get("aggregates")

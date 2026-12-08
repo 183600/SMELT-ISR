@@ -87,7 +87,8 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `aggregates` | 对象 | 各实验单元聚合表（自动写出 `FILE.aggregates.csv`） |
 | `fragility_summary` | 对象 | 判定分布、`fragile` 列表、`direction_mixed` 列表、`advisory` |
 | `result_verdicts` | 对象 | 逐对比机器可读裁决：`verdict`（`add_seeds`/`expand_eval_set`/`complete_runs`/`fix_protocol`）+`action`+理由列表 |
-| `analysis_plan_coverage` | 对象 | 15 个方法学维度审计：`dimensions`/`gaps`/`action_items`/`conclusion_strength`（`confirmatory`/`supportive`/`exploratory`） |
+| `analysis_plan_coverage` | 对象 | 16 个方法学维度审计：`dimensions`/`gaps`/`action_items`/`conclusion_strength`（`confirmatory`/`supportive`/`exploratory`） |
+| `multiverse_analysis` | 对象 | 多重宇宙分析（`--multiverse-analysis`）：逐对比的 `spec_curve`/`share_improving`/`spec_median_improvement`/`verdict`（`consistent`/`divergent`/`primary_outlier`/`confounded`/`not_evaluable`）与顶层 `verdict_counts`/`advisories` |
 | `design` | 对象 | `order_balance`、`run_order`、`sweep_execution`、`failure_rates` |
 | `metric_multiplicity` | 字符串 | Holm/BH 校正家族范围声明 |
 | `significance_family_size` | int | 检验家族规模 m |

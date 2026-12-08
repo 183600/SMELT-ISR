@@ -27,6 +27,7 @@
 ``blinding``                 分析期偏好被匿名化阻断
 ``negative_controls``        分析管线本身有置换零分布校验
 ``sequential_correction``    重复查看结果的 I 类错误膨胀被校正
+``multiverse``               残余分析者自由度被多重宇宙分析量化
 ``meta_analysis``            跨套件异质性被量化
 ``null_results``             零结果被显性登记（防文件柜效应）
 ``run_integrity``            运行完整、无失败/数值污染
@@ -74,6 +75,7 @@ _EXTENSION_KEYS = (
     "meta_analysis",
     "sequential_testing",
     "negative_controls",
+    "multiverse_analysis",
     "blinding",
     "bayesian",
 )
@@ -634,6 +636,53 @@ def _sequential_dimension(
     )
 
 
+def _multiverse_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("multiverse_analysis"))
+    if enabled_extensions.get("multiverse_analysis") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = (
+                "已用多重宇宙分析（specification curve）枚举同样可辩护的"
+                f"分析口径；裁决分布：{counts_text}"
+            )
+            if report.get("n_divergent") or report.get("n_primary_outlier"):
+                message += "（存在方向分歧或主口径离群，见 multiverse_analysis 条目）"
+            return _dimension(
+                "multiverse",
+                "多重宇宙稳健性（规范曲线）",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_contrasts": report.get("n_contrasts"),
+                    "verdict_counts": report.get("verdict_counts"),
+                },
+            )
+        return _dimension(
+            "multiverse",
+            "多重宇宙稳健性（规范曲线）",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求多重宇宙分析但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "multiverse",
+        "多重宇宙稳健性（规范曲线）",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有多重宇宙分析：无法核对「换一个同样可辩护的分析口径"
+        "（指标 × 稳健估计量），结论方向与预注册主口径是否仍然一致」，"
+        "残余的分析者自由度未被量化",
+        remedy="用 --multiverse-analysis 重跑本轮对比",
+    )
+
+
 def _meta_analysis_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
@@ -800,6 +849,7 @@ def analysis_plan_coverage(
         _blinding_dimension(analysis),
         _negative_controls_dimension(analysis, extensions),
         _sequential_dimension(analysis, extensions),
+        _multiverse_dimension(analysis, extensions),
         _meta_analysis_dimension(analysis, extensions),
         _null_results_dimension(analysis),
         _run_integrity_dimension(analysis),

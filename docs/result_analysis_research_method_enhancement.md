@@ -8,7 +8,8 @@
 > 偏离即降级为探索性）、**P2 序贯检验 α 花费校正**
 > （`--sequential-testing`）、**P2 负对照与置换零分布**
 > （`--negative-controls`），并新增**分析计划覆盖审计**
-> （`analysis_plan_coverage`，15 个方法学维度 + 结论强度分级）；
+> （`analysis_plan_coverage`，16 个方法学维度 + 结论强度分级；
+> 2026-12-08 新增 `multiverse` 维度）；
 > 各项「已实现」小节见对应条目；回归测试见
 > `tests/_core_AnalysisPlanCoverageTests.py`、
 > `tests/_core_BlindAnalysisTests.py` 与
@@ -37,7 +38,8 @@
 | 元分析 CLI 接线 | `--meta-analysis`：跨对比随机效应汇总与异质性量化 | `exp/analysis/extensions.py`、`exp/analysisflow/part_000.py` |
 | 序贯检验 | union bound 标定的 O'Brien-Fleming/Pocock 边界、`p×K` Bonferroni、机器可读裁决 | `exp/analysis/extensions.py` |
 | 负对照 | 标签置换零分布 + 参数/置换检验逐对比一致性核对 | `exp/analysis/extensions.py` |
-| 分析计划覆盖审计 | 15 个方法学维度的 status/severity/evidence + 结论强度分级 + 补救清单 | `exp/analysis/plan_coverage.py` |
+| 多重宇宙分析 | specification curve：判定指标轴 × 稳健估计量轴（均值/截尾均值/中位数），规范曲线份额、`divergent`/`primary_outlier` 裁决 | `exp/analysis/multiverse.py` |
+| 分析计划覆盖审计 | 16 个方法学维度的 status/severity/evidence + 结论强度分级 + 补救清单 | `exp/analysis/plan_coverage.py` |
 | 盲分析 CLI | `--blind-analysis` / `--unblind-with`：分析期匿名化与解盲留痕 | `exp/analysis/blinding.py`、`exp/mainflow/part_000.py` |
 | 结构化结论卡片 | JSON + Markdown 双格式 `ConclusionCard`（effect/significance/equivalence/power/fragility/cost/verdict） | `part_052_conclusion_cards.py` |
 | 敏感性分析 | 超参数 ±20% 扰动、Sobol/Morris 主效应与总效应指数、`sensitivity_report.json` | `part_055_sensitivity_analysis.py` |
@@ -53,11 +55,11 @@
 
 **已实现（2026-12-02）**
 - 新增独立可导入包 `exp/analysis/`（ruff 与 mypy 都会检查，不受 exec 组合拆分文件的静态检查豁免影响）：
-  - `exp/analysis/plan_coverage.py`：`analysis_plan_coverage(analysis, *, preregistration_coverage=None, enabled_extensions=None)` 审计 **15 个维度**——`preregistration`（分析集合是否覆盖训练前预注册的确证单元）、`hypothesis_alignment`（方向与最小效应是否事先声明）、`baseline_selection`（对照基线是否事先声明，防 baseline shopping）、`equivalence_margin`（等价界是否事先声明，防事后放宽）、`controlled_variables`（受控变量是否逐项一致）、`provenance`（代码/环境/数据是否同源）、`multiplicity`（层级化 FWER/FDR）、`equivalence_testing`（区分「无差异」与「证据不足」）、`power`、`blinding`、`negative_controls`、`sequential_correction`、`meta_analysis`（跨套件异质性）、`null_results`（防文件柜效应）、`run_integrity`。
+  - `exp/analysis/plan_coverage.py`：`analysis_plan_coverage(analysis, *, preregistration_coverage=None, enabled_extensions=None)` 审计 **16 个维度**——`preregistration`（分析集合是否覆盖训练前预注册的确证单元）、`hypothesis_alignment`（方向与最小效应是否事先声明）、`baseline_selection`（对照基线是否事先声明，防 baseline shopping）、`equivalence_margin`（等价界是否事先声明，防事后放宽）、`controlled_variables`（受控变量是否逐项一致）、`provenance`（代码/环境/数据是否同源）、`multiplicity`（层级化 FWER/FDR）、`equivalence_testing`（区分「无差异」与「证据不足」）、`power`、`blinding`、`negative_controls`、`sequential_correction`、`multiverse`（残余分析者自由度被规范曲线量化）、`meta_analysis`（跨套件异质性）、`null_results`（防文件柜效应）、`run_integrity`。
   - 状态口径：`applied`（保障已生效）/ `partial`（部分生效）/ `missing`（未生效）/ `not_evaluable`（本轮无法判定）；严重度：`blocking` / `major` / `minor` / `info`。
 - **结论强度分级**：`blocking` 缺口 → `exploratory`（结论只能作探索性证据）；有 `major` 缺口但无 `blocking` → `supportive`；无 `blocking`/`major` 缺口 → `confirmatory`。分级只反映方法学保障是否齐备，不替代人工审阅。
 - **补救动作清单**：`action_items` 按严重度排序，逐条给出可执行动作（例：用 `--compare-preregistration` 指向冻结的预注册文件重跑；训练前用 `--hypothesis-baseline` 声明对照臂后重跑；用 `--blind-analysis` 指向盲分析映射重跑）。
-- 落盘与展示：随 `comparison_analysis.json` 的 `analysis_plan_coverage` 落盘；终端输出「分析计划覆盖：N/15 项方法学保障已生效，M 项存在缺口；结论强度=…」；Markdown 摘要新增「分析计划覆盖」表与「待办」清单。
+- 落盘与展示：随 `comparison_analysis.json` 的 `analysis_plan_coverage` 落盘；终端输出「分析计划覆盖：N/16 项方法学保障已生效，M 项存在缺口；结论强度=…」；Markdown 摘要新增「分析计划覆盖」表与「待办」清单。
 - **元分析维度**：已请求 `--meta-analysis` 但汇总不可用时如实给出原因（可用套件不足、缺标准误等），不把「请求过」当成「做成了」。
 - 测试：`tests/_core_AnalysisPlanCoverageTests.py::AnalysisPlanCoverageTests` 与 `::ReportIntegrationTests`。
 
@@ -163,6 +165,40 @@
 - 两部分证据：① **全局零分布**——把判定指标在实验单元之间随机重排，得到「无真实差异时各单元最大差异」的分布，观测差异落在其尾部之外才谈得上超出偶然范围；② **逐对比校准**——参数检验 p 值与配对符号翻转置换检验 p 值并列，显著性判定不一致时标记 `[discrepant]` 并提示结论依赖小样本正态近似。
 - 结果随 `comparison_analysis.json` 的 `negative_controls` 落盘；Markdown 摘要新增「负对照」小节；覆盖审计的 `negative_controls` 维度在启用且可用时判 `applied/info`。
 - 测试：`tests/_core_AnalysisPlanCoverageTests.py::NegativeControlTests`（置换零分布与参数/置换一致性、判定分歧被标记、缺置换 p 值时跳过）。
+
+### P2：多重宇宙分析（specification curve，2026-12-08 新增）
+
+**问题**：预注册锁定了主分析口径，但分析阶段仍保留一批「同样可
+辩护、却未被预注册锁定」的选择——换一个判定指标、换一个稳健位置
+估计量。这些残余的「分析者自由度」是 p-hacking 的最后一个入口；
+跨指标剖面只给出逐指标效应，从未被当成规范曲线汇总，也没有任何
+机制核对「预注册口径是不是规范分布里的有利离群值」。
+
+**已实现（2026-12-08）**
+- `exp/analysis/multiverse.py`（独立可导入，ruff/mypy 检查）：
+  `run_multiverse_analysis(contrasts, *, metric, higher_is_better, trim, n_bootstrap)` 枚举两个规范轴——
+  - **指标轴**：复用每个对比已算出的 `cross_metric` 逐指标条目
+    （只读，不重算主判定）；份额统计声明同源指标族内高度相关、
+    不是独立证据。
+  - **估计量轴**：对逐种子配对差值取均值 / 20% 截尾均值 / 中位数，
+    各附确定性配对 bootstrap 95% 区间（种子由对比标签 blake2b
+    派生）；配对差值少于 3 个时不做估计量规范。
+  - 逐对比裁决：`consistent` / `divergent`（主口径与规范中位数
+    方向相反）/ `primary_outlier`（主口径显著且落在其余指标规范
+    的 1.5×IQR 围栏外；围栏只在指标轴上算——估计量与主口径共享
+    同一批差值，不提供独立对照）/ `confounded` / `not_evaluable`。
+- CLI：`--multiverse-analysis`（配合 `--compare`）、
+  `--multiverse-trim`（(0, 0.475]，默认 0.2）、
+  `--multiverse-bootstrap`（0 关闭或 ≥100，默认 2000）；结果随
+  `comparison_analysis.json` 的 `multiverse_analysis` 落盘，终端
+  `[multiverse]` 小节，Markdown 摘要新增小节，`--compare-csv`
+  新增 5 列（列名只增不改）。
+- 覆盖审计从 15 维扩到 16 维（`multiverse` 维度，minor 级，不改变
+  结论强度分级）。
+- 测试：`tests/_core_MultiverseAnalysisTests.py`（30 项）。
+- 口径声明：描述性稳健性展示，不是确证检验；不进入 Holm 家族、
+  不改变显著性/等价性判定；规范之间共享同一批种子，份额不是
+  独立证据个数。
 
 ### P3：多重比较层级化 FWER 控制（Westfall-Young）
 

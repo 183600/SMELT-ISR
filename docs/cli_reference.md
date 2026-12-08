@@ -239,18 +239,22 @@ python experiment.py --unblind-with blinding/mapping.json \
   --unblind-analyst alice --unblind-conclusion "RQ1 定稿"
 ```
 
-## 12. 元分析 / 序贯检验 / 负对照参数
+## 12. 元分析 / 序贯检验 / 负对照 / 多重宇宙参数
 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析（DerSimonian-Laird/REML，输出 τ²/I²/预测区间） |
 | `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出 union bound 标定边界与机器可读裁决 |
 | `--negative-controls` | 标志 | 否 | 全局零分布 p 与逐对比参数/置换一致性 |
+| `--multiverse-analysis` | 标志 | 否 | 多重宇宙分析（specification curve）：枚举「同样可辩护、未被预注册锁定」的分析口径（判定指标轴 × 稳健估计量轴），报告效应/显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值。描述性稳健性展示，不改变显著性/等价性判定 |
+| `--multiverse-trim` | float (0, 0.475] | 0.2 | 估计量轴对称截尾均值的截尾比例；小种子数（n=3~4）下截尾数为 0，会退化为主均值 |
+| `--multiverse-bootstrap` | int ≥0 | 2000 | 估计量轴配对 bootstrap 区间的重分次数（重采样单位是种子对，随机种子由对比标签确定性派生）；0 = 关闭区间 |
 
 **示例：**
 ```bash
 python experiment.py --compare runs/rq1/* \
   --meta-analysis --sequential-testing --negative-controls \
+  --multiverse-analysis --multiverse-trim 0.2 --multiverse-bootstrap 2000 \
   --compare-report out/comparison_analysis.json --compare-csv out/contrasts.csv
 ```
 
