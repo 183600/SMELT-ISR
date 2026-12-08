@@ -47,6 +47,8 @@ python experiment.py \
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
 ```
 
+> 完整的 CLI 参数列表、默认值与受控变量约定，请参阅 [docs/cli_reference.md](docs/cli_reference.md)；也可直接运行 `python experiment.py --help` 查看本地安装版的选项。
+
 ## 📖 目录
 
 - [算力申请材料](#-算力申请材料)
