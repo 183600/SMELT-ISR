@@ -1527,17 +1527,16 @@ def _noncentral_t_cdf_large_shift(
 # （u→0 时 L ∝ u/√N → 0，u→∞ 时高斯项迅速衰减），用复合
 # Simpson 求积即可精确到机器精度量级，无 SciPy 依赖。
 #
-# 后验量（P(δ>0|D)、分位数、HDI）不用近似 σ²：给定 g 时
-# σ²|D,g ~ InvGamma(N/2, S_g/2)（注意形状是 N/2，因为 Jeffreys
-# 先验比样本方差多一个自由度），μ|σ²,D,g ~ N(m_g, v_g·σ²)，
-# 因此
+# 后验量（P(δ>0|D)、分位数、HDI）直接在 δ 网格上对
 #
-#   δ = μ/σ | D, g = c_g·√(Y/N) + √(v_g)·Z，  Y ~ χ²_N，Z ~ N(0,1)
+#   p(δ | t) ∝ f_nct(t; ν, δ·√N) · Cauchy(δ; r)
 #
-# 是 (g, Y) 上的正态混合。对 g 用后验权重 π(g)L(g)、对 Y 用
-# χ²_N 密度做两层确定性求积，得到精确到网格分辨率的混合表示；
-# P(δ>0) 与 CDF 由混合直接累加，HDI 用 δ 网格上的最短覆盖
-# 区间计算（后验混合一般不对称，等尾区间不等于 HDI）。
+# 做确定性求积（f_nct 用 (z, V) 混合表示计算，只需正态密度与
+# χ² 密度）。注意不能按 (ȳ, SS) 的共轭 NIG 更新来构造后验：
+# t 不是 (ȳ, SS) 的充分统计量替身，给定 (ȳ, SS) 的后验比给定
+# t 的后验系统性更窄，会高估后验精度并夸大 P(δ>0)。
+# P(δ>0) 由网格 CDF 插值，HDI 用 δ 网格上的最短覆盖区间计算
+# （后验一般不对称，等尾区间不等于 HDI）。
 # ---------------------------------------------------------------------------
 
 _JZS_DEFAULT_PRIOR_SCALE = 0.7071067811865476  # Cauchy(0, 1/√2)「中等」先验
@@ -1599,9 +1598,14 @@ def _jzs_u_nodes_kernel(
         inner = u[positive]
         one_plus_ng = 1.0 + n_value / np.square(inner)
         lam2 = 1.0 + t_value * t_value / (one_plus_ng * df_value)
+        # Rouder et al. (2009) JZS：t 的条件边缘密度指数是
+        # -(ν+1)/2（ν = df），不是 -N/2。配对/单样本设计里
+        # ν+1 == N，两者一致；Welch 设计里 N = n₁n₂/(n₁+n₂)，
+        # 与 ν+1 无关，用 N/2 会系统性算错 BF（分子分母同时
+        # 错，且错误不抵消）。
         values[positive] = np.exp(-0.5 * (r * r) * np.square(inner)) * (
             one_plus_ng ** -0.5
-        ) * np.power(lam2, -0.5 * float(n_value))
+        ) * np.power(lam2, -0.5 * (float(df_value) + 1.0))
         return values
 
     def _simpson_weights(span: float, count: int) -> "np.ndarray":
@@ -1662,10 +1666,11 @@ def _jzs_log_bayes_factor_10(
     )
     if not math.isfinite(integral) or integral <= 0.0:
         return None
-    # 分母 (1+t²/ν)^(-N/2) 在 log 域计算，避免大 t 下溢。
-    # 指数按 JZS 口径用有效样本量 N（n_value），而非自由度 ν（df_value）；
-    # 括号内 t²/ν 的 ν 仍是自由度，保持不变。
-    log_denominator = -0.5 * float(n_value) * math.log1p(
+    # 分母 (1+t²/ν)^(-(ν+1)/2) 在 log 域计算，避免大 t 下溢。
+    # 指数是 (ν+1)/2（Rouder et al. 2009 的 JZS 口径）：配对/
+    # 单样本设计里 ν+1 == N，与旧实现数值一致；Welch 设计里
+    # ν+1 ≠ N，必须用自由度而不是有效样本量。
+    log_denominator = -0.5 * (float(df_value) + 1.0) * math.log1p(
         t_value * t_value / df_value
     )
     log_numerator = math.log(max(integral, 1e-10))
@@ -1682,16 +1687,29 @@ def _jzs_posterior_mixture(
     scale: float = _JZS_DEFAULT_PRIOR_SCALE,
 ) -> Optional[Dict[str, object]]:
     """
-    构造标准化效应 δ = μ/σ 的后验正态混合表示。
+    构造标准化效应 δ = μ/σ 的后验网格表示（精确口径）。
 
-    返回 dict：
-    - ``mixture_loc`` / ``mixture_scale`` / ``mixture_weight``：
-      (g, Y) 网格上每个正态分量的位置、标准差与权重（和为 1）；
-      δ = loc + scale·Z。
-    - ``mean`` / ``sd``：后验均值与标准差（由混合矩直接计算）。
+    分析期只有 (t, N, ν) 三个量，因此后验必须以「给定 t 统计量」
+    为条件：
 
-    需要 N ≥ 2（配对设计即 ≥2 个种子对；Welch 口径由调用方
-    传入 n₁n₂/(n₁+n₂)）且 t/df 有限；不满足时返回 None。
+        p(δ | t) ∝ f_nct(t; ν, δ·√N) · Cauchy(δ; r)
+
+    注意不能按 (ȳ, SS) 的共轭 NIG 更新来构造：t 不是 (ȳ, SS)
+    的充分统计量替身，p(δ | g, ȳ, SS) 比 p(δ | g, t) 系统性地
+    更窄（SS 携带了 σ² 的额外信息），会高估后验精度并夸大
+    P(δ>0)。这里直接在 δ 网格上对被积函数做确定性求积：
+
+    - 非中心 t 密度用 (z, V) 混合表示计算：
+      t = z/√(V/ν)，z ~ N(δ√N, 1)，V ~ χ²_ν，即
+      f_nct(t; ν, λ) = ∫ φ(t·s − λ)·s·χ²pdf(v; ν) dv，
+      s = √(v/ν)；只需正态密度与 χ² 密度，无 SciPy 依赖；
+    - δ 网格两段自适应：先在宽网格上取粗糙矩，再在
+      「粗糙均值 ± 覆盖半径」的细网格上归一化。
+
+    返回 dict：``delta_grid`` / ``density`` / ``cdf``（网格上的
+    归一化密度与累积分布）、``mean`` / ``sd``（网格矩）、以及
+    ``n_effective`` / ``df`` / ``prior_scale``。不满足前置条件
+    或数值不可用时返回 None。
     """
     t_value = _finite_float(t_value)
     n_value = _finite_float(n_value)
@@ -1709,102 +1727,111 @@ def _jzs_posterior_mixture(
         return None
     if abs(t_value) > _BAYES_MAX_T:
         return None
-    _u, kernel, weights = _jzs_u_nodes_kernel(
-        t_value, n_value, df_value, scale
-    )
-    total_kernel = float(np.dot(kernel, weights))
-    if not math.isfinite(total_kernel) or total_kernel <= 0.0:
+    if df_value < 2.0:
+        # χ² 密度在 v→0 发散（ν<2）：v 网格无法精确积分；
+        # 上游网格调优要求的种子数远高于此，返回不可用而不是
+        # 给出带系统误差的后验。
         return None
-    # g 后验权重：u 空间 Simpson 权重 × 被积函数。u=0 节点核为
-    # 0，对应 g→∞ 的零测度端点，自然被排除。
-    g_weights = kernel * weights
-    g_nodes = np.empty_like(kernel)
-    positive = np.abs(_u) > 0.0
-    g_nodes[positive] = 1.0 / np.square(_u[positive])
-    keep = g_weights > 0.0
-    if not bool(np.any(keep)):
-        return None
-    g_nodes = g_nodes[keep]
-    g_weights = g_weights[keep]
-    g_weights = g_weights / float(np.dot(g_weights, np.ones_like(g_weights)))
-    one_plus_ng = 1.0 + n_value * g_nodes
-    v_g = g_nodes / one_plus_ng
-    lam2 = 1.0 + t_value * t_value / (one_plus_ng * df_value)
-    c_g = (
-        t_value
-        * n_value
-        * g_nodes
-        / (math.sqrt(max(0.0, df_value)) * one_plus_ng * np.sqrt(lam2))
-    )
-    # σ²|D,g ~ InvGamma(N/2, S_g/2)：Y ~ χ²_N，σ² = S_g/Y，
-    # m_g/σ = c_g·√(Y/N)。
-    chi_df = n_value
-    y_max = chi_df + _BAYES_Y_SIGMA_CUT * math.sqrt(2.0 * chi_df)
-    y_nodes_count = 129
-    y = np.linspace(0.0, y_max, y_nodes_count)
-    y_weights = np.empty(y_nodes_count, dtype=np.float64)
-    y_weights[0] = 1.0
-    y_weights[-1] = 1.0
-    y_weights[1:-1:2] = 4.0
-    y_weights[2:-1:2] = 2.0
-    y_weights = y_weights * (y_max / max(y_nodes_count - 1, 1e-12) / 3.0)
-    log_density = np.full(y_nodes_count, -np.inf)
-    positive_y = y > 0.0
-    if chi_df > 2.0:
-        log_density[positive_y] = (
-            (0.5 * chi_df - 1.0) * np.log(max(y[positive_y], 1e-10))
-            - 0.5 * y[positive_y]
+
+    def _unnorm_density(grid: "np.ndarray") -> "np.ndarray":
+        """p(δ|t) 的未归一化密度（δ 网格 × v 积分）。"""
+        # v 网格覆盖到 ν + 12√(2ν)（χ² 密度均值 + 12 个标准差）。
+        v_max = df_value + _BAYES_Y_SIGMA_CUT * math.sqrt(
+            2.0 * df_value
         )
-    elif chi_df == 2.0:
-        log_density[positive_y] = -0.5 * y[positive_y]
-        # y→0 时 χ²₂ 密度收敛到 1/2（形状参数恰为 1）。
-        log_density[0] = math.log(max(0.5, 1e-10))
-    else:
-        # N < 2 已在上游拒绝；防御性处理，不生成有限密度。
-        return None
-    log_density[positive_y] = log_density[positive_y] - (
-        0.5 * chi_df * math.log(max(2.0, 1e-10)) + math.lgamma(0.5 * chi_df)
+        v_nodes_count = 257
+        v = np.linspace(0.0, v_max, v_nodes_count)
+        v_weights = np.ones(v_nodes_count, dtype=np.float64)
+        v_weights[1:-1:2] = 4.0
+        v_weights[2:-1:2] = 2.0
+        v_weights[0] = 1.0
+        v_weights[-1] = 1.0
+        v_weights = v_weights * (
+            v_max / max(v_nodes_count - 1, 1e-12) / 3.0
+        )
+        # χ²_ν 密度（ν ≥ 2 保证 v→0 处有限）。
+        if df_value == 2.0:
+            log_chi = -0.5 * v - math.log(2.0)
+        else:
+            log_chi = (
+                (0.5 * df_value - 1.0) * np.log(np.clip(v, 1e-300, None))
+                - 0.5 * v
+                - 0.5 * df_value * math.log(2.0)
+                - math.lgamma(0.5 * df_value)
+            )
+        chi_density = np.exp(log_chi)
+        s = np.sqrt(v / df_value)
+        # φ(t·s − δ·√N)：|argument| > ~38 时下溢为 0（该 v 节点
+        # 对该 δ 无贡献，属正常截断）。
+        argument = t_value * s[None, :] - np.asarray(grid)[
+            :, None
+        ] * math.sqrt(n_value)
+        normal = np.exp(-0.5 * np.square(argument)) / math.sqrt(
+            2.0 * math.pi
+        )
+        integrand = normal * (s * chi_density * v_weights)[None, :]
+        return integrand.sum(axis=1)
+
+    def _cauchy_log(grid: "np.ndarray") -> "np.ndarray":
+        standard = np.asarray(grid) / scale
+        return (
+            -math.log(math.pi * scale)
+            - np.log1p(np.square(standard))
+        )
+
+    # 第一遍：宽网格上的粗糙矩（后验尾部是高斯衰减——似然在
+    # |δ|→∞ 时以 exp(-Nδ²/2) 级别压过 Cauchy 先验的多项式尾，
+    # 因此 ±(粗糙 sd × 25) 之外的质量可忽略）。
+    center0 = t_value / math.sqrt(n_value)
+    sd_scale = max(
+        1.0 / math.sqrt(n_value),
+        0.7 * scale,
     )
-    y_density = np.exp(log_density)
-    y_density = np.maximum(y_density, 0.0)
-    y_mass = y_density * y_weights
-    y_total = float(np.dot(y_mass, np.ones_like(y_mass)))
-    if not math.isfinite(y_total) or y_total <= 0.0:
-        return None
-    y_mass = y_mass / y_total
-    # 混合分量：外积 (g 节点 × Y 节点)。loc_ij = c_g·√(Y/N)，
-    # scale_i = √v_g（与 Y 无关），weight_ij = w_g·p_j。
-    sqrt_y_over_n = np.sqrt(y / chi_df)
-    loc = np.outer(c_g, sqrt_y_over_n)
-    scale_vector = np.sqrt(v_g)
-    weight = np.outer(g_weights, y_mass)
-    mean = float(np.sum(weight * loc))
-    second_moment = float(
-        np.sum(weight * (loc * loc + np.square(scale_vector)[:, None]))
+    width0 = 25.0 * sd_scale + 6.0 * scale
+    grid0 = np.linspace(
+        center0 - width0, center0 + width0, 801
     )
-    variance = second_moment - mean * mean
+    density0 = _unnorm_density(grid0) * np.exp(_cauchy_log(grid0))
+    total0 = _trapz_integral(density0, grid0)
+    if not math.isfinite(total0) or total0 <= 0.0:
+        return None
+    density0 = density0 / total0
+    mean0 = _trapz_integral(density0 * grid0, grid0)
+    variance0 = _trapz_integral(
+        density0 * np.square(grid0 - mean0), grid0
+    )
+    if not math.isfinite(mean0) or not math.isfinite(variance0):
+        return None
+    sd0 = math.sqrt(max(variance0, 0.0))
+
+    # 第二遍：以粗糙均值为中心、按粗糙 sd 定覆盖半径的细网格。
+    width1 = 12.0 * max(sd0, 1e-12) + 3.0 * scale
+    grid1 = np.linspace(mean0 - width1, mean0 + width1, 2001)
+    density = _unnorm_density(grid1) * np.exp(_cauchy_log(grid1))
+    total = _trapz_integral(density, grid1)
+    if not math.isfinite(total) or total <= 0.0:
+        return None
+    density = density / total
+    mean = _trapz_integral(density * grid1, grid1)
+    variance = _trapz_integral(
+        density * np.square(grid1 - mean), grid1
+    )
     if not math.isfinite(mean) or not math.isfinite(variance):
         return None
     sd = math.sqrt(max(variance, 0.0))
+    increments = 0.5 * (density[1:] + density[:-1]) * np.diff(grid1)
+    cdf = np.concatenate(([0.0], np.cumsum(increments)))
+    cdf = np.clip(cdf, 0.0, 1.0)
     return {
-        "mixture_loc": loc,
-        "mixture_scale": scale_vector,
-        "mixture_weight": weight,
+        "delta_grid": grid1,
+        "density": density,
+        "cdf": cdf,
         "mean": mean,
         "sd": sd,
         "n_effective": n_value,
         "df": df_value,
         "prior_scale": scale,
     }
-
-
-def _normal_cdf_vector(values: "np.ndarray") -> "np.ndarray":
-    """向量版标准正态 CDF（torch.special.erfc，float64）。"""
-    tensor = torch.as_tensor(
-        np.clip(np.asarray(values, dtype=np.float64), -40.0, 40.0)
-    )
-    result = 0.5 * torch.special.erfc(-tensor / math.sqrt(2.0))
-    return result.detach().cpu().numpy()
 
 
 def _jzs_posterior_summaries(
@@ -1814,9 +1841,9 @@ def _jzs_posterior_summaries(
     scale: float = _JZS_DEFAULT_PRIOR_SCALE,
 ) -> Optional[Dict[str, object]]:
     """
-    从后验混合中计算 P(δ>0|D)、后验均值/标准差与 95% HDI。
+    从 δ 网格后验中计算 P(δ>0|D)、后验均值/标准差与 95% HDI。
 
-    HDI 在 δ 网格上用滑动窗口求最短 95% 覆盖区间；后验混合在
+    HDI 在 δ 网格上用滑动窗口求最短 95% 覆盖区间；后验在
     t≠0 时不对称，等尾区间一般不是 HDI，这里直接算最短区间。
     分位数同时给出（等尾 95% 区间），供与 HDI 对照。
     """
@@ -1825,50 +1852,17 @@ def _jzs_posterior_summaries(
     )
     if mixture is None:
         return None
-    loc = mixture["mixture_loc"]
-    scale_vector = mixture["mixture_scale"]
-    weight = mixture["mixture_weight"]
+    delta_grid = mixture["delta_grid"]
+    density = mixture["density"]
+    cdf = mixture["cdf"]
     mean = float(mixture["mean"])
     sd = float(mixture["sd"])
     if sd <= 0.0:
         return None
-    # P(δ>0|D)：逐 (g, Y) 分量对 loc/sd 求正态 CDF 后加权求和。
-    probabilities = _normal_cdf_vector(loc / scale_vector[:, None])
-    prob_superior = float(np.sum(weight * probabilities))
+    # P(δ>0|D)：由网格 CDF 在 0 处插值（网格端点覆盖 ±12 sd
+    # 以上，插值误差可忽略）。
+    prob_superior = float(1.0 - np.interp(0.0, delta_grid, cdf))
     prob_superior = min(1.0, max(0.0, prob_superior))
-    # δ 网格上的密度与 CDF：按 g 节点分块累加，避免大矩阵。
-    # 后验质量通常集中在少数 g 节点上；质量可忽略的节点直接
-    # 跳过（阈值远低于任何报告精度），把每次对比的计算量从
-    # 全部 ~1000 个节点降到实际有效的几十个。
-    low = mean - _BAYES_DELTA_SPAN_SD * sd
-    high = mean + _BAYES_DELTA_SPAN_SD * sd
-    delta_grid = np.linspace(low, high, _BAYES_DELTA_GRID)
-    density = np.zeros_like(delta_grid)
-    cdf = np.zeros_like(delta_grid)
-    n_g = loc.shape[0]
-    for index in range(n_g):
-        component_weight = weight[index]
-        component_mass = float(np.sum(component_weight))
-        if component_mass <= 1e-13:
-            continue
-        component_loc = loc[index]
-        component_scale = float(scale_vector[index])
-        standardized = (delta_grid[:, None] - component_loc[None, :]) / (
-            component_scale
-        )
-        density += (
-            component_weight[None, :]
-            * np.exp(-0.5 * np.square(standardized))
-            / (component_scale * math.sqrt(2.0 * math.pi))
-        ).sum(axis=1)
-        cdf += _normal_cdf_vector(standardized) @ component_weight
-    density_total = _trapz_integral(density, delta_grid)
-    if not math.isfinite(density_total) or density_total <= 0.0:
-        return None
-    density = density / density_total
-    cdf = cdf / density_total
-    cdf = np.clip(cdf, 0.0, 1.0)
-    cdf = np.maximum.accumulate(cdf)
     # 等尾 95% 分位区间（线性插值反演 CDF）。
     quantile_low = float(np.interp(0.025, cdf, delta_grid))
     quantile_high = float(np.interp(0.975, cdf, delta_grid))
@@ -1890,7 +1884,7 @@ def _jzs_posterior_summaries(
     best_high = quantile_high
     best_width = None
     start = 0
-    for stop in range(1, _BAYES_DELTA_GRID):
+    for stop in range(1, len(delta_grid)):
         while (
             start < stop
             and cumulative[stop] - cumulative[start] >= window_mass
@@ -1919,7 +1913,7 @@ def _jzs_posterior_summaries(
         "posterior_hdi95_high": best_high,
         "posterior_eti95_low": quantile_low,
         "posterior_eti95_high": quantile_high,
-        "posterior_method": "exact_jzs_mixture_quadrature",
+        "posterior_method": "exact_jzs_delta_grid_quadrature",
     }
 
 
