@@ -334,7 +334,7 @@ class Config:
                 raise ValueError(
                     "document_separator 必须是 0..255 的字节列表"
                 )
-        elif self.document_separator:
+        elif self.document_separator is not None:
             raise ValueError(
                 "提供了 document_separator 但未启用 document_masks；"
                 "请同时设置 document_masks=True 或清空分隔符"
