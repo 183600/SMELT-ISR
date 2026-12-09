@@ -1392,7 +1392,8 @@ def _noncentral_t_cdf_large_shift(
     elif a < 0.0:
         tail_cutoff = (40.0 - noncentrality) / (-a)
     else:
-        tail_cutoff = None
+        # a == 0: value == 0, noncentral_t CDF equals normal CDF
+        return _normal_cdf(-noncentrality)
     if (
         tail_cutoff is not None
         and math.isfinite(tail_cutoff)
