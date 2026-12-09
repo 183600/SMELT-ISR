@@ -931,14 +931,25 @@ _FLAG_ATTRIBUTES: dict[str, tuple[str, str]] = {
     "--write-manifest": ("write_manifest", "path"),
 }
 
-# 清单归档模式（--write-manifest / --verify-manifest）的冲突集合。
-_MANIFEST_CONFLICT_FLAGS: tuple[str, ...] = (
+# 三张冲突表（清单归档 / 运行级审计 / 环境核对）由下面几个**开关族**
+# 组合而成。各族内部及表内拼接顺序即 ``_active_flags`` 输出冲突的
+# 顺序（对比报告的既有排版依赖它），新增开关时请加进对应的族，
+# 不要在表里原地展开重复字面量。
+#
+# - 对比分析族：``--compare`` 系列与预注册偏离豁免；
+# - 训练族：sanity / 统计基线 / 调参 / 预注册 / 设计规划 / 套件开关；
+# - 数据与产物 IO 族：数据、输出目录、种子、断点续跑与产物落盘开关；
+# - 清单族、环境族：两个只读入口自身的开关。
+_ANALYSIS_FAMILY_FLAGS: tuple[str, ...] = (
     "--compare",
     "--compare-report",
     "--compare-csv",
     "--compare-preregistration",
     "--allow-preregistration-coverage-deviation",
     "--final-test-comparison",
+)
+
+_TRAINING_FAMILY_FLAGS: tuple[str, ...] = (
     "--sanity-only",
     "--statistical-baseline",
     "--suite-baseline-tuning",
@@ -947,6 +958,9 @@ _MANIFEST_CONFLICT_FLAGS: tuple[str, ...] = (
     "--design-pilot-runs",
     "--suite-modes",
     "--suite-ablation",
+)
+
+_IO_FAMILY_FLAGS: tuple[str, ...] = (
     "--data",
     "--out",
     "--seeds",
@@ -956,55 +970,39 @@ _MANIFEST_CONFLICT_FLAGS: tuple[str, ...] = (
     "--write-data-plan",
     "--check-data-plan",
     "--data-plan",
+)
+
+_MANIFEST_FAMILY_FLAGS: tuple[str, ...] = (
+    "--write-manifest",
+    "--verify-manifest",
+    "--expect-manifest-sha256",
+    "--verify-manifest-strict",
+)
+
+_ENVIRONMENT_FAMILY_FLAGS: tuple[str, ...] = (
+    "--check-environment",
+    "--check-environment-strict",
+)
+
+# 清单归档模式（--write-manifest / --verify-manifest）的冲突集合。
+_MANIFEST_CONFLICT_FLAGS: tuple[str, ...] = (
+    _ANALYSIS_FAMILY_FLAGS + _TRAINING_FAMILY_FLAGS + _IO_FAMILY_FLAGS
 )
 
 # 运行级审计模式（--audit-run）的冲突集合：与清单模式相同的部分
 # 之外，还要禁止清单自身的开关与环境核对开关（两者同样是只读
 # 入口，混用会让审计范围变得含糊）。
 _AUDIT_CONFLICT_FLAGS: tuple[str, ...] = (
-    "--compare",
-    "--compare-report",
-    "--compare-csv",
-    "--compare-preregistration",
-    "--allow-preregistration-coverage-deviation",
-    "--final-test-comparison",
-    "--write-manifest",
-    "--verify-manifest",
-    "--expect-manifest-sha256",
-    "--verify-manifest-strict",
-    "--check-environment",
-    "--check-environment-strict",
-    "--sanity-only",
-    "--statistical-baseline",
-    "--suite-baseline-tuning",
-    "--preregistration",
-    "--plan-design",
-    "--design-pilot-runs",
-    "--suite-modes",
-    "--suite-ablation",
-    "--data",
-    "--out",
-    "--seeds",
-    "--resume",
-    "--evaluate-test",
-    "--paper-cell",
-    "--write-data-plan",
-    "--check-data-plan",
-    "--data-plan",
+    _ANALYSIS_FAMILY_FLAGS
+    + _MANIFEST_FAMILY_FLAGS
+    + _ENVIRONMENT_FAMILY_FLAGS
+    + _TRAINING_FAMILY_FLAGS
+    + _IO_FAMILY_FLAGS
 )
 
-# 环境核对模式（--check-environment）的冲突集合。
-_ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = (
-    "--write-manifest",
-    "--verify-manifest",
-    "--expect-manifest-sha256",
-    "--verify-manifest-strict",
-    "--compare",
-    "--compare-report",
-    "--compare-csv",
-    "--compare-preregistration",
-    "--allow-preregistration-coverage-deviation",
-    "--final-test-comparison",
+# 环境核对模式（--check-environment）的冲突集合。尾部各开关的排列
+# 与另两张表不同（历史报告顺序），保持原样以稳定输出排版。
+_ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = _MANIFEST_FAMILY_FLAGS + _ANALYSIS_FAMILY_FLAGS + (
     "--preregistration",
     "--data",
     "--out",

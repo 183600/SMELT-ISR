@@ -26,17 +26,14 @@ import numpy as np
 SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
+# torch 既是本套测试的运行前提（缺失则整体跳过），也需要在导入后
+# 立即播种，保证测试内任何随机路径可复现。
 try:
     import torch
 
     torch.manual_seed(SEED)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(SEED)
-except ImportError:
-    pass
-
-try:
-    import torch
 except ImportError as error:  # pragma: no cover
     raise unittest.SkipTest(f"torch is required for these tests: {error}") from error
 
