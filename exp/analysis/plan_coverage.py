@@ -33,6 +33,7 @@
 ``run_integrity``            运行完整、无失败/数值污染
 ``effect_calibration``       效应量标签经过领域校准（防通用阈值误读）
 ``curve_phenotypes``         收敛表型异质性被量化（防把收敛时机差异当方法差异）
+``type_sm_error``            显著结论的符号/量级可信度被量化（防把显著性选择下的夸大读成真实幅度）
 ===========================  ==========================================
 
 结论强度分级：
@@ -82,6 +83,7 @@ _EXTENSION_KEYS = (
     "bayesian",
     "effect_size_calibration",
     "curve_phenotypes",
+    "type_sm_error",
 )
 
 
@@ -903,6 +905,62 @@ def _curve_phenotype_dimension(
     )
 
 
+def _type_sm_error_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("type_sm_error"))
+    if enabled_extensions.get("type_sm_error") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = (
+                "已用 Type S/M 错误分析量化「显著结论的符号错误概率与"
+                f"幅度夸大倍数」；裁决分布：{counts_text}"
+            )
+            max_exaggeration = report.get("max_exaggeration_factor")
+            if max_exaggeration is not None:
+                message += (
+                    f"（最大预期夸大 {_format_finite(max_exaggeration, '.2f')}×，"
+                    f"最大 Type S {_format_finite(report.get('max_type_s_error'), '.1%', 100.0)}）"
+                )
+            return _dimension(
+                "type_sm_error",
+                "显著结论的符号/量级可信度",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_evaluable": report.get("n_evaluable"),
+                    "n_significant": report.get("n_significant"),
+                    "max_exaggeration_factor": max_exaggeration,
+                    "max_type_s_error": report.get("max_type_s_error"),
+                },
+            )
+        return _dimension(
+            "type_sm_error",
+            "显著结论的符号/量级可信度",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求 Type S/M 分析但不可用："
+            + str(report.get("reason") or "未知原因"),
+            remedy="确认对比带 se/df 且设计效应可解析（预注册最小效应或 "
+            "--type-sm-effect）后重跑",
+        )
+    return _dimension(
+        "type_sm_error",
+        "显著结论的符号/量级可信度",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有 Type S/M 分析：低功效设计下「显著」结果的符号可能出错、"
+        "幅度被系统性夸大（winner's curse），该风险未被量化",
+        remedy="用 --type-sm-error（可配 --type-sm-effect 指定设计效应）"
+        "重跑本轮分析",
+    )
+
+
 def analysis_plan_coverage(
     analysis: Mapping[str, Any],
     *,
@@ -946,6 +1004,7 @@ def analysis_plan_coverage(
         _run_integrity_dimension(analysis),
         _effect_calibration_dimension(analysis, extensions),
         _curve_phenotype_dimension(analysis, extensions),
+        _type_sm_error_dimension(analysis, extensions),
     ]
     gaps = [
         dimension

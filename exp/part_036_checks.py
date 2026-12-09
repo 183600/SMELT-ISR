@@ -2454,6 +2454,79 @@ def write_comparison_report_markdown(
         lines.append(f"> {phenotype.get('note')}")
         lines.append("")
 
+    type_sm = _as_dict(analysis.get("type_sm_error"))
+    if type_sm:
+        lines.append("## Type S/M 错误分析（显著结论的符号/量级可信度）")
+        lines.append("")
+        if not type_sm.get("available"):
+            lines.append(
+                f"- 不可用：{type_sm.get('reason') or '未知原因'}"
+            )
+        else:
+            lines.append(
+                "- 设计状态：α={alpha}；可评估 {evaluable}/{total} 个对比，"
+                "其中显著 {significant} 个".format(
+                    alpha=type_sm.get("alpha"),
+                    evaluable=type_sm.get("n_evaluable"),
+                    total=type_sm.get("n_contrasts"),
+                    significant=type_sm.get("n_significant"),
+                )
+            )
+            max_exaggeration = type_sm.get("max_exaggeration_factor")
+            max_type_s = type_sm.get("max_type_s_error")
+            if max_exaggeration is not None:
+                lines.append(
+                    "- 全局最大：预期夸大 {exag}×，Type S {type_s}".format(
+                        exag=_format_finite(max_exaggeration, '.2f'),
+                        type_s=_format_finite(max_type_s, '.1%'),
+                    )
+                )
+            lines.append("")
+            lines.append("| 对比 | 设计效应 | 来源 | power | Type S | 预期夸大 | 裁决 |")
+            lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+            source_text = {
+                "preregistered_min_effect": "预注册最小效应",
+                "cli_relative_effect": "--type-sm-effect",
+                "observed_delta_plugin": "观测 delta（下界）",
+            }
+            for entry in type_sm.get("entries") or []:
+                if not isinstance(entry, dict):
+                    continue
+                nominal = _as_dict(entry.get("nominal"))
+                lines.append(
+                    "| {label} | {effect} | {source} | {power} | {type_s} | {exag} | {verdict} |".format(
+                        label=entry.get("label"),
+                        effect=_format_finite(
+                            entry.get("design_effect"), '+.4g'
+                        ),
+                        source=source_text.get(
+                            str(entry.get("design_effect_source")),
+                            str(entry.get("design_effect_source")),
+                        ),
+                        power=_format_finite(
+                            nominal.get("power"), '.0%', 100.0
+                        ),
+                        type_s=_format_finite(
+                            nominal.get("type_s_error"), '.1%', 100.0
+                        ),
+                        exag=_format_finite(
+                            nominal.get("exaggeration_factor"), '.2f'
+                        ),
+                        verdict=entry.get("verdict"),
+                    )
+                )
+            for skipped in type_sm.get("skipped") or []:
+                if isinstance(skipped, dict):
+                    lines.append(
+                        f"- [skipped] {skipped.get('label')}："
+                        f"{skipped.get('reason')}"
+                    )
+            for advisory in type_sm.get("advisories") or []:
+                lines.append(f"- [warn] {advisory}")
+        lines.append("")
+        lines.append(f"> {type_sm.get('note')}")
+        lines.append("")
+
     null_rows = _comparison_null_result_rows(analysis)
     if null_rows:
         lines.append("## 零结果显性登记")
@@ -2613,6 +2686,14 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "effect_g_percentile_in_domain",
     "effect_domain_verdict",
     "effect_cohen_label",
+    # Type S/M 错误分析列（只增不改）：显著结论的符号/量级可信度。
+    "type_sm_design_effect",
+    "type_sm_design_effect_source",
+    "type_s_error",
+    "type_m_exaggeration",
+    "type_s_error_bonferroni",
+    "type_m_exaggeration_bonferroni",
+    "type_sm_verdict",
 )
 
 _COMPARISON_CSV_AGGREGATE_COLUMNS = (
@@ -2990,6 +3071,51 @@ def _comparison_attach_effect_calibration(
     row["effect_cohen_label"] = entry.get("cohen_label")
 
 
+def _comparison_type_sm_lookup(
+    analysis: Dict[str, object],
+) -> Dict[str, Dict[str, object]]:
+    """把 Type S/M 分析按「基线→变体」标签索引，供 CSV 列填充。"""
+    type_sm = _as_dict(analysis.get("type_sm_error"))
+    lookup: Dict[str, Dict[str, object]] = {}
+    for entry in type_sm.get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get("label")
+        if isinstance(label, str) and label not in lookup:
+            lookup[label] = entry
+    return lookup
+
+
+def _comparison_attach_type_sm(
+    row: Dict[str, object],
+    type_sm_by_label: Dict[str, Dict[str, object]],
+) -> None:
+    """把 Type S/M 字段写进对比行（缺记录时留空）。"""
+    label = "{}→{}".format(
+        row.get("baseline"), row.get("variant")
+    )
+    entry = type_sm_by_label.get(label)
+    if not entry:
+        return
+    row["type_sm_design_effect"] = entry.get("design_effect")
+    row["type_sm_design_effect_source"] = entry.get(
+        "design_effect_source"
+    )
+    nominal = _as_dict(entry.get("nominal"))
+    row["type_s_error"] = nominal.get("type_s_error")
+    row["type_m_exaggeration"] = nominal.get(
+        "exaggeration_factor"
+    )
+    bonferroni = _as_dict(entry.get("bonferroni"))
+    row["type_s_error_bonferroni"] = bonferroni.get(
+        "type_s_error"
+    )
+    row["type_m_exaggeration_bonferroni"] = bonferroni.get(
+        "exaggeration_factor"
+    )
+    row["type_sm_verdict"] = entry.get("verdict")
+
+
 
 def write_comparison_csv_files(
     path: Path,
@@ -3017,6 +3143,7 @@ def write_comparison_csv_files(
     sequential_by_label = _comparison_sequential_lookup(analysis)
     multiverse_by_label = _comparison_multiverse_lookup(analysis)
     calibration_by_label = _comparison_effect_calibration_lookup(analysis)
+    type_sm_by_label = _comparison_type_sm_lookup(analysis)
     contrast_rows: List[Dict[str, object]] = []
     for family, key in (
         ("single_factor", "contrasts"),
@@ -3033,6 +3160,7 @@ def write_comparison_csv_files(
                 _comparison_attach_effect_calibration(
                     row, calibration_by_label
                 )
+                _comparison_attach_type_sm(row, type_sm_by_label)
                 contrast_rows.append(row)
     factorial = _as_dict(analysis.get("factorial_effects"))
     effects = factorial.get("effects")
@@ -3045,6 +3173,7 @@ def write_comparison_csv_files(
                 _comparison_attach_effect_calibration(
                     row, calibration_by_label
                 )
+                _comparison_attach_type_sm(row, type_sm_by_label)
                 contrast_rows.append(row)
     aggregate_rows: List[Dict[str, object]] = []
     aggregates = analysis.get("aggregates")

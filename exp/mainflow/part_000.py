@@ -14,11 +14,13 @@ from exp.analysis import (
     format_multiverse_summary,
     format_negative_controls_summary,
     format_sequential_summary,
+    format_type_sm_summary,
     run_curve_phenotype_analysis,
     run_effect_size_calibration,
     run_multiverse_analysis,
     run_negative_controls,
     run_sequential_analysis,
+    run_type_sm_analysis,
     unblind_and_record,
     validate_curve_phenotype_options,
     validate_multiverse_options,
@@ -165,6 +167,8 @@ def _MAIN_part_000():
     parser.add_argument('--curve-phenotype-threshold', type=float, default=0.5, metavar='FRACTION', help='配合 --curve-phenotype：层次聚类的切割高度占最大合并高度的比例（默认 0.5；(0, 1]）。调大得到更少更大的表型簇，调小得到更细的划分')
     parser.add_argument('--curve-phenotype-grid', type=int, default=64, metavar='N', help='配合 --curve-phenotype：公共进度网格的点数（默认 64；[8, 512]）。网格越细 DTW 越敏感于局部形态，计算量也越大')
     parser.add_argument('--curve-phenotype-band', type=float, default=0.1, metavar='FRACTION', help='配合 --curve-phenotype：DTW 的 Sakoe-Chiba 带宽占网格比例（默认 0.1；(0, 0.5]）。带宽限制对齐步的最大偏移，防止过早在噪声上强行对齐')
+    parser.add_argument('--type-sm-error', action='store_true', help='配合 --compare：Type S/M 错误分析（Gelman & Carlin 2014）——量化「显著结论」在显著性过滤下的可信度：Type S = 显著结果方向出错的概率，Type M（夸大因子）= 显著结果幅度平均被推高的倍数。与功效/MDE（检出视角）互补，回答「报告显著时方向与幅度有多可信」。默认关闭：描述性设计诊断，不改变显著性/等价性判定；设计效应优先取预注册最小效应，其次 --type-sm-effect，最后回退观测 delta（plug-in，下界口径）')
+    parser.add_argument('--type-sm-effect', type=float, default=None, metavar='REL', help='配合 --type-sm-error：设计状态的「真实效应」按基线均值的该相对比例给定（如 0.02 = 2%%），优先级低于预注册最小效应、高于观测 delta 回退；用于在缺预注册声明时显式声明一个可辩护的效应尺度，而不是默认用已被显著性选择污染的观测 delta')
     parser.add_argument('--conclusion-cards', nargs='?', const='conclusions', default=None, metavar='DIR', help='配合 --compare：把每个单因子/基线对比的既有判定（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 <DIR>/<rq>_<baseline>__to__<variant>.json 与同名 .md，外加 index.json 汇总裁决分布（默认 DIR=conclusions）。卡片只重组已算好的字段，verdict 供排序归档，不替代人工审阅')
     parser.add_argument('--export-repro-package', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把一个或多个运行目录的证据链（config/metrics/environment/comparison_analysis/routing、源码树内容指纹、git archive、依赖清单与复现命令样本）打包成自包含归档，供长期保存与跨机器复核；只读，不修改运行目录。配合 --repro-package-format 与 --repro-package-out')
     parser.add_argument('--repro-package-format', type=str, default='zip', choices=('zip', 'tar.gz'), help='--export-repro-package 的归档格式（默认 zip）')
@@ -316,6 +320,12 @@ def _MAIN_part_001():
             )
         except ValueError as curve_phenotype_error:
             parser.error(str(curve_phenotype_error))
+    if getattr(args, 'type_sm_error', False) and args.compare is None:
+        parser.error('--type-sm-error 只能配合 --compare 使用：它诊断的是只读对比分析的设计精度，不参与训练')
+    if getattr(args, 'type_sm_effect', None) is not None and not getattr(args, 'type_sm_error', False):
+        parser.error('--type-sm-effect 需要 --type-sm-error：单独使用会让设计效应声明静默失效')
+    if getattr(args, 'type_sm_effect', None) is not None and float(getattr(args, 'type_sm_effect')) <= 0.0:
+        parser.error('--type-sm-effect 必须是正数（相对基线均值的比例，如 0.02 = 2%）')
     if getattr(args, 'blind_analysis', None) is not None and getattr(args, 'unblind_with', None) is not None:
         parser.error('--blind-analysis 与 --unblind-with 不能同时使用：同一次分析不能既匿名化又解盲')
     if getattr(args, 'sequential_looks', None) is not None and not getattr(args, 'sequential_testing', False):
@@ -867,6 +877,7 @@ def _MAIN_part_002():
             'bayesian': bool(getattr(args, 'bayesian', False)),
             'effect_size_calibration': bool(getattr(args, 'effect_size_calibration', False)),
             'curve_phenotypes': bool(getattr(args, 'curve_phenotype', False)),
+            'type_sm_error': bool(getattr(args, 'type_sm_error', False)),
         }
         if enabled_extensions['sequential_testing']:
             peek_k = None
@@ -933,6 +944,21 @@ def _MAIN_part_002():
                 parser.error(f'--curve-phenotype 无法执行: {curve_phenotype_error}')
             compare_analysis['curve_phenotype'] = curve_phenotype_report
             for line in format_curve_phenotype_summary(curve_phenotype_report):
+                print(line)
+        if enabled_extensions['type_sm_error']:
+            type_sm_relative_effect = getattr(args, 'type_sm_effect', None)
+            type_sm_report = run_type_sm_analysis(
+                compare_contrasts,
+                metric=str(args.compare_metric),
+                relative_effect=(float(type_sm_relative_effect) if type_sm_relative_effect is not None else None),
+                hypothesis_alignment=(
+                    compare_analysis['hypothesis_alignment']
+                    if isinstance(compare_analysis.get('hypothesis_alignment'), dict)
+                    else None
+                ),
+            )
+            compare_analysis['type_sm_error'] = type_sm_report
+            for line in format_type_sm_summary(type_sm_report):
                 print(line)
         analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
         compare_analysis['analysis_plan_coverage'] = analysis_coverage

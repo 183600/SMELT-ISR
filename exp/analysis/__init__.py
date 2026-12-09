@@ -18,6 +18,9 @@
 - ``curve_phenotype``：收敛表型聚类——DTW 距离 + 层次聚类识别
   「早快晚慢 / 晚快早慢」等收敛模式，量化逐臂种子是否落在同一
   收敛表型。
+- ``type_errors``：Type S（符号）/ Type M（量级）错误分析——
+  显著性过滤下「显著结论方向出错」的概率与「幅度被夸大」的
+  预期倍数（Gelman & Carlin 2014），与功效/MDE 互补。
 """
 
 from .blinding import apply_blind_analysis, unblind_and_record
@@ -54,6 +57,12 @@ from .plan_coverage import (
     analysis_plan_coverage,
     format_coverage_summary,
 )
+from .type_errors import (
+    TYPE_SM_SCHEMA,
+    compute_type_sm_error,
+    format_type_sm_summary,
+    run_type_sm_analysis,
+)
 
 __all__ = [
     "ANALYSIS_COVERAGE_SCHEMA",
@@ -62,9 +71,11 @@ __all__ = [
     "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
     "SEQUENTIAL_SCHEMA",
+    "TYPE_SM_SCHEMA",
     "analysis_plan_coverage",
     "apply_blind_analysis",
     "compute_sequential_boundaries",
+    "compute_type_sm_error",
     "format_coverage_summary",
     "format_curve_phenotype_summary",
     "format_effect_calibration_summary",
@@ -72,12 +83,14 @@ __all__ = [
     "format_multiverse_summary",
     "format_negative_controls_summary",
     "format_sequential_summary",
+    "format_type_sm_summary",
     "run_curve_phenotype_analysis",
     "run_effect_size_calibration",
     "run_meta_analysis",
     "run_multiverse_analysis",
     "run_negative_controls",
     "run_sequential_analysis",
+    "run_type_sm_analysis",
     "unblind_and_record",
     "validate_curve_phenotype_options",
     "validate_multiverse_options",
