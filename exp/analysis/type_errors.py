@@ -86,14 +86,14 @@ def _normal_quantile(probability: float) -> float:
          3.754408661907416e00)
     p_low = probability
     p_high = 1.0 - probability
-    (if p_low < _MIN_PROBILITY_THRESHOLD:
+    if p_low < _MIN_PROBABILITY_THRESHOLD:
         q = math.sqrt(-2.0 * math.log(p_low))
         value = (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / (
             (((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0
         )
-elif p_high < _MIN_PROBABILITY_THRESHOLD:
+    elif p_high < _MIN_PROBABILITY_THRESHOLD:
         q = math.sqrt(-2.0 * math.log(p_high))
-        value = -(((((c[0] * q + c[1]) * q + c[3]) * q + c[4]) * q + c[5]) / (
+        value = -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / (
             (((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0
         )
     else:
