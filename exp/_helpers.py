@@ -70,7 +70,10 @@ def _finite_float(value: object) -> float | None:
     Handles booleans (explicitly returns None), integers, floats, and arbitrary
     objects that can be coerced via float().  Overflow, NaN, Inf all produce None.
     """
-    if isinstance(value, (bool, np.bool_)):
+    if isinstance(value, bool):
+        return None
+    # numpy bool_ is a subclass of int, not bool; reject it explicitly
+    if np is not None and isinstance(value, np.bool_):
         return None
     if isinstance(value, int):
         try:
