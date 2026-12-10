@@ -672,6 +672,35 @@ def build_sweep_execution(
     from .part_000_config import PAPER_SCALES, paper_cell
     from .part_053_multi_scale_ablation import DEFAULT_ABLATION_SCALES
 
+    # 清洗消融：处理单元是清洗开关本身，与 mode/balance 消融
+    # 完全不同构，计划单独构造（见 part_073）。
+    if getattr(args, "suite_cleaning_ablation", False):
+        from .part_073_cleaning_ablation import (
+            build_cleaning_ablation_plan,
+            cleaning_ablation_cli_error,
+        )
+
+        suite_error = cleaning_ablation_cli_error(args)
+        if suite_error is not None:
+            raise ValueError(suite_error)
+        plan = build_cleaning_ablation_plan(args)
+        scheme, order_seed = resolve_run_order(args)
+        ordered = order_sweep_plan(plan, scheme, order_seed)
+        design = write_design_plan(
+            out_root,
+            ordered,
+            scheme,
+            order_seed,
+            args,
+            kind="cleaning_ablation",
+            planned_comparisons=planned_comparisons_for_plan(
+                plan
+            ),
+        )
+        return ordered, design, int(
+            design.get("planned_comparisons") or 1
+        )
+
     ablation_scales = None
     if getattr(args, "suite_ablation_scales", False):
         scale_names = (

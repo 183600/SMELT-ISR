@@ -578,6 +578,7 @@ def _readiness_design_gate(
         getattr(args, "suite_modes", None)
         or getattr(args, "suite_ablation", False)
         or getattr(args, "suite_baseline_tuning", False)
+        or getattr(args, "suite_cleaning_ablation", False)
     )
     details: Dict[str, object] = {
         "seeds": list(seeds) if seeds else None,
@@ -590,7 +591,13 @@ def _readiness_design_gate(
                 else (
                     "suite_baseline_tuning"
                     if getattr(args, "suite_baseline_tuning", False)
-                    else "single_run"
+                    else (
+                        "suite_cleaning_ablation"
+                        if getattr(
+                            args, "suite_cleaning_ablation", False
+                        )
+                        else "single_run"
+                    )
                 )
             ),
         ),
@@ -708,6 +715,39 @@ def _readiness_design_gate(
             details=details,
             actions=["修正套件参数后重试"],
         ), None
+    if getattr(args, "suite_cleaning_ablation", False):
+        # 清洗消融的单元是清洗臂，与 build_sweep_plan 的
+        # mode/balance 展开不同构；按套件自己的计划口径计数，
+        # 否则就绪报告会把计划规模与家族规模算错。
+        from .part_073_cleaning_ablation import (
+            build_cleaning_ablation_plan,
+            cleaning_ablation_cli_error,
+        )
+
+        suite_error = cleaning_ablation_cli_error(args)
+        if suite_error is not None:
+            return _readiness_gate(
+                "statistical_design",
+                "统计设计与功效",
+                _READINESS_FAIL,
+                f"清洗消融套件配置无效: {suite_error}",
+                details=details,
+                actions=[
+                    "启用至少一种训练集清洗，或修正 "
+                    "--cleaning-ablation-kinds 声明",
+                ],
+            ), None
+        try:
+            plan = build_cleaning_ablation_plan(args)
+        except (KeyError, TypeError, ValueError) as error:
+            return _readiness_gate(
+                "statistical_design",
+                "统计设计与功效",
+                _READINESS_FAIL,
+                f"清洗消融计划无法构造: {error}",
+                details=details,
+                actions=["修正套件参数后重试"],
+            ), None
     planned_comparisons = planned_comparisons_for_plan(plan)
     planned_contrasts = planned_contrast_types_for_plan(plan)
     details["planned_runs"] = len(plan)

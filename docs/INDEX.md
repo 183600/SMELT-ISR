@@ -15,6 +15,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 | 复现论文（SMELT 附录 A） | [paper_reproduction.md](paper_reproduction.md) | [reproducibility/index.md](reproducibility/index.md) |
 | 改数据管线 / 查数据口径 | [config_defaults.md](config_defaults.md) | [design_notes.md](design_notes.md) |
 | 解读 --compare 统计报告 | [result_analysis_improvements.md](result_analysis_improvements.md) | [comparative_ablation_guide.md](comparative_ablation_guide.md) |
+| 量化清洗对下游指标的因果效应 | [data_processing_methodology_improvements_v5.md](data_processing_methodology_improvements_v5.md) | [comparative_ablation_guide.md](comparative_ablation_guide.md) §2.5 |
 | 看代码结构 / 找实现位置 | [architecture/index.md](architecture/index.md) | [api/index.md](api/index.md) |
 | 修改质量门 / 工程流程 | [../Makefile](../Makefile)、[../pyproject.toml](../pyproject.toml) | 本文件「质量门与 CI 现状」 |
 
@@ -35,7 +36,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 
 ### 数据方法
 - [data_processing_methodology_recommendations.md](data_processing_methodology_recommendations.md) — 数据处理方法建议的入口文档
-- [data_processing_methodology_improvements_v2.md](data_processing_methodology_improvements_v2.md) / [_v3.md](data_processing_methodology_improvements_v3.md) / [_v4.md](data_processing_methodology_improvements_v4.md) / [_20261129.md](data_processing_methodology_improvements_20261129.md) — 数据管线的迭代改进记录（防泄露、清洗、清单、审计）
+- [data_processing_methodology_improvements_v2.md](data_processing_methodology_improvements_v2.md) / [_v3.md](data_processing_methodology_improvements_v3.md) / [_v4.md](data_processing_methodology_improvements_v4.md) / [_v5.md](data_processing_methodology_improvements_v5.md) / [_20261129.md](data_processing_methodology_improvements_20261129.md) — 数据管线的迭代改进记录（防泄露、清洗、清单、审计、清洗消融）
 - [json_schemas.md](json_schemas.md) — data_plan / data_manifest / preregistration 等 JSON schema 说明
 - [methodology_audit.md](methodology_audit.md) — 方法论审计台账（多项改进的出处编号）
 

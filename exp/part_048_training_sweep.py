@@ -24,6 +24,17 @@ def run_experiment_sweep(args: argparse.Namespace) -> None:
             raise SystemExit(f"[design] {error}") from error
         return
 
+    if getattr(args, "suite_cleaning_ablation", False):
+        from .part_073_cleaning_ablation import (
+            run_cleaning_ablation_suite,
+        )
+
+        try:
+            run_cleaning_ablation_suite(args)
+        except ValueError as error:
+            raise SystemExit(f"[design] {error}") from error
+        return
+
     factors = parse_factor_spec(args.compare_factors)
 
     base_argv = strip_sweep_args(sys.argv[1:])

@@ -85,6 +85,17 @@ from _core_EdgeCaseRegressionTests_01 import EdgeCaseRegressionTestsPart2
 from _core_NumericalScaleTests import NumericalScaleTests
 from _core_CurveMeanMetricTests import CurveMeanMetricTests
 from _core_GroupClusterRegressionTests import GroupClusterRegressionTests
+from _core_CleaningAblationTests import (
+    CleaningAblationAnalysisTests,
+    CleaningAblationArmTests,
+    CleaningAblationCliErrorTests,
+    CleaningAblationCliWiringTests,
+    CleaningAblationFactorKeysTests,
+    CleaningAblationPlanTests,
+    CleaningDeletionRecordTests,
+    HolmAdjustTests,
+    StripSweepArgsExtraFlagsTests,
+)
 
 # Reproducibility: Set random seeds
 import random
@@ -113,6 +124,13 @@ __all__ = [
     "BlindMappingLoadTests",
     "BlindingRoundTripTests",
     "BlindingStatusReportTests",
+    "CleaningAblationAnalysisTests",
+    "CleaningAblationArmTests",
+    "CleaningAblationCliErrorTests",
+    "CleaningAblationCliWiringTests",
+    "CleaningAblationFactorKeysTests",
+    "CleaningAblationPlanTests",
+    "CleaningDeletionRecordTests",
     "CliWiringTests",
     "ComparisonAnalysisExtensionTests",
     "CoreModelTests",
@@ -136,6 +154,7 @@ __all__ = [
     "ExtrapolationRiskTests",
     "GroupClusterRegressionTests",
     "HierarchicalMultiplicityTests",
+    "HolmAdjustTests",
     "MetaAnalysisExtensionTests",
     "NearDuplicateDataTests",
     "NegativeControlTests",
@@ -153,6 +172,7 @@ __all__ = [
     "SchemaStructureTests",
     "SequentialAnalysisTests",
     "StatisticsTests",
+    "StripSweepArgsExtraFlagsTests",
     "TestLedgerEnvironmentTests",
     "UnblindAnalysisTests",
     "WindowSizeSensitivityTests",

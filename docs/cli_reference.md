@@ -130,6 +130,8 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
 | `--suite-ablation` | 标志 | 否 | 全因子消融（延迟合并 × 均衡损失），默认覆盖全部已提出方案 |
 | `--ablation-modes` | 模式列表 | `A B` | 声明本轮必须覆盖哪些方案，缺失组合会被列出 |
 | `--suite-baseline-tuning` | 标志 | 否 | 对简单基线做预注册学习率网格搜索 |
+| `--suite-cleaning-ablation` | 标志 | 否 | 清洗消融套件：对当前命令行启用的训练集清洗运行坐标式单因子消融（noclean 参照 / full 处理 / 每种清洗的 `*_only` 单因子臂），报告写 `<out>/cleaning_ablation.json`。处理即清洗开关，不适用 `--preregistration`（设计冻结由 `design_plan.json` 承担）；需要 `--seeds` ≥3、至少启用一种清洗，与其它套件互斥 |
+| `--cleaning-ablation-kinds` | kind 列表 | 全部已启用 | 配合 `--suite-cleaning-ablation`：声明本轮必须覆盖的清洗类型（`dedup` / `shared_chunks` / `near_dup` / `corrupt_groups` / `corrupt_bytes` / `degenerate_groups` / `degenerate_runs`）；声明集未覆盖实际启用的清洗时报错 |
 | `--baseline-tuning-mode` | 模式名 | 无 | 基线调参的目标模式，必须与后续基线训练一致 |
 | `--baseline-tuning-lrs` | float 列表 | `1e-4 3e-4 1e-3` | 学习率网格候选 |
 | `--baseline-tuning-from` | 路径 | 无 | 用 winner 报告核对后续基线训练协议逐项一致 |
@@ -302,7 +304,7 @@ python experiment.py --final-test-comparison \
 ## 使用原则
 
 1. **预注册不可被命令行覆盖**：`--preregistration` 声明的字段与命令行显式值冲突时直接拒绝启动，不存在「以命令行覆盖预注册」的路径。
-2. **多种子/套件强制假设**：`--seeds` ≥2 或 `--suite-modes`/`--suite-ablation` 时，若 `--hypothesis` 为空且未 `--skip-hypothesis-check`，入口拒绝启动。
+2. **多种子/套件强制假设**：`--seeds` ≥2 或 `--suite-modes`/`--suite-ablation`/`--suite-cleaning-ablation` 时，若 `--hypothesis` 为空且未 `--skip-hypothesis-check`，入口拒绝启动。
 3. **测试集全程尘封**：默认 `--evaluate-test` 只评估一次；`--test-ledger` 跨目录共享时默认拒绝重复解封。
 4. **预算匹配是硬门**：`--budget-match smelt`（或预注册 `budget_match`）按完整计算图核对每 token FLOPs，不匹配时拒绝启动。
 5. **只读入口不修改代码**：`--compare`、`--sanity-only`、`--check-environment`、`--verify-manifest`、`--audit-run` 等只读入口不与训练/预注册参数混用。

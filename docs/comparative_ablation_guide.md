@@ -84,6 +84,44 @@ python experiment.py --data corpus.txt --out runs/rq1 \
 - 报告解析 FLOPs 与实测比例，默认容差 10%，论文级要求 <4%。
 - 成本倍数 ≥1.5× 的显著涨点会被标记 `[efficiency-flag]`，需评估性价比。
 
+### 2.5 数据处理维度的消融（`--suite-cleaning-ablation`）
+消融的对象不限于模型组件：训练集清洗（去重 / 共享块 / 近重复 /
+损坏与退化剔除）对下游指标的因果贡献同样需要实验检验，而不是
+只靠删除偏差审计与先验断言。`--suite-cleaning-ablation` 对当前
+命令行启用的清洗运行**坐标式单因子消融**：
+
+- 臂：`noclean`（全部关闭，参照）/ `full`（按命令行声明）/
+  每种已启用清洗的 `{kind}_only` 单因子臂；只启用一种清洗时
+  `full` 兼任该清洗的单因子臂，不重复训练；
+- 近重复阈值/shingle 长度在所有臂显式同值（受控常量）；
+  `clean_train_against_test` 是跨 split 清洗的读取范围修饰符，
+  随引用它的臂保持一致、只在 `noclean` 臂剥离；
+- 报告 `<out>/cleaning_ablation.json`：每臂 Mean±Std 与实际删除量
+  （`dropped_train_bytes` / `dropped_bytes_by_reason`，从各运行
+  final 记录回读）、计划内对比（`full − noclean` 与每个
+  `{kind}_only − noclean`，按种子配对 t + Wilcoxon + Holm 家族
+  校正）、受控变量核对；
+- 约束与硬门：与其它套件互斥、需要 `--seeds` ≥3、至少启用一种
+  清洗、强制 `--hypothesis`；`--compare-factors` 被拒绝（分组因子
+  由计划自动声明：变化的清洗开关 + 逐 split/有效训练集指纹）；
+  **不适用 `--preregistration`**（处理正是 `data.cleaning` 本身，
+  设计冻结由 `design_plan.json` 承担）；
+- 解读纪律：边际效应在删除字节高度重叠时不可相加；「不显著且
+  未等价」既不支持清洗有益、也不支持删除清洗步骤——必须与
+  `data_audit.deletion_bias` 和效应量一并解读。设计与字段详见
+  [data_processing_methodology_improvements_v5.md](data_processing_methodology_improvements_v5.md)。
+
+```bash
+python experiment.py --data corpus.txt --out runs/cleaning_ablation \
+  --seeds 42 43 44 45 46 47 \
+  --suite-cleaning-ablation \
+  --deduplicate-train-groups --drop-train-near-duplicate-groups \
+  --near-duplicate-threshold 0.9 --group-separator '<|doc|>' \
+  --common-step 2000 --steps 2000 \
+  --compare-metric val_loss_at_common_step \
+  --hypothesis "近重复清洗在阈值 0.9 下改善验证损失" --rq RQ-data
+```
+
 ## 3. 统计可靠性
 
 ### 3.1 种子与功效

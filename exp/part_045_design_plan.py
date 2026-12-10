@@ -539,6 +539,11 @@ def write_design_plan(
             "weight_decay",
             "tuning_axis",
             "tuning_value",
+            # 清洗消融臂的处理身份与显式 CLI 片段：随计划指纹
+            # 冻结，事后改臂配置会让 plan_id 失配（见 part_073）。
+            "cleaning_arm",
+            "cleaning",
+            "extra_cli",
         ):
             if key in item:
                 entry[key] = item[key]
@@ -1517,6 +1522,11 @@ def _execute_sweep_plan(
                 "--weight-decay",
                 repr(float(item["weight_decay"])),
             ]
+        # 清洗消融等计划条目自带显式 CLI 片段（父进程已把对应
+        # 旗标从透传 argv 剥离）：臂间差异只来自计划声明。
+        extra_cli = item.get("extra_cli")
+        if isinstance(extra_cli, (list, tuple)):
+            command += [str(token) for token in extra_cli]
 
         child_env = _sweep_child_env(int(item["seed"]))
         if design is not None:

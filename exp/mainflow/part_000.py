@@ -230,6 +230,8 @@ def _MAIN_part_001():
     parser.add_argument('--allow-underpowered', action='store_true', help='显式允许套件在少于 3 个随机种子下运行（低统计功效，仅用于冒烟/调试；关键结论不得据此做显著性主张，豁免会记录进报告）')
     parser.add_argument('--allow-over-compute-budget', action='store_true', help='显式允许套件在训练墙钟估计超出预注册 compute_budget.max_total_training_hours 时运行（豁免随报告落盘；正确做法是调整设计或更新预注册后重新冻结）')
     parser.add_argument('--suite-baseline-tuning', action='store_true', help='配合 --seeds：对简单基线（--baseline-tuning-mode）做预注册的学习率网格搜索（--baseline-tuning-lrs，训练配置固定），在 val 上选 winner 并写出 baseline_tuning.json；没调过参的弱基线只能证明复杂模型比稻草人强')
+    parser.add_argument('--suite-cleaning-ablation', action='store_true', help='配合 --seeds：清洗消融套件——对当前命令行声明的训练集清洗运行坐标式单因子消融（noclean 参照臂 / full 处理臂 / 每种已启用清洗的 *_only 单因子臂），量化每种清洗对 --compare-metric 的因果效应。臂间只有清洗开关不同（近重复参数在所有臂显式同值）；处理即清洗开关，因此不适用 --preregistration，设计冻结由 design_plan.json 承担。报告写 <out>/cleaning_ablation.json')
+    parser.add_argument('--cleaning-ablation-kinds', nargs='+', choices=['dedup', 'shared_chunks', 'near_dup', 'corrupt_groups', 'corrupt_bytes', 'degenerate_groups', 'degenerate_runs'], default=None, metavar='KIND', help='配合 --suite-cleaning-ablation：声明本轮消融必须覆盖的清洗类型（默认消融全部已启用类型）；声明集未覆盖实际启用的清洗时报错，防止「只消融好走的轴」')
     parser.add_argument('--baseline-tuning-lrs', nargs='+', type=float, default=list(_DEFAULT_BASELINE_TUNING_LRS), help='基线调参的学习率候选网格（默认 ' + ' '.join((format(lr, 'g') for lr in _DEFAULT_BASELINE_TUNING_LRS)) + '）；候选之间只有学习率不同，其余设置逐项一致')
     parser.add_argument('--baseline-tuning-mode', type=str, default='dense', choices=sorted(Config.MODEL_MODES), help='基线调参的模式（默认 dense：最简单的神经基线；先调强简单基线，再谈复杂模型）')
     parser.add_argument('--baseline-tuning-dense-hiddens', nargs='+', type=int, default=[], metavar='N', help='基线调参的容量轴候选（dense 模式的 FFN 隐藏宽度）：与学习率轴一起构成坐标式多轴调参——每个候选相对基线配置只改一个轴，逐轴判定 winner。只对 dense 模式生效')
@@ -262,8 +264,10 @@ def _MAIN_part_001():
             needs_hypothesis = True
         if args.suite_ablation:
             needs_hypothesis = True
+        if getattr(args, 'suite_cleaning_ablation', False):
+            needs_hypothesis = True
         if needs_hypothesis and not args.hypothesis.strip():
-            parser.error('--seeds / --suite-modes / --suite-ablation 多种子/对比实验必须通过 --hypothesis 明确科学假设（可使用 --skip-hypothesis-check 显式豁免，豁免会被记录进 config.json）')
+            parser.error('--seeds / --suite-modes / --suite-ablation / --suite-cleaning-ablation 多种子/对比实验必须通过 --hypothesis 明确科学假设（可使用 --skip-hypothesis-check 显式豁免，豁免会被记录进 config.json）')
     source_error = source_mode_error(args)
     if source_error is not None:
         parser.error(source_error)
@@ -538,8 +542,8 @@ def _MAIN_part_001():
             print('[seed-set] [warn] 已显式允许预注册之外的种子单元（override）：报告不能作为确证结论，确证分析必须换新预注册重新冻结')
         raise _SC_RETURN(None)
     if args.preregistration is not None and (not args.design_readiness):
-        if any((flag for flag in (args.compare is not None, args.final_test_comparison is not None, args.sanity_only, args.statistical_baseline, args.suite_baseline_tuning))):
-            parser.error('--preregistration 只适用于神经训练/多种子确证运行：--compare / --final-test-comparison / --sanity-only / --statistical-baseline / --suite-baseline-tuning 不执行预注册的训练协议')
+        if any((flag for flag in (args.compare is not None, args.final_test_comparison is not None, args.sanity_only, args.statistical_baseline, args.suite_baseline_tuning, getattr(args, 'suite_cleaning_ablation', False)))):
+            parser.error('--preregistration 只适用于神经训练/多种子确证运行：--compare / --final-test-comparison / --sanity-only / --statistical-baseline / --suite-baseline-tuning / --suite-cleaning-ablation 不执行预注册的训练协议（清洗消融的处理正是 data.cleaning 本身，按臂预注册属后续扩展；设计冻结由 design_plan.json 承担）')
         try:
             preregistration_payload, preregistration_sha256 = load_preregistration(args.preregistration)
         except ValueError as error:
@@ -561,7 +565,7 @@ def _MAIN_part_001():
             if preregistration_declared_plan_id is not None and str(preregistration_declared_plan_id) != str(args.data_plan_payload['plan_id']):
                 parser.error(f'--data-plan 的 plan_id={str(args.data_plan_payload["plan_id"])[:12]}... 与预注册 metadata.data_plan_id={str(preregistration_declared_plan_id)[:12]}... 不一致：冻结的数据计划被替换过，数据协议不能在预注册后更换')
     if args.design_pilot_runs is not None:
-        pilot_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning))) if active]
+        pilot_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--suite-cleaning-ablation', bool(getattr(args, 'suite_cleaning_ablation', False)))) if active]
         if pilot_conflicts:
             parser.error('--design-pilot-runs 只用于训练前的设计校准，不能与以下只读/评估/恢复入口同时使用: ' + ', '.join(pilot_conflicts))
         if args.preregistration is None:
@@ -706,6 +710,8 @@ def _MAIN_part_001():
         parsed_factors = parse_factor_spec(args.compare_factors)
     except ValueError as error:
         parser.error(str(error))
+    if getattr(args, 'suite_cleaning_ablation', False) and _argv_has_flag('--compare-factors'):
+        parser.error('--suite-cleaning-ablation 的分组因子由计划自动声明（实际在臂间变化的清洗开关 + 逐 split/有效训练集指纹），不接受 --compare-factors 覆盖；把清洗开关收窄成受控变量会让套件产出「跑了但不按处理分组」的报告')
     suite_error = suite_factor_error(parsed_factors, args.suite_modes, bool(args.suite_ablation))
     if suite_error is not None:
         parser.error(suite_error)
@@ -732,8 +738,8 @@ def _MAIN_part_001():
             parser.error('--seeds 需要 --data')
         if args.out is None and (not args.design_readiness):
             parser.error('--seeds 需要 --out')
-    if (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and args.seeds is None:
-        parser.error('--suite-modes / --suite-ablation / --suite-baseline-tuning 必须配合 --seeds 使用（关键实验至少 3~5 个种子）')
+    if (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning or getattr(args, 'suite_cleaning_ablation', False)) and args.seeds is None:
+        parser.error('--suite-modes / --suite-ablation / --suite-baseline-tuning / --suite-cleaning-ablation 必须配合 --seeds 使用（关键实验至少 3~5 个种子）')
     if args.sweep_stop_on_failure and args.seeds is None:
         parser.error('--sweep-stop-on-failure 需要 --seeds（或由预注册文件补齐 seeds）：它只控制种子套件的失败策略')
     if args.sweep_stop_on_failure and args.suite_baseline_tuning:
@@ -742,8 +748,8 @@ def _MAIN_part_001():
         order_seed_message = seed_error(args.run_order_seed)
         if order_seed_message:
             parser.error(f'--run-order-seed 无效: {order_seed_message}')
-    if sum((bool(flag) for flag in (args.suite_modes, args.suite_ablation, args.suite_baseline_tuning))) > 1:
-        parser.error('--suite-modes / --suite-ablation / --suite-baseline-tuning 只能同时使用一个')
+    if sum((bool(flag) for flag in (args.suite_modes, args.suite_ablation, args.suite_baseline_tuning, getattr(args, 'suite_cleaning_ablation', False)))) > 1:
+        parser.error('--suite-modes / --suite-ablation / --suite-baseline-tuning / --suite-cleaning-ablation 只能同时使用一个')
     if args.suite_modes is not None and len(set(args.suite_modes)) != len(args.suite_modes):
         parser.error('--suite-modes 存在重复的模式')
     if args.suite_ablation and (not args.balance_coef > 0):
@@ -756,6 +762,12 @@ def _MAIN_part_001():
         parser.error('--allow-partial-ablation 只适用于 --suite-ablation（用于显式允许阶段性部分消融）')
     if args.ablation_mechanism_controls and (not args.suite_ablation):
         parser.error('--ablation-mechanism-controls 只适用于 --suite-ablation（它给消融套件补上单因素机制对照臂）')
+    if getattr(args, 'cleaning_ablation_kinds', None) is not None and (not getattr(args, 'suite_cleaning_ablation', False)):
+        parser.error('--cleaning-ablation-kinds 只适用于 --suite-cleaning-ablation（用于声明本轮必须覆盖哪些清洗类型）')
+    if getattr(args, 'suite_cleaning_ablation', False):
+        cleaning_suite_error = cleaning_ablation_cli_error(args)
+        if cleaning_suite_error is not None:
+            parser.error(cleaning_suite_error)
     if args.suite_ablation and not args.ablation_mechanism_controls:
         parser.error(
             '--suite-ablation 需要 --ablation-mechanism-controls：延迟合并的机制归因必须由单因素机制对照 '
@@ -766,10 +778,10 @@ def _MAIN_part_001():
         omitted_modes = [mode for mode in _DELAYED_MERGE_MODES if mode not in args.ablation_modes]
         if omitted_modes and (not args.allow_partial_ablation):
             parser.error('--ablation-modes 未覆盖项目声明的延迟合并方案 ' + ', '.join(omitted_modes) + '：只跑部分方案不能支撑「全部创新点各自有用」。如确需阶段性部分消融，请显式加 --allow-partial-ablation（报告会记录 partial 与未覆盖方案）')
-    if args.allow_underpowered and (not (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning)):
-        parser.error('--allow-underpowered 只适用于种子套件（--suite-modes / --suite-ablation / --suite-baseline-tuning）')
-    if args.seeds is not None and (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning) and (len(args.seeds) < _MIN_SEEDS_FOR_STATS) and (not args.allow_underpowered) and (not getattr(args, 'plan_design', False)) and (not args.design_readiness):
-        parser.error(f'关键套件（--suite-modes / --suite-ablation / --suite-baseline-tuning）至少需要 {_MIN_SEEDS_FOR_STATS} 个不同随机种子才能支撑统计结论；种子太少时 Mean ± Std 与显著性检验不可信。冒烟/调试请显式加 --allow-underpowered（豁免会记录进报告），正式实验请用 3~5 个种子')
+    if args.allow_underpowered and (not (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning or getattr(args, 'suite_cleaning_ablation', False))):
+        parser.error('--allow-underpowered 只适用于种子套件（--suite-modes / --suite-ablation / --suite-baseline-tuning / --suite-cleaning-ablation）')
+    if args.seeds is not None and (args.suite_modes or args.suite_ablation or args.suite_baseline_tuning or getattr(args, 'suite_cleaning_ablation', False)) and (len(args.seeds) < _MIN_SEEDS_FOR_STATS) and (not args.allow_underpowered) and (not getattr(args, 'plan_design', False)) and (not args.design_readiness):
+        parser.error(f'关键套件（--suite-modes / --suite-ablation / --suite-baseline-tuning / --suite-cleaning-ablation）至少需要 {_MIN_SEEDS_FOR_STATS} 个不同随机种子才能支撑统计结论；种子太少时 Mean ± Std 与显著性检验不可信。冒烟/调试请显式加 --allow-underpowered（豁免会记录进报告），正式实验请用 3~5 个种子')
     if args.statistical_baseline and args.resume is not None:
         parser.error('--statistical-baseline 不能与 --resume 同时使用（统计基线没有可恢复的训练状态，检查点会被静默忽略）')
     for lr in args.baseline_tuning_lrs:
@@ -1002,7 +1014,12 @@ def _MAIN_part_002():
         print_design_summary(design)
         print('[design] 计划单元（执行顺序）:')
         for item in plan:
-            print(f'''  {int(item['order_index']):>3}. 区组 {item.get('block')} 内第 {item.get('position_in_block')} 个: {item.get('label')}（mode={item.get('mode')}, seed={item.get('seed')}）''')
+            arm_text = (
+                f', cleaning_arm={item.get("cleaning_arm")}'
+                if item.get('cleaning_arm') is not None
+                else ''
+            )
+            print(f'''  {int(item['order_index']):>3}. 区组 {item.get('block')} 内第 {item.get('position_in_block')} 个: {item.get('label')}（mode={item.get('mode')}, seed={item.get('seed')}{arm_text}）''')
         print('[design] 注意：--plan-design 不加载数据，数据指纹/切分协议仍会在正式训练入口核对；确认计划后把该 design_plan.json 与预注册文件一起冻结')
         raise _SC_RETURN(None)
     if args.design_readiness:

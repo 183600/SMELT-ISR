@@ -770,11 +770,13 @@ _SWEEP_MULTI_VALUE_FLAGS = (
     "--baseline-tuning-dense-hiddens",
     "--baseline-tuning-weight-decays",
     "--ablation-modes",
+    "--cleaning-ablation-kinds",
 )
 
 _SWEEP_BOOL_FLAGS = (
     "--suite-ablation",
     "--suite-baseline-tuning",
+    "--suite-cleaning-ablation",
     "--allow-underpowered",
     "--allow-over-compute-budget",
     "--allow-partial-ablation",
@@ -827,11 +829,20 @@ _BASELINE_TUNING_PROVENANCE_KEYS: Tuple[str, ...] = tuple(
 
 
 
-def strip_sweep_args(argv: List[str]) -> List[str]:
+def strip_sweep_args(
+    argv: List[str],
+    *,
+    extra_bool_flags: Tuple[str, ...] = (),
+    extra_single_value_flags: Tuple[str, ...] = (),
+) -> List[str]:
     """
     从子命令参数中移除由套件逐运行覆盖的参数
     （--out/--seed/--mode/--balance-coef 与套件开关本身），
     其余参数原样透传，保证各次运行的受控设置完全一致。
+
+    ``extra_*`` 由特定套件传入其逐臂覆盖的旗标（如清洗消融
+    的全部清洗开关与近重复参数）：这些旗标从透传 argv 剥离后
+    由计划条目显式重建，臂间差异只来自计划声明。
     """
     result: List[str] = []
     index = 0
@@ -840,7 +851,10 @@ def strip_sweep_args(argv: List[str]) -> List[str]:
         token = argv[index]
         name = token.split("=", 1)[0]
 
-        if name in _SWEEP_BOOL_FLAGS:
+        if (
+            name in _SWEEP_BOOL_FLAGS
+            or name in extra_bool_flags
+        ):
             index += 1
             continue
 
@@ -853,7 +867,10 @@ def strip_sweep_args(argv: List[str]) -> List[str]:
                 index += 1
             continue
 
-        if name in _SWEEP_SINGLE_VALUE_FLAGS:
+        if (
+            name in _SWEEP_SINGLE_VALUE_FLAGS
+            or name in extra_single_value_flags
+        ):
             index += 1 if "=" in token else 2
             continue
 
