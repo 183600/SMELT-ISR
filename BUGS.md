@@ -1,36 +1,14 @@
-# Bug Fixes Documentation
+## Files Modified and Fixes Applied (Continued)
 
-## Issue Summary
-Multiple in-place tensor operations were identified across several Python files that could interfere with autograd computation in PyTorch. These operations include:
-- In-place multiplication (`mul_`) and addition (`add_`) operations on tensors that require gradients.
-- In-place division (`div_`) operations.
-- In-place activation functions (`silu(..., inplace=True)`).
+### 3. `exp/part_004_model_data.py`
+- **Line 269-271**: Changed `x.add_(self.position_embedding_weight[:time])` to `x = x + self.position_embedding_weight[:time]` (out-of-place addition).
 
-These operations can cause incorrect gradient tracking and unexpected behavior during backpropagation.
+### 4. `exp/part_003_model.py`
+- **Line 837**: Changed `weighted_sum.add_(residual)` to `weighted_sum = weighted_sum + residual` (out-of-place addition).
+- **Line 1105**: Changed `expert_outputs.add_(x.unsqueeze(-2))` to `expert_outputs = expert_outputs + x.unsqueeze(-2)` (out-of-place addition).
 
-## Files Modified and Fixes Applied
+### 5. `exp/part_013_evaluation.py`
+- **Line 534-536**: Changed `total.add_(token_losses.to(torch.float64).sum())` to `total = total + token_losses.to(torch.float64).sum()` (out-of-place addition).
 
-### 1. `exp/part_002_layers.py`
-- **Line 281**: Changed `hidden = F.silu(gate).mul_(up)` to `hidden = (F.silu(gate) * up)` (out-of-place multiplication).
-- **Line 285**: Changed `hidden = F.silu(gate, inplace=True).mul_(up)` to `hidden = (F.silu(gate) * up)` (out-of-place multiplication).
-- **Line 372**: Changed `hidden = F.silu(gate, inplace=True).mul_(up)` to `hidden = (F.silu(gate) * up)` (out-of-place multiplication).
-
-### 2. `exp/part_003_model.py`
-- **Line 456**: Changed `hidden = F.silu(gate, inplace=True).mul_(up)` to `hidden = (F.silu(gate) * up)` (out-of-place multiplication).
-
-## Verification
-- All modified files were successfully imported without errors.
-- No syntax errors were introduced.
-- The changes maintain the same functional behavior while eliminating in-place operations that could interfere with autograd.
-
-## Temporary List Deletion
-In the checkpointing functionality (`part_042_checkpoint_tracking.py`), temporary files are created and automatically deleted in a `finally` block, ensuring proper cleanup. No additional list deletion was required beyond the existing pattern.
-
-## Next Steps
-- Run the full test suite to ensure no regressions.
-- Monitor for any runtime errors related to autograd or tensor operations.
-- Continue monitoring the codebase for similar in-place operation issues.
-
----
-
-*Date: 2026-12-10*
+### 6. `exp/part_014_ngram.py`
+- **Line 127-129**: Changed `total_nll.add_(token_nll.to(torch.float64).sum())` to `total_nll = total_nll + token_nll.to(torch.float64).sum()` (out-of-place addition).
