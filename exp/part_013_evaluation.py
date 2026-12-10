@@ -531,9 +531,7 @@ def evaluate(
                         flat_logits.size(0)
                     )
 
-                total.add_(
-                    token_losses.to(torch.float64).sum()
-                )
+                total = total + token_losses.to(torch.float64).sum()
                 evaluated_tokens += y.numel()
                 del result, raw_logits, x, y
     finally:
