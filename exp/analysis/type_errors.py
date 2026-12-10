@@ -101,7 +101,7 @@ def _normal_quantile(probability: float) -> float:
         value = (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (
             ((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1.0
         )
-    # Halley 精化两步：把逼近误差从 ~1e-3 压到 float 精度。
+    # Newton 精化两步：把逼近误差从 ~1e-3 压到 float 精度。
     for _ in range(2):
         error = _normal_cdf(value) - probability
         density = _normal_pdf(value)

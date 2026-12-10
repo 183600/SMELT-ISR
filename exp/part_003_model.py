@@ -12,6 +12,8 @@ import torch.nn.functional as F
 
 from typing import Dict, List, Optional, Tuple
 
+from .part_000_config import Config
+
 
 class SparseMoE(nn.Module):
     """
