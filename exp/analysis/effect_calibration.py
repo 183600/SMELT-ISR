@@ -62,10 +62,10 @@ def _percentile(sorted_values: Sequence[float], level: float) -> float:
     if len(sorted_values) == 1:
         return sorted_values[0]
     position = level * (len(sorted_values) - 1)
-    low = int(math.floor(position))
-    high = int(math.ceil(position))
+    low = math.floor(position)
+    high = math.ceil(position)
     if low == high:
-        return sorted_values[low]
+        return sorted_values[int(low)]
     weight = position - low
     return sorted_values[low] + weight * (
         sorted_values[high] - sorted_values[low]

@@ -227,7 +227,7 @@ def _median_curve(members: Sequence[Sequence[float]]) -> list[float]:
 def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
     """从 z 归一化代表轨迹提取形状描述（早降/晚降/渐进/振荡）。"""
     n = len(curve)
-    if n < 3:
+    if n < _MIN_CURVE_POINTS:
         return {"label": "unavailable", "early_drop_share": None}
     peak = max(curve)
     trough = min(curve)

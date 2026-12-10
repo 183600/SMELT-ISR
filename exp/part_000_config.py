@@ -91,6 +91,8 @@ _PYTHONHASHSEED_AT_START = os.environ.get("PYTHONHASHSEED")
 # set_seed 里的一次性提示标志：避免每个进程重复打印。
 _PYTHONHASHSEED_WARNED = False
 
+_MIN_LAYERS = 4
+
 
 # 最近一次 set_seed 实际播种的随机源与种子。写入
 # run_metadata，供实验追踪核对「参数里的 --seed 是否真的
@@ -280,7 +282,7 @@ class Config:
         # 均匀映射（见 CausalSelfAttention.core）。论文没有披露
         # head 几何，预算匹配需要在任意 GQA 比例下精确控制
         # KV cache，因此这里不能强制整除。
-        if self.n_layers < 4:
+        if self.n_layers < _MIN_LAYERS:
             raise ValueError("n_layers 必须大于等于 4")
         # 中间区域由 middle_start=n//4、middle_end=3n//4 定义，
         # 对 L=10/12/20/30 等论文深度都能取到约 50% 的循环跨度；
