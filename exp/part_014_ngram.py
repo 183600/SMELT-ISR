@@ -124,9 +124,7 @@ def _ngram_extended_metrics(
 
         token_nll = -target_probs.clamp_min(1e-300).log()
 
-        total_nll.add_(
-            token_nll.to(torch.float64).sum()
-        )
+        total_nll = total_nll + token_nll.to(torch.float64).sum()
         evaluated_tokens += targets.numel()
 
         class_loss_sums.index_add_(
