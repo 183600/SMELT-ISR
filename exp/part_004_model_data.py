@@ -887,6 +887,8 @@ def _effective_train_fingerprint(
     实际参与训练/计数的字节随之改变，resume 或跨运行对比却仍
     显示协议一致。这里把 train 的原始区间、清洗区间清单与保留
     内容的长度前缀一起哈希，任何一项变化都会得到不同指纹。
+    注意：清洗实现的微小变化可能导致 excluded_spans 内容不一致，
+    即使清洗开关相同，也会导致 fingerprint 不一致，影响 resume 与跨运行对比。
     """
     merged = _merge_byte_intervals(excluded_spans)
     manifest = json.dumps(
