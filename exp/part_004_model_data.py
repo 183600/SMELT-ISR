@@ -10,6 +10,8 @@ import torch.nn.functional as F
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from .part_000_config import Config
+
 
 class LanguageModel(nn.Module):
     def __init__(self, cfg: Config):

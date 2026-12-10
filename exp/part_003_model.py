@@ -78,9 +78,9 @@ class SparseMoE(nn.Module):
         self._expert_down_weights: List[torch.Tensor] = []
         self._refresh_expert_weight_lists()
 
-        # dispatch row index aranges: key (device, n).
+        # dispatch row index aranges: key (device, dtype, n).
         self._aranges: Dict[
-            Tuple[torch.device, int], torch.Tensor
+            Tuple[torch.device, torch.dtype, int], torch.Tensor
         ] = {}
         self._arange_bytes = 0
 
@@ -1170,18 +1170,17 @@ def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
 
     for device_type in ("cuda", "cpu"):
         try:
-            available = torch.amp.is_autocast_available(device_type)
+            autocast_available = torch.amp.is_autocast_available(device_type)
         except AttributeError:
             # 旧版 torch 没有 torch.amp.is_autocast_available。
-            # 使用独立变量名避免遮蔽 try 分支的 available，
-            # 防止 try 内部异常时 except 对 available 的意外覆盖。
+            # 使用独立变量名避免遮蔽后续使用的 available 变量。
             fallback_available = (
                 device_type == "cpu" or torch.cuda.is_available()
             )
             if not fallback_available:
                 continue
         else:
-            if not available:
+            if not autocast_available:
                 continue
 
         try:

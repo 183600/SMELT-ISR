@@ -9,6 +9,8 @@ import torch.nn.functional as F
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from .part_000_config import Config
+
 
 def document_segment_ids(
     input_ids: torch.Tensor,
