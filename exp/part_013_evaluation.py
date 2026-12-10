@@ -1453,7 +1453,7 @@ class NgramBaseline:
                 + alpha * probability[positions]
             ) / (table["n_ctx"] + alpha)
 
-            row[positions] = interpolated.log()
+            row[positions] = interpolated.clamp_min(1e-30).log()
 
             probability[positions] = interpolated
 

@@ -177,7 +177,7 @@ class RoutingProbe:
                 )
                 nonzero = usage_share[usage_share > 0]
                 load_entropy = (
-                    -(nonzero * nonzero.log()).sum() / log_e
+                    -(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e
                 )
             else:
                 router_entropy = probs.new_zeros(())
@@ -336,7 +336,7 @@ class RoutingProbe:
         if log_e > 0.0 and total > 0:
             nonzero = shares[shares > 0]
             load_entropy = float(
-                -(nonzero * nonzero.log()).sum() / log_e
+                -(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e
             )
         else:
             load_entropy = 0.0
