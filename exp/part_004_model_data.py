@@ -459,10 +459,7 @@ class LanguageModel(nn.Module):
                 )
 
                 for index in range(1, len(branch_weights)):
-                    x.addcmul_(
-                        branches[:, index],
-                        branch_weights[index],
-                    )
+                    x = x + branches[:, index] * branch_weights[index]
 
         # ----------------------------------------------------
         # Local base / Scheme A / local_base_k2
