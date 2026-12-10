@@ -1,7 +1,0 @@
-{
-  "dependencies": {
-    "commitlint": "^21.2.4",
-    "eslint": "^10.14.0",
-    "prettier": "^3.9.10"
-  }
-}

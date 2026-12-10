@@ -674,10 +674,30 @@ class DataManifestTests(unittest.TestCase):
                 manifest["total_windows"],
                 sum(split["window_count"] for split in manifest["splits"].values()),
             )
+            # stdlib 合规性检查（不依赖 jsonschema，任何环境恒执行）：
+            # 必需字段齐全、无 schema 之外的键（additionalProperties: false）、
+            # 指纹字段为 64 位十六进制、split_record/effective_train 必需
+            # 字段齐全。防止「schema 文件与实现漂移」在 CI 里静默漏检
+            # （jsonschema 不在 CI 依赖里，原实现会 skipTest 跳过全部校验）。
+            self.assertTrue(set(schema["required"]) <= set(manifest))
+            self.assertFalse(set(manifest) - set(schema["properties"]))
+            sha_pattern = r"^[a-f0-9]{64}$"
+            for key in ("manifest_id", "data_sha256"):
+                self.assertRegex(manifest[key], sha_pattern)
+            split_def = schema["definitions"]["split_record"]
+            for split in manifest["splits"].values():
+                self.assertTrue(set(split_def["required"]) <= set(split))
+                self.assertFalse(set(split) - set(split_def["properties"]))
+                self.assertRegex(split["split_sha256"], sha_pattern)
+            effective_def = schema["properties"]["effective_train"]
+            self.assertTrue(set(effective_def["required"]) <= set(manifest["effective_train"]))
+            self.assertFalse(set(manifest["effective_train"]) - set(effective_def["properties"]))
+            self.assertRegex(manifest["effective_train"]["sha256"], sha_pattern)
+            # jsonschema 可用时再跑完整 schema 校验（本地开发环境的加强层）
             try:
                 import jsonschema
             except ImportError:
-                self.skipTest("jsonschema not installed")
+                return
             jsonschema.validate(manifest, schema)
 
     def test_write_load_check_round_trip(self):

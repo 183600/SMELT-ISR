@@ -1,32 +1,48 @@
 # 本地质量门。CI（.github/workflows/tests.yml）只跑 pytest；
 # 静态检查在这里执行。顶层 exclude 保证任何 hook 都不会改动
-# .github/ 下的 CI 配置。
-exclude: '^\.github/'
+# .github/ 下的 CI 配置；reviews/ 是只追加的评审/审计归档
+# （历史产物冻结，不做格式化与静态检查，避免归档文件被改写）。
+exclude: '^(\.github/|reviews/)'
+
+# ruff / mypy 使用 local hook（language: system）直接调用当前
+# Python 环境的 python3 -m ruff / python3 -m mypy：工具版本与
+# requirements-lock.txt（由 `make freeze` 生成）严格同源。此前
+# 镜像仓固定 rev（ruff v0.9.0 / mypy v1.15.0）与锁文件（ruff
+# 0.17.6 / mypy 2.4.1）漂移，同一 commit 会在 pre-commit、
+# make lint 与锁环境三个入口得到不同检查结果。前提：先装好
+# 开发环境（pip install -e ".[dev]" 或 requirements-lock.txt）。
 
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.9.0
+  - repo: local
     hooks:
       - id: ruff
-        args: [--fix, --force-exclude]
+        name: ruff check（与 requirements-lock.txt 同版本）
+        entry: python3 -m ruff check --fix --force-exclude
+        language: system
+        types: [python]
       - id: ruff-format
+        name: ruff format（与 requirements-lock.txt 同版本）
+        entry: python3 -m ruff format --force-exclude
+        language: system
+        types: [python]
         # ruff-format 会重排 exec 组合的机械拆分文件（exp/part_*.py、
         # exp/mainflow/、exp/analysisflow/、selfcheck/checks_*.py 及两个
         # 生成式 manifest）的既有排版，产生与语义无关的巨量 diff；与
         # [tool.ruff] extend-exclude / [tool.mypy] exclude 的范围保持
         # 一致，格式化只作用于手写文件。
         exclude: '^(exp/part_.+\.py|exp/mainflow/.+\.py|exp/analysisflow/.+\.py|selfcheck/checks_.+\.py)$'
-        args: [--force-exclude]
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.15.0
-    hooks:
       - id: mypy
-        additional_dependencies: []
-        args: [--config-file=pyproject.toml]
+        name: mypy（与 requirements-lock.txt 同版本）
+        entry: python3 -m mypy --config-file=pyproject.toml
+        language: system
         # mypy 的 exclude 只影响递归发现；pre-commit 显式传参时会
         # 绕过它，因此这里只传 mypy 配置实际覆盖的手写文件。
-        files: '^(experiment\.py|tests/.*\.py|selfcheck/(__init__|_manifest)\.py|exp/(__init__|_manifest|_runner)\.py)$'
+        # tests/ 不在 mypy 范围内（与 [tool.mypy] exclude 一致）：
+        # 测试经 `from _core_support import *` 共享夹具，star-import
+        # 链上的名字静态分析无法解析（76 处 name-defined 误报），
+        # tests/ 的语义由全量 pytest 运行时门兜底，ruff 已按目录
+        # 约定放宽（见 pyproject per-file-ignores）。
+        files: '^(experiment\.py|selfcheck/(__init__|_manifest)\.py|exp/(__init__|_manifest|_runner)\.py)$'
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

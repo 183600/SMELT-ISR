@@ -3,8 +3,8 @@
 # 用途：`requirements-ci.txt` 只 pin 两个直接依赖（numpy/torch），传递依赖
 #（sympy、networkx、fsspec 等）随时间漂移后，同一 commit 的实验结果可能
 # 因依赖行为差异而不可复现。本文件把「直接依赖 + 全部传递依赖 + 质量门
-# 工具链（pytest/ruff/mypy）」逐包锁死，使任意机器上都能重建与产出结果、
-# 验证结果时逐位一致的 Python 环境。
+# 工具链（pytest/pytest-cov/ruff/mypy/pre-commit/pip-audit）」逐包锁死，
+# 使任意机器上都能重建与产出结果、验证结果时逐位一致的 Python 环境。
 #
 # 重建环境（CPU wheel，与 CI 同源；Python 基线 3.12）：
 #   python -m pip install -r requirements-lock.txt \
@@ -13,23 +13,57 @@
 # 重新生成（依赖升级后）：make freeze
 # 注意：torch 的 `+cpu` 本地版本号要求带上面的 CPU wheel 源。
 ast_serialize==0.13.1
-filelock==4.3.3
+boolean.py==5.0
+CacheControl==0.15.0
+certifi==2026.11.20
+cfgv==3.5.0
+charset-normalizer==3.5.3
+coverage==7.18.0
+cyclonedx-python-lib==11.14.0
+defusedxml==0.7.1
+distlib==0.4.5
+filelock==4.4.2
 fsspec==2026.9.0
+identify==2.6.20
+idna==3.21
 iniconfig==2.3.1
 Jinja2==3.1.6
 librt==0.17.0
+license-expression==30.4.4
+markdown-it-py==4.3.0
 MarkupSafe==3.0.4
+mdurl==0.1.2
 mpmath==1.3.0
+msgpack==1.2.4
 mypy==2.4.1
 mypy_extensions==1.2.0
 networkx==3.7
+nodeenv==1.12.0
 numpy==2.5.4
+packageurl-python==0.17.6
 packaging==26.4
 pathspec==1.1.1
+pip-requirements-parser==32.0.1
+pip_api==0.0.35
+pip_audit==2.10.1
+platformdirs==4.14.10
 pluggy==1.7.0
+pre_commit==4.7.0
+py-serializable==2.2.0
 Pygments==2.21.0
+pyparsing==3.3.3
 pytest==9.2.0
+pytest-cov==7.1.0
+python-discovery==1.9.11
+PyYAML==6.0.4
+requests==2.34.2
+rich==15.0.0
 ruff==0.17.6
+sortedcontainers==2.4.0
 sympy==1.14.0
+tomli==2.5.0
+tomli_w==1.2.0
 torch==2.14.1+cpu
 typing_extensions==4.16.0
+urllib3==2.8.0
+virtualenv==21.17.2

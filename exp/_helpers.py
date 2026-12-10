@@ -55,14 +55,15 @@ _T_DIST_NORMAL_APPROX_DF_THRESHOLD = 30
 _DEFAULT_ALPHA = 0.05
 _Z_975 = 1.96  # 97.5% quantile of standard normal for two-sided 95%
 _ALPHA_01 = 0.01  # 1% significance level
-_ALPHA_10 = 0.1   # 10% significance level
-_Z_995 = 2.576    # 99.5% quantile for two-sided 99%
-_Z_95 = 1.645     # 95% quantile for two-sided 90%
+_ALPHA_10 = 0.1  # 10% significance level
+_Z_995 = 2.576  # 99.5% quantile for two-sided 99%
+_Z_95 = 1.645  # 95% quantile for two-sided 90%
 
 
 # ============================================================
 # 数值归一化
 # ============================================================
+
 
 def _finite_float(value: object) -> float | None:
     """Convert to a finite float; returns None if conversion fails or value is non-finite.
@@ -75,14 +76,6 @@ def _finite_float(value: object) -> float | None:
     # numpy bool_ is a subclass of int, not bool; reject it explicitly
     if np is not None and isinstance(value, np.bool_):
         return None
-    if isinstance(value, int):
-        try:
-            number = float(value)
-        except OverflowError:
-            return None
-        return number if math.isfinite(number) else None
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
     try:
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError, OverflowError):
@@ -197,6 +190,7 @@ def _normalize_finite_number(number: float) -> tuple[str, object]:
 # ============================================================
 # 统计口径
 # ============================================================
+
 
 def _bootstrap_ci(
     values: list[float], replicates: int, alpha: float, stat_fn: Callable[[list[float]], float]
@@ -399,11 +393,7 @@ def _tie_group_sizes(values: list[float]) -> list[int]:
     """从排序后的值序列中提取 tie group 的大小（仅返回 size > 1 的组）。"""
     if not values:
         return []
-    return [
-        stop - start
-        for start, stop in _tie_group_bounds(sorted(values))
-        if stop - start > 1
-    ]
+    return [stop - start for start, stop in _tie_group_bounds(sorted(values)) if stop - start > 1]
 
 
 def _midranks(values: list[float]) -> list[float]:
@@ -537,6 +527,7 @@ def _attrition_bounds(
 # 多重性校正
 # ============================================================
 
+
 def _sorted_ranks(p_values: list[float]) -> list[tuple[float, int]]:
     """按 p 值升序排列并保留原下标：(p, original_index) 序列。"""
     return sorted((p, i) for i, p in enumerate(p_values))
@@ -604,6 +595,7 @@ def _bh_correction(p_values: list[float]) -> list[float]:
 # JSON 序列化
 # ============================================================
 
+
 def _json_safe(obj, _seen=None) -> object:
     """把对象递归转成 JSON 可序列化形式（处理 set、numpy、NaN/Inf 等）。
 
@@ -652,6 +644,7 @@ def _json_safe_numpy(obj) -> object:
 # ============================================================
 # 因子键
 # ============================================================
+
 
 def _normalize_numpy(value) -> tuple[str, object] | None:
     """归一化 numpy 标量（按类型名判断，未安装 numpy 时同样可用）。"""
@@ -752,6 +745,7 @@ def _format_factor_value(value) -> str:
 # 指纹与原子写入
 # ============================================================
 
+
 def _sha256_text(text: str) -> str:
     """文本的 SHA-256 十六进制摘要（UTF-8 编码）。"""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -834,6 +828,7 @@ def _write_json_atomically(
 # 仓库定位与 git 读取
 # ============================================================
 
+
 def _repo_root() -> Path:
     """定位仓库根目录（``experiment.py`` 所在的那一层目录）。
 
@@ -845,9 +840,7 @@ def _repo_root() -> Path:
     归档看起来成功实则无效。
     """
     entry = Path(__file__).resolve()
-    package_root = (
-        entry.parent.parent if entry.parent.name == "exp" else entry.parent
-    )
+    package_root = entry.parent.parent if entry.parent.name == "exp" else entry.parent
     if (package_root / "experiment.py").is_file():
         return package_root
     for parent in entry.parents:
@@ -1002,24 +995,28 @@ _AUDIT_CONFLICT_FLAGS: tuple[str, ...] = (
 
 # 环境核对模式（--check-environment）的冲突集合。尾部各开关的排列
 # 与另两张表不同（历史报告顺序），保持原样以稳定输出排版。
-_ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = _MANIFEST_FAMILY_FLAGS + _ANALYSIS_FAMILY_FLAGS + (
-    "--preregistration",
-    "--data",
-    "--out",
-    "--seeds",
-    "--resume",
-    "--evaluate-test",
-    "--plan-design",
-    "--design-pilot-runs",
-    "--suite-modes",
-    "--suite-ablation",
-    "--suite-baseline-tuning",
-    "--statistical-baseline",
-    "--sanity-only",
-    "--paper-cell",
-    "--write-data-plan",
-    "--check-data-plan",
-    "--data-plan",
+_ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = (
+    _MANIFEST_FAMILY_FLAGS
+    + _ANALYSIS_FAMILY_FLAGS
+    + (
+        "--preregistration",
+        "--data",
+        "--out",
+        "--seeds",
+        "--resume",
+        "--evaluate-test",
+        "--plan-design",
+        "--design-pilot-runs",
+        "--suite-modes",
+        "--suite-ablation",
+        "--suite-baseline-tuning",
+        "--statistical-baseline",
+        "--sanity-only",
+        "--paper-cell",
+        "--write-data-plan",
+        "--check-data-plan",
+        "--data-plan",
+    )
 )
 
 

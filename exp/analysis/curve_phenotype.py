@@ -94,15 +94,10 @@ def _resample(
     span = steps[-1] - step_min
     grid: list[float] = []
     target_index = 0
-    targets = [
-        index / (grid_points - 1) for index in range(grid_points)
-    ]
+    targets = [index / (grid_points - 1) for index in range(grid_points)]
     for target in targets:
         position = step_min + target * span
-        while (
-            target_index + 1 < len(steps) - 1
-            and steps[target_index + 1] < position
-        ):
+        while target_index + 1 < len(steps) - 1 and steps[target_index + 1] < position:
             target_index += 1
         if position <= steps[0]:
             grid.append(values[0])
@@ -119,8 +114,7 @@ def _resample(
             continue
         weight = (position - left_step) / (right_step - left_step)
         grid.append(
-            values[target_index]
-            + weight * (values[target_index + 1] - values[target_index])
+            values[target_index] + weight * (values[target_index + 1] - values[target_index])
         )
     return grid
 
@@ -234,9 +228,7 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
     total_drop = peak - trough
     midpoint = n // 2
     if total_drop > _ZSCALE_EPS:
-        value_at_mid = min(
-            curve[: midpoint + 1]
-        )  # 中点前达到的最低点
+        value_at_mid = min(curve[: midpoint + 1])  # 中点前达到的最低点
         early_share = (peak - value_at_mid) / total_drop
         early_share = min(max(early_share, 0.0), 1.0)
     else:
@@ -273,7 +265,11 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
 # Minimum number of curves required for phenotype analysis
 MIN_CURVES: int = 2
 
-def run_curve_phenotype_analysis(
+# 最少要有多少个收敛表型桶才值得报告「种子散落」提示
+MIN_BUCKETS: int = 2
+
+
+def run_curve_phenotype_analysis(  # noqa: PLR0912, PLR0915
     rows: Sequence[Mapping[str, Any]],
     *,
     metric: str = "val_loss",
@@ -282,6 +278,10 @@ def run_curve_phenotype_analysis(
     band_fraction: float = 0.1,
 ) -> dict[str, Any]:
     """对参与对比的运行做损失曲线表型聚类。
+
+    单一编排入口：分支/语句数来自固定的分析步骤序列（读取 →
+    重采样 → DTW → 聚类 → 切割 → 组装报告），拆分会打散这一
+    带顺序的处理流程，故对复杂度告警整体豁免（见 def 行 noqa）。
 
     ``rows`` 是 ``compare_runs`` 输出的行（需要 ``run`` 与 ``path``
     字段）；曲线从各运行 ``metrics.jsonl`` 的周期验证记录读取
@@ -327,19 +327,14 @@ def run_curve_phenotype_analysis(
         run = str(row.get("run"))
         path = row.get("path")
         if not path:
-            excluded.append(
-                {"run": run, "reason": "缺少运行目录路径"}
-            )
+            excluded.append({"run": run, "reason": "缺少运行目录路径"})
             continue
         points = _val_step_curve_points(Path(str(path)), metric)
         if len(points) < _MIN_CURVE_POINTS:
             excluded.append(
                 {
                     "run": run,
-                    "reason": (
-                        f"周期验证点不足（{len(points)} < "
-                        f"{_MIN_CURVE_POINTS}）"
-                    ),
+                    "reason": (f"周期验证点不足（{len(points)} < {_MIN_CURVE_POINTS}）"),
                 }
             )
             continue
@@ -350,9 +345,7 @@ def run_curve_phenotype_analysis(
             continue
         normalized = _z_normalize(grid)
         if normalized is None:
-            excluded.append(
-                {"run": run, "reason": "曲线在网格上为常数（无形状信息）"}
-            )
+            excluded.append({"run": run, "reason": "曲线在网格上为常数（无形状信息）"})
             continue
         curves.append(
             {
@@ -365,16 +358,12 @@ def run_curve_phenotype_analysis(
         )
     payload["excluded"] = excluded
     if len(curves) < MIN_CURVES:
-        payload["reason"] = (
-            f"可用曲线不足（{len(curves)} < 2）：无法聚类收敛表型"
-        )
+        payload["reason"] = f"可用曲线不足（{len(curves)} < 2）：无法聚类收敛表型"
         return payload
     window = max(1, round(float(band_fraction) * int(grid_points)))
     window = min(window, int(grid_points) - 1)
     n = len(curves)
-    distance_matrix: list[list[float]] = [
-        [0.0] * n for _ in range(n)
-    ]
+    distance_matrix: list[list[float]] = [[0.0] * n for _ in range(n)]
     for i in range(n):
         for j in range(i + 1, n):
             distance = _dtw_distance(
@@ -385,11 +374,7 @@ def run_curve_phenotype_analysis(
             distance_matrix[i][j] = distance
             distance_matrix[j][i] = distance
     max_merge = max(
-        (
-            distance_matrix[i][j]
-            for i in range(n)
-            for j in range(i + 1, n)
-        ),
+        (distance_matrix[i][j] for i in range(n) for j in range(i + 1, n)),
         default=0.0,
     )
     cut_height = float(cut_fraction) * max_merge
@@ -404,9 +389,7 @@ def run_curve_phenotype_analysis(
     for phenotype_index, (_, members) in enumerate(ordered, start=1):
         label = f"phenotype_{phenotype_index}"
         member_rows = [curves[index] for index in members]
-        representative = _median_curve(
-            [curve["normalized"] for curve in member_rows]
-        )
+        representative = _median_curve([curve["normalized"] for curve in member_rows])
         shape = _shape_descriptor(representative)
         counts: dict[str, int] = {}
         for curve in member_rows:
@@ -440,11 +423,9 @@ def run_curve_phenotype_analysis(
     payload["dtw_band"] = window
     advisories: list[str] = payload["advisories"]
     for mode, buckets in sorted(mode_composition.items()):
-        if len(buckets) < 2:
+        if len(buckets) < MIN_BUCKETS:
             continue
-        parts = ", ".join(
-            f"{label}={count}" for label, count in sorted(buckets.items())
-        )
+        parts = ", ".join(f"{label}={count}" for label, count in sorted(buckets.items()))
         advisories.append(
             f"模式 {mode} 的种子散落在不同收敛表型（{parts}）："
             "final / 共同步数差异可能混入收敛时机差异，应结合逐"
@@ -468,11 +449,7 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
     if not report.get("available"):
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
         return lines
-    clusters = [
-        item
-        for item in as_sequence(report.get("clusters"))
-        if isinstance(item, Mapping)
-    ]
+    clusters = [item for item in as_sequence(report.get("clusters")) if isinstance(item, Mapping)]
     lines.append(
         f"  已聚类 {report.get('n_clustered')} 条曲线 → "
         f"{len(clusters)} 个表型（形状按逐曲线 z 归一化，绝对水平"
@@ -481,21 +458,13 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
     for cluster in clusters:
         shape = as_mapping(cluster.get("shape"))
         share = as_finite_float(shape.get("early_drop_share"))
-        share_text = (
-            f"，总降幅前半程完成 {_format(share, '.0%', 1.0)}"
-            if share is not None
-            else ""
-        )
+        share_text = f"，总降幅前半程完成 {_format(share, '.0%', 1.0)}" if share is not None else ""
         members = ", ".join(
-            str(member.get("run"))
-            for member in as_sequence(cluster.get("members"))
+            str(member.get("run")) for member in as_sequence(cluster.get("members"))
         )
         counts = as_mapping(cluster.get("mode_counts"))
         composition = (
-            "；构成 "
-            + ", ".join(
-                f"{mode}={count}" for mode, count in sorted(counts.items())
-            )
+            "；构成 " + ", ".join(f"{mode}={count}" for mode, count in sorted(counts.items()))
             if counts
             else ""
         )
@@ -503,8 +472,7 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
             f"  {cluster.get('label')}（{cluster.get('shape', {}).get('label') if isinstance(cluster.get('shape'), dict) else '?'}"
             f"{share_text}，n={cluster.get('n_runs')}）: {members}{composition}"
         )
-    for advisory in as_sequence(report.get("advisories")):
-        lines.append(f"  [warn] {advisory}")
+    lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
     lines.append(f"  说明：{report.get('note')}")
     return lines
 

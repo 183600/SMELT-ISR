@@ -67,9 +67,7 @@ def _percentile(sorted_values: Sequence[float], level: float) -> float:
     if low == high:
         return sorted_values[int(low)]
     weight = position - low
-    return sorted_values[low] + weight * (
-        sorted_values[high] - sorted_values[low]
-    )
+    return sorted_values[low] + weight * (sorted_values[high] - sorted_values[low])
 
 
 def _percentile_rank(sorted_values: Sequence[float], value: float) -> float:
@@ -120,16 +118,10 @@ def _effect_entries(
                 "label": (
                     f"{item.get('baseline')}→{item.get('variant')}"
                     if item.get("baseline") is not None
-                    else str(
-                        item.get("effect_name")
-                        or item.get("cells")
-                        or item.get("variant")
-                    )
+                    else str(item.get("effect_name") or item.get("cells") or item.get("variant"))
                 ),
                 "family": family,
-                "metric": (
-                    item.get("metric") if item.get("metric") else metric
-                ),
+                "metric": (item.get("metric") if item.get("metric") else metric),
                 "hedges_g": g,
                 "source": label,
             }
@@ -156,15 +148,11 @@ def _load_historical_effects(
             unreadable.append({"source": str(path), "reason": str(error)})
             continue
         if not isinstance(payload, Mapping):
-            unreadable.append(
-                {"source": str(path), "reason": "顶层不是 JSON 对象"}
-            )
+            unreadable.append({"source": str(path), "reason": "顶层不是 JSON 对象"})
             continue
         entries = _effect_entries(payload, label=str(path))
         if not entries:
-            unreadable.append(
-                {"source": str(path), "reason": "没有可用的 hedges_g 条目"}
-            )
+            unreadable.append({"source": str(path), "reason": "没有可用的 hedges_g 条目"})
             continue
         effects.extend(entries)
     return effects, unreadable
@@ -221,11 +209,7 @@ def run_effect_size_calibration(
     historical, unreadable = _load_historical_effects(historical_reports)
     payload["unreadable_sources"] = unreadable
     if metric is not None:
-        historical = [
-            entry
-            for entry in historical
-            if entry.get("metric") in (None, metric)
-        ]
+        historical = [entry for entry in historical if entry.get("metric") in (None, metric)]
     if historical:
         domain_source = "historical_reports"
         domain_entries = historical
@@ -235,15 +219,13 @@ def run_effect_size_calibration(
     absolute = sorted(abs(float(entry["hedges_g"])) for entry in domain_entries)
     if len(absolute) < _MIN_DOMAIN_EFFECTS:
         payload["reason"] = (
-            f"可用效应量条目不足（{len(absolute)} < "
-            f"{_MIN_DOMAIN_EFFECTS}）：无法估计领域分布分位数"
+            f"可用效应量条目不足（{len(absolute)} < {_MIN_DOMAIN_EFFECTS}）：无法估计领域分布分位数"
         )
         payload["n_current_effects"] = len(current)
         payload["n_historical_effects"] = len(historical)
         return payload
     quantiles = {
-        _QUANTILE_LABELS[level]: _percentile(absolute, level)
-        for level in _QUANTILE_LEVELS
+        _QUANTILE_LABELS[level]: _percentile(absolute, level) for level in _QUANTILE_LEVELS
     }
     payload["available"] = True
     payload["domain"] = {
@@ -295,6 +277,7 @@ _COHEN_NEGLIGIBLE = 0.2
 _COHEN_SMALL = 0.5
 _COHEN_MEDIUM = 0.8
 
+
 def _cohen_label(abs_g: float) -> str:
     """Cohen 通用标签（原口径，仅供并排对照）。"""
     if abs_g < _COHEN_NEGLIGIBLE:
@@ -311,12 +294,11 @@ def format_effect_calibration_summary(report: Mapping[str, Any]) -> list[str]:
     lines = ["[effect-calibration] 效应量解释阈值的领域校准"]
     if not report.get("available"):
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
-        unreadable = as_sequence(report.get("unreadable_sources"))
-        for item in unreadable:
-            if isinstance(item, Mapping):
-                lines.append(
-                    f"  [unreadable] {item.get('source')}：{item.get('reason')}"
-                )
+        lines.extend(
+            f"  [unreadable] {item.get('source')}：{item.get('reason')}"
+            for item in as_sequence(report.get("unreadable_sources"))
+            if isinstance(item, Mapping)
+        )
         return lines
     domain = as_mapping(report.get("domain"))
     quantiles = as_mapping(domain.get("abs_g_quantiles"))
@@ -328,9 +310,7 @@ def format_effect_calibration_summary(report: Mapping[str, Any]) -> list[str]:
     if domain.get("source") == "current_analysis":
         lines.append("  [warn] " + str(domain.get("note")))
     thresholds = [
-        item
-        for item in as_sequence(report.get("cohen_thresholds"))
-        if isinstance(item, Mapping)
+        item for item in as_sequence(report.get("cohen_thresholds")) if isinstance(item, Mapping)
     ]
     if thresholds:
         parts = [
@@ -347,11 +327,11 @@ def format_effect_calibration_summary(report: Mapping[str, Any]) -> list[str]:
             f"领域内分位={_format(entry.get('percentile_in_domain'), '.0%', 1.0)}"
             f"（{entry.get('domain_verdict')}；Cohen 标签={entry.get('cohen_label')}）"
         )
-    for item in as_sequence(report.get("unreadable_sources")):
-        if isinstance(item, Mapping):
-            lines.append(
-                f"  [unreadable] {item.get('source')}：{item.get('reason')}"
-            )
+    lines.extend(
+        f"  [unreadable] {item.get('source')}：{item.get('reason')}"
+        for item in as_sequence(report.get("unreadable_sources"))
+        if isinstance(item, Mapping)
+    )
     lines.append(f"  说明：{report.get('note')}")
     return lines
 

@@ -11,6 +11,9 @@
 #   make test-cov      运行测试并生成覆盖率报告
 #   make self-test     结构自测（含同种子逐位复现检查）
 #   make repro-check   可复现性验证（seed 一致性、deterministic 检查、tracking-header 字段核对）
+#   make audit-run RUN=runs/<名>  归档前核对运行目录（artifact manifest 逐文件
+#                      SHA-256 复核 + config/environment/metrics/test 封条
+#                      运行身份审计；CLI 细节见 docs/cli_reference.md）
 #   make freeze        从当前环境重新生成 requirements-lock.txt（完整依赖锁）
 #   make archive-reviews  把根目录散落的评审/审计文件归档进 reviews/
 #   make docker-build  构建 Docker 镜像
@@ -24,10 +27,10 @@
 PYTHON ?= python3
 DOCKER_IMAGE ?= smelt-isr:latest
 
-.PHONY: help check lint format typecheck test test-cov self-test repro-check freeze archive-reviews docker-build docker-run docker-run-gpu
+.PHONY: help check lint format typecheck test test-cov self-test repro-check audit-run freeze archive-reviews docker-build docker-run docker-run-gpu
 
 help:
-	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / freeze / archive-reviews / docker-build / docker-run / docker-run-gpu"
+	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / audit-run / freeze / archive-reviews / docker-build / docker-run / docker-run-gpu"
 
 check: lint typecheck test-cov
 
@@ -56,6 +59,15 @@ self-test:
 repro-check:
 	$(PYTHON) -m pytest tests/_core_ReproducibilityTests.py tests/_core_EnvironmentSnapshotTests.py -x -q
 
+# 归档前的运行目录只读核对：先逐文件复核 artifact_manifest.json 的
+# SHA-256/大小/类型，再做运行身份审计（config、environment、metrics、
+# test 封条/账本、sanity 重复运行之间是否互相一致）。失败以非零状态
+# 码退出。归档协议细节见 docs/experiment_protocol.md 与 docs/cli_reference.md。
+audit-run:
+	@test -n "$(RUN)" || { echo "用法: make audit-run RUN=runs/<运行目录>"; exit 2; }
+	$(PYTHON) experiment.py --verify-manifest $(RUN)
+	$(PYTHON) experiment.py --audit-run $(RUN)
+
 # 从当前环境生成完整依赖锁（运行依赖 + 开发工具链 + 传递依赖）。头注释由
 # 生成命令自带，保证重复执行结果稳定；pip/setuptools 属引导工具，不锁。
 freeze:
@@ -65,8 +77,8 @@ freeze:
 		'# 用途：`requirements-ci.txt` 只 pin 两个直接依赖（numpy/torch），传递依赖' \
 		'#（sympy、networkx、fsspec 等）随时间漂移后，同一 commit 的实验结果可能' \
 		'# 因依赖行为差异而不可复现。本文件把「直接依赖 + 全部传递依赖 + 质量门' \
-		'# 工具链（pytest/ruff/mypy）」逐包锁死，使任意机器上都能重建与产出结果、' \
-		'# 验证结果时逐位一致的 Python 环境。' \
+		'# 工具链（pytest/pytest-cov/ruff/mypy/pre-commit/pip-audit）」逐包锁死，' \
+		'# 使任意机器上都能重建与产出结果、验证结果时逐位一致的 Python 环境。' \
 		'#' \
 		'# 重建环境（CPU wheel，与 CI 同源；Python 基线 3.12）：' \
 		'#   python -m pip install -r requirements-lock.txt \' \

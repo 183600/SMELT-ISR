@@ -76,14 +76,30 @@ def _normal_quantile(probability: float) -> float:
         raise ValueError("分位数概率必须落在 (0, 1)")
     _MIN_PROBABILITY_THRESHOLD = 0.02425
     # Acklam 的有理逼近系数（标准算法，公开常数）。
-    a = (-3.969683028665376e01, 2.209460984245205e02, -2.759285104469687e02,
-         1.383577518672690e02, -3.066479806614716e01, 2.506628277459239e00)
-    b = (-5.447609879822406e01, 1.615858368580409e02, -1.556989798598866e02,
-         6.680131188771972e01, -1.328068155288572e01)
-    c = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e00,
-         -2.549732539343734e00, 4.374664141464968e00, 2.938163982698783e00)
-    d = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e00,
-         3.754408661907416e00)
+    a = (
+        -3.969683028665376e01,
+        2.209460984245205e02,
+        -2.759285104469687e02,
+        1.383577518672690e02,
+        -3.066479806614716e01,
+        2.506628277459239e00,
+    )
+    b = (
+        -5.447609879822406e01,
+        1.615858368580409e02,
+        -1.556989798598866e02,
+        6.680131188771972e01,
+        -1.328068155288572e01,
+    )
+    c = (
+        -7.784894002430293e-03,
+        -3.223964580411365e-01,
+        -2.400758277161838e00,
+        -2.549732539343734e00,
+        4.374664141464968e00,
+        2.938163982698783e00,
+    )
+    d = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e00, 3.754408661907416e00)
     p_low = probability
     p_high = 1.0 - probability
     if p_low < _MIN_PROBABILITY_THRESHOLD:
@@ -99,8 +115,10 @@ def _normal_quantile(probability: float) -> float:
     else:
         q = p_low - 0.5
         r = q * q
-        value = (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (
-            ((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1.0
+        value = (
+            (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5])
+            * q
+            / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1.0)
         )
     # Newton 精化两步：把逼近误差从 ~1e-3 压到 float 精度。
     for _ in range(2):
@@ -186,11 +204,7 @@ def compute_type_sm_error(
     # 截尾正态一阶矩：E[|Ẑ|·1{显著}] 的闭式。
     density_right = _normal_pdf(noncentrality - critical)
     density_left = _normal_pdf(noncentrality + critical)
-    mean_abs_gated = (
-        density_right
-        + density_left
-        + noncentrality * (right_tail - left_tail)
-    )
+    mean_abs_gated = density_right + density_left + noncentrality * (right_tail - left_tail)
     expected_abs = mean_abs_gated / power
     exaggeration = expected_abs / abs_effect
     type_s = left_tail / power
@@ -247,7 +261,7 @@ def _design_effect_candidates(
     return None, None, "没有可用的设计效应（缺预注册最小效应、--type-sm-effect 与非零观测 delta）"
 
 
-def run_type_sm_analysis(
+def run_type_sm_analysis(  # noqa: PLR0912, PLR0915
     contrasts: Sequence[Mapping[str, Any]],
     *,
     metric: str,
@@ -256,6 +270,10 @@ def run_type_sm_analysis(
     hypothesis_alignment: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """对 ``--compare`` 的全部对比做 Type S / M 设计诊断。
+
+    单一编排入口：逐对比分类（可用/混杂/缺 se/df）+ 设计效应
+    三级回退 + 家族校正，步骤固定且有先后依赖，拆分会打散分类
+    与回退顺序，故对复杂度告警整体豁免（见 def 行 noqa）。
 
     只读：复用每个对比已算出的 delta / se / df / 家族规模，不重算
     主判定。混杂对比、非 t 检验与缺 se/df 的对比显式记录原因后
@@ -304,12 +322,16 @@ def run_type_sm_analysis(
             continue
         test = str(contrast.get("test") or "")
         if test and test not in _T_TESTS:
-            skipped.append({"label": label, "reason": f"检验类型 {test} 不是配对/Welch t，无设计标准误"})
+            skipped.append(
+                {"label": label, "reason": f"检验类型 {test} 不是配对/Welch t，无设计标准误"}
+            )
             continue
         se = as_finite_float(contrast.get("se"))
         df = as_finite_float(contrast.get("df"))
         if se is None or df is None:
-            skipped.append({"label": label, "reason": "缺少 se/df（样本不足或旧运行），无法确定设计精度"})
+            skipped.append(
+                {"label": label, "reason": "缺少 se/df（样本不足或旧运行），无法确定设计精度"}
+            )
             continue
         design_effect, source, resolve_note = _design_effect_candidates(
             contrast,
@@ -358,13 +380,10 @@ def run_type_sm_analysis(
         verdict_counts[entry["verdict"]] = verdict_counts.get(entry["verdict"], 0) + 1
     payload["verdict_counts"] = dict(sorted(verdict_counts.items()))
     exaggerations = [
-        as_finite_float(entry["nominal"].get("exaggeration_factor"))
-        for entry in entries
+        as_finite_float(entry["nominal"].get("exaggeration_factor")) for entry in entries
     ]
     exaggerations = [value for value in exaggerations if value is not None]
-    type_s_values = [
-        as_finite_float(entry["nominal"].get("type_s_error")) for entry in entries
-    ]
+    type_s_values = [as_finite_float(entry["nominal"].get("type_s_error")) for entry in entries]
     type_s_values = [value for value in type_s_values if value is not None]
     if exaggerations:
         payload["max_exaggeration_factor"] = max(cast("list[float]", exaggerations))
@@ -399,14 +418,10 @@ def run_type_sm_analysis(
         bonferroni = entry.get("bonferroni")
         if not bonferroni:
             continue
-        exaggeration = as_finite_float(
-            as_mapping(bonferroni).get("exaggeration_factor")
-        )
+        exaggeration = as_finite_float(as_mapping(bonferroni).get("exaggeration_factor"))
         if exaggeration is not None and exaggeration > _EXAGGERATION_HIGH:
             bonferroni_flagged.append(entry["label"])
-    newly_flagged = [
-        label for label in bonferroni_flagged if label not in already_flagged
-    ]
+    newly_flagged = [label for label in bonferroni_flagged if label not in already_flagged]
     if newly_flagged:
         advisories.append(
             "家族校正阈值下夸大因子更高（"
@@ -441,9 +456,11 @@ def format_type_sm_summary(report: Mapping[str, Any]) -> list[str]:
     ]
     if not report.get("available"):
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
-    for skipped in as_sequence(report.get("skipped")):
-        if isinstance(skipped, Mapping):
-            lines.append(f"  [skipped] {skipped.get('label')}：{skipped.get('reason')}")
+    lines.extend(
+        f"  [skipped] {skipped.get('label')}：{skipped.get('reason')}"
+        for skipped in as_sequence(report.get("skipped"))
+        if isinstance(skipped, Mapping)
+    )
     source_text = {
         "preregistered_min_effect": "预注册最小效应",
         "cli_relative_effect": "--type-sm-effect 相对效应",
@@ -481,8 +498,7 @@ def format_type_sm_summary(report: Mapping[str, Any]) -> list[str]:
         note = entry.get("design_effect_note")
         if note:
             lines.append(f"    [note] {note}")
-    for advisory in as_sequence(report.get("advisories")):
-        lines.append(f"  [warn] {advisory}")
+    lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
     lines.append(f"  说明：{report.get('note')}")
     return lines
 
