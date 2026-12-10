@@ -251,7 +251,7 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
         elif difference < -_ZSCALE_EPS:
             direction = -1
         if direction != 0:
-            if previous_direction != 0 and direction != previous_direction:
+            if previous_direction not in (0, direction):
                 sign_changes += 1
             previous_direction = direction
     oscillatory = sign_changes >= max(2, int(_OSCILLATION_SHARE * n))
@@ -269,6 +269,9 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
         "sign_changes": sign_changes,
     }
 
+
+# Minimum number of curves required for phenotype analysis
+MIN_CURVES: int = 2
 
 def run_curve_phenotype_analysis(
     rows: Sequence[Mapping[str, Any]],
@@ -361,12 +364,12 @@ def run_curve_phenotype_analysis(
             }
         )
     payload["excluded"] = excluded
-    if len(curves) < 2:
+    if len(curves) < MIN_CURVES:
         payload["reason"] = (
             f"可用曲线不足（{len(curves)} < 2）：无法聚类收敛表型"
         )
         return payload
-    window = max(1, int(round(float(band_fraction) * int(grid_points))))
+    window = max(1, round(float(band_fraction) * int(grid_points)))
     window = min(window, int(grid_points) - 1)
     n = len(curves)
     distance_matrix: list[list[float]] = [

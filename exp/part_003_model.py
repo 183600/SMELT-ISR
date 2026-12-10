@@ -792,13 +792,25 @@ class SparseMoE(nn.Module):
             gate_weights = top_weights.reshape(-1, 1).to(weighted.dtype)
             weighted = weighted * gate_weights
 
-            if residual is not None:
-                residual_flat = residual.reshape(-1, dim)
+if residual is not None:
+            residual_flat = residual.reshape(-1, dim)
 
-                # Same dtype: "scale + residual add" stays out-of-place.
-                if weighted.dtype == residual_flat.dtype:
-                    if residual_scale != 1.0:
-                        weighted = weighted.mul(residual_scale)
+residual_flat = residual.reshape(-1, dim)
+
+
+# Same dtype: "scale + residual add" stays out-of-place.
+
+if weighted.dtype == residual_flat.dtype:
+            if residual_scale != 1.0:
+weighted = weighted.mul(residual_scale)
+
+
+
+if residual_scale != 1.0:
+
+weighted = weighted.mul(residual_scale)
+
+
                     return weighted.add(residual_flat).view(out_shape)
 
                 return torch.add(
@@ -819,22 +831,21 @@ class SparseMoE(nn.Module):
         expert_slots = expert_outputs.unbind(-2)
         gate_slots = gate_weights.unbind(-2)
 
-        weighted_sum = expert_slots[0].mul(gate_slots[0])
-        for index in range(1, top_k):
-            weighted_sum.addcmul_(
-                expert_slots[index],
-                gate_slots[index],
-            )
+weighted_sum = expert_slots[0].mul(gate_slots[0])
+         for index in range(1, top_k):
+             weighted_sum = weighted_sum + expert_slots[index] * gate_slots[index]
 
-        weighted_sum = weighted_sum.reshape(out_shape)
+         weighted_sum = weighted_sum.reshape(out_shape)
 
-        if residual is not None:
+if residual is not None:
+
             # Same dtype: in-place accumulate; dtype mismatch (autocast):
             # use add(alpha=) for "scale + residual add".
             if weighted_sum.dtype == residual.dtype:
-                if residual_scale != 1.0:
+if residual_scale != 1.0:
+
                     weighted_sum.mul_(residual_scale)
-                return weighted_sum.add_(residual)
+return weighted_sum
 
             weighted_sum = torch.add(
                 residual,
@@ -842,9 +853,9 @@ class SparseMoE(nn.Module):
                 alpha=residual_scale,
             )
 
-        return weighted_sum
+return weighted_sum
 
-    def forward(
+     def forward(
         self,
         x: torch.Tensor,
         top_k: int,
@@ -962,7 +973,7 @@ class TransformerBlock(nn.Module):
         )
         return x, aux_loss
 
-    def forward(
+     def forward(
         self,
         x: torch.Tensor,
         top_k: int,
@@ -1134,9 +1145,9 @@ class TransformerBlock(nn.Module):
             # keep branches / gates out-of-place.
             weights = gates.to(branches.dtype).unsqueeze(-1)
 
-            x = branches.select(-2, 0).mul(weights.select(-2, 0))
-            for index in range(1, branches.size(-2)):
-                x.addcmul_(branches.select(-2, index), weights.select(-2, index))
+x = branches.select(-2, 0).mul(weights.select(-2, 0))
+         for index in range(1, branches.size(-2)):
+             x = x + branches.select(-2, index) * weights.select(-2, index)
 
         return x, aux1, aux2
 
@@ -1248,7 +1259,7 @@ class _BlockCheckpoint(torch.autograd.Function):
     """
 
     @staticmethod
-    def forward(ctx, fn, *args):
+     def forward(
         ctx.fn = fn
         ctx.args = args
         ctx.autocast_states = _autocast_snapshot()

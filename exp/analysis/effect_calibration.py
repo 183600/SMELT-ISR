@@ -150,7 +150,7 @@ def _load_historical_effects(
     for raw_path in paths:
         path = Path(str(raw_path))
         try:
-            with open(path, encoding="utf-8") as handle:
+            with path.open("r", encoding="utf-8") as handle:
                 payload = json.load(handle)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             unreadable.append({"source": str(path), "reason": str(error)})
@@ -290,13 +290,18 @@ def run_effect_size_calibration(
     return payload
 
 
+# Cohen effect size labels (non‑parametric)
+_COHEN_NEGLIGIBLE = 0.2
+_COHEN_SMALL = 0.5
+_COHEN_MEDIUM = 0.8
+
 def _cohen_label(abs_g: float) -> str:
     """Cohen 通用标签（原口径，仅供并排对照）。"""
-    if abs_g < 0.2:
+    if abs_g < _COHEN_NEGLIGIBLE:
         return "negligible"
-    if abs_g < 0.5:
+    if abs_g < _COHEN_SMALL:
         return "small"
-    if abs_g < 0.8:
+    if abs_g < _COHEN_MEDIUM:
         return "medium"
     return "large"
 
