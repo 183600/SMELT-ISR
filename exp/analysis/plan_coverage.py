@@ -48,9 +48,11 @@
 """
 
 from collections.abc import Mapping
+import math
 from typing import Any
 
-from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp._helpers import _finite_float
+from exp.analysis._coerce import as_mapping, as_sequence
 
 ANALYSIS_COVERAGE_SCHEMA = "smelt-isr/analysis-plan-coverage/v1"
 
@@ -85,6 +87,26 @@ _EXTENSION_KEYS = (
     "curve_phenotypes",
     "type_sm_error",
 )
+
+
+def _format_finite(
+    value: object,
+    spec: str = ".4f",
+    scale: float = 1.0,
+) -> str:
+    """格式化有限数值用于终端展示；损坏/超范围值返回 "-"。
+
+    与 exp.part_019_diagnostics._format_finite 保持一致：报告里的数值
+    可能来自手工编辑或旧版 JSON（含 NaN/Inf），单行坏记录不能中断
+    整张覆盖审计表。
+    """
+    number = _finite_float(value)
+    if number is None:
+        return "-"
+    scaled = number * scale
+    if not math.isfinite(scaled):
+        return "-"
+    return format(scaled, spec)
 
 
 def _all_contrasts(analysis: Mapping[str, Any]) -> list[Any]:
@@ -508,7 +530,7 @@ def _power_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
     for contrast in contrasts:
         if not isinstance(contrast, Mapping):
             continue
-        power = as_finite_float(contrast.get("power_at_effect"))
+        power = _finite_float(contrast.get("power_at_effect"))
         if power is None:
             continue
         evaluated += 1
