@@ -75,7 +75,6 @@ def _normal_quantile(probability: float) -> float:
     if not 0.0 < probability < 1.0:
         raise ValueError("分位数概率必须落在 (0, 1)")
     _MIN_PROBABILITY_THRESHOLD = 0.02425
-    _MIN_PROBABILITY_THRESHOLD = 0.02425
     # Acklam 的有理逼近系数（标准算法，公开常数）。
     a = (-3.969683028665376e01, 2.209460984245205e02, -2.759285104469687e02,
          1.383577518672690e02, -3.066479806614716e01, 2.506628277459239e00)
@@ -87,7 +86,7 @@ def _normal_quantile(probability: float) -> float:
          3.754408661907416e00)
     p_low = probability
     p_high = 1.0 - probability
-    if p_low < _MIN_PROBABILITY_THRESHOLD:
+    (if p_low < _MIN_PROBILITY_THRESHOLD:
         q = math.sqrt(-2.0 * math.log(p_low))
         value = (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / (
             (((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0
