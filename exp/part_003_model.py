@@ -299,14 +299,8 @@ class SparseMoE(nn.Module):
         # Aux load-balancing term only consumed when grad enabled (total loss,
         # training metrics); eval/inference paths (evaluate, measure_efficiency,
         # no_grad self-test) don't read this scalar, return zero directly.
-        # balance_coef=0 ablation arms still compute same value in no_grad,
-        # keeping consistency with training metrics.
-        if torch.is_grad_enabled():
-            if self.balance_coef > 0.0:
-                router_probs = router_logits.softmax(dim=-1)
-            else:
-                with torch.no_grad():
-                    router_probs = router_logits.softmax(dim=-1)
+        if torch.is_grad_enabled() and self.balance_coef > 0.0:
+            router_probs = router_logits.softmax(dim=-1)
 
             # counts explicitly to fp32, matching soft_load (router_logits
             # already .float()); normalization done in-place.
