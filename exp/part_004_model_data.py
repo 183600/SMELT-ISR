@@ -266,9 +266,7 @@ class LanguageModel(nn.Module):
 
         # token embedding 与按序列长度切片的位置 embedding 相加。
         x = F.embedding(input_ids, self.token_embedding.weight)
-        x.add_(
-            self.position_embedding_weight[:time]
-        )
+        x = x + self.position_embedding_weight[:time]
 
         # 文档级 segment attention mask（论文 3.1 节）。显式传入
         # segment_ids 时优先使用（测试/分析）；否则在启用
