@@ -413,10 +413,7 @@ class LanguageModel(nn.Module):
                         branch_weights[0]
                     )
                     for index in range(1, len(branch_weights)):
-                        merged.addcmul_(
-                            branches[:, index],
-                            branch_weights[index],
-                        )
+                        merged = merged + branches[:, index] * branch_weights[index]
                 branches = merged.unsqueeze(1).expand(
                     -1,
                     cfg.k1,
