@@ -277,12 +277,12 @@ class _SwiGLUDown(torch.autograd.Function):
         if gate_up.requires_grad:
             ctx.save_for_backward(gate_up, down_weight)
 
-            # gate_up needed for backward; SiLU out-of-place, mul_ in-place.
-            hidden = F.silu(gate).mul_(up)
+# gate_up needed for backward; SiLU out-of-place, mul_ in-place.
+            hidden = (F.silu(gate) * up)
         else:
             # No backward needed: gate_up is temporary, SiLU in-place
             # into gate (first half of gate_up), numerically identical.
-            hidden = F.silu(gate, inplace=True).mul_(up)
+            hidden = (F.silu(gate) * up)
 
         # Under autocast, single-expert weight and activation may differ
         # in dtype; align weight to activation dtype (batched path's
@@ -369,7 +369,7 @@ class Expert(nn.Module):
             return _SwiGLUDown.apply(gate_up, self.down.weight)
 
         gate, up = gate_up.chunk(2, dim=-1)
-        hidden = F.silu(gate, inplace=True).mul_(up)
+        hidden = (F.silu(gate) * up)
         return F.linear(hidden, self.down.weight)
 
     def _load_from_state_dict(

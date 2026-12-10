@@ -311,7 +311,7 @@ class SparseMoE(nn.Module):
             # counts explicitly to fp32, matching soft_load (router_logits
             # already .float()); normalization done in-place.
             hard_load = counts.float()
-            hard_load.div_(tokens_flat.size(0))
+            hard_load = hard_load / tokens_flat.size(0)
 
             soft_load = router_probs.mean(dim=0)
 
@@ -453,7 +453,7 @@ class SparseMoE(nn.Module):
             return _SwiGLUDown.apply(gate_up, down_weight.swapaxes(-1, -2))
 
         gate, up = gate_up.chunk(2, dim=-1)
-        hidden = F.silu(gate, inplace=True).mul_(up)
+        hidden = (F.silu(gate) * up)
 
         return torch.bmm(
             hidden,
