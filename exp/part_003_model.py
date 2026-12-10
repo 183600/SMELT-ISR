@@ -1092,8 +1092,8 @@ class TransformerBlock(nn.Module):
         # x + scale * (gate*expert); dtype mismatch uses add(alpha=).
         if expert_outputs.dtype == x.dtype:
             if scale != 1.0:
-                expert_outputs.mul_(scale)
-            expert_outputs.add_(x.unsqueeze(-2))
+                expert_outputs = expert_outputs * scale
+            expert_outputs = expert_outputs + x.unsqueeze(-2)
             branches = expert_outputs
         else:
             branches = torch.add(x.unsqueeze(-2), expert_outputs, alpha=scale)
