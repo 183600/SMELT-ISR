@@ -36,7 +36,7 @@ alpha）给出闭式计算：
 
 from collections.abc import Mapping, Sequence
 import math
-from typing import Any
+from typing import Any, cast
 
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
 
@@ -367,9 +367,9 @@ def run_type_sm_analysis(
     ]
     type_s_values = [value for value in type_s_values if value is not None]
     if exaggerations:
-        payload["max_exaggeration_factor"] = max(exaggerations)
+        payload["max_exaggeration_factor"] = max(cast("list[float]", exaggerations))
     if type_s_values:
-        payload["max_type_s_error"] = max(type_s_values)
+        payload["max_type_s_error"] = max(cast("list[float]", type_s_values))
     payload["n_significant"] = sum(1 for entry in entries if entry["significant"])
     payload["available"] = bool(entries)
     if not entries:
