@@ -824,8 +824,8 @@ class SparseMoE(nn.Module):
             # use add(alpha=) for "scale + residual add".
             if weighted_sum.dtype == residual.dtype:
                 if residual_scale != 1.0:
-                    weighted_sum.mul_(residual_scale)
-                return weighted_sum.add_(residual)
+                    weighted_sum = weighted_sum * residual_scale
+                return weighted_sum + residual
 
             weighted_sum = torch.add(
                 residual,
