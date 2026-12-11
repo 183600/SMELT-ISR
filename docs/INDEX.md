@@ -52,6 +52,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 - [cli_reference.md](cli_reference.md) — 全部 CLI 参数、默认值与受控变量约定
 - [design_notes.md](design_notes.md) — 实现设计笔记
 - [external_verification_2026-10-26.md](external_verification_2026-10-26.md) — 外部验证记录
+- [engineering_reproducibility_improvements_2026.md](engineering_reproducibility_improvements_2026.md) — 可复现性与工程规范的持续改进建议；**从可复现性与工程规范角度的具体改进措施**
 
 ## 质量门与 CI 现状（工程边界须知）
 
@@ -64,6 +65,10 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
   `python3 -m ruff` / `python3 -m mypy`，不单独锁 rev。
 - 复跑实验产出请用完整锁文件重建环境（用法见锁文件头注释），
   `requirements-ci.txt` 只保证 CI 的直接依赖。
+- **`requirements/` 目录组织依赖层级**：
+  - `requirements/ci.txt` → CI 依赖（numpy/torch pin 精确版本）
+  - `requirements/lock.txt` → 完整锁定文件（含传递依赖）
+  - `requirements/dev.txt` → 开发依赖（同 ci.txt）
 - 评审/审计产物只进 `reviews/`，不散落仓库根目录（`make archive-reviews`
   负责归档）；`exp/part_*.py` 等机械拆分文件不要追加新代码，新代码写到
   拆分文件之外（见 [architecture/index.md](architecture/index.md) 与

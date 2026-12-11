@@ -832,3 +832,8 @@ Other:
 - Worked ablation script: `examples/rq1_comparative_ablation.sh`.
 - Preregistration JSON template: `preregistration.example.json`.
 - Power allocation materials: `算力申请.md`.
+- **[Engineering & Reproducibility Improvements](docs/engineering_reproducibility_improvements_2026.md)** — Additional recommendations for reproducibility from engineering and reproducibility perspectives, including configuration versioning, environment determinism, data lineage, and CI enhancements.
+
+## 📖 Documentation index
+
+Full index of all documentation: [docs/INDEX.md](docs/INDEX.md)
