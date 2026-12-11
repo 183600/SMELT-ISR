@@ -205,7 +205,7 @@ class Config:
         """Number of times each middle-layer sublayer is executed in a full forward pass.
 
         Returns 1 for `base` and `dense` modes (single pass), and 2 for all
-        other modes (SMERT, A, B, local_base*, B_early, dense variants).
+        other modes (SMELT, A, B, local_base*, B_early, dense variants).
         """
         return 1 if self.mode in {"base", "dense"} else 2
 
