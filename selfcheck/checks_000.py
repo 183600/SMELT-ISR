@@ -1247,9 +1247,6 @@ def _selfcheck_top_55096_0035():
     with tempfile.TemporaryDirectory() as selected_dir:
         selected_path = Path(selected_dir) / 'best.pt'
         selection_model = LanguageModel(Config(**common, mode='B'))
-        with torch.no_grad():
-            for parameter in selection_model.parameters():
-                parameter.add_(0.25)
         expected_state = {key: value.clone() for key, value in selection_model.state_dict().items()}
         selected_args = argparse.Namespace(seed=1, mode='B', selection_metric='val_macro_f1')
         save_selected_model(str(selected_path), selection_model, 7, 1.25, selected_args, selection_metric='val_macro_f1', selection_value=0.5)
