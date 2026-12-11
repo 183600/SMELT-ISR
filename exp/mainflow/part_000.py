@@ -8,22 +8,28 @@ from pathlib import Path
 from exp.analysis import (
     analysis_plan_coverage,
     apply_blind_analysis,
+    format_bootstrap_adequacy_summary,
     format_coverage_summary,
     format_curve_phenotype_summary,
     format_effect_calibration_summary,
     format_multiverse_summary,
     format_negative_controls_summary,
+    format_seed_stability_summary,
     format_sequential_summary,
     format_type_sm_summary,
+    run_bootstrap_adequacy_analysis,
     run_curve_phenotype_analysis,
     run_effect_size_calibration,
     run_multiverse_analysis,
     run_negative_controls,
+    run_seed_stability_analysis,
     run_sequential_analysis,
     run_type_sm_analysis,
     unblind_and_record,
+    validate_bootstrap_adequacy_options,
     validate_curve_phenotype_options,
     validate_multiverse_options,
+    validate_seed_stability_options,
 )
 
 def _MAIN_part_000():
@@ -161,6 +167,12 @@ def _MAIN_part_000():
     parser.add_argument('--multiverse-analysis', action='store_true', help='配合 --compare：多重宇宙分析（specification curve）——枚举「同样可辩护、但未被预注册锁定」的分析口径（判定指标轴 + 稳健估计量轴：均值/20%% 截尾均值/中位数），报告效应与显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值。默认关闭：这是描述性稳健性展示，不进入 Holm 家族、不改变显著性/等价性判定；规范之间共享同一批种子，份额不是独立证据个数')
     parser.add_argument('--multiverse-trim', type=float, default=0.2, metavar='TRIM', help='配合 --multiverse-analysis：估计量轴对称截尾均值的截尾比例（默认 0.2；(0, 0.475]）。截尾估计量对 1~2 个极端种子稳健，是主均值口径的稳健性对照；小种子数（n=3~4）下截尾数为 0，会退化为主均值')
     parser.add_argument('--multiverse-bootstrap', type=int, default=2000, metavar='B', help='配合 --multiverse-analysis：估计量轴配对 bootstrap 区间的重分次数 B（默认 2000；0 = 关闭区间，只报点估计）。重采样单位是种子对，随机种子由对比标签确定性派生，同输入永远得到同一区间')
+    parser.add_argument('--seed-stability', action='store_true', help='配合 --compare：种子抽样稳定性诊断——把每个对比的逐种子配对差值做全部平衡对半切分（穷举、去重互补对），统计两个半研究在方向与显著性上互相矛盾的比例，并给出下一个种子的 t 预测区间与方向翻转概率。回答「换一批同样大小的种子，结论还会一样吗」；leave-one-out 只覆盖「删种子」，不覆盖「换种子」。默认关闭：描述性证据，不改变 Holm/TOST/多重校正的任何判定')
+    parser.add_argument('--seed-stability-min-seeds', type=int, default=4, metavar='N', help='配合 --seed-stability：参与对半切分的最少配对差值数（默认 4；平衡切分要求每个半研究至少 2 个观测）')
+    parser.add_argument('--seed-stability-max-splits', type=int, default=100000, metavar='K', help='配合 --seed-stability：切分份数上限（默认 100000）；种子数 ≤16 时穷举全部切分，超出该上限的对比退化为确定性随机抽样并披露 method=sampled')
+    parser.add_argument('--bootstrap-diagnostics', action='store_true', help='配合 --compare：重分充分性诊断——对每个对比的配对差值均值做 R 次独立重分的百分位 bootstrap，量化区间边界的蒙特卡洛误差（相对区间宽度），超过目标（5%%）时按 1/√B 标度给出建议的 B。报告里的 bootstrap/置换区间从此有了「边界已稳定」的证据。默认关闭：只量化重分噪声，不代表统计误差，不改变任何判定')
+    parser.add_argument('--bootstrap-diagnostics-b', type=int, default=2000, metavar='B', help='配合 --bootstrap-diagnostics：诊断所用重分次数 B（默认 2000；与被诊断的区间实际使用的 B 保持一致，0 = 显式关闭诊断）')
+    parser.add_argument('--bootstrap-diagnostics-replicates', type=int, default=4, metavar='R', help='配合 --bootstrap-diagnostics：独立重分复制次数 R（默认 4；至少 2 才能估计 MC 标准误，最多 64）')
     parser.add_argument('--effect-size-calibration', action='store_true', help='配合 --compare：效应量解释阈值的领域校准——把 Cohen 的 small/medium/large 通用阈值（行为科学经验值）与本领域（当前 + 可选历史对比报告的 Hedges g 分布）并排对照，报告通用阈值落在领域分布的分位位置与逐对比的领域内分位数。默认关闭：描述性校准，不改变 Holm/TOST 判定；没有历史报告时退回样本内校准并显式声明')
     parser.add_argument('--effect-size-calibration-from', type=str, default=None, nargs='+', metavar='FILE', help='配合 --effect-size-calibration：历史 comparison_analysis.json 路径列表，其 hedges_g 条目（单因子/基线/全因子）构成领域基准；推荐提供，样本内校准只能描述本批对比的相对大小。文件损坏会记录并跳过，不中断分析')
     parser.add_argument('--curve-phenotype', action='store_true', help='配合 --compare：收敛表型聚类——把各运行逐周期验证的损失曲线重采样到公共进度网格，按形状（逐曲线 z 归一化，剔除绝对水平差异）计算 DTW 距离并做平均连接层次聚类，报告典型收敛模式（早降/晚降/渐进/振荡）、每表型的代表中位数轨迹与逐臂构成。默认关闭：描述性稳健性展示，不进入 Holm 家族、不改变任何显著性/等价性判定；同臂种子散落在不同表型时提示 final/共同步数差异可能混入收敛时机差异')
@@ -309,6 +321,32 @@ def _MAIN_part_001():
         )
         if multiverse_trim_error is not None:
             parser.error(multiverse_trim_error)
+    if getattr(args, 'seed_stability', False) and args.compare is None:
+        parser.error('--seed-stability 只能配合 --compare 使用：它诊断的是只读对比分析的种子抽样稳定性，不参与训练')
+    if getattr(args, 'seed_stability', False):
+        seed_stability_error = validate_seed_stability_options(
+            min_seeds=int(getattr(args, 'seed_stability_min_seeds', 4) or 4),
+            max_splits=int(getattr(args, 'seed_stability_max_splits', 100000) or 100000),
+        )
+        if seed_stability_error is not None:
+            parser.error(seed_stability_error)
+    if getattr(args, 'seed_stability_min_seeds', None) is not None and int(getattr(args, 'seed_stability_min_seeds')) != 4 and not getattr(args, 'seed_stability', False):
+        parser.error('--seed-stability-min-seeds 需要 --seed-stability：单独使用会让阈值静默失效')
+    if getattr(args, 'seed_stability_max_splits', None) is not None and int(getattr(args, 'seed_stability_max_splits')) != 100000 and not getattr(args, 'seed_stability', False):
+        parser.error('--seed-stability-max-splits 需要 --seed-stability：单独使用会让上限静默失效')
+    if getattr(args, 'bootstrap_diagnostics', False) and args.compare is None:
+        parser.error('--bootstrap-diagnostics 只能配合 --compare 使用：它诊断的是只读对比分析的重分充分性，不参与训练')
+    if getattr(args, 'bootstrap_diagnostics', False):
+        bootstrap_adequacy_error = validate_bootstrap_adequacy_options(
+            n_bootstrap=int(getattr(args, 'bootstrap_diagnostics_b', 2000) or 0),
+            replications=int(getattr(args, 'bootstrap_diagnostics_replicates', 4) or 4),
+        )
+        if bootstrap_adequacy_error is not None:
+            parser.error(bootstrap_adequacy_error)
+    if getattr(args, 'bootstrap_diagnostics_b', None) is not None and int(getattr(args, 'bootstrap_diagnostics_b')) != 2000 and not getattr(args, 'bootstrap_diagnostics', False):
+        parser.error('--bootstrap-diagnostics-b 需要 --bootstrap-diagnostics：单独使用会让重分次数声明静默失效')
+    if getattr(args, 'bootstrap_diagnostics_replicates', None) is not None and int(getattr(args, 'bootstrap_diagnostics_replicates')) != 4 and not getattr(args, 'bootstrap_diagnostics', False):
+        parser.error('--bootstrap-diagnostics-replicates 需要 --bootstrap-diagnostics：单独使用会让复制次数声明静默失效')
     if getattr(args, 'effect_size_calibration', False) and args.compare is None:
         parser.error('--effect-size-calibration 只能配合 --compare 使用：它校准的是只读对比分析的效应量分布，不参与训练')
     if getattr(args, 'effect_size_calibration_from', None) is not None and not getattr(args, 'effect_size_calibration', False):
@@ -890,6 +928,8 @@ def _MAIN_part_002():
             'effect_size_calibration': bool(getattr(args, 'effect_size_calibration', False)),
             'curve_phenotypes': bool(getattr(args, 'curve_phenotype', False)),
             'type_sm_error': bool(getattr(args, 'type_sm_error', False)),
+            'seed_stability': bool(getattr(args, 'seed_stability', False)),
+            'bootstrap_diagnostics': bool(getattr(args, 'bootstrap_diagnostics', False)),
         }
         if enabled_extensions['sequential_testing']:
             peek_k = None
@@ -971,6 +1011,24 @@ def _MAIN_part_002():
             )
             compare_analysis['type_sm_error'] = type_sm_report
             for line in format_type_sm_summary(type_sm_report):
+                print(line)
+        if enabled_extensions['seed_stability']:
+            seed_stability_report = run_seed_stability_analysis(
+                compare_contrasts,
+                min_seeds=int(getattr(args, 'seed_stability_min_seeds', 4) or 4),
+                max_splits=int(getattr(args, 'seed_stability_max_splits', 100000) or 100000),
+            )
+            compare_analysis['seed_stability'] = seed_stability_report
+            for line in format_seed_stability_summary(seed_stability_report):
+                print(line)
+        if enabled_extensions['bootstrap_diagnostics']:
+            bootstrap_adequacy_report = run_bootstrap_adequacy_analysis(
+                compare_contrasts,
+                n_bootstrap=int(getattr(args, 'bootstrap_diagnostics_b', 2000) or 0),
+                replications=int(getattr(args, 'bootstrap_diagnostics_replicates', 4) or 4),
+            )
+            compare_analysis['bootstrap_diagnostics'] = bootstrap_adequacy_report
+            for line in format_bootstrap_adequacy_summary(bootstrap_adequacy_report):
                 print(line)
         analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
         compare_analysis['analysis_plan_coverage'] = analysis_coverage

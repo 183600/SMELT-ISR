@@ -59,6 +59,16 @@ from _core_MultiverseAnalysisTests import (
     MultiverseReportIntegrationTests,
     MultiverseVerdictTests,
 )
+from _core_SeedStabilityTests import (
+    BootstrapAdequacyTests,
+    SeedStabilityCliWiringTests,
+    SeedStabilityCoverageDimensionTests,
+    SeedStabilityOptionTests,
+    SeedStabilityPredictionTests,
+    SeedStabilityReportIntegrationTests,
+    SeedStabilitySplitHalfTests,
+    SeedStabilitySummaryTests,
+)
 from _core_BlindAnalysisTests import (
     ApplyBlindLabelsTests,
     BlindAnalysisPlanTests,

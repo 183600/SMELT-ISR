@@ -43,6 +43,8 @@
 | 盲分析 CLI | `--blind-analysis` / `--unblind-with`：分析期匿名化与解盲留痕 | `exp/analysis/blinding.py`、`exp/mainflow/part_000.py` |
 | 结构化结论卡片 | JSON + Markdown 双格式 `ConclusionCard`（effect/significance/equivalence/power/fragility/cost/verdict） | `part_052_conclusion_cards.py` |
 | 敏感性分析 | 超参数 ±20% 扰动、Sobol/Morris 主效应与总效应指数、`sensitivity_report.json` | `part_055_sensitivity_analysis.py` |
+| 种子抽样稳定性 | 全部平衡对半切分（穷举去重）的方向/显著性一致性、下一个种子的 t 预测区间与方向翻转概率 | `exp/analysis/seed_stability.py` |
+| 重分充分性 | bootstrap 区间边界的蒙特卡洛误差（R 次独立重分）、1/√B 标度的建议 B | `exp/analysis/seed_stability.py` |
 | 负对照与序贯检验 | `part_054_negative_controls.py`、`part_059_sequential_testing.py` | — || 复现包导出 | `export_reproducibility_package()`（依赖快照、代码归档、运行清单、复现脚本） | `part_051_repro_package.py` |
 
 ## 二、尚未落地的改进建议（按优先级）
@@ -248,3 +250,32 @@
 > 因此本轮**新增**的结果分析能力一律放在独立可导入包 `exp/analysis/`
 > 中（`plan_coverage.py` / `extensions.py` / `blinding.py`），
 > 由 `exp/mainflow/part_000.py` 接线；拆分文件只做最小改动。
+
+## 五、2026-12-11 新增：种子抽样稳定性与重分充分性（分析自身可靠性层）
+
+**问题**：此前的能力回答「在这批种子、这套重分设置下结论是什么」，
+但「分析自身有多可靠」从未被量化——脆弱性分析只覆盖「删种子」
+不覆盖「换种子」；bootstrap/置换区间的重分次数 B 是约定俗成，
+「区间边界已稳定」没有证据；「再跑一个种子方向会不会翻转」没有
+输出。
+
+**已实现（2026-12-11）**
+
+- `exp/analysis/seed_stability.py`（独立可导入，ruff/mypy 检查）：
+  - `run_seed_stability_analysis`（`--seed-stability`）：全部平衡
+    对半切分（n ≤ 16 穷举去重，否则确定性抽样并披露），输出半研究
+    方向矛盾份额、两半互相反向份额、恰一侧显著份额与最坏半均值
+    偏移；裁决 `stable` / `direction_unstable` / `significance_unstable`
+    / `confounded` / `not_evaluable`；附下一个种子的 t 预测区间
+    （比均值 CI 宽 √(n+1) 倍）与方向翻转概率；
+  - `run_bootstrap_adequacy_analysis`（`--bootstrap-diagnostics`）：
+    R 次独立重分的百分位区间边界 MC 标准误，相对区间宽度 >5% 时
+    按 1/√B 标度给出建议 B。
+- 覆盖审计扩到 21 维（`seed_stability` / `resampling_adequacy`，
+  均 minor 级，不改变结论强度分级）；终端 `[seed-stability]` /
+  `[bootstrap-diagnostics]` 小节；Markdown 摘要新增两节；
+  `--compare-csv` 新增 9 列（列名只增不改）。
+- 详细口径、阈值与解读边界见
+  [result_analysis_seed_stability_20261211.md](result_analysis_seed_stability_20261211.md)
+  与 `docs/methodology_audit.md` 第 53 节。
+- 测试：`tests/_core_SeedStabilityTests.py`（40 项）。

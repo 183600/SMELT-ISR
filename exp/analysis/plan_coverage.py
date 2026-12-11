@@ -34,6 +34,8 @@
 ``effect_calibration``       效应量标签经过领域校准（防通用阈值误读）
 ``curve_phenotypes``         收敛表型异质性被量化（防把收敛时机差异当方法差异）
 ``type_sm_error``            显著结论的符号/量级可信度被量化（防把显著性选择下的夸大读成真实幅度）
+``seed_stability``           结论对种子抽样的敏感性被穷举量化（防把「恰好抽到的种子」当成稳定结论）
+``resampling_adequacy``      bootstrap 区间边界的蒙特卡洛误差被量化（防把重分噪声当成统计证据）
 ===========================  ==========================================
 
 结论强度分级：
@@ -86,6 +88,8 @@ _EXTENSION_KEYS = (
     "effect_size_calibration",
     "curve_phenotypes",
     "type_sm_error",
+    "seed_stability",
+    "bootstrap_diagnostics",
 )
 
 
@@ -946,7 +950,7 @@ def _type_sm_error_dimension(
             if max_exaggeration is not None:
                 message += (
                     f"（最大预期夸大 {_format_finite(max_exaggeration, '.2f')}×，"
-                    f"最大 Type S {_format_finite(report.get('max_type_s_error'), '.1%', 100.0)}）"
+                    f"最大 Type S {_format_finite(report.get('max_type_s_error'), '.1%')}）"
                 )
             return _dimension(
                 "type_sm_error",
@@ -980,6 +984,118 @@ def _type_sm_error_dimension(
         "幅度被系统性夸大（winner's curse），该风险未被量化",
         remedy="用 --type-sm-error（可配 --type-sm-effect 指定设计效应）"
         "重跑本轮分析",
+    )
+
+
+def _seed_stability_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("seed_stability"))
+    if enabled_extensions.get("seed_stability") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = (
+                "已用全部平衡对半切分量化结论对种子抽样的敏感性；"
+                f"裁决分布：{counts_text}"
+            )
+            n_unstable = (
+                int(report.get("n_direction_unstable") or 0)
+                + int(report.get("n_significance_unstable") or 0)
+            )
+            if n_unstable:
+                message += (
+                    f"（{n_unstable} 个对比的方向/显著性对种子抽样敏感，"
+                    "见 seed_stability 条目）"
+                )
+            return _dimension(
+                "seed_stability",
+                "种子抽样稳定性",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_contrasts": report.get("n_contrasts"),
+                    "n_evaluable_contrasts": report.get(
+                        "n_evaluable_contrasts"
+                    ),
+                    "verdict_counts": report.get("verdict_counts"),
+                },
+            )
+        return _dimension(
+            "seed_stability",
+            "种子抽样稳定性",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求种子稳定性诊断但不可用："
+            + str(report.get("reason") or "未知原因"),
+            remedy="确认对比带逐种子配对差值且种子数足够后重跑",
+        )
+    return _dimension(
+        "seed_stability",
+        "种子抽样稳定性",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有种子抽样稳定性诊断：leave-one-out 只覆盖「删种子」，"
+        "不覆盖「换一批同样大小的种子结论是否还成立」，"
+        "「恰好抽到的种子」与「稳定结论」不可区分",
+        remedy="用 --seed-stability 重跑本轮分析",
+    )
+
+
+def _resampling_adequacy_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("bootstrap_diagnostics"))
+    if enabled_extensions.get("bootstrap_diagnostics") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = (
+                "已量化 bootstrap 区间边界的蒙特卡洛误差"
+                f"（B={report.get('n_bootstrap')}×"
+                f"{report.get('replications')} 次独立复制）；裁决分布：{counts_text}"
+            )
+            n_increase = int(report.get("verdict_counts", {}).get("increase_b") or 0)
+            if n_increase:
+                message += (
+                    f"（{n_increase} 个对比的重分次数不足以把 MC 误差压到目标以内，"
+                    "见 bootstrap_diagnostics 条目）"
+                )
+            return _dimension(
+                "resampling_adequacy",
+                "重分充分性（bootstrap MC 误差）",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_evaluable": report.get("n_evaluable"),
+                    "verdict_counts": report.get("verdict_counts"),
+                },
+            )
+        return _dimension(
+            "resampling_adequacy",
+            "重分充分性（bootstrap MC 误差）",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求重分充分性诊断但不可用："
+            + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "resampling_adequacy",
+        "重分充分性（bootstrap MC 误差）",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有重分充分性诊断：报告中的 bootstrap/置换区间沿用约定"
+        "重分次数，「区间边界已稳定」没有证据支撑，重分噪声可能被"
+        "误读成统计证据",
+        remedy="用 --bootstrap-diagnostics 重跑本轮分析",
     )
 
 
@@ -1027,6 +1143,8 @@ def analysis_plan_coverage(
         _effect_calibration_dimension(analysis, extensions),
         _curve_phenotype_dimension(analysis, extensions),
         _type_sm_error_dimension(analysis, extensions),
+        _seed_stability_dimension(analysis, extensions),
+        _resampling_adequacy_dimension(analysis, extensions),
     ]
     gaps = [
         dimension

@@ -2347,10 +2347,144 @@ def write_comparison_report_markdown(
                         verdict=entry.get("verdict"),
                     )
                 )
-            for advisory in multiverse.get("advisories") or []:
-                lines.append(f"- [warn] {advisory}")
+        for advisory in multiverse.get("advisories") or []:
+            lines.append(f"- [warn] {advisory}")
         lines.append("")
         lines.append(f"> {multiverse.get('note')}")
+        lines.append("")
+
+    seed_stability = _as_dict(analysis.get("seed_stability"))
+    if seed_stability:
+        lines.append("## 种子抽样稳定性（平衡对半切分）")
+        lines.append("")
+        if not seed_stability.get("available"):
+            lines.append(
+                f"- 不可用：{seed_stability.get('reason') or '未知原因'}"
+            )
+        else:
+            counts = _as_dict(seed_stability.get("verdict_counts"))
+            count_text = ", ".join(
+                f"`{key}`={value}" for key, value in sorted(counts.items())
+            )
+            lines.append(
+                "- 全部平衡对半切分（穷举、去重互补对）下两个半研究的"
+                f"方向/显著性一致性；裁决分布：{count_text}"
+            )
+            lines.append("")
+            lines.append(
+                "| 对比 | n | 切分数 | 半研究方向相反 | 半研究显著率 | 恰一侧显著 | 下一种子预测区间 95% | 方向翻转概率 | 裁决 |"
+            )
+            lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+            for entry in seed_stability.get("entries") or []:
+                if not isinstance(entry, dict):
+                    continue
+                split_half = _as_dict(entry.get("split_half"))
+                prediction = _as_dict(entry.get("prediction"))
+                interval = prediction.get(
+                    "prediction_interval_95_next_seed"
+                )
+                interval_low = (
+                    interval[0] if isinstance(interval, list) and len(interval) > 1 else None
+                )
+                interval_high = (
+                    interval[1] if isinstance(interval, list) and len(interval) > 1 else None
+                )
+                lines.append(
+                    "| {label} | {n} | {splits} | {disagree} | {sig} | {one} | [{pi_low}, {pi_high}] | {flip} | {verdict} |".format(
+                        label=entry.get("label"),
+                        n=entry.get("n_paired"),
+                        splits=(
+                            int(split_half["n_partitions"])
+                            if isinstance(
+                                split_half.get("n_partitions"),
+                                (int, float),
+                            )
+                            else "-"
+                        ),
+                        disagree=_format_finite(
+                            split_half.get("share_half_sign_disagrees_full"),
+                            '.1%',
+                        ),
+                        sig=_format_finite(
+                            split_half.get("share_halves_significant"),
+                            '.1%',
+                        ),
+                        one=_format_finite(
+                            split_half.get(
+                                "share_splits_exactly_one_half_significant"
+                            ),
+                            '.1%',
+                        ),
+                        pi_low=_format_finite(interval_low, '+.4g'),
+                        pi_high=_format_finite(interval_high, '+.4g'),
+                        flip=_format_finite(
+                            prediction.get("p_next_seed_opposite_sign"),
+                            '.1%',
+                        ),
+                        verdict=entry.get("verdict"),
+                    )
+                )
+            for advisory in seed_stability.get("advisories") or []:
+                lines.append(f"- [warn] {advisory}")
+        lines.append("")
+        lines.append(f"> {seed_stability.get('note')}")
+        lines.append("")
+
+    bootstrap_adequacy = _as_dict(analysis.get("bootstrap_diagnostics"))
+    if bootstrap_adequacy:
+        lines.append("## 重分充分性（bootstrap 蒙特卡洛误差）")
+        lines.append("")
+        if not bootstrap_adequacy.get("available"):
+            lines.append(
+                f"- 不可用：{bootstrap_adequacy.get('reason') or '未知原因'}"
+            )
+        else:
+            counts = _as_dict(bootstrap_adequacy.get("verdict_counts"))
+            count_text = ", ".join(
+                f"`{key}`={value}" for key, value in sorted(counts.items())
+            )
+            lines.append(
+                "- 每个对比做 {reps} 次独立重分（各 B={b}），统计区间边界的"
+                "蒙特卡洛标准误；目标：相对区间宽度 ≤ {target}；裁决分布：{counts}".format(
+                    reps=bootstrap_adequacy.get("replications"),
+                    b=bootstrap_adequacy.get("n_bootstrap"),
+                    target=_format_finite(
+                        bootstrap_adequacy.get("target_rel_mc_se"), '.0%'
+                    ),
+                    counts=count_text,
+                )
+            )
+            lines.append("")
+            lines.append("| 对比 | 区间（跨复制均值） | MC SE（低/高） | 相对 MC 误差 | 建议 B | 裁决 |")
+            lines.append("| --- | --- | --- | --- | --- | --- |")
+            for entry in bootstrap_adequacy.get("entries") or []:
+                if not isinstance(entry, dict):
+                    continue
+                lines.append(
+                    "| {label} | [{low}, {high}] | {se_low} / {se_high} | {rel} | {rec_b} | {verdict} |".format(
+                        label=entry.get("label"),
+                        low=_format_finite(
+                            entry.get("bounds_low_mean"), '+.4g'
+                        ),
+                        high=_format_finite(
+                            entry.get("bounds_high_mean"), '+.4g'
+                        ),
+                        se_low=_format_finite(entry.get("mc_se_low"), '.2g'),
+                        se_high=_format_finite(entry.get("mc_se_high"), '.2g'),
+                        rel=_format_finite(entry.get("rel_mc_se"), '.1%'),
+                        rec_b=entry.get("recommended_b") or "-",
+                        verdict=entry.get("verdict"),
+                    )
+                )
+            for item in bootstrap_adequacy.get("excluded") or []:
+                if isinstance(item, dict):
+                    lines.append(
+                        f"- [excluded] {item.get('label')}（{item.get('reason')}）"
+                    )
+            for advisory in bootstrap_adequacy.get("advisories") or []:
+                lines.append(f"- [warn] {advisory}")
+        lines.append("")
+        lines.append(f"> {bootstrap_adequacy.get('note')}")
         lines.append("")
 
     calibration = _as_dict(analysis.get("effect_size_calibration"))
@@ -2505,10 +2639,10 @@ def write_comparison_report_markdown(
                             str(entry.get("design_effect_source")),
                         ),
                         power=_format_finite(
-                            nominal.get("power"), '.0%', 100.0
+                            nominal.get("power"), '.0%'
                         ),
                         type_s=_format_finite(
-                            nominal.get("type_s_error"), '.1%', 100.0
+                            nominal.get("type_s_error"), '.1%'
                         ),
                         exag=_format_finite(
                             nominal.get("exaggeration_factor"), '.2f'
@@ -2695,6 +2829,18 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "type_s_error_bonferroni",
     "type_m_exaggeration_bonferroni",
     "type_sm_verdict",
+    # 种子抽样稳定性列（只增不改）：平衡对半切分下的方向/显著性
+    # 一致性与下一个种子的预测区间。
+    "seed_stability_verdict",
+    "seed_stability_share_sign_disagree",
+    "seed_stability_share_one_significant",
+    "seed_stability_p_next_flip",
+    "seed_stability_pi95_low",
+    "seed_stability_pi95_high",
+    # 重分充分性列（只增不改）：bootstrap 区间边界的蒙特卡洛误差。
+    "bootstrap_adequacy_verdict",
+    "bootstrap_adequacy_rel_mc_se",
+    "bootstrap_adequacy_recommended_b",
 )
 
 _COMPARISON_CSV_AGGREGATE_COLUMNS = (
@@ -3039,6 +3185,81 @@ def _comparison_attach_multiverse(
     row["multiverse_verdict"] = entry.get("verdict")
 
 
+def _comparison_seed_stability_lookup(
+    analysis: Dict[str, object],
+) -> Dict[str, Dict[str, object]]:
+    """把种子稳定性诊断按「基线→变体」标签索引，供 CSV 列填充。"""
+    lookup: Dict[str, Dict[str, object]] = {}
+    report = _as_dict(analysis.get("seed_stability"))
+    for entry in report.get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get("label")
+        if isinstance(label, str) and label not in lookup:
+            lookup[label] = entry
+    return lookup
+
+
+def _comparison_attach_seed_stability(
+    row: Dict[str, object],
+    stability_by_label: Dict[str, Dict[str, object]],
+) -> None:
+    """把种子稳定性诊断字段写进对比行（缺记录时留空）。"""
+    label = "{}→{}".format(
+        row.get("baseline"), row.get("variant")
+    )
+    entry = stability_by_label.get(label)
+    if not entry:
+        return
+    split_half = _as_dict(entry.get("split_half"))
+    prediction = _as_dict(entry.get("prediction"))
+    interval = prediction.get("prediction_interval_95_next_seed")
+    row["seed_stability_verdict"] = entry.get("verdict")
+    row["seed_stability_share_sign_disagree"] = split_half.get(
+        "share_half_sign_disagrees_full"
+    )
+    row["seed_stability_share_one_significant"] = split_half.get(
+        "share_splits_exactly_one_half_significant"
+    )
+    row["seed_stability_p_next_flip"] = prediction.get(
+        "p_next_seed_opposite_sign"
+    )
+    if isinstance(interval, list) and len(interval) > 1:
+        row["seed_stability_pi95_low"] = interval[0]
+        row["seed_stability_pi95_high"] = interval[1]
+
+
+def _comparison_bootstrap_adequacy_lookup(
+    analysis: Dict[str, object],
+) -> Dict[str, Dict[str, object]]:
+    """把重分充分性诊断按「基线→变体」标签索引，供 CSV 列填充。"""
+    lookup: Dict[str, Dict[str, object]] = {}
+    report = _as_dict(analysis.get("bootstrap_diagnostics"))
+    for entry in report.get("entries") or []:
+        if not isinstance(entry, dict):
+            continue
+        label = entry.get("label")
+        if isinstance(label, str) and label not in lookup:
+            lookup[label] = entry
+    return lookup
+
+
+def _comparison_attach_bootstrap_adequacy(
+    row: Dict[str, object],
+    adequacy_by_label: Dict[str, Dict[str, object]],
+) -> None:
+    """把重分充分性诊断字段写进对比行（缺记录时留空）。"""
+    label = "{}→{}".format(
+        row.get("baseline"), row.get("variant")
+    )
+    entry = adequacy_by_label.get(label)
+    if not entry:
+        return
+    row["bootstrap_adequacy_verdict"] = entry.get("verdict")
+    row["bootstrap_adequacy_rel_mc_se"] = entry.get("rel_mc_se")
+    row["bootstrap_adequacy_recommended_b"] = entry.get("recommended_b")
+
+
 def _comparison_effect_calibration_lookup(
     analysis: Dict[str, object],
 ) -> Dict[str, Dict[str, object]]:
@@ -3145,6 +3366,8 @@ def write_comparison_csv_files(
     multiverse_by_label = _comparison_multiverse_lookup(analysis)
     calibration_by_label = _comparison_effect_calibration_lookup(analysis)
     type_sm_by_label = _comparison_type_sm_lookup(analysis)
+    stability_by_label = _comparison_seed_stability_lookup(analysis)
+    adequacy_by_label = _comparison_bootstrap_adequacy_lookup(analysis)
     contrast_rows: List[Dict[str, object]] = []
     for family, key in (
         ("single_factor", "contrasts"),
@@ -3162,6 +3385,10 @@ def write_comparison_csv_files(
                     row, calibration_by_label
                 )
                 _comparison_attach_type_sm(row, type_sm_by_label)
+                _comparison_attach_seed_stability(row, stability_by_label)
+                _comparison_attach_bootstrap_adequacy(
+                    row, adequacy_by_label
+                )
                 contrast_rows.append(row)
     factorial = _as_dict(analysis.get("factorial_effects"))
     effects = factorial.get("effects")
@@ -3175,6 +3402,10 @@ def write_comparison_csv_files(
                     row, calibration_by_label
                 )
                 _comparison_attach_type_sm(row, type_sm_by_label)
+                _comparison_attach_seed_stability(row, stability_by_label)
+                _comparison_attach_bootstrap_adequacy(
+                    row, adequacy_by_label
+                )
                 contrast_rows.append(row)
     aggregate_rows: List[Dict[str, object]] = []
     aggregates = analysis.get("aggregates")

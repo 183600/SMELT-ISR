@@ -21,6 +21,9 @@
 - ``type_errors``：Type S（符号）/ Type M（量级）错误分析——
   显著性过滤下「显著结论方向出错」的概率与「幅度被夸大」的
   预期倍数（Gelman & Carlin 2014），与功效/MDE 互补。
+- ``seed_stability``：种子抽样稳定性（平衡对半切分）与下一个
+  种子的 t 预测区间，以及 bootstrap 区间边界的蒙特卡洛充分性
+  诊断——量化「分析自身」对种子抽样与重分次数的可靠性。
 """
 
 from .blinding import apply_blind_analysis, unblind_and_record
@@ -57,6 +60,16 @@ from .plan_coverage import (
     analysis_plan_coverage,
     format_coverage_summary,
 )
+from .seed_stability import (
+    BOOTSTRAP_ADEQUACY_SCHEMA,
+    SEED_STABILITY_SCHEMA,
+    format_bootstrap_adequacy_summary,
+    format_seed_stability_summary,
+    run_bootstrap_adequacy_analysis,
+    run_seed_stability_analysis,
+    validate_bootstrap_adequacy_options,
+    validate_seed_stability_options,
+)
 from .type_errors import (
     TYPE_SM_SCHEMA,
     compute_type_sm_error,
@@ -66,32 +79,40 @@ from .type_errors import (
 
 __all__ = [
     "ANALYSIS_COVERAGE_SCHEMA",
+    "BOOTSTRAP_ADEQUACY_SCHEMA",
     "CURVE_PHENOTYPE_SCHEMA",
     "EFFECT_CALIBRATION_SCHEMA",
     "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
+    "SEED_STABILITY_SCHEMA",
     "SEQUENTIAL_SCHEMA",
     "TYPE_SM_SCHEMA",
     "analysis_plan_coverage",
     "apply_blind_analysis",
     "compute_sequential_boundaries",
     "compute_type_sm_error",
+    "format_bootstrap_adequacy_summary",
     "format_coverage_summary",
     "format_curve_phenotype_summary",
     "format_effect_calibration_summary",
     "format_meta_summary",
     "format_multiverse_summary",
     "format_negative_controls_summary",
+    "format_seed_stability_summary",
     "format_sequential_summary",
     "format_type_sm_summary",
+    "run_bootstrap_adequacy_analysis",
     "run_curve_phenotype_analysis",
     "run_effect_size_calibration",
     "run_meta_analysis",
     "run_multiverse_analysis",
     "run_negative_controls",
+    "run_seed_stability_analysis",
     "run_sequential_analysis",
     "run_type_sm_analysis",
     "unblind_and_record",
+    "validate_bootstrap_adequacy_options",
     "validate_curve_phenotype_options",
     "validate_multiverse_options",
+    "validate_seed_stability_options",
 ]

@@ -15,6 +15,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 | 复现论文（SMELT 附录 A） | [paper_reproduction.md](paper_reproduction.md) | [reproducibility/index.md](reproducibility/index.md) |
 | 改数据管线 / 查数据口径 | [config_defaults.md](config_defaults.md) | [design_notes.md](design_notes.md) |
 | 解读 --compare 统计报告 | [result_analysis_improvements.md](result_analysis_improvements.md) | [comparative_ablation_guide.md](comparative_ablation_guide.md) |
+| 核对「换一批种子/加大重分次数结论是否还成立」 | [result_analysis_seed_stability_20261211.md](result_analysis_seed_stability_20261211.md) | [result_analysis_research_method_enhancement.md](result_analysis_research_method_enhancement.md) |
 | 量化清洗对下游指标的因果效应 | [data_processing_methodology_improvements_v5.md](data_processing_methodology_improvements_v5.md) | [comparative_ablation_guide.md](comparative_ablation_guide.md) §2.5 |
 | 看代码结构 / 找实现位置 | [architecture/index.md](architecture/index.md) | [api/index.md](api/index.md) |
 | 修改质量门 / 工程流程 | [../Makefile](../Makefile)、[../pyproject.toml](../pyproject.toml) | 本文件「质量门与 CI 现状」 |
@@ -43,6 +44,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 ### 统计与结果分析
 - [result_analysis_improvements.md](result_analysis_improvements.md) — 显著性/等价性/多重比较/效应量的分析口径
 - [result_analysis_research_method_enhancement.md](result_analysis_research_method_enhancement.md) — 分析方法的扩展（帕累托、层级多重性等）
+- [result_analysis_seed_stability_20261211.md](result_analysis_seed_stability_20261211.md) — 种子抽样稳定性（平衡对半切分）与重分充分性（bootstrap MC 误差）诊断；**分析自身可靠性的量化层**（`--seed-stability` / `--bootstrap-diagnostics`）
 - [ANALYSIS_IMPROVEMENTS.md](ANALYSIS_IMPROVEMENTS.md) — exp/analysis/ 扩展包（元分析、盲分析、multiverse、Type S/M）
 - [scientific_method_improvements.md](scientific_method_improvements.md) / [research_methodology_enhancement_2026.md](research_methodology_enhancement_2026.md) / [research_methodology_improvements_plan.md](research_methodology_improvements_plan.md) — 科研方法改进的总体规划与台账
 

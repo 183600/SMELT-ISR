@@ -2317,3 +2317,80 @@ schema 没有可核对的运行上限字段，设计计划与启动门也无法�
 - 本分析不修复规范集合本身的偏差：如果分析者只把「对自己有利」
   的指标纳入 runs 的评估范围，多重宇宙只能如实呈现被评估过规范
   的分布，无法发现「没算过的口径」。
+
+## 53. 结果分析：种子抽样稳定性与重分充分性（本轮补充）
+
+**判定：此前的结果分析能力回答的都是「在这批种子、这套重分设置下，
+结论是什么」，但「分析自身有多可靠」从未被量化：① 脆弱性分析
+（leave-one-out / 删 k 个种子）只覆盖「删种子」，不覆盖「换一批
+同样大小的种子结论是否还成立」——「恰好抽到的种子」与「稳定结论」
+不可区分；② 全部 bootstrap/置换区间（估计量轴、评估窗口、路由
+干预、负对照）的重分次数 B 是约定俗成，报告里没有「区间边界已经
+稳定」的证据，重分噪声可能被误读成统计证据；③ 「再跑一个种子，
+配对差值可能落在哪、方向翻转概率多大」没有任何输出。**
+
+**已修正（2026-12-11）：**
+
+- 新增独立可导入模块 `exp/analysis/seed_stability.py`（ruff 与
+  mypy 都检查），由 `exp/mainflow/part_000.py` 接线，两个诊断都
+  配合 `--compare` 启用、只读复用逐种子配对差值（`paired_differences`），
+  不重算主判定、不改变 Holm/TOST/多重校正的任何结论：
+  - **种子抽样稳定性**（`--seed-stability`，schema
+    `smelt-isr/seed-stability/v1`）：把每个对比的配对差值做**全部
+    平衡对半切分**——n ≤ 16 时穷举（去重互补对，n=6 即 10 份切分、
+    20 个半研究），更大的 n 退化为确定性随机抽样并披露
+    `method=sampled`；统计「半研究方向与全样本相反」的份额、
+    「两个半研究互相反向」的切分份额、「恰有一个半研究显著」的
+    切分份额与最坏半均值偏移。裁决四态：`stable` /
+    `direction_unstable`（>5% 方向矛盾）/ `significance_unstable`
+    （显著对比中 >50% 切分恰一侧显著）/ `confounded`、
+    `not_evaluable`（配对差值 <4 个或全部相同）。
+  - **下一个种子的 t 预测区间**：X = mean + s·√(1+1/n)·T(n−1)，
+    预测区间严格宽于均值置信区间 √(n+1) 倍，并给出
+    `p_next_seed_opposite_sign` = 0.5·P(|T| ≥ |mean|/s_pred)；显著
+    对比翻转概率 >20% 时给出 `[seed-next-flip]` 提示。
+  - **重分充分性**（`--bootstrap-diagnostics`，schema
+    `smelt-isr/bootstrap-adequacy/v1`）：对每个对比做 R 次独立重分
+    （各 B 次重采样，子种子由对比标签 blake2b 派生），统计 95%
+    百分位区间边界的跨复制标准误；相对区间宽度超过目标（5%）时
+    判 `increase_b` 并按 1/√B 标度给出 `recommended_b`（上限 1e6）。
+- 分析计划覆盖审计从 19 维扩到 **21 维**：新增 `seed_stability`
+  （种子抽样稳定性）与 `resampling_adequacy`（重分充分性）两个
+  **minor** 级维度（未启用 → `missing/minor` + 补救动作；启用且
+  可用 → `applied/info` 并带出裁决分布；启用但不可用 →
+  `not_evaluable/minor`）。minor 级缺口不改变结论强度分级。
+- 展示与导出：终端新增 `[seed-stability]` 与 `[bootstrap-diagnostics]`
+  小节；Markdown 摘要新增「种子抽样稳定性（平衡对半切分）」「重分
+  充分性（bootstrap 蒙特卡洛误差）」两节；`--compare-csv` 对比表
+  新增 9 列 `seed_stability_verdict`、`seed_stability_share_sign_disagree`、
+  `seed_stability_share_one_significant`、`seed_stability_p_next_flip`、
+  `seed_stability_pi95_low/high`、`bootstrap_adequacy_verdict`、
+  `bootstrap_adequacy_rel_mc_se`、`bootstrap_adequacy_recommended_b`
+  （列名只增不改）。
+- 选项校验：`--seed-stability-min-seeds` ≥4（平衡切分要求每侧 ≥2）、
+  `--seed-stability-max-splits` ≥1；`--bootstrap-diagnostics-b` 为
+  0（显式关闭）或 ≥100、`--bootstrap-diagnostics-replicates` 在
+  [2, 64]；两个主旗标缺 `--compare` 时被 `parser.error` 拒绝，子
+  选项缺主旗标时同样被拒绝（不让阈值静默失效）。
+- 新增回归测试 `tests/_core_SeedStabilityTests.py`（40 项，已注册
+  进 `tests/test_core.py`）：穷举计数（n=4/5/6 的切分数与去重）、
+  抽样模式、稳定/方向不稳/显著性不稳/混杂/不可评估的判定树、
+  预测区间的 √(n+1) 关系与翻转概率界、bootstrap 充分性对
+  「B=100 不足 → 建议 B」与「B=20000 足够」的检出、确定性、覆盖
+  维度三态与结论强度不变、Markdown/CSV 集成、CLI 参数校验与
+  `--help` 暴露。
+
+**仍有限制：**
+
+- 两个诊断都是**描述性证据**：不进入任何 p 值家族；对半切分只在
+  「这批种子内部」重排，估计的是给定种子总体的抽样敏感性，不是
+  新实验的重复概率；半研究 t 检验用未校正的 α=0.05，不可与主判定
+  的 Holm 校正混读。
+- 种子间若存在共享随机性（如共享初始化流），切分会**低估**不稳
+  定性；`stable` 应保守解读。
+- bootstrap 充分性只量化重分噪声；percentile 区间对偏态分布还有
+  与 B 无关的系统偏差（BCa 未实现），诊断不修复它。
+- `direction_unstable` / `significance_unstable` 的正确反应是**扩
+  种子**（与覆盖审计 `power` 维度的 `add_seeds` 建议一致），不是
+  换种子子集重挑；`recommended_b` 应写进下一轮预注册的分析计划
+  （重分次数属于分析口径，应在训练前声明）。
