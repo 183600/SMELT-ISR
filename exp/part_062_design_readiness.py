@@ -1309,7 +1309,7 @@ def _format_power_recommendations(
     if power_adequate is True:
         recommendations.append(
             "种子数已满足先验功效要求：可在预注册中声明 plan_equivalence=true"
-            "进一步检查等价性功效"
+            "，进一步检查等价性功效"
         )
     if power_status == "not_declared" and n_seeds < 3:
         recommendations.append(
