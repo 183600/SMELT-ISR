@@ -56,12 +56,12 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 - [Introduction](#-introduction)
 - [Key features](#-key-features)
 - [Paper reproduction (arXiv:2609.01343v1)](#-paper-reproduction-arxiv260901343v1)
-- [Mechanism controls and the confirmatory workflow](#-mechanism-controls-and-the-confirmatory-workflow)
+- [Mechanism controls and the confirmatory workflow](#mechanism-controls-and-the-confirmatory-workflow)
 - [Requirements](#-requirements)
 - [Usage](#-usage)
 - [Experimental design and research questions](#-experimental-design-and-research-questions)
-- [Controlled-comparison conventions and reproducibility](#-controlled-comparison-conventions-and-reproducibility)
-- [Multi-seed and ablation suite examples](#-multi-seed-and-ablation-suite-examples)
+- [Controlled-comparison conventions and reproducibility](#controlled-comparison-conventions-and-reproducibility)
+- [Multi-seed and ablation suite examples](#multi-seed-and-ablation-suite-examples)
 - [Output layout](#-output-layout)
 - [Notes and disclaimer](#-notes-and-disclaimer)
 - [Documentation and Examples](#-documentation-and-examples)
@@ -792,7 +792,9 @@ runs/<exp_name>/
 
 The `docs/` directory contains two kinds of documents: **methodology
 guides** (how the current implementation is meant to be used) and
-dated audit/improvement records (process evidence, append-only).
+dated audit/improvement records (process evidence, append-only). A full
+index of every document is maintained in
+[docs/INDEX.md](docs/INDEX.md).
 
 Methodology guides:
 
@@ -805,13 +807,17 @@ Methodology guides:
 - [Paper reproduction protocol](docs/paper_reproduction.md) — grid cell presets,
   derivation rules and reproduction boundaries for arXiv:2609.01343v1.
 - [Architecture](docs/architecture/index.md) / [API reference](docs/api/index.md) /
-  [Reproducibility](docs/reproducibility/index.md) / [Experiment design]
-  (docs/experiment-design/index.md) — module tours, function signatures and
-  the three reproduction tiers.
+  [Reproducibility](docs/reproducibility/index.md) /
+  [Experiment design](docs/experiment-design/index.md) — module tours,
+  function signatures and the three reproduction tiers.
 - [Environment determinism guide](docs/environment_determinism.md) — environment
   fingerprints, reproducible builds and FAQ.
 - [Config defaults reference](docs/config_defaults.md) — common `Config` field
   defaults and the change policy.
+- [Experiment decision tree](docs/experiment_decision_tree.md) — pick the entry
+  point and checks for your research question.
+- [JSON schema reference](docs/json_schemas.md) — structure of the machine-readable
+  artifacts (preregistration, data manifest, …).
 
 Dated audit/improvement records (kept as process evidence):
 

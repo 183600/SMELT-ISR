@@ -20,6 +20,7 @@ import math
 from typing import Any
 
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._format import format_finite as _format_number
 from exp.part_050_meta import meta_analyze_contrasts
 from exp.part_054_negative_controls import run_label_permutation_control
 
@@ -31,13 +32,6 @@ _ALPHA = 0.05
 _MIN_LOOKS = 2
 _MAX_BOUNDARY_SCALE = 20.0
 _BOUNDARY_SCALE_STEPS = 200
-
-
-def _format_number(value: object, spec: str = ".4g", scale: float = 1.0) -> str:
-    number = as_finite_float(value)
-    if number is None:
-        return "NA"
-    return format(number * scale, spec)
 
 
 def _normal_sf(z: float) -> float:

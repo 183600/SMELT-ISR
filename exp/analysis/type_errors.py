@@ -39,6 +39,7 @@ import math
 from typing import Any, cast
 
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._format import format_finite as _format_number
 
 TYPE_SM_SCHEMA = "smelt-isr/type-sm-error/v1"
 
@@ -504,14 +505,4 @@ def format_type_sm_summary(report: Mapping[str, Any]) -> list[str]:
 
 
 def _format_alpha(value: object) -> str:
-    alpha = as_finite_float(value)
-    if alpha is None:
-        return "NA"
-    return format(alpha, "g")
-
-
-def _format_number(value: object, spec: str = ".4g") -> str:
-    number = as_finite_float(value)
-    if number is None:
-        return "NA"
-    return format(number, spec)
+    return _format_number(value, "g")

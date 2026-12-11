@@ -198,6 +198,96 @@ def _holm_bonferroni(p_values: List[Optional[float]]) -> List[Optional[float]]:
     ...
 ```
 
+## 结果分析扩展包 (`exp.analysis`)
+
+`exp/analysis/` 是 exec 组合命名空间之外的**独立可导入**包，受 ruff/mypy
+静态检查；`--compare` 的可选分析扩展与新的分析能力都放在这里。
+全部公共入口从包顶层导出（`from exp.analysis import run_meta_analysis`）。
+
+只读扩展（复用 `--compare` 已算出的证据，不重算主判定）：
+
+```python
+def run_meta_analysis(contrasts) -> Dict[str, object]:
+    """跨对比随机效应元分析（DerSimonian-Laird，τ²/I²/预测区间）。"""
+    ...
+
+def run_sequential_analysis(
+    contrasts, *, n_looks=None, alpha=0.05, shape="obrien_fleming"
+) -> Dict[str, object]:
+    """重复查看结果后的 α 花费校正（union bound 群体序贯边界）。"""
+    ...
+
+def run_negative_controls(
+    rows, contrasts, *, metric, n_permutations=1000, seed=20261129
+) -> Dict[str, object]:
+    """标签置换零分布 + 参数/置换检验一致性核对。"""
+    ...
+
+def run_multiverse_analysis(
+    contrasts, *, metric, higher_is_better, trim=0.2, n_bootstrap=2000
+) -> Dict[str, object]:
+    """多重宇宙分析（specification curve），量化残余分析者自由度。"""
+    ...
+
+def run_curve_phenotype_analysis(
+    rows, *, metric="val_loss", grid_points=64, cut_fraction=0.5, band_fraction=0.1
+) -> Dict[str, object]:
+    """收敛表型聚类（DTW + 平均连接层次聚类，逐曲线 z 归一化）。"""
+    ...
+
+def run_effect_size_calibration(
+    contrasts, *, historical_reports=(), metric=None
+) -> Dict[str, object]:
+    """Cohen 通用阈值与本领域效应分布的并排校准。"""
+    ...
+
+def run_type_sm_analysis(
+    contrasts, *, metric, alpha=0.05, relative_effect=None,
+    hypothesis_alignment=None
+) -> Dict[str, object]:
+    """Type S（符号）/ Type M（量级）错误分析（Gelman & Carlin 2014）。"""
+    ...
+```
+
+配套入口与渲染：
+
+```python
+def analysis_plan_coverage(
+    analysis, *, preregistration_coverage=None, enabled_extensions=None
+) -> Dict[str, object]:
+    """审计本轮分析实际生效的方法学保障，给出结论强度分级。"""
+    ...
+
+def apply_blind_analysis(rows, mapping_path) -> List[Dict[str, object]]:
+    """按盲分析映射匿名化对比行（映射外的运行直接拒绝）。"""
+    ...
+
+def unblind_and_record(mapping_path, *, analyst=None, conclusion=None) -> Dict[str, object]:
+    """解盲并追加解盲记录（只追加，不改写作配关系）。"""
+    ...
+
+def compute_sequential_boundaries(
+    n_looks, *, alpha=0.05, shape="obrien_fleming"
+) -> List[Dict[str, object]]:
+    """n_looks 次查看的群体序贯边界（供外部复用）。"""
+    ...
+
+def compute_type_sm_error(design_effect, se, *, alpha=0.05) -> Dict[str, object]:
+    """单个设计状态的 Type S/M 闭式计算（供外部复用）。"""
+    ...
+
+# 每个扩展都有对应的终端渲染函数，返回可打印的多行文本：
+# format_coverage_summary / format_meta_summary / format_sequential_summary /
+# format_negative_controls_summary / format_multiverse_summary /
+# format_curve_phenotype_summary / format_effect_calibration_summary /
+# format_type_sm_summary
+
+# 选项校验：validate_multiverse_options / validate_curve_phenotype_options
+# Schema 常量：ANALYSIS_COVERAGE_SCHEMA / MULTIVERSE_SCHEMA /
+# SEQUENTIAL_SCHEMA / NEGATIVE_CONTROLS_SCHEMA / CURVE_PHENOTYPE_SCHEMA /
+# EFFECT_CALIBRATION_SCHEMA / TYPE_SM_SCHEMA
+```
+
 ## 实验运行入口
 
 ```bash

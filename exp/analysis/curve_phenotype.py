@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._format import format_finite as _format
 from exp.part_020_curve_metrics import _val_step_curve_points
 
 CURVE_PHENOTYPE_SCHEMA = "smelt-isr/curve-phenotype/v1"
@@ -262,7 +263,7 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
     }
 
 
-# Minimum number of curves required for phenotype analysis
+# 参与聚类的曲线至少要有两条：单条曲线没有「表型间差异」可言。
 MIN_CURVES: int = 2
 
 # 最少要有多少个收敛表型桶才值得报告「种子散落」提示
@@ -475,10 +476,3 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
     lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
     lines.append(f"  说明：{report.get('note')}")
     return lines
-
-
-def _format(value: object, spec: str = ".4g", scale: float = 1.0) -> str:
-    number = as_finite_float(value)
-    if number is None:
-        return "NA"
-    return format(number * scale, spec)

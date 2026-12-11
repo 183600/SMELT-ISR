@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._format import format_finite as _format
 
 EFFECT_CALIBRATION_SCHEMA = "smelt-isr/effect-size-calibration/v1"
 
@@ -272,10 +273,11 @@ def run_effect_size_calibration(
     return payload
 
 
-# Cohen effect size labels (non‑parametric)
-_COHEN_NEGLIGIBLE = 0.2
-_COHEN_SMALL = 0.5
-_COHEN_MEDIUM = 0.8
+# Cohen 通用标签的 |g| 分界（与上方 COHEN_THRESHOLDS 同源）：低于
+# small 阈值即 "negligible"，随后逐级抬升；只作并排对照，不参与判定。
+_COHEN_NEGLIGIBLE = COHEN_THRESHOLDS[0][1]
+_COHEN_SMALL = COHEN_THRESHOLDS[1][1]
+_COHEN_MEDIUM = COHEN_THRESHOLDS[2][1]
 
 
 def _cohen_label(abs_g: float) -> str:
@@ -334,14 +336,3 @@ def format_effect_calibration_summary(report: Mapping[str, Any]) -> list[str]:
     )
     lines.append(f"  说明：{report.get('note')}")
     return lines
-
-
-def _format(
-    value: object,
-    spec: str = ".4g",
-    scale: float = 1.0,
-) -> str:
-    number = as_finite_float(value)
-    if number is None:
-        return "NA"
-    return format(number * scale, spec)

@@ -38,6 +38,7 @@ import statistics
 from typing import Any
 
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._format import format_finite as _format_number
 
 MULTIVERSE_SCHEMA = "smelt-isr/multiverse-analysis/v1"
 
@@ -82,13 +83,6 @@ def validate_multiverse_options(
             "区间在重分次数过少时不可判读），或显式设为 0 关闭"
         )
     return None
-
-
-def _format_number(value: object, spec: str = ".4g") -> str:
-    number = as_finite_float(value)
-    if number is None:
-        return "NA"
-    return format(number, spec)
 
 
 def _trimmed_mean(values: Sequence[float], trim: float) -> float | None:
