@@ -636,7 +636,10 @@ class SparseMoE(nn.Module):
             )
 
         dest_long = dest.to(torch.int64)
-        padded.index_copy_(0, dest_long, tokens_sorted)
+        # index_put out-of-place keeps tokens_sorted in the autograd graph so
+        # expert-output gradients flow back to input x (index_copy_ would
+        # sever the graph on the leaf padded buffer).
+        padded = padded.index_put((dest_long,), tokens_sorted)
 
         # Zero out scratch rows for overflow to avoid double gradient.
         # Scratch row (index cap within each expert's stride) receives
@@ -652,9 +655,17 @@ class SparseMoE(nn.Module):
         # _GatherPaddedExpertOutputs gathers zeros and contributes no
         # gradient for overflow positions; fallback provides correct grads.
         if has_overflow:
-            for expert_index in range(n_experts):
-                scratch_idx = expert_index * stride + cap
-                padded[scratch_idx].zero_()
+            scratch_indices = (
+                torch.arange(n_experts, device=device) * stride + cap
+            )
+            padded = padded.index_put(
+                (scratch_indices,),
+                torch.zeros(
+                    n_experts, dim,
+                    device=padded.device,
+                    dtype=padded.dtype,
+                ),
+            )
 
         if not has_overflow:
             # Regular path: tokens_sorted no longer referenced by anyone
@@ -687,12 +698,12 @@ class SparseMoE(nn.Module):
                         segment_start + cap,
                         segment_start + count,
                     )
-                    final.index_copy_(
-                        0,
-                        sort_perm[rows].to(torch.int64),
-                        experts[expert_index].forward(
-                            tokens_sorted[rows]
-                        ),
+                    expert_out = experts[expert_index].forward(
+                        tokens_sorted[rows]
+                    )
+                    final = final.index_put(
+                        (sort_perm[rows].to(torch.int64),),
+                        expert_out,
                     )
                 segment_start += count
 
