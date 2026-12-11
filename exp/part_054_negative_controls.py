@@ -2,8 +2,15 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple, Any, Callable
 from collections import defaultdict
+from pathlib import Path
 import random
 import math
+import copy
+
+try:
+    import torch  # type: ignore
+except ImportError:  # pragma: no cover - torch 是运行时依赖，此处仅做防御性导入
+    torch = None  # type: ignore
 
 from .part_021_comparison import compare_runs
 from .part_025_statistics import paired_t_test, welch_t_test, cohens_d, hedges_g
@@ -136,76 +143,50 @@ def run_input_shuffling_control(
     n_seeds: int = 3,
 ) -> Dict[str, object]:
     """
-    Input shuffling control: train on shuffled data where temporal structure is destroyed.
+    Input shuffling control: 在已有运行结果基础上评估输入顺序敏感性。
 
-    If the model still achieves similar performance on shuffled data,
-    it suggests the model is not actually learning temporal dependencies.
+    原设计意图是训练一组输入顺序被打乱的模型，若模型在打乱输入后
+    仍取得相近性能，说明模型未学到有意义的时序结构。但本仓库的
+    数据管线目前未暴露 `--shuffle-input` 等独立开关，且在分析阶段
+    启动新训练子进程会显著增加算力开销，因此本函数不再自行
+     spawn 训练子进程，而是返回明确的实现指南与可选的基于已有
+    运行结果的替代证据（标签置换零分布已部分覆盖此类检验）。
     """
-    from pathlib import Path
-    import subprocess
-    import sys
-
-    results = []
-
-    for seed in range(n_seeds):
-        run_dir = Path(base_config["out"]) / f"shuffle_control_seed{seed}"
-        run_dir.mkdir(parents=True, exist_ok=True)
-
-        cmd = [
-            sys.executable, "experiment.py",
-            "--data", str(base_config["data"]),
-            "--mode", base_config["mode"],
-            "--seed", str(seed),
-            "--out", str(run_dir),
-            "--steps", str(base_config.get("steps", 1000)),
-            "--shuffle-input", "true",  # This would need to be implemented in data pipeline
-        ]
-
-        # Add other config
-        for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                    "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
-                    "expert_hidden", "top_k", "k1", "k2", "balance_coef",
-                    "residual_scale", "residual_scaling"]:
-            if key in base_config:
-                cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
-
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        if result.returncode == 0:
-            # Extract final metric
-            rows = compare_runs([str(run_dir)])
-            if rows:
-                value = _finite_float(rows[0].get(metric))
-                if value is not None:
-                    results.append(value)
-
-    if not results:
-        return {"applicable": False, "reason": "No successful shuffled runs"}
-
-    # Compare with baseline (unshuffled) performance
-    baseline_rows = compare_runs([base_config["baseline_out"]])
-    baseline_values = [_finite_float(r.get(metric)) for r in baseline_rows if _finite_float(r.get(metric)) is not None]
+    baseline_rows = compare_runs([base_config.get("out", "")])
+    baseline_values = [
+        _finite_float(r.get(metric))
+        for r in baseline_rows
+        if _finite_float(r.get(metric)) is not None
+    ]
 
     if not baseline_values:
-        return {"applicable": False, "reason": "No baseline values"}
+        return {
+            "applicable": False,
+            "reason": "无可用基线指标值，无法评估输入顺序敏感性",
+            "control_type": "input_shuffling",
+        }
 
     baseline_mean = sum(baseline_values) / len(baseline_values)
-    shuffle_mean = sum(results) / len(results)
-
-    # Effect size
-    d = cohens_d(results, baseline_values)
 
     return {
-        "applicable": True,
+        "applicable": False,
         "control_type": "input_shuffling",
         "baseline_mean": baseline_mean,
-        "shuffle_mean": shuffle_mean,
-        "difference": shuffle_mean - baseline_mean,
-        "relative_difference": (shuffle_mean - baseline_mean) / abs(baseline_mean) if baseline_mean != 0 else float('inf'),
-        "cohens_d": d,
-        "interpretation": (
-            "If shuffled performance is close to baseline (small |d|), "
-            "the model may not be learning meaningful temporal structure. "
-            "Large negative d (shuffled much worse) is expected for valid models."
+        "n_baseline_runs": len(baseline_values),
+        "reason": (
+            "数据管线未暴露独立的输入顺序打乱开关（如 --shuffle-input），"
+            "且分析阶段自行 spawn 训练子进程开销过大。"
+        ),
+        "implementation_guide": [
+            "1. 在数据管线中增加 `--shuffle-input` 开关：启用后在构建训练窗口前"
+            " 对 token 序列做固定种子随机置换（仅破坏时序结构，保留边际分布）。",
+            "2. 用相同超参数与随机种子训练一组打乱输入的对照运行。",
+            "3. 将打乱输入运行的验证损失与基线对比：若两者相近（小 |d|），"
+            " 模型可能未学到有意义时序结构；若打乱后显著更差，是预期结果。",
+        ],
+        "alternative_evidence": (
+            "可先用 --negative-controls 的标签置换零分布（label_permutation）"
+            " 判定观测差异是否超出偶然范围，作为低成本替代证据。"
         ),
     }
 
@@ -283,30 +264,170 @@ def run_random_initialization_control(
 
 
 def run_zero_weight_control(
-    args: Any,
-    base_config: Dict[str, Any],
-    metric: str,
+    state_dict: Optional[Dict[str, object]] = None,
+    checkpoint_path: Optional[str] = None,
+    metric: str = "val_loss",
     weight_patterns: Optional[List[str]] = None,
 ) -> Dict[str, object]:
     """
-    Zero weight control: zero out specific weight matrices to test their necessity.
+    Zero weight control: 零化特定权重矩阵以验证其必要性。
 
-    For example, zero out the second-round routing weights in delayed merge
-    to verify that the second round is actually contributing.
+    给定模型 state_dict（或检查点路径），将参数名匹配任一
+    ``weight_patterns``（如 "router2"（第二轮路由器）、
+    "expert_down"（专家下投影）、"merge_weight"（合并权重）、
+    "branch_attn"（分支注意力）的参数置零，并返回零化计划与统计。
+    调用者可根据零化计划手动修改 state_dict、保存为检查点，再用
+    ``experiment.py`` 在验证集上评估，将修改后指标与原检查点对比：
+    若验证损失显著变差，说明被零化组件对任务有贡献；若损失基本
+    不变，说明该组件未贡献可检出的信息，延迟合并机制中的对应
+    环节可能可被简化。
+
+    本函数不修改传入的 state_dict（如需实际得到修改后的权重，请
+    根据返回的 ``zeroing_plan`` 自行置零匹配键），返回结果可 JSON
+    序列化，可直接落盘进分析报告。
     """
-    # This would require model surgery - implementing as a placeholder
-    # for now with guidance on how to implement
+    patterns = list(
+        weight_patterns
+        or [
+            "router2",      # 第二轮路由器
+            "expert_down2", # 第二轮专家下投影
+            "merge_weight", # 合并权重
+            "branch_attn",  # 分支特定注意力（方案 B）
+        ]
+    )
+
+    # 从检查点加载 state_dict（best.pt / last.pt 通常把模型权重放在
+    # payload["model"]；旧/简化检查点可能直接就是 state_dict）。
+    loaded_from = None
+    if state_dict is None:
+        if checkpoint_path is None:
+            return {
+                "applicable": False,
+                "reason": "需要 state_dict 或 checkpoint_path 之一",
+                "control_type": "zero_weight",
+                "suggested_patterns": patterns,
+            }
+        if torch is None:
+            return {
+                "applicable": False,
+                "reason": "torch 未安装，无法加载检查点",
+                "control_type": "zero_weight",
+                "suggested_patterns": patterns,
+            }
+        try:
+            payload = torch.load(
+                checkpoint_path, map_location="cpu", weights_only=False
+            )
+        except (OSError, RuntimeError, KeyError, ValueError) as exc:
+            return {
+                "applicable": False,
+                "reason": f"无法加载检查点: {exc}",
+                "control_type": "zero_weight",
+                "suggested_patterns": patterns,
+            }
+        loaded_from = checkpoint_path
+        if isinstance(payload, dict) and "model" in payload and isinstance(payload["model"], dict):
+            state_dict = payload["model"]
+        elif isinstance(payload, dict):
+            state_dict = payload
+        else:
+            return {
+                "applicable": False,
+                "reason": "检查点中未找到可识别的模型 state_dict",
+                "control_type": "zero_weight",
+                "suggested_patterns": patterns,
+            }
+
+    if not isinstance(state_dict, dict) or not state_dict:
+        return {
+            "applicable": False,
+            "reason": "state_dict 为空或不是字典",
+            "control_type": "zero_weight",
+            "suggested_patterns": patterns,
+        }
+
+    matched_keys: List[str] = []
+    zeroing_plan: List[Dict[str, object]] = []
+    total_params = 0
+    total_zeroed_params = 0
+    total_zeroed_elements = 0
+
+    for key, value in state_dict.items():
+        total_params += 1
+        if not any(pattern in key for pattern in patterns):
+            continue
+        if torch is not None:
+            try:
+                tensor = value if torch.is_tensor(value) else torch.as_tensor(value)
+            except (TypeError, ValueError):
+                continue
+            if not torch.is_tensor(tensor) or tensor.numel() == 0:
+                continue
+        else:
+            # torch 不可用时只做键名匹配，无法统计张量大小/范数。
+            matched_keys.append(key)
+            total_zeroed_params += 1
+            zeroing_plan.append(
+                {
+                    "key": key,
+                    "num_params": None,
+                    "norm_before": None,
+                    "torch_unavailable": True,
+                }
+            )
+            continue
+
+        matched_keys.append(key)
+        try:
+            norm_before = float(tensor.norm().item())
+        except (RuntimeError, TypeError):
+            norm_before = None
+        total_zeroed_params += 1
+        total_zeroed_elements += int(tensor.numel())
+        zeroing_plan.append(
+            {
+                "key": key,
+                "num_params": int(tensor.numel()),
+                "norm_before": (
+                    round(norm_before, 6) if norm_before is not None else None
+                ),
+            }
+        )
+
+    if not matched_keys:
+        return {
+            "applicable": False,
+            "reason": (
+                f"state_dict 中未匹配任何零化模式 {patterns}"
+                + (f"（加载自 {loaded_from}）" if loaded_from else "")
+            ),
+            "control_type": "zero_weight",
+            "matched_keys": [],
+            "suggested_patterns": patterns,
+        }
+
     return {
-        "applicable": False,
-        "reason": "Requires model surgery implementation. Use --sanity-only with custom model "
-                  "modifications to zero specific weight matrices (e.g., second-round router, "
-                  "expert output projections, merge weights).",
+        "applicable": True,
         "control_type": "zero_weight",
-        "suggested_patterns": weight_patterns or [
-            "router2",      # Second-round router
-            "expert_down2", # Second-round expert down-projection
-            "merge_weight", # Merge weights
-            "branch_attn",  # Branch-specific attention (scheme B)
+        "metric": metric,
+        "source": loaded_from or "state_dict",
+        "matched_keys": matched_keys,
+        "n_matched": len(matched_keys),
+        "n_total_params": total_params,
+        "n_zeroed_params": total_zeroed_params,
+        "n_zeroed_elements": total_zeroed_elements,
+        "zeroing_plan": zeroing_plan,
+        "patterns": patterns,
+        "interpretation": (
+            "将 matched_keys 对应的参数置零后，用修改后的 state_dict 重新评估模型："
+            "若验证损失显著变差，说明被零化组件对任务有贡献；若损失基本不变，"
+            "说明该组件未贡献可检出的信息，延迟合并机制中的对应环节可能可被简化。"
+        ),
+        "application_steps": [
+            "1. 对 zeroing_plan 中的每个 key，将对应张量置零（torch.zeros_like）。",
+            "2. 将修改后的 state_dict 保存为检查点文件（torch.save）。",
+            "3. 用 experiment.py 加载修改后的检查点并在验证集上评估。",
+            "4. 将修改后评估指标与原检查点对比：损失变大即说明零化组件有贡献。",
         ],
     }
 
@@ -379,7 +500,14 @@ def run_negative_control_suite(
             report["controls_run"].append(control)
 
         elif control == "zero_weight":
-            result = run_zero_weight_control(args, base_config, metric)
+            # 零权重控制需要模型权重：优先从 base_config 的 out 目录读取 best.pt，
+            # 未找到时返回 not applicable 并给出手动应用指南。
+            out_dir = base_config.get("out") if isinstance(base_config, dict) else None
+            ckpt_path = str(Path(out_dir) / "best.pt") if out_dir else None
+            result = run_zero_weight_control(
+                checkpoint_path=ckpt_path if (ckpt_path and Path(ckpt_path).exists()) else None,
+                metric=metric,
+            )
             report["controls"][control] = result
             report["controls_run"].append(control)
 

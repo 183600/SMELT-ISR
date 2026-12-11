@@ -22,7 +22,10 @@ from typing import Any
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
 from exp.analysis._format import format_finite as _format_number
 from exp.part_050_meta import meta_analyze_contrasts
-from exp.part_054_negative_controls import run_label_permutation_control
+from exp.part_054_negative_controls import (
+    run_label_permutation_control,
+    run_zero_weight_control,
+)
 
 META_ANALYSIS_SCHEMA = "smelt-isr/meta-analysis-extension/v1"
 SEQUENTIAL_SCHEMA = "smelt-isr/sequential-analysis/v1"
@@ -348,6 +351,18 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
             f"置换检验 p={_format_number(entry.get('p_value_randomization'), '.4g')}"
         )
     lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
+    zwc = report.get("zero_weight_control")
+    if isinstance(zwc, Mapping) and zwc.get("applicable"):
+        lines.append(
+            "  零权重负对照：匹配 "
+            f"{zwc.get('n_zeroed_params', 0)} 个参数键（"
+            f"{zwc.get('n_zeroed_elements', 0)} 个元素，模式 "
+            f"{zwc.get('patterns', [])}），源自 {zwc.get('source', '未知')}"
+        )
+    elif isinstance(zwc, Mapping):
+        lines.append(
+            f"  零权重负对照不可用：{zwc.get('reason', '未知原因')}"
+        )
     return lines
 
 
@@ -449,4 +464,54 @@ def run_negative_controls(
             f"（p={payload['global_p_value']:.3f}）：观测差异可能"
             "来自偶然，不能只凭 t 检验的 p 值宣称有效应"
         )
+
+    # 零权重负对照：从首个运行目录的 best.pt 加载模型权重，输出零化
+    # 计划（哪些权重若置零会对验证损失产生影响），用于验证延迟合并
+    # 机制中各组件的必要性。只读，不修改任何已有文件。
+    zero_weight_result = None
+    first_path = None
+    for row in run_rows:
+        if isinstance(row, Mapping) and row.get("path"):
+            first_path = str(row["path"])
+            break
+    if first_path:
+        from pathlib import Path as _Path
+        best_ckpt = _Path(first_path) / "best.pt"
+        if best_ckpt.exists():
+            zero_weight_result = run_zero_weight_control(
+                checkpoint_path=str(best_ckpt),
+                metric=metric,
+            )
+        else:
+            zero_weight_result = {
+                "applicable": False,
+                "control_type": "zero_weight",
+                "reason": (
+                    f"首个运行目录 {first_path} 下未找到 best.pt；"
+                    "零权重负对照需要模型权重才能给出零化计划。"
+                ),
+                "source": None,
+                "matched_keys": [],
+                "n_zeroed_params": 0,
+                "n_zeroed_elements": 0,
+                "patterns": [],
+            }
+    if zero_weight_result is not None:
+        payload["zero_weight_control"] = zero_weight_result
+        if zero_weight_result.get("applicable"):
+            advisories.append(
+                "零权重负对照：检测到 "
+                f"{zero_weight_result.get('n_zeroed_params', 0)} 个可零化参数"
+                f"（共 {zero_weight_result.get('n_zeroed_elements', 0)} 个元素，"
+                f"匹配模式 {zero_weight_result.get('patterns', [])}）。"
+                "按 application_steps 置零后重新评估：若验证损失显著变差，"
+                "说明被零化组件（如第二轮路由/专家下投影/合并权重）对任务"
+                "有贡献；若损失基本不变，该组件未贡献可检出信息，对应"
+                "延迟合并环节可能可被简化。"
+            )
+        else:
+            advisories.append(
+                f"零权重负对照不可用：{zero_weight_result.get('reason', '未知原因')}"
+            )
+
     return payload
