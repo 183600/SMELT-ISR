@@ -112,9 +112,11 @@ def run_label_permutation_control(
         "observed_max_diff": observed_max,
         "null_distribution": {
             "mean": sum(null_distribution) / len(null_distribution) if null_distribution else 0,
-            "std": math.sqrt(
-                sum((x - sum(null_distribution) / len(null_distribution)) ** 2
-                    for x in null_distribution) / len(null_distribution)
+            "std": (
+                math.sqrt(
+                    sum((x - sum(null_distribution) / len(null_distribution)) ** 2
+                        for x in null_distribution) / max(len(null_distribution) - 1, 1)
+                ) if len(null_distribution) > 1 else 0.0
             ) if null_distribution else 0,
             "p95": sorted(null_distribution)[int(0.95 * len(null_distribution))] if null_distribution else 0,
         },

@@ -3148,7 +3148,7 @@ def _cross_metric_effect_profile(
         )
         test = _contrast_test(list(raw_a), list(raw_b))
         p_value = _finite_float(test.get("p_value"))
-        hedges = _compute_cohens_d(values_a, values_b)
+        hedges = _compute_cohens_d(values_a, values_b, apply_correction=True)
         improvement_hedges = (
             hedges if not higher_is_better else (
                 None if hedges is None else -hedges
@@ -3771,9 +3771,12 @@ def _benjamini_hochberg_fdr(p_values: List[float], alpha: float = 0.05) -> Tuple
     return list(adjusted), list(rejected)
 
 
-def _compute_cohens_d(group1, group2):
-    """Cohen's d 效应量，并做 Hedges' g 小样本偏倚校正。
+def _compute_cohens_d(group1, group2, apply_correction=False):
+    """Cohen's d 效应量，可选 Hedges' g 小样本偏倚校正。
 
+    ``apply_correction=False`` 返回原始 Cohen's d = (M1-M2)/pooled_SD；
+    ``apply_correction=True`` 在 Cohen's d 基础上乘以校正因子
+    J = 1 − 3/(4·df − 1)（df = n1+n2−2），即 Hedges' g。
     共享命名空间里的唯一实现：``cohens_d`` / ``hedges_g`` 以及
     需要效应量的报告层都从这里取值，避免各 part 各写一份后
     逐渐漂移。样本量不足时返回 0.0；合并标准差退化时区分均值
@@ -3794,9 +3797,11 @@ def _compute_cohens_d(group1, group2):
         # 返回带方向的大有限值而非 inf，避免下游代码溢出。
         return float(np.sign(mean_diff) * 1e6)
     d = mean_diff / pooled_std
-    # Hedges' g correction for small sample bias
-    correction = 1 - 3 / (4 * (n1 + n2) - 9)
-    return d * correction
+    if apply_correction:
+        # Hedges' g correction for small sample bias
+        correction = 1 - 3 / (4 * (n1 + n2) - 9)
+        return d * correction
+    return d
 
 
 def _t_test_summary(
@@ -3831,13 +3836,13 @@ def welch_t_test(
 
 
 def cohens_d(group1: List[float], group2: List[float]) -> float:
-    """Cohen's d effect size with Hedges' g correction."""
+    """Cohen's d effect size (raw standardized mean difference, no bias correction)."""
     return _compute_cohens_d(group1, group2)
 
 
 def hedges_g(group1: List[float], group2: List[float]) -> float:
-    """Hedges' g effect size (same as cohens_d with correction)."""
-    return _compute_cohens_d(group1, group2)
+    """Hedges' g effect size (Cohen's d with small-sample bias correction)."""
+    return _compute_cohens_d(group1, group2, apply_correction=True)
 
 
 def paired_t_test(
