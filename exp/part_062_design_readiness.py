@@ -1287,12 +1287,12 @@ def _format_power_recommendations(
     report: Dict[str, object],
 ) -> List[str]:
     """根据功效门状态生成功效相关的建议。"""
-    details = report.get("context", {}).get("details", {}) or {}
-    power_status = details.get("power_status", "not_declared")
-    n_seeds = details.get("n_seeds", 0)
-    planned_comparisons = details.get("planned_comparisons", 0)
-    binding_contrast = details.get("binding_contrast")
-    power_adequate = details.get("power_adequate")
+    context = report.get("context", {}) or {}
+    power_status = context.get("power_status", "not_declared")
+    n_seeds = context.get("n_seeds", 0)
+    planned_comparisons = context.get("planned_comparisons", 0)
+    binding_contrast = context.get("binding_contrast")
+    power_adequate = context.get("power_adequate")
 
     recommendations: List[str] = []
     if power_status == "recompute_failed":
