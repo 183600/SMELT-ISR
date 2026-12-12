@@ -160,8 +160,13 @@ _POWER_KEYS = (
 # 预注册的**训练墙钟预算**（compute_budget）。设计计划会用
 # 试点运行实测步耗时外推总训练墙钟；声明上限后，正式套件在
 # 第一个子进程前核对估计是否超限，避免把算力预算不足的设计
-# 跑到一半才发现。
-_COMPUTE_BUDGET_KEYS = ("max_total_training_hours",)
+# 跑到一半才发现。``device_memory_gb`` 是训练设备的可用显存
+# 声明（GiB）：设计计划的显存可行性预检与启动门按它判定
+# 「该配置放不放得下」，避免计划中途 OOM 造成缺格区组。
+_COMPUTE_BUDGET_KEYS = (
+    "max_total_training_hours",
+    "device_memory_gb",
+)
 
 
 _RUN_ORDER_KEYS = ("scheme", "seed")

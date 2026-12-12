@@ -888,6 +888,51 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 "显式加 --allow-over-compute-budget（豁免会随报告"
                 "落盘，不能称为按预算执行的设计）"
             )
+        memory = budget.get("memory_feasibility")
+        if isinstance(memory, dict) and memory.get("available"):
+            binding = str(memory.get("binding_unit") or "?")
+            planning_gib = _finite_float(
+                memory.get("binding_planning_gib")
+            )
+            available_gib = _finite_float(
+                memory.get("available_memory_gib")
+            )
+            source = str(memory.get("available_source") or "未知")
+            within = memory.get("within_budget")
+            print(
+                "[design][memory] 每运行显存峰值估计（解析上界 × "
+                f"安全系数 {memory.get('safety_factor')}）：最吃显存"
+                f"单元 {binding} ≈ "
+                + (
+                    f"{planning_gib:.2f} GiB"
+                    if planning_gib is not None
+                    else "NA"
+                )
+                + "；可用显存 "
+                + (
+                    f"{available_gib:.2f} GiB（来源 {source}）"
+                    if available_gib is not None
+                    else "未知（未声明且无法探测）"
+                )
+                + (
+                    ""
+                    if within is not None
+                    else "；启动门不拦截（无声明/探测的可用显存），"
+                    "也不代表显存充足"
+                )
+            )
+            if within is False:
+                print(
+                    "[design][memory][warn] 显存峰值估计超出可用"
+                    "显存：正式套件会在第一个子进程前拒绝启动，除非"
+                    "显式加 --allow-over-memory-budget（豁免会随报告"
+                    "落盘，不能称为按显存预算执行的设计）"
+                )
+        elif isinstance(memory, dict) and not memory.get("available"):
+            print(
+                "[design][memory][warn] 没有可评估的处理单元，"
+                "显存可行性未判定"
+            )
     failure_policy = design.get("failure_policy")
     if failure_policy == "continue":
         print(

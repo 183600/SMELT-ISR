@@ -419,6 +419,66 @@ Binomial(planned, 1 − attrition) 建模且**全家共享同一次抽样**
   同一份设计必须用同一种子复现模拟结果，看到结果后换种子
   重跑并挑更好看的一次，与挑种子重跑同属选择性报告。
 
+### 2.6 显存可行性预检：开跑前回答「放不放得下」
+
+设计计划已有解析 token 预算与试点外推的墙钟估计，但开跑前
+没有任何机制回答「这个配置在训练设备上放不放得下」。显存 OOM
+是**配置 × 设备的确定性失败**，不是随机脱落：套件一跑十几个
+子进程，某个臂（分支化 Attention 的 B、`--paper-cell` 的大
+网格、加大 `--seq-len`/`--batch-size` 后）在计划中途 OOM 会
+留下缺格区组、破坏位置/carryover 平衡，并制造「某臂系统性
+更容易崩」的差异化失败率——这属于准备阶段就能发现的问题。
+
+`--plan-design` 现在把 `memory_feasibility` 块写进
+`training_budget`（随 `plan_id` 冻结）：
+
+```bash
+python experiment.py \
+  --data corpus.txt --out runs/confirm-design \
+  --preregistration preregistration.json \
+  --seeds 42 43 44 45 46 47 \
+  --suite-modes smelt A B \
+  --device-memory-gb 24 \
+  --plan-design
+```
+
+- **逐处理单元估计**：按完整计算图（`mode_cost_profile` 的
+  Attention 执行次数 / MoE pass / 专家 assignment 口径）给出
+  每个单元（mode × dense_fnn_hidden，基线调参容量轴逐候选
+  分列）单个训练步的峰值显存：参数/梯度/AdamW 状态按 fp32
+  精确计，激活按「每次子层执行保存给反向的张量」解析近似并
+  乘安全系数（默认 1.25，覆盖分配器碎片与 cuBLAS 工作区）；
+  `--grad-checkpoint` 时只按块边界 + 单块重算峰值计。
+  `binding_unit` 是最吃显存的单元（通常是分支数最大的 B）。
+- **可用显存来源**：CLI `--device-memory-gb` > 预注册
+  `compute_budget.device_memory_gb` > 当前进程的 CUDA 探测。
+  计划机器 ≠ 训练机器时必须显式声明，探测值不迁移；主机内存
+  探测只作信息字段，不参与启动硬门（CPU 峰值 RAM 受
+  overcommit 影响，硬门会误报）。
+- **启动硬门**：估计超出可用显存且未显式豁免时，正式套件在
+  第一个子进程前拒绝（`design_memory_gate_error`，与墙钟预算
+  门同一语义）；`--design-readiness` 的算力预算门同样核对。
+  正确反应是减 `--batch-size`/`--seq-len`/模型规模、开启
+  `--grad-checkpoint`，或把预注册 `device_memory_gb` 更新为
+  真实训练设备显存（后者属于修改研究协议，必须重新冻结、
+  用新的 `--out` 重新生成设计计划）。确需照原样运行可显式
+  `--allow-over-memory-budget`，豁免随报告落盘，本轮不能
+  称为按显存预算执行的设计。
+
+口径与限制：
+
+- 激活项是解析近似，不是逐张量审计；SDPA 按 flash/
+  mem-efficient 口径计（不物化 T×T 分数矩阵），数学后端的
+  最坏情形增量单列在 `attention_score_bytes_worst_case` 供
+  人工复核。估计显著低于可用显存不代表绝对安全，显著高于时
+  几乎必然 OOM；边界情形应在冻结前用同配置单运行实测
+  （训练结束的 efficiency 记录含实测峰值证据）。
+- AMP（CUDA 自动开启）下激活按 2 字节/元素计，但权重、梯度
+  与 AdamW 状态恒按 fp32 计——autocast 不改变参数 dtype。
+- 估计是单训练步口径：优化器状态在第一步末才出现，检查点
+  I/O、评估峰值与框架保留缓存未计入；这些方向上真实峰值
+  只会更高，安全系数是它们的粗略额度。
+
 ## 3. 运行顺序：随机化/平衡完整区组
 
 旧行为（`grouped`）按模式分组：
@@ -579,7 +639,10 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
 2. 用 `--plan-design` 检查运行清单、随机化/平衡顺序、位置与
    一阶 carryover 平衡（担心残留效应时选 `williams` 并确认
    区组数是设计行数的整数倍）、对比类型功效（`binding_contrast`
-   通常是交互）、`pilot_evidence` 与 token 预算；加
+   通常是交互）、`pilot_evidence` 与 token 预算；声明
+   `--device-memory-gb`（或预注册 `compute_budget.
+   device_memory_gb`）让显存可行性预检核对 `binding_unit`
+   的峰值估计，避免计划中途 OOM 留下缺格区组；加
    `--design-simulate 2000` 用蒙特卡洛交叉验证解析功效
    （经验 FWER ≤ alpha、经验功效不低于解析值、经验 MDE
    与预注册最小效应同量级）；调整种子数或最小效应后再冻结；
@@ -587,7 +650,9 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
    放入同一只读目录；
 4. 正式运行时使用同一 `--run-order-seed`；子进程核对计划；
    确认 `failure_policy` 是预注册想要的 `continue`（默认）或
-   `stop`；训练期失败后仍让剩余区组跑完；
+   `stop`；训练期失败后仍让剩余区组跑完；显存峰值估计超出
+   声明显存时套件在第一个子进程前拒绝（第 2.6 节），不要用
+   豁免开关绕过「放不下」的设计；
 5. 分析时同时报告 `power`、`seed_plan`、`order_balance`、
    `run_order` 与 `sweep_execution`；顺序相关强时先调查漂移，
    而不是直接解释臂间差异；交互不显著时先看它的 MDE/功效，

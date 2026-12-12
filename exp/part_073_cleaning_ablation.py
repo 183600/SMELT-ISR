@@ -811,6 +811,14 @@ def run_cleaning_ablation_suite(args: argparse.Namespace) -> None:
     )
     if budget_gate_error is not None:
         raise SystemExit(f"[design] {budget_gate_error}")
+    memory_gate_error = design_memory_gate_error(
+        design,
+        allow_over_budget=bool(
+            getattr(args, "allow_over_memory_budget", False)
+        ),
+    )
+    if memory_gate_error is not None:
+        raise SystemExit(f"[design] {memory_gate_error}")
 
     print_design_summary(design)
     print(

@@ -81,6 +81,7 @@ CORE_PARTS = [
     'part_072_design_simulation.py',
     'part_073_cleaning_ablation.py',
     'part_074_evaluation_design.py',
+    'part_075_memory_feasibility.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',

@@ -487,6 +487,14 @@ def write_design_plan(
     )
     wall_clock = _wall_clock_estimate(args, plan, pilot_rows)
     budget["wall_clock"] = wall_clock
+    # 设计阶段的显存可行性预检（写进 training_budget，随 plan_id
+    # 冻结）：按完整计算图给出每 mode 的训练峰值显存解析估计，
+    # 对照声明/探测的可用显存判定 within_budget。显存 OOM 是
+    # 配置 × 设备的确定性失败，跑到中途会留下缺格区组与差异化
+    # 失败率，必须在准备阶段发现而不是等第一个子进程崩掉。
+    budget["memory_feasibility"] = _json_safe(
+        memory_feasibility_report(args, plan)
+    )
     prereg_budget = (
         prereg.get("compute_budget")
         if isinstance(prereg, dict)

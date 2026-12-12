@@ -421,9 +421,14 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "训练墙钟上限（小时）。设计计划会用试点实测步耗时外推总训练墙钟，超出声明上限且未显式豁免时拒绝启动。"
+        },
+        "device_memory_gb": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "训练设备的可用显存声明（GiB）。设计计划的显存可行性预检按完整计算图估计每个 mode 的训练峰值显存（参数/梯度/AdamW 精确、激活解析近似 × 安全系数），超出声明且未显式豁免（--allow-over-memory-budget）时在第一个子进程前拒绝启动；OOM 是配置 × 设备的确定性失败，不能等训练中途按脱落解释。"
         }
       },
-      "description": "训练墙钟预算，训练前声明。"
+      "description": "训练墙钟与显存预算，训练前声明。"
     },
     "stopping_rules": {
       "type": "object",

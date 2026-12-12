@@ -83,12 +83,44 @@ def run_experiment_sweep(args: argparse.Namespace) -> None:
             "称为按预算执行的设计"
         )
 
-        if len(args.seeds) < 3:
-            print(
-                "[sweep] [error] 种子数不足：至少需要 3 个不同随机种子，"
-                f"当前只有 {len(args.seeds)} 个，不满足最低要求。"
-            )
-            raise SystemExit(1)
+    # 预注册/声明显存的启动门：显存峰值估计超出可用显存时，
+    # 在第一个子进程启动前拒绝。OOM 是配置 × 设备的确定性失败，
+    # 跑到中途只会留下缺格区组与差异化失败率，必须在准备阶段
+    # 拦截而不是事后按脱落解释。
+    memory_gate_error = design_memory_gate_error(
+        design,
+        allow_over_budget=bool(
+            getattr(args, "allow_over_memory_budget", False)
+        ),
+    )
+    if memory_gate_error is not None:
+        raise SystemExit(f"[design] {memory_gate_error}")
+    if isinstance(
+        (design.get("training_budget") or {}).get(
+            "memory_feasibility"
+        ),
+        dict,
+    ) and (design["training_budget"]["memory_feasibility"].get(
+        "acknowledged_over_memory_budget"
+    )):
+        print(
+            "[design][memory][warn] 已通过 --allow-over-memory-budget "
+            "显式允许显存峰值估计超出可用显存：豁免随报告落盘，"
+            "本轮不能称为按显存预算执行的设计"
+        )
+
+    # 种子数下限是无条件的启动门（与预算/显存豁免无关）：
+    # 少于 3 个独立种子的套件不满足统计结论的最低要求；
+    # 冒烟/调试必须显式 --allow-underpowered 豁免并随报告留痕。
+    if (
+        len(args.seeds) < 3
+        and not bool(getattr(args, "allow_underpowered", False))
+    ):
+        print(
+            "[sweep] [error] 种子数不足：至少需要 3 个不同随机种子，"
+            f"当前只有 {len(args.seeds)} 个，不满足最低要求。"
+        )
+        raise SystemExit(1)
 
     print_design_summary(design)
     execution = _execute_sweep_plan(

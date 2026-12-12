@@ -779,6 +779,7 @@ _SWEEP_BOOL_FLAGS = (
     "--suite-cleaning-ablation",
     "--allow-underpowered",
     "--allow-over-compute-budget",
+    "--allow-over-memory-budget",
     "--allow-partial-ablation",
     "--ablation-mechanism-controls",
     "--plan-design",

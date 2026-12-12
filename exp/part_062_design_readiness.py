@@ -31,6 +31,7 @@ from .part_043_order_sweep import (
 from .part_042_checkpoint_tracking import build_sweep_plan, resolve_run_order
 from .part_045_design_plan import write_design_plan
 from .part_047_baseline_tuning_provenance import design_budget_gate_error
+from .part_075_memory_feasibility import design_memory_gate_error
 from .part_049_data_plan import data_protocol_cli_setup
 from .part_037_environment_probe import _script_sha256, _source_tree_sha256
 from ._helpers import _json_safe
@@ -947,6 +948,12 @@ def _readiness_budget_gate(
             getattr(args, "allow_over_compute_budget", False)
         ),
     )
+    memory_error = design_memory_gate_error(
+        design,
+        allow_over_budget=bool(
+            getattr(args, "allow_over_memory_budget", False)
+        ),
+    )
     details: Dict[str, object] = {
         "evaluated": True,
         "plan_id": design.get("plan_id"),
@@ -961,6 +968,7 @@ def _readiness_budget_gate(
         "data_file": budget.get("data_file"),
         "wall_clock": budget.get("wall_clock"),
         "compute_budget": budget.get("compute_budget"),
+        "memory_feasibility": budget.get("memory_feasibility"),
         "stopping_rules": design.get("stopping_rules"),
     }
     actions: List[str] = []
@@ -975,6 +983,53 @@ def _readiness_budget_gate(
             "算力预算与设计计划",
             _READINESS_FAIL,
             f"算力预算门拦截: {budget_error}",
+            details=details,
+            actions=actions,
+        ), design
+    if memory_error is not None:
+        actions.append(
+            "减小 --batch-size/--seq-len 或模型规模、开启 "
+            "--grad-checkpoint，或在预注册 compute_budget 中把 "
+            "device_memory_gb 更新为真实训练设备显存后重新冻结；"
+            "显式豁免用 --allow-over-memory-budget（会随报告落盘）"
+        )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_FAIL,
+            f"显存可行性门拦截: {memory_error}",
+            details=details,
+            actions=actions,
+        ), design
+    memory = budget.get("memory_feasibility")
+    if isinstance(memory, dict) and not memory.get("available"):
+        actions.append(
+            "带结构参数（--seq-len/--batch-size/--d-model 等）重新"
+            "预检，或在预注册 compute_budget 中显式声明 "
+            "device_memory_gb；显存可行性无法判定时 OOM 只能在"
+            "训练中途暴露"
+        )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_WARN,
+            "设计计划可冻结，但没有显存峰值估计（计划里没有可"
+            "评估的处理单元）：显存可行性无法判定",
+            details=details,
+            actions=actions,
+        ), design
+    if isinstance(memory, dict) and not memory.get("gate_enforced"):
+        actions.append(
+            "在 CLI 加 --device-memory-gb 或在预注册 compute_budget "
+            "中声明 device_memory_gb，把「当前进程可见的设备」换成"
+            "对训练设备的正式声明"
+        )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_WARN,
+            "有显存峰值估计，但可用显存只来自主机内存探测（信息"
+            "字段）：显存启动门不拦截，也不代表显存充足",
             details=details,
             actions=actions,
         ), design

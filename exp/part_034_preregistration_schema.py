@@ -572,6 +572,23 @@ def preregistration_schema_error(
                 "正数（训练墙钟上限，小时；只约束训练步耗时外推，"
                 "不含评估与排队）"
             )
+        # 可选的训练设备显存声明（GiB）：设计计划的显存可行性
+        # 预检与启动门按它判定「该配置放不放得下」。与墙钟上限
+        # 同一纪律：必须在训练前声明，看到估计结果后再改属于
+        # 修改研究协议。
+        if "device_memory_gb" in compute_budget:
+            device_gb = compute_budget["device_memory_gb"]
+            error = _preregistration_finite_number(
+                device_gb,
+                "compute_budget.device_memory_gb",
+            )
+            if error is not None:
+                return error
+            if float(device_gb) <= 0.0:  # type: ignore[arg-type]
+                return (
+                    "compute_budget.device_memory_gb 必须是正数"
+                    "（训练设备的可用显存声明，GiB）"
+                )
 
     # 停止规则：固定样本设计在训练前声明「最多跑多少次运行」。
     # 没有预先声明的上限，按结果逐步加种子的序贯偷看无法与
