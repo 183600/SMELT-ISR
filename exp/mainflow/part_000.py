@@ -230,6 +230,13 @@ def _MAIN_part_001():
     parser.add_argument('--data-plan', type=str, default=None, metavar='FILE', help='训练时的数据计划核对伴侣（需配合 --preregistration）：开跑前核对冻结的 data_plan.json 完整性（内容与 plan_id 一致）、预注册 metadata.data_plan_id 声明与 data 块是否与计划一致；预注册声明了 data_plan_id 而未提供该参数时拒绝训练。核对结果随 config.json 的 preregistration 记录落盘')
     parser.add_argument('--write-data-manifest', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_manifest.json（smelt-isr/data-manifest/v1：逐 split 字节边界/内容指纹/窗口数、清洗规则、有效训练集指纹与剔除区间），并打印 manifest_id。用于预注册/归档前把「数据是哪一段字节」冻结成可核对的清单；同一冻结路径拒绝被不同内容的清单覆盖')
     parser.add_argument('--data-manifest', type=str, default=None, metavar='FILE', help='不训练：把冻结的 data_manifest.json 与当前 --data 语料逐项核对（语料/切分边界/切分指纹/窗口数/清洗规则/有效训练集），不一致时以非零状态码退出；清单内容与其 manifest_id 不一致时拒绝核对。归档复核时与 --audit-data 互补：后者核对归档语料是否是原语料，本参数核对切分事实是否被替换')
+    parser.add_argument('--plan-evaluation-windows', action='store_true', help='不训练：只读评估窗口功效规划（用与训练入口完全相同的数据管线取实际 val 切分）：按 AR(1) 有效样本量模型（与分析层事后校正同一实现）由目标 CI 半宽反解达标所需的最少评估窗口数并换算 --eval-batches，同时披露目标在该切分上是否可达；输出可直接粘进预注册 data.evaluation_design 的块，训练入口会重算规划并核对实际窗口数不少于所需。需配合 --data 与 --eval-design-* 三个声明输入')
+    parser.add_argument('--eval-design-target-ci-width', type=float, default=None, metavar='REL', help='配合 --plan-evaluation-windows：目标 CI 半宽（相对口径，如 0.01 = 相对窗口统计量均值的 1%%），与 --hypothesis-min-effect / --equivalence-margin 同一单位')
+    parser.add_argument('--eval-design-pilot-sd-relative', type=float, default=None, metavar='REL', help='配合 --plan-evaluation-windows：试点估计的逐窗口统计量相对 sd（eval_windows.json 逐窗口损失或跨运行窗口配对差值）；相对同一均值，与目标宽度同口径')
+    parser.add_argument('--eval-design-pilot-lag1', type=float, default=None, metavar='RHO', help='配合 --plan-evaluation-windows：试点估计的窗口序列 lag-1 自相关 ρ̂1（[-1, 1]）；低于 0.3 时按无调整规划（与分析层同口径），实测更高时由最终评估后的 evaluation_design_audit.json 显式披露')
+    parser.add_argument('--eval-design-confidence', type=float, default=0.95, metavar='P', help='配合 --plan-evaluation-windows：设计承诺的置信水平（默认 0.95）；必须与分析阶段使用的置信水平一致')
+    parser.add_argument('--eval-design-min-effective-windows', type=float, default=3.0, metavar='N', help='配合 --plan-evaluation-windows：设计允许的最小有效窗口数（默认 3，与分析层「有效窗口 < 3 不给 p 值」的纪律一致）')
+    parser.add_argument('--eval-design-pilot-source', type=str, default=None, metavar='TEXT', help='配合 --plan-evaluation-windows：试点统计量的来源说明（如「runs/pilot_smelt/eval_windows.json, 3 seeds」），随设计块冻结进预注册')
     parser.add_argument('--run-order', type=str, default=None, choices=_RUN_ORDER_SCHEMES, help='套件的执行顺序设计：grouped=按臂分组（历史行为，时间漂移与臂效应完全混杂）；blocked=按种子成完整区组、区组内保持原臂顺序；randomized=区组内随机化臂顺序（默认，随机化完整区组设计）；counterbalanced=在完整区组上用循环拉丁方限制性随机化，使每个处理在各区组位置上的出现次数尽可能相等（要求每个种子区组包含同一组处理）；williams=在完整区组上用 Williams 设计同时平衡位置与区组内一阶 carryover（偶数处理需 n 个区组、奇数处理需 2n 个区组的整数倍才能完全平衡）')
     parser.add_argument('--run-order-seed', type=int, default=None, metavar='SEED', help='随机化区组顺序的确定性种子（默认 0）；同一计划必须使用同一种子才能复现执行顺序，看到结果后换顺序不再是原设计')
     parser.add_argument('--sweep-stop-on-failure', action='store_true', help='种子套件遇到首个训练期失败即停止（默认 continue：保留失败目录并继续执行剩余计划，以维持完整区组并让失败率/脱落界按计划分母计算；启动前失败仍立即停止）。该策略写入 design_plan.json 的 failure_policy 并受 plan_id 冻结')
@@ -500,6 +507,29 @@ def _MAIN_part_001():
             raise SystemExit(1)
         print('[data-plan] 核对通过：当前语料/命令行与预注册声明的数据协议一致，可把预注册文件与数据计划一起冻结归档')
         raise _SC_RETURN(None)
+    eval_design_mode_error = evaluation_design_mode_error(args)
+    if eval_design_mode_error is not None:
+        parser.error(eval_design_mode_error)
+    if args.plan_evaluation_windows:
+        try:
+            eval_design_group_separator, _ = data_protocol_cli_setup(args)
+        except ValueError as error:
+            parser.error(str(error))
+        try:
+            eval_design_dataset = build_byte_dataset(args, args.seq_len, eval_design_group_separator, device=None)
+        except (OSError, ValueError) as error:
+            parser.error(f'数据管线初始化失败: {error}')
+        eval_design_plan, eval_design_block = build_evaluation_design_plan_from_args(args, eval_design_dataset)
+        print('[eval-design] 评估窗口功效设计（预注册 data.evaluation_design 候选块，可直接粘进预注册 data 段）:')
+        print(json.dumps(_json_safe(eval_design_block), ensure_ascii=False, indent=2))
+        for eval_design_line in format_evaluation_design_summary(eval_design_plan):
+            print(eval_design_line)
+        if not eval_design_plan.get('achievable'):
+            print('[eval-design] 目标在当前切分上不可达：请调整目标宽度/试点输入后重算；不可达的设计块不应粘进预注册')
+        else:
+            print('[eval-design] 把该块粘进预注册 data.evaluation_design 后一起冻结；训练入口会按实际切分重算并核对 --eval-batches 与 planned_eval_batches 一致、实际窗口数不少于所需；最终评估后会写 evaluation_design_audit.json 对照实测 ρ̂1')
+        print('[eval-design] 注意：试点统计量应来自与正式运行可比的口径（同 --data/--split-policy/同 seq_len 的试点运行）；换语料或切分后设计必须重新规划并重新预注册')
+        raise _SC_RETURN(None)
     data_manifest_mode = data_manifest_mode_error(args)
     if data_manifest_mode is not None:
         parser.error(data_manifest_mode)
@@ -646,7 +676,7 @@ def _MAIN_part_001():
     if args.readiness_report is not None and not args.design_readiness:
         parser.error('--readiness-report 只能配合 --design-readiness 使用：它保存的是只读就绪度报告，不参与训练')
     if args.design_readiness:
-        readiness_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--write-data-plan', args.write_data_plan is not None), ('--check-data-plan', args.check_data_plan is not None), ('--write-data-manifest', args.write_data_manifest is not None), ('--data-manifest', args.data_manifest is not None)) if active]
+        readiness_conflicts = [flag for flag, active in (('--compare', args.compare is not None), ('--final-test-comparison', args.final_test_comparison is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--resume', args.resume is not None), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--write-data-plan', args.write_data_plan is not None), ('--check-data-plan', args.check_data_plan is not None), ('--write-data-manifest', args.write_data_manifest is not None), ('--data-manifest', args.data_manifest is not None), ('--plan-evaluation-windows', bool(getattr(args, 'plan_evaluation_windows', False)))) if active]
         if readiness_conflicts:
             parser.error('--design-readiness 是只读就绪度预检，不能与以下训练/评估/只读入口同时使用: ' + ', '.join(readiness_conflicts))
     if args.wsd_stable_steps is not None and args.wsd_stable_steps < 0:
@@ -879,7 +909,7 @@ def _MAIN_part_002():
     if args.allow_preregistration_coverage_deviation and args.compare_preregistration is None:
         parser.error('--allow-preregistration-coverage-deviation 需要 --compare-preregistration：单独使用会让覆盖门静默失效')
     if args.compare is not None:
-        compare_conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--design-pilot-runs', args.design_pilot_runs is not None), ('--design-readiness', bool(args.design_readiness))) if active]
+        compare_conflicts = [flag for flag, active in (('--resume', args.resume is not None), ('--evaluate-test', bool(args.evaluate_test)), ('--sanity-only', bool(args.sanity_only)), ('--statistical-baseline', bool(args.statistical_baseline)), ('--suite-baseline-tuning', bool(args.suite_baseline_tuning)), ('--plan-design', bool(args.plan_design)), ('--design-pilot-runs', args.design_pilot_runs is not None), ('--design-readiness', bool(args.design_readiness)), ('--plan-evaluation-windows', bool(getattr(args, 'plan_evaluation_windows', False)))) if active]
         if compare_conflicts:
             parser.error('--compare 是只读对比入口，不能与以下训练/评估参数同时使用（否则会被静默忽略）: ' + ', '.join(compare_conflicts))
         invalid_compare_paths = [path for path in args.compare if not _path_is_dir(path)]

@@ -34,6 +34,7 @@
 | `balance_strength_report` | 对象 | 负载均衡梯度尺度披露 |
 | `null_results_registry` | 对象 | 零结果显性登记引用 |
 | `design_plan` | 对象 | 设计计划引用（`plan_id`、`order_balance`、`power`、`pilot_evidence`） |
+| `evaluation_design_audit` | 对象 | 评估设计实测审计（`smelt-isr/evaluation-design-audit/v1`，预注册声明 `data.evaluation_design` 时产出）：实测 ρ̂1/有效窗口数/膨胀因子、AR(1) 调整后相对 CI 半宽、`status`（`consistent`/`autocorrelation_exceeds_design`/`windows_below_design`/`width_exceeds_design`/`insufficient_windows`）与 `warnings`；只披露不参与硬门 |
 | `meta_analyze_eligible` | 布尔 | 是否符合跨研究元分析资格 |
 | `hypothesis_check_skipped` | 布尔 | 假设检查是否被显式豁免 |
 | `reproducibility_check` | 对象 | 双跑检查结果：`paired_run_sha256_match` |
@@ -230,6 +231,7 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `data.cleaning.near_duplicate_threshold` | float (0,1] | 否 | 近重复清洗阈值，未声明时按默认 0.8 核对 |
 | `data.cleaning.near_duplicate_shingle_bytes` | int (1~64) | 否 | 近重复清洗 shingle 字节数，未声明时按默认 8 核对 |
 | `data.cleaning.allow_eval_content_for_cleaning` | 布尔 | 否 | test 内容是否参与清洗，默认 false |
+| `data.evaluation_design` | 对象 | 否 | 评估窗口功效设计（`smelt-isr/evaluation-design/v1`，`--plan-evaluation-windows` 生成）：必填 `target_ci_width`/`pilot_window_sd_relative`/`pilot_lag1_autocorrelation`，可选 `confidence`/`min_effective_windows`/`planned_eval_batches`/`pilot_source`/`note`；训练入口按实际 val 切分重算规划，窗口不足或 `planned_eval_batches` 与 `--eval-batches` 不一致时拒绝启动 |
 | `stopping_rules` | 对象 | 否 | `max_total_runs`、`interim_look_steps`、`extension_requires_new_preregistration` |
 | `exclusion_criteria` | 对象 | 否 | `attrition_definition`（必填非空）、`exclusion_rules`（逐条预声明规则） |
 | `min_effect_justification` | 字符串 | 否 | 最小效应依据（空白占位被 schema 拒绝） |

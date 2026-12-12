@@ -980,6 +980,24 @@ def preregistration_schema_error(
                         "必须是数值"
                     )
 
+    # 评估窗口功效设计（part_074）：结构与取值域在 schema 层
+    # 一次性校验；与当前命令行/切分的一致性由
+    # preregistration_evaluation_design_error 在训练入口重算
+    # 规划后核对。允许显式 null（等价于未声明），与 cleaning /
+    # methodology_extensions 的可选口径一致。
+    evaluation_design = data.get(
+        "evaluation_design", _PREREGISTRATION_MISSING
+    )
+    if (
+        evaluation_design is not _PREREGISTRATION_MISSING
+        and evaluation_design is not None
+    ):
+        evaluation_design_error = evaluation_design_schema_error(
+            evaluation_design
+        )
+        if evaluation_design_error is not None:
+            return evaluation_design_error
+
     processing = data.get("processing", _PREREGISTRATION_MISSING)
     if processing is not _PREREGISTRATION_MISSING:
         if not isinstance(processing, dict):

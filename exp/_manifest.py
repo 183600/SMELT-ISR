@@ -80,6 +80,7 @@ CORE_PARTS = [
     'part_071_train_scaling.py',
     'part_072_design_simulation.py',
     'part_073_cleaning_ablation.py',
+    'part_074_evaluation_design.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',
@@ -108,7 +109,7 @@ MAIN_OWNED = {
     'current_threshold', 'current_value', 'curve_analysis', 'curve_baseline_loss', 'curve_records', 'data_audit', 'data_change_error', 'data_preregistration_error',
     'data_card', 'data_protocol_check', 'dataset',     'decay_params', 'dense_fnn_hidden', 'design', 'device', 'doc_weighting_change_error', 'early_stopped', 'effective',
     'effective_train_change_error', 'effective_weight_decay', 'efficiency', 'embedding_params', 'enabled_cleaning', 'end_step', 'entity_audit', 'entry_ambiguous',
-    'entry_mentions', 'entry_unverifiable', 'environment_end', 'environment_error', 'error', 'eval_duplicate_blocked', 'eval_metrics', 'eval_windows_payload',
+    'entry_mentions', 'entry_unverifiable', 'environment_end', 'environment_error', 'error', 'eval_design_block', 'eval_design_data', 'eval_design_dataset', 'eval_design_group_separator', 'eval_design_mode_error', 'eval_design_plan', 'eval_design_prereg', 'eval_design_time_evidence', 'eval_duplicate_blocked', 'eval_metrics', 'evaluation_design_audit', 'eval_audit_line', 'eval_windows_payload',
     'evals_without_improvement', 'evidence_field', 'expected_manifest_sha', 'f', 'failure', 'fidelity', 'field', 'final_metrics',
     'final_record', 'finite_grad', 'finite_step', 'flag', 'flush_records', 'formatted', 'formatter', 'fused_adamw',
     'gaps', 'grad_norm', 'grad_norm_value', 'group', 'group_separator_bytes', 'hashseed_error', 'hint', 'hypothesis_error',

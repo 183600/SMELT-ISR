@@ -203,6 +203,11 @@ _PREREGISTRATION_DATA_OPTIONAL_FIELDS = (
     "cleaning",
     "processing",
     "methodology_extensions",
+    # 评估窗口功效设计（--plan-evaluation-windows 生成的块）：
+    # 冻结目标 CI 宽度与试点统计量，训练入口用实际 val 切分
+    # 重算所需评估窗口数并核对，防止「冻结了评估精度设计却在
+    # 运行时用更少的窗口」。schema 与核对见 part_074。
+    "evaluation_design",
     "entity_manifest_sha256",
     "time_order_manifest_sha256",
 )

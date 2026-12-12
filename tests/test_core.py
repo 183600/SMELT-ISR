@@ -106,6 +106,13 @@ from _core_CleaningAblationTests import (
     HolmAdjustTests,
     StripSweepArgsExtraFlagsTests,
 )
+from _core_EvaluationDesignTests import (
+    EvaluationDesignCliWiringTests,
+    EvaluationDesignPlannerTests,
+    EvaluationDesignPreregistrationCheckTests,
+    EvaluationDesignRealizedAuditTests,
+    EvaluationDesignSchemaTests,
+)
 
 # Reproducibility: Set random seeds
 import random

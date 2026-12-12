@@ -213,6 +213,15 @@ def preregistration_data_error(
     if methodology_error is not None:
         return methodology_error
 
+    # 评估窗口功效设计（part_074）：用冻结的设计输入与实际
+    # val 切分重算规划，核对实际评估窗口数不少于所需、声明的
+    # planned_eval_batches 与命令行一致。未声明该块时直接通过。
+    evaluation_design_error = preregistration_evaluation_design_error(
+        data.get("evaluation_design"), args, dataset
+    )
+    if evaluation_design_error is not None:
+        return evaluation_design_error
+
     return None
 
 

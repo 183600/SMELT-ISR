@@ -251,6 +251,29 @@ def _MAIN_part_005():
         eval_windows_payload = {'split': 'val', 'data_sha256': dataset.data_sha256, 'split_sha256': dataset.split_sha256.get('val'), 'seq_len': int(dataset.seq_len), 'batch_size': int(args.batch_size), 'batches': int(args.eval_batches), 'n_windows': len(val_window_records), 'overlap_fraction': overlap_fraction, 'windows': val_window_records, 'group_stats': val_group_stats_records[0] if val_group_stats_records else None}
         with open(out_dir / 'eval_windows.json', 'w', encoding='utf-8') as f:
             json.dump(_json_safe(eval_windows_payload), f, ensure_ascii=False)
+        # 评估设计实测审计（part_074）：预注册声明了
+        # data.evaluation_design 时，用最终评估的逐窗口损失对照
+        # 冻结的试点 ρ̂1 / 所需窗口数 / 目标 CI 半宽，只披露不
+        # 改写任何已计算指标。
+        eval_design_prereg = globals().get('preregistration_payload')
+        eval_design_block = None
+        if isinstance(eval_design_prereg, dict):
+            eval_design_data = eval_design_prereg.get('data')
+            if isinstance(eval_design_data, dict) and isinstance(eval_design_data.get('evaluation_design'), dict):
+                eval_design_block = eval_design_data['evaluation_design']
+        if eval_design_block is not None:
+            evaluation_design_audit = audit_evaluation_design_realized(
+                eval_design_block,
+                [window_record.get('loss_sum') for window_record in val_window_records],
+                available_starts=max(0, len(dataset.val) - int(dataset.seq_len)),
+            )
+            with open(out_dir / 'evaluation_design_audit.json', 'w', encoding='utf-8') as f:
+                json.dump(_json_safe(evaluation_design_audit), f, ensure_ascii=False, indent=2)
+            update_run_config(out_dir, 'evaluation_design_audit', evaluation_design_audit)
+            metrics_file.write(json.dumps(_json_safe({'step': 'evaluation_design_audit', **evaluation_design_audit}), ensure_ascii=False) + '\n')
+            metrics_file.flush()
+            for eval_audit_line in format_evaluation_design_audit_summary(evaluation_design_audit):
+                print(eval_audit_line)
     min_val_loss, min_val_loss_step, _ = early_stop_state_from_records(read_metrics_records(metrics_path), 0.0, metric='val_loss')
     final_record = {'step': 'final', **final_metrics, 'data_processing': build_data_processing_record(dataset), 'early_stopped': early_stopped, 'best_val_loss': min_val_loss, 'best_val_step': min_val_loss_step, 'selection_metric': args.selection_metric, 'best_selection_value': best_selection_value, 'best_selection_step': best_selection_step, 'selected_model': selection_policy, 'selected_step': best_selection_step if selection_policy == 'best_val' else end_step, 'selected_val_loss': selected_val_loss if selection_policy == 'best_val' else None, 'selection_note': selection_note, 'trained_steps': max(0, int(end_step)), 'optimizer_steps': optimizer_steps_completed, 'nonfinite_events': nonfinite_events, 'numerical_stop': numerical_stop, 'numerical_polluted': numerical_polluted, 'prior_numerical_stop': prior_numerical_stop, 'numerical_integrity_ok': bool(not numerical_stop and (not numerical_polluted) and (not prior_numerical_stop) and (nonfinite_events == 0)), 'seed': args.seed, 'data_sha256': dataset.data_sha256, 'data_split_sha256': dict(dataset.split_sha256), 'data_effective_train_sha256': dataset.effective_train_sha256, 'script_sha256': run_metadata.get('script_sha256'), 'source_tree_sha256': run_metadata.get('source_tree_sha256'), 'environment_id': run_metadata.get('environment_id'), 'git_commit': run_metadata.get('git_commit'), 'git_dirty': run_metadata.get('git_dirty'), 'run_started_utc': tracking_provenance.get('run_started_utc') or run_metadata.get('timestamp_utc'), 'run_segment_started_utc': run_metadata.get('timestamp_utc'), 'original_script_sha256': tracking_provenance.get('original_script_sha256') or run_metadata.get('script_sha256'), 'original_source_tree_sha256': tracking_provenance.get('original_source_tree_sha256') or run_metadata.get('source_tree_sha256'), 'original_environment_id': tracking_provenance.get('original_environment_id') or run_metadata.get('environment_id'), 'original_git_commit': tracking_provenance.get('original_git_commit') or run_metadata.get('git_commit'), 'original_git_dirty': tracking_provenance.get('original_git_dirty'), 'resume_count': tracking_provenance.get('resume_count', 0), 'comparison_protocol_sha256': tracking_provenance.get('comparison_protocol_sha256'), 'run_completed_utc': datetime.datetime.now(datetime.timezone.utc).isoformat()}
     metrics_file.write(json.dumps(_json_safe(final_record), ensure_ascii=False) + '\n')
