@@ -1115,12 +1115,16 @@ class TransformerBlock(nn.Module):
          # To avoid double‑gating, we do not recompute experts/gates for round 2.
          # The final x is already computed below using the first‑round gates.
 
-        # First-round gating weights applied after second round ends.
+# First-round gating weights applied after second round ends.
+        # Second-round routing is already handled by the first-round gating.
         if branches.size(-2) == 1:
             # k1 == 1: branch already has full residual, first-round expert
             # output already scaled by p1; can't multiply by p1 again (would
             # scale residual).
             x = branches.squeeze(-2)
+            # Second round: apply moe_step on the already-merged result.
+            # This makes A with k1=1 equivalent to local_base with same params.
+            x, aux2 = self.moe_step(x, k2, scale)
         else:
             # Cross-branch gating-weighted sum: per-branch mul + addcmul,
             # keep branches / gates out-of-place.
@@ -1129,9 +1133,10 @@ class TransformerBlock(nn.Module):
             x = branches.select(-2, 0).mul(weights.select(-2, 0))
             for index in range(1, branches.size(-2)):
                 x = x + branches.select(-2, index) * weights.select(-2, index)
-            # Second-round auxiliary loss (used for loss scaling, etc.).
-            # Use a copy of branches to avoid double‑gating the main x.
-            x_second, aux2 = self.moe_step(branches.clone(), k2, scale)
+            # For A mode (delayed merge), second round routing is handled by
+            # first-round gating - no additional moe_step needed. aux2 is zero
+            # since there's no second round execution (only merge).
+            aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
 
         return x, aux1, aux2
 
