@@ -10,7 +10,6 @@ other documents.
 
 - [实验确证协议](experiment_protocol.md) —— 冻结→预注册→运行→统一解封流程
 - [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
-- [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
 - [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
 
 ## 1. 受控变量对比的硬门
@@ -108,8 +107,7 @@ python experiment.py --data corpus.txt --out runs/rq1 \
   设计冻结由 `design_plan.json` 承担）；
 - 解读纪律：边际效应在删除字节高度重叠时不可相加；「不显著且
   未等价」既不支持清洗有益、也不支持删除清洗步骤——必须与
-  `data_audit.deletion_bias` 和效应量一并解读。设计与字段详见
-  [data_processing_methodology_improvements_v5.md](data_processing_methodology_improvements_v5.md)。
+  `data_audit.deletion_bias` 和效应量一并解读。
 
 ```bash
 python experiment.py --data corpus.txt --out runs/cleaning_ablation \

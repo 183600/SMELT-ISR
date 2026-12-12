@@ -172,8 +172,7 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   success-conditional metrics → unseal test once, uniformly, through a shared
   `--test-ledger` after candidates are frozen → `--final-test-comparison`
   reports all candidates. Full steps:
-  [docs/experiment_protocol.md](docs/experiment_protocol.md); item-by-item
-  audit: [docs/methodology_audit.md](docs/methodology_audit.md).
+  [docs/experiment_protocol.md](docs/experiment_protocol.md).
 - **Test-set access**: `--test-ledger` records every unsealing keyed by the
   data / test-split fingerprint and by default refuses repeated unsealing of
   the same test set by other candidates. `--final-test-comparison` read-only
@@ -790,9 +789,8 @@ runs/<exp_name>/
 
 ## 📖 Documentation and Examples
 
-The `docs/` directory contains two kinds of documents: **methodology
-guides** (how the current implementation is meant to be used) and
-dated audit/improvement records (process evidence, append-only). A full
+The `docs/` directory contains **methodology
+guides** (how the current implementation is meant to be used). A full
 index of every document is maintained in
 [docs/INDEX.md](docs/INDEX.md).
 
@@ -819,20 +817,11 @@ Methodology guides:
 - [JSON schema reference](docs/json_schemas.md) — structure of the machine-readable
   artifacts (preregistration, data manifest, …).
 
-Dated audit/improvement records (kept as process evidence):
-
-- [Methodology audit record](docs/methodology_audit.md) — 23 external-audit
-  findings and their fixes.
-- [External verification record](docs/external_verification_2026-10-26.md) and the
-  remaining dated `*_improvements_*` / `*_enhancement_*` documents under
-  `docs/`.
-
 Other:
 
 - Worked ablation script: `examples/rq1_comparative_ablation.sh`.
 - Preregistration JSON template: `preregistration.example.json`.
 - Power allocation materials: `算力申请.md`.
-- **[Engineering & Reproducibility Improvements](docs/engineering_reproducibility_improvements_2026.md)** — Additional recommendations for reproducibility from engineering and reproducibility perspectives, including configuration versioning, environment determinism, data lineage, and CI enhancements.
 
 ## 📖 Documentation index
 

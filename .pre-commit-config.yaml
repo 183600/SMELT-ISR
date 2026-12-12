@@ -1,8 +1,7 @@
 # 本地质量门。CI（.github/workflows/tests.yml）只跑 pytest；
 # 静态检查在这里执行。顶层 exclude 保证任何 hook 都不会改动
-# .github/ 下的 CI 配置；reviews/ 是只追加的评审/审计归档
-# （历史产物冻结，不做格式化与静态检查，避免归档文件被改写）。
-exclude: '^(\.github/|reviews/)'
+# .github/ 下的 CI 配置。
+exclude: '^(\.github/)'
 
 # ruff / mypy 使用 local hook（language: system）直接调用当前
 # Python 环境的 python3 -m ruff / python3 -m mypy：工具版本与

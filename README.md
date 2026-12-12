@@ -586,8 +586,7 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   最小效应与 `--common-step` → 至少 6 个种子 → 失败率与成功条件指标
   一起报告 → 冻结候选后用共享 `--test-ledger` 统一解封 test →
   `--final-test-comparison` 报告全部候选。完整步骤见
-  [docs/experiment_protocol.md](docs/experiment_protocol.md)，逐项审计见
-  [docs/methodology_audit.md](docs/methodology_audit.md)。
+  [docs/experiment_protocol.md](docs/experiment_protocol.md)。
 - **测试集访问**：`--test-ledger` 按数据/test split 指纹记录每次解封；
   默认拒绝同一测试集被其它候选重复解封。`--final-test-comparison`
   只读汇总全部候选的 test 记录，不重新评估。
@@ -613,8 +612,8 @@ runs/<exp_name>/
 
 ## 📖 文档与示例
 
-`docs/` 下的文档分为两类：**方法学指南**（描述当前实现的使用方式）
-与**审计/改进记录**（带日期的过程留痕，只增不改）。全部文档的索引见
+`docs/` 下的文档为**方法学指南**（描述当前实现的使用方式）。
+全部文档的索引见
 [docs/INDEX.md](docs/INDEX.md)。
 
 方法学指南：
@@ -638,12 +637,6 @@ runs/<exp_name>/
   与检查的快速导航。
 - [JSON Schema 参考](docs/json_schemas.md) — 预注册、数据清单等
   机器可读产物的结构说明。
-
-审计/改进记录（按时间归档，作为过程证据保留）：
-
-- [方法学审计记录](docs/methodology_audit.md) — 23 项外部审计发现与修复。
-- [外部验证记录](docs/external_verification_2026-10-26.md) 及 `docs/` 下其余
-  带日期的 `*_improvements_*` / `*_enhancement_*` 文档。
 
 其他：
 

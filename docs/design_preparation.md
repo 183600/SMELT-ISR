@@ -15,8 +15,6 @@
 
 - [实验确证协议](experiment_protocol.md) —— 冻结→预注册→运行→统一解封流程
 - [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
-- [研究过程账本](design_preparation_improvements_20261204.md) —— 设计沿革/查看次数/种子集合三条证据链（2026-12-04 批次）
-- [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
 - [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
 
 ## 1. 先做设计预检，不烧算力
@@ -666,8 +664,6 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
 
 - `docs/experiment_protocol.md` 的冻结 → 预注册 → 运行 → 统一
   解封流程不变；本文件补上「预注册前如何判断设计可执行」；
-- `docs/methodology_audit.md` 第 29、33、37、42 节记录设计、
-  等价性功效、试点校准与失败运行策略修正；
 - 设计计划不替代 `artifact_manifest.json`：前者是训练前设计，
   后者是训练后归档内容完整性；两者都应随最终报告保存。
   `pilot_evidence` 不是预注册 schema 字段：它由工具从运行目录

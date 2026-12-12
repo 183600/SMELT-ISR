@@ -1,7 +1,6 @@
 # SMELT-ISR 设计说明
 
-> 逐项方法学审计与修正记录见
-> [methodology_audit.md](methodology_audit.md)；冻结/预注册/统一解封
+> 冻结/预注册/统一解封
 > 测试集的流程见 [experiment_protocol.md](experiment_protocol.md)。
 > 本文件描述当前实现；论文级复现的偏离项以 `config.json` 的
 > `paper_fidelity` 为准。

@@ -1056,11 +1056,20 @@ jobs:
         if: always()
         run: |
           set +e
-          # 只清理临时文件；实验结果/审计/分析记录必须保留或
-          # 由独立的 artifact 步骤归档，不能在这里删除。
+          # 只清理临时文件；实验结果由独立的 artifact 步骤归档，不占仓库空间。
+          # 评审/审计/改进等“描述进行了哪些修改”的过程性 md 记录一律不入库
+          # （design_notes.md 这类设计说明除外）。
           rm -f .opencode_issues.md
           rm -f opencode.json opencode.jsonc .opencode.json 2>/dev/null
           find . -maxdepth 2 -type f \( -name '*.tmp' -o -name '*.bak' \) -not -path './.git/*' -delete
+          rm -rf reviews
+          rm -f BUGS.md CHANGELOG.md
+          find docs -maxdepth 1 -type f \( \
+            -name '*improvements*' -o -name '*enhancement*' -o \
+            -name 'methodology_audit.md' -o -name 'external_verification*' -o \
+            -name '*seed_stability*' -o -name 'ANALYSIS_IMPROVEMENTS.md' -o \
+            -name 'reproducibility_engineering*' \
+          \) -delete 2>/dev/null || true
 
       - name: Final commit and push
         if: always()

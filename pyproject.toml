@@ -47,12 +47,9 @@ target-version = "py310"
 src = ["exp", "selfcheck", "tests"]
 # 机械生成的 manifest（头部标注 "do not edit by hand"）：内容是
 # 拆分器输出的清单数据，保持生成器排版，不参与静态检查与格式化。
-# reviews/ 是只追加的评审/审计归档（历史产物冻结）：不参与静态
-# 检查与格式化，避免规则升级后归档文件产生与语义无关的改动。
 extend-exclude = [
     "exp/_manifest.py",
     "selfcheck/_manifest.py",
-    "reviews",
 ]
 
 [tool.ruff.lint]

@@ -15,7 +15,6 @@
 #                      SHA-256 复核 + config/environment/metrics/test 封条
 #                      运行身份审计；CLI 细节见 docs/cli_reference.md）
 #   make freeze        从当前环境重新生成 requirements-lock.txt（完整依赖锁）
-#   make archive-reviews  把根目录散落的评审/审计文件归档进 reviews/
 #   make docker-build  构建 Docker 镜像
 #   make docker-run    运行 Docker 容器（CPU）
 #   make docker-run-gpu 运行 Docker 容器（GPU，需 nvidia-container-toolkit）
@@ -27,10 +26,10 @@
 PYTHON ?= python3
 DOCKER_IMAGE ?= smelt-isr:latest
 
-.PHONY: help check lint format typecheck test test-cov self-test repro-check audit-run freeze archive-reviews docker-build docker-run docker-run-gpu
+.PHONY: help check lint format typecheck test test-cov self-test repro-check audit-run freeze docker-build docker-run docker-run-gpu
 
 help:
-	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / audit-run / freeze / archive-reviews / docker-build / docker-run / docker-run-gpu"
+	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / audit-run / freeze / docker-build / docker-run / docker-run-gpu"
 
 check: lint typecheck test-cov
 
@@ -89,18 +88,6 @@ freeze:
 		> requirements-lock.txt
 	@$(PYTHON) -m pip freeze | grep -vE '^(pip|setuptools|wheel)==' >> requirements-lock.txt
 	@echo "已更新 requirements-lock.txt"
-
-# 仓库约定：评审/审计产物统一放 reviews/，不得散落在仓库根目录。
-# 对根目录出现的评审文件做一次性归档（重名时跳过并提示，绝不覆盖）。
-archive-reviews:
-	@mkdir -p reviews
-	@found=0; \
-	for f in CODE_REVIEW* code_review* REVIEW_* review_* AUDIT_* .audit-* .audit_pass*; do \
-		[ -f "$$f" ] || continue; \
-		if [ -e "reviews/$$f" ]; then echo "跳过（reviews/ 已有同名文件）: $$f"; continue; fi; \
-		mv "$$f" reviews/ && echo "归档: $$f" && found=1; \
-	done; \
-	[ $$found -eq 1 ] && echo "完成。请执行: git add -A reviews . && git commit" || echo "根目录没有待归档的评审文件。"
 
 docker-build:
 	docker build -t $(DOCKER_IMAGE) .

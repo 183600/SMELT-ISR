@@ -249,7 +249,4 @@ python experiment.py --data corpus.txt --out runs/baseline_dense \
 - [实验确证协议](./experiment_protocol.md) — 冻结 → 预注册 → 运行 → 统一解封 → 归档
 - [实验设计与准备](./design_preparation.md) — 先验功效、随机化区组、设计计划
 - [对比实验与消融指南](./comparative_ablation_guide.md) — 受控变量、全因子消融、统计可靠性
-- [方法学审计记录](./methodology_audit.md) — 外部审计 23 项问题及修正记录
 - [论文复现口径](./paper_reproduction.md) — arXiv:2609.01343v1 复现边界与预设
-- [科研方法改进建议](./scientific_method_improvements.md) — 进一步优化方向
-- [科研方法改进实施计划](./research_methodology_improvements_plan.md) — 分阶段实施方案与里程碑
