@@ -53,7 +53,7 @@ from collections.abc import Mapping
 import math
 from typing import Any
 
-from exp._helpers import _finite_float
+from exp._helpers import _finite_float, _format_finite
 from exp.analysis._coerce import as_mapping, as_sequence
 
 ANALYSIS_COVERAGE_SCHEMA = "smelt-isr/analysis-plan-coverage/v1"
@@ -92,26 +92,6 @@ _EXTENSION_KEYS = (
     "seed_stability",
     "bootstrap_diagnostics",
 )
-
-
-def _format_finite(
-    value: object,
-    spec: str = ".4f",
-    scale: float = 1.0,
-) -> str:
-    """格式化有限数值用于终端展示；损坏/超范围值返回 "-"。
-
-    与 exp.part_019_diagnostics._format_finite 保持一致：报告里的数值
-    可能来自手工编辑或旧版 JSON（含 NaN/Inf），单行坏记录不能中断
-    整张覆盖审计表。
-    """
-    number = _finite_float(value)
-    if number is None:
-        return "-"
-    scaled = number * scale
-    if not math.isfinite(scaled):
-        return "-"
-    return format(scaled, spec)
 
 
 def _all_contrasts(analysis: Mapping[str, Any]) -> list[Any]:

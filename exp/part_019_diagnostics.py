@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Tuple
 import torch
 import torch.nn as nn
 
-from ._helpers import _finite_float
+from ._helpers import _finite_float, _format_finite
 
 
 _NONFINITE_CHECKLIST = [
@@ -1240,26 +1240,6 @@ def _is_deterministic_run(row: Dict[str, object]) -> bool:
     if bool(row.get("deterministic")):
         return True
     return str(row.get("mode")) == "ngram"
-
-
-def _format_finite(
-    value: object,
-    spec: str = ".4f",
-    scale: float = 1.0,
-) -> str:
-    """格式化有限数值用于终端展示；损坏/超范围值返回 "-"。
-
-    报告里的数值可能来自手工编辑或旧版 JSON（含超出 float
-    范围的整数与 NaN/Inf），单行坏记录不能中断整张对比表。
-    """
-    number = _finite_float(value)
-    if number is None:
-        return "-"
-    scaled = number * scale
-    if not math.isfinite(scaled):
-        return "-"
-    return format(scaled, spec)
-
 
 
 def _nonnegative_int(value: object) -> int:

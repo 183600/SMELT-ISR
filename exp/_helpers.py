@@ -83,6 +83,25 @@ def _finite_float(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _format_finite(
+    value: object,
+    spec: str = ".4f",
+    scale: float = 1.0,
+) -> str:
+    """Format finite numeric values for terminal display; return "-" for bad/overflow values.
+
+    Report values may come from hand-edited or old JSON (containing integers beyond
+    float range and NaN/Inf); a single bad record cannot break the entire table.
+    """
+    number = _finite_float(value)
+    if number is None:
+        return "-"
+    scaled = number * scale
+    if not math.isfinite(scaled):
+        return "-"
+    return format(scaled, spec)
+
+
 def _finite_values(values: list[object]) -> list[float] | None:
     """提取有限浮点数列表；无有限值或输入非序列时返回 None。"""
     if not isinstance(values, (list, tuple)):
