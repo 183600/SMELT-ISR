@@ -41,7 +41,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
 
 from exp._helpers import _finite_float, _mean
 from exp.part_026_equivalence import _attach_power_equivalence
@@ -140,6 +139,157 @@ def _mean_of_cells(
     return None if result is None else float(result)
 
 
+def _effect_direction(
+    kind: str,
+    value: float,
+    higher_is_better: bool,
+) -> str:
+    """按效应类型把点估计翻译成方向词。"""
+    if kind == "interaction":
+        return (
+            "positive"
+            if value > 0.0
+            else "negative"
+            if value < 0.0
+            else "zero"
+        )
+    improvement = value if higher_is_better else -value
+    return (
+        "improvement"
+        if improvement > 0.0
+        else "regression"
+        if improvement < 0.0
+        else "tie"
+    )
+
+
+def _build_effect_record(
+    spec: tuple[str, str, str, dict[str, float]],
+    cells: Mapping[str, Mapping[str, object]],
+    metric: str,
+    higher_is_better: bool,
+    equivalence_margin: float | None,
+) -> dict[str, object] | None:
+    """估计单条机制效应并组装报告记录；涉格不全时返回 None。"""
+    name, description, kind, coefficients = spec
+    subset = {
+        alias: dict(cells[alias])
+        for alias in coefficients
+        if isinstance(cells.get(alias), Mapping)
+    }
+    if len(subset) != len(coefficients):
+        return None
+    result = _paired_linear_effect(subset, coefficients, metric)
+    effect_value = result.get("effect")
+    record: dict[str, object] = {
+        "effect_name": name,
+        "description": description,
+        "kind": kind,
+        "coefficients": dict(coefficients),
+        "cells": {
+            alias: subset[alias].get("label") for alias in coefficients
+        },
+        "mean_effect": effect_value,
+        "delta": effect_value,
+        "paired_differences": result.get("paired_differences"),
+        "paired_seeds": result.get("paired_seeds"),
+        "n_pairs": result.get("n_pairs", 0),
+        "se": result.get("se"),
+        "df": result.get("df"),
+        "t": result.get("t"),
+        "p_value": result.get("p_value"),
+        "test": result.get("test"),
+        "randomization_p_value": result.get("randomization_p_value"),
+        "randomization_method": result.get("randomization_method"),
+        "leave_one_out_sign_stable": result.get(
+            "leave_one_out_sign_stable"
+        ),
+        "aligned_seeds": bool(result.get("aligned_seeds", True)),
+        "complete_seed_records": bool(
+            result.get("complete_seed_records", True)
+        ),
+        "duplicate_seeds": result.get("duplicate_seeds", []),
+    }
+    reference_mean = _mean_of_cells(
+        subset,
+        _REFERENCE_ALIASES.get(name, ()),
+        metric,
+    )
+    treatment_mean = _mean_of_cells(
+        subset,
+        _TREATMENT_ALIASES.get(name, ()),
+        metric,
+    )
+    record["mean_baseline"] = reference_mean
+    record["mean_variant"] = treatment_mean
+
+    finite_effect = _finite_float(effect_value)
+    if finite_effect is None:
+        # 点估计都拿不到（缺指标/无共同种子/数值溢出）：效应从未
+        # 进入检验，方向与显著性都未知，claim 标记为不可估计。
+        record["direction"] = "unknown"
+        record["significant"] = False
+        record["claim"] = "not_estimable"
+        return record
+    value = float(finite_effect)
+    record["direction"] = _effect_direction(
+        kind, value, higher_is_better
+    )
+    p_value = _finite_float(result.get("p_value"))
+    record["significant"] = bool(p_value is not None and p_value <= _ALPHA)
+    record["claim"] = "not_significant"
+
+    if reference_mean is not None:
+        _attach_power_equivalence(
+            record,
+            value,
+            result,
+            equivalence_margin,
+        )
+    return record
+
+
+def _finalize_effect_claims(
+    effects: list[dict[str, object]],
+    advisories: list[str],
+    min_seeds: int,
+) -> None:
+    """家族校正后回填 claim 与口径告警（就地修改）。"""
+    for record in effects:
+        if record.get("claim") == "not_estimable":
+            # 从未估出点效应：不能降级成 not_significant（那是
+            # 「检验了但不显著」，这里是「根本没检验」）。
+            continue
+        if not record.get("significant"):
+            record["claim"] = "not_significant"
+        elif record.get("kind") == "interaction":
+            record["claim"] = "interaction_detected"
+        elif record.get("direction") == "improvement":
+            record["claim"] = "supports_mechanism"
+        elif record.get("direction") == "regression":
+            record["claim"] = "harms_mechanism"
+        if (
+            record.get("significant")
+            and record.get("equivalent")
+            and record.get("kind") != "interaction"
+        ):
+            record["claim"] = "not_practically_significant"
+        n_pairs = record.get("n_pairs", 0)
+        if not isinstance(n_pairs, int) or isinstance(n_pairs, bool):
+            n_pairs = 0
+        if n_pairs < min_seeds:
+            advisories.append(
+                f"{record.get('description')}只有 {n_pairs} 对共同种子"
+                f"（< {min_seeds}）：统计功效不足，不能据此声称"
+                "机制效应显著"
+            )
+        if not record.get("aligned_seeds", True):
+            advisories.append(
+                f"{record.get('description')}的种子集合不完全对齐："
+                "只在共同种子上估计，结论只覆盖该子集"
+            )
+
+
 def mechanism_factorial_effects(
     cells: Mapping[str, Mapping[str, object]],
     metric: str,
@@ -165,12 +315,13 @@ def mechanism_factorial_effects(
 
     缺格时不伪造效应：只给点估计与「不可检验」的说明。
     """
+    advisories: list[str] = []
     report: dict[str, object] = {
         "schema": MECHANISM_FACTORIAL_SCHEMA,
         "metric": metric,
         "applicable": False,
         "effects": [],
-        "advisories": [],
+        "advisories": advisories,
     }
     missing = [
         alias
@@ -178,7 +329,7 @@ def mechanism_factorial_effects(
         if not isinstance(cells.get(alias), Mapping)
     ]
     if missing:
-        report["advisories"].append(
+        advisories.append(
             "机制 2×2 设计缺格（"
             + ", ".join(missing)
             + "）：无法估计机制主效应与交互，"
@@ -189,133 +340,22 @@ def mechanism_factorial_effects(
 
     higher_is_better = metric_higher_is_better(metric)
     effects: list[dict[str, object]] = []
-    for name, description, kind, coefficients in _EFFECT_SPECS:
-        subset = {
-            alias: dict(cells[alias])
-            for alias in coefficients
-            if isinstance(cells.get(alias), Mapping)
-        }
-        if len(subset) != len(coefficients):
-            continue
-        result = _paired_linear_effect(subset, coefficients, metric)
-        effect_value = result.get("effect")
-        record: dict[str, object] = {
-            "effect_name": name,
-            "description": description,
-            "kind": kind,
-            "coefficients": dict(coefficients),
-            "cells": {
-                alias: subset[alias].get("label")
-                for alias in coefficients
-            },
-            "mean_effect": effect_value,
-            "delta": effect_value,
-            "paired_differences": result.get("paired_differences"),
-            "paired_seeds": result.get("paired_seeds"),
-            "n_pairs": result.get("n_pairs", 0),
-            "se": result.get("se"),
-            "df": result.get("df"),
-            "t": result.get("t"),
-            "p_value": result.get("p_value"),
-            "test": result.get("test"),
-            "randomization_p_value": result.get("randomization_p_value"),
-            "randomization_method": result.get("randomization_method"),
-            "leave_one_out_sign_stable": result.get(
-                "leave_one_out_sign_stable"
-            ),
-            "aligned_seeds": bool(result.get("aligned_seeds", True)),
-            "complete_seed_records": bool(
-                result.get("complete_seed_records", True)
-            ),
-            "duplicate_seeds": result.get("duplicate_seeds", []),
-        }
-        reference_mean = _mean_of_cells(
-            subset,
-            _REFERENCE_ALIASES.get(name, ()),
+    for spec in _EFFECT_SPECS:
+        record = _build_effect_record(
+            spec,
+            cells,
             metric,
+            higher_is_better,
+            equivalence_margin,
         )
-        treatment_mean = _mean_of_cells(
-            subset,
-            _TREATMENT_ALIASES.get(name, ()),
-            metric,
-        )
-        record["mean_baseline"] = reference_mean
-        record["mean_variant"] = treatment_mean
-
-        finite_effect = _finite_float(effect_value)
-        if finite_effect is None:
-            record["direction"] = "unknown"
-            record["significant"] = False
-            record["claim"] = "not_estimable"
-            effects.append(record)
+        if record is None:
             continue
-        value = float(finite_effect)
-        if kind == "interaction":
-            direction = (
-                "positive"
-                if value > 0.0
-                else "negative"
-                if value < 0.0
-                else "zero"
-            )
-        else:
-            improvement = value if higher_is_better else -value
-            direction = (
-                "improvement"
-                if improvement > 0.0
-                else "regression"
-                if improvement < 0.0
-                else "tie"
-            )
-        record["direction"] = direction
-        p_value = _finite_float(result.get("p_value"))
-        record["significant"] = bool(
-            p_value is not None and p_value <= _ALPHA
-        )
-        record["claim"] = "not_significant"
-
-        if reference_mean is not None:
-            _attach_power_equivalence(
-                record,
-                value,
-                result,
-                equivalence_margin,
-            )
         effects.append(record)
 
     # 机制因子家族单独成族做校正：主效应、两个简单效应与交互
     # 共享同一个 Holm 阈值，TOST 等价主张同口径校正。
     _apply_multiple_comparison_correction(effects)
-
-    for record in effects:
-        if not record.get("significant"):
-            record["claim"] = "not_significant"
-        elif record.get("kind") == "interaction":
-            record["claim"] = "interaction_detected"
-        elif record.get("direction") == "improvement":
-            record["claim"] = "supports_mechanism"
-        elif record.get("direction") == "regression":
-            record["claim"] = "harms_mechanism"
-        if (
-            record.get("significant")
-            and record.get("equivalent")
-            and record.get("kind") != "interaction"
-        ):
-            record["claim"] = "not_practically_significant"
-        n_pairs = record.get("n_pairs", 0)
-        if not isinstance(n_pairs, int) or isinstance(n_pairs, bool):
-            n_pairs = 0
-        if n_pairs < min_seeds:
-            report["advisories"].append(
-                f"{record.get('description')}只有 {n_pairs} 对共同种子"
-                f"（< {min_seeds}）：统计功效不足，不能据此声称"
-                "机制效应显著"
-            )
-        if not record.get("aligned_seeds", True):
-            report["advisories"].append(
-                f"{record.get('description')}的种子集合不完全对齐："
-                "只在共同种子上估计，结论只覆盖该子集"
-            )
+    _finalize_effect_claims(effects, advisories, min_seeds)
 
     report["effects"] = effects
     report["main_effect"] = next(
@@ -367,13 +407,15 @@ def mechanism_factorial_designs(
         for key in group_keys
         if key not in ("mode", "balance_coef")
     ]
+    advisories: list[str] = []
+    designs: list[dict[str, object]] = []
     report: dict[str, object] = {
         "applicable": False,
-        "designs": [],
-        "advisories": [],
+        "designs": designs,
+        "advisories": advisories,
     }
     if "balance_coef" not in group_keys:
-        report["advisories"].append(
+        advisories.append(
             "balance_coef 不是分组因子：无法区分均衡关闭/开启档，"
             "不能估计机制主效应与交互"
         )
@@ -384,26 +426,23 @@ def mechanism_factorial_designs(
         dict[str, tuple[Mapping[str, object], Mapping[str, object]]],
     ] = {}
     for delayed_cell, control_cell in comparable_pairs:
-        balance = _finite_float(
-            delayed_cell.get("keys", {}).get("balance_coef")
-        )
+        cell_keys = delayed_cell.get("keys")
+        if not isinstance(cell_keys, Mapping):
+            continue
+        balance = _finite_float(cell_keys.get("balance_coef"))
         if balance is None:
             continue
         level = "off" if float(balance) == 0.0 else "on"
-        context = tuple(
-            delayed_cell.get("keys", {}).get(key)
-            for key in context_keys
-        )
+        context = tuple(cell_keys.get(key) for key in context_keys)
         levels = designs_by_context.setdefault(context, {})
         levels[level] = (delayed_cell, control_cell)
 
-    designs: list[dict[str, object]] = []
     for context, levels in designs_by_context.items():
         missing_levels = [
             level for level in ("off", "on") if level not in levels
         ]
         if missing_levels:
-            report["advisories"].append(
+            advisories.append(
                 "机制对照缺少 "
                 + ", ".join(missing_levels)
                 + " 档：无法估计该上下文的机制主效应与交互"
@@ -424,13 +463,13 @@ def mechanism_factorial_designs(
             min_seeds=min_seeds,
         )
         designs.append({
-            "context": dict(zip(context_keys, context)),
+            "context": dict(zip(context_keys, context, strict=False)),
             "report": effects,
         })
-        for advisory in effects.get("advisories") or []:
-            report["advisories"].append(str(advisory))
+        effect_advisories = effects.get("advisories")
+        if isinstance(effect_advisories, list):
+            advisories.extend(str(advisory) for advisory in effect_advisories)
 
-    report["designs"] = designs
     report["applicable"] = bool(designs)
     if designs:
         first = designs[0].get("report")
@@ -438,6 +477,154 @@ def mechanism_factorial_designs(
             report["main_effect"] = first.get("main_effect")
             report["interaction"] = first.get("interaction")
     return report
+
+
+def _classify_contrast_level(
+    contrast: Mapping[str, object],
+    min_seeds: int,
+) -> dict[str, object]:
+    """把单条逐档对比归入支持/变差/等价/无效等档位分类。"""
+    n_pairs = contrast.get("n_pairs", 0)
+    if not isinstance(n_pairs, int) or isinstance(n_pairs, bool):
+        n_pairs = 0
+    delayed_better = contrast.get("delayed_better")
+    significant = bool(contrast.get("significant"))
+    equivalent = bool(contrast.get("equivalent"))
+    if n_pairs < min_seeds:
+        classification = "insufficient_seeds"
+    elif equivalent:
+        classification = "equivalent"
+    elif significant and delayed_better is True:
+        classification = "supports"
+    elif significant and delayed_better is False:
+        classification = "harms"
+    elif significant:
+        classification = "direction_unknown"
+    else:
+        classification = "null"
+    return {
+        "cell": contrast.get("variant"),
+        "baseline_cell": contrast.get("baseline"),
+        "n_pairs": n_pairs,
+        "delta_delayed_minus_control": contrast.get(
+            "delta_delayed_minus_control"
+        ),
+        "p_value_holm": contrast.get("p_value_holm"),
+        "significant": significant,
+        "equivalent": equivalent,
+        "delayed_better": delayed_better,
+        "classification": classification,
+    }
+
+
+def _count_level_classifications(
+    levels: Sequence[Mapping[str, object]],
+) -> dict[str, int]:
+    """按档位分类汇总计数（种子不足档不计入可检验数）。"""
+    counts = {
+        "n_levels": len(levels),
+        "n_testable": 0,
+        "n_supports": 0,
+        "n_harms": 0,
+        "n_equivalent": 0,
+        "n_null": 0,
+        "n_direction_unknown": 0,
+        "n_insufficient_seeds": 0,
+    }
+    for level in levels:
+        classification = str(level.get("classification"))
+        if classification == "insufficient_seeds":
+            counts["n_insufficient_seeds"] += 1
+            continue
+        counts["n_testable"] += 1
+        if classification == "supports":
+            counts["n_supports"] += 1
+        elif classification == "harms":
+            counts["n_harms"] += 1
+        elif classification == "equivalent":
+            counts["n_equivalent"] += 1
+        elif classification == "null":
+            counts["n_null"] += 1
+        else:
+            counts["n_direction_unknown"] += 1
+    return counts
+
+
+def _verdict_support_side(
+    counts: Mapping[str, int],
+    prefix: str,
+    min_seeds: int,
+) -> tuple[str, str] | None:
+    """按支持/变差证据给判定；无方向证据时返回 None 交给等价侧。"""
+    if counts["n_testable"] == 0:
+        return (
+            _INSUFFICIENT_SEEDS,
+            prefix + f"的共同种子都不足 {min_seeds}：做不了配对检验",
+        )
+    if counts["n_harms"] > 0 and counts["n_supports"] == 0:
+        return (
+            _CONTRADICTED,
+            prefix + "校正后显著更差：延迟合并机制本身没有带来收益",
+        )
+    if counts["n_supports"] > 0 and counts["n_harms"] > 0:
+        return (
+            _PARTIAL,
+            prefix
+            + "在不同档位上方向不一致：不能宣称延迟合并机制"
+            "在所有设置下有用",
+        )
+    if counts["n_supports"] == counts["n_testable"]:
+        untestable = counts["n_insufficient_seeds"] > 0
+        return (
+            _PARTIAL if untestable else _SUPPORTED,
+            (
+                prefix
+                + "的可检验档位全部支持，但另有 "
+                + f"{counts['n_insufficient_seeds']} 个档位共同种子"
+                "不足：补齐种子前不能宣称机制在所有设置下有用"
+            )
+            if untestable
+            else (prefix + "的各档单因素对比校正后显著且方向改善"),
+        )
+    if counts["n_supports"] > 0:
+        reason = (
+            prefix
+            + f"只有 {counts['n_supports']}/{counts['n_testable']} 个"
+            "可检验档位支持：其余档位未达校正后显著，"
+            "不能宣称机制在所有设置下有用"
+        )
+        if counts["n_insufficient_seeds"] > 0:
+            reason += (
+                f"（另有 {counts['n_insufficient_seeds']} 个档位共同种子不足）"
+            )
+        return _PARTIAL, reason
+    return None
+
+
+def _verdict_equivalence_side(
+    counts: Mapping[str, int],
+    prefix: str,
+) -> tuple[str, str]:
+    """没有方向证据时按等价界覆盖度给保守的 not_supported 判定。"""
+    if counts["n_equivalent"] == counts["n_testable"]:
+        return (
+            _NOT_SUPPORTED,
+            prefix
+            + "的效应全部落在预注册等价界内：统计上非零不等于"
+            "有实质改善，不能宣称延迟合并机制有用",
+        )
+    if counts["n_equivalent"] > 0:
+        return (
+            _NOT_SUPPORTED,
+            prefix
+            + f"有 {counts['n_equivalent']} 个档位的效应落在"
+            "预注册等价界内，其余档位也没有支持证据："
+            "不能宣称延迟合并机制有用",
+        )
+    return (
+        _NOT_SUPPORTED,
+        prefix + "的单因素对比没有支持证据（未达校正后显著）",
+    )
 
 
 def mechanism_evidence_verdict(
@@ -469,169 +656,21 @@ def mechanism_evidence_verdict(
 
     返回 ``status`` / ``reason`` / ``counts`` / ``levels``。
     """
-    levels: list[dict[str, object]] = []
-    for contrast in contrasts:
-        n_pairs = contrast.get("n_pairs", 0)
-        if not isinstance(n_pairs, int) or isinstance(n_pairs, bool):
-            n_pairs = 0
-        delayed_better = contrast.get("delayed_better")
-        significant = bool(contrast.get("significant"))
-        equivalent = bool(contrast.get("equivalent"))
-        if n_pairs < min_seeds:
-            classification = "insufficient_seeds"
-        elif equivalent:
-            classification = "equivalent"
-        elif significant and delayed_better is True:
-            classification = "supports"
-        elif significant and delayed_better is False:
-            classification = "harms"
-        elif significant:
-            classification = "direction_unknown"
-        else:
-            classification = "null"
-        levels.append({
-            "cell": contrast.get("variant"),
-            "baseline_cell": contrast.get("baseline"),
-            "n_pairs": n_pairs,
-            "delta_delayed_minus_control": contrast.get(
-                "delta_delayed_minus_control"
-            ),
-            "p_value_holm": contrast.get("p_value_holm"),
-            "significant": significant,
-            "equivalent": equivalent,
-            "delayed_better": delayed_better,
-            "classification": classification,
-        })
-
-    counts = {
-        "n_levels": len(levels),
-        "n_testable": 0,
-        "n_supports": 0,
-        "n_harms": 0,
-        "n_equivalent": 0,
-        "n_null": 0,
-        "n_direction_unknown": 0,
-        "n_insufficient_seeds": 0,
-    }
-    for level in levels:
-        classification = str(level.get("classification"))
-        if classification == "insufficient_seeds":
-            counts["n_insufficient_seeds"] += 1
-            continue
-        counts["n_testable"] += 1
-        if classification == "supports":
-            counts["n_supports"] += 1
-        elif classification == "harms":
-            counts["n_harms"] += 1
-        elif classification == "equivalent":
-            counts["n_equivalent"] += 1
-        elif classification == "null":
-            counts["n_null"] += 1
-        else:
-            counts["n_direction_unknown"] += 1
-
+    levels = [
+        _classify_contrast_level(contrast, min_seeds)
+        for contrast in contrasts
+    ]
+    counts = _count_level_classifications(levels)
     prefix = (
         f"{delayed_mode} 相对机制对照 {control_mode} 的单因素对比"
     )
-    if counts["n_testable"] == 0:
-        return {
-            "status": _INSUFFICIENT_SEEDS,
-            "reason": (
-                prefix
-                + f"的共同种子都不足 {min_seeds}：做不了配对检验"
-            ),
-            "counts": counts,
-            "levels": levels,
-        }
-    if counts["n_harms"] > 0 and counts["n_supports"] == 0:
-        return {
-            "status": _CONTRADICTED,
-            "reason": (
-                prefix
-                + "校正后显著更差：延迟合并机制本身没有带来收益"
-            ),
-            "counts": counts,
-            "levels": levels,
-        }
-    if counts["n_supports"] > 0 and counts["n_harms"] > 0:
-        return {
-            "status": _PARTIAL,
-            "reason": (
-                prefix
-                + "在不同档位上方向不一致：不能宣称延迟合并机制"
-                "在所有设置下有用"
-            ),
-            "counts": counts,
-            "levels": levels,
-        }
-    if counts["n_supports"] == counts["n_testable"]:
-        if counts["n_insufficient_seeds"] > 0:
-            return {
-                "status": _PARTIAL,
-                "reason": (
-                    prefix
-                    + f"的可检验档位全部支持，但另有 "
-                    + f"{counts['n_insufficient_seeds']} 个档位共同种子"
-                    "不足：补齐种子前不能宣称机制在所有设置下有用"
-                ),
-                "counts": counts,
-                "levels": levels,
-            }
-        return {
-            "status": _SUPPORTED,
-            "reason": (
-                prefix
-                + "的各档单因素对比校正后显著且方向改善"
-            ),
-            "counts": counts,
-            "levels": levels,
-        }
-    if counts["n_supports"] > 0:
-        reason = (
-            prefix
-            + f"只有 {counts['n_supports']}/{counts['n_testable']} 个"
-            "可检验档位支持：其余档位未达校正后显著，"
-            "不能宣称机制在所有设置下有用"
-        )
-        if counts["n_insufficient_seeds"] > 0:
-            reason += (
-                f"（另有 {counts['n_insufficient_seeds']} 个档位共同种子不足）"
-            )
-        return {
-            "status": _PARTIAL,
-            "reason": reason,
-            "counts": counts,
-            "levels": levels,
-        }
-    if counts["n_equivalent"] == counts["n_testable"]:
-        return {
-            "status": _NOT_SUPPORTED,
-            "reason": (
-                prefix
-                + "的效应全部落在预注册等价界内：统计上非零不等于"
-                "有实质改善，不能宣称延迟合并机制有用"
-            ),
-            "counts": counts,
-            "levels": levels,
-        }
-    if counts["n_equivalent"] > 0:
-        return {
-            "status": _NOT_SUPPORTED,
-            "reason": (
-                prefix
-                + f"有 {counts['n_equivalent']} 个档位的效应落在"
-                "预注册等价界内，其余档位也没有支持证据："
-                "不能宣称延迟合并机制有用"
-            ),
-            "counts": counts,
-            "levels": levels,
-        }
+    outcome = _verdict_support_side(counts, prefix, min_seeds)
+    if outcome is None:
+        outcome = _verdict_equivalence_side(counts, prefix)
+    status, reason = outcome
     return {
-        "status": _NOT_SUPPORTED,
-        "reason": (
-            prefix
-            + "的单因素对比没有支持证据（未达校正后显著）"
-        ),
+        "status": status,
+        "reason": reason,
         "counts": counts,
         "levels": levels,
     }
@@ -653,10 +692,9 @@ def format_mechanism_factorial_summary(
             label = "、".join(
                 f"{key}={value}" for key, value in dict(context).items()
             ) if isinstance(context, Mapping) else ""
+            sub_report = design.get("report")
             body = format_mechanism_factorial_summary(
-                design.get("report")
-                if isinstance(design.get("report"), Mapping)
-                else {}
+                sub_report if isinstance(sub_report, Mapping) else {}
             )
             if label:
                 lines.append(f"  [{label}]")
@@ -665,9 +703,10 @@ def format_mechanism_factorial_summary(
         effects = report.get("effects")
         if not isinstance(effects, list) or not effects:
             lines.append("  无可用机制效应（缺格或缺共同种子）")
-        for effect in effects:
-            if not isinstance(effect, Mapping):
-                continue
+        else:
+            for effect in effects:
+                if not isinstance(effect, Mapping):
+                    continue
             delta = _finite_float(effect.get("mean_effect"))
             delta_text = "n/a" if delta is None else f"{delta:+.6f}"
             p_value = _finite_float(effect.get("p_value_holm"))
@@ -679,6 +718,7 @@ def format_mechanism_factorial_summary(
                 f"n={effect.get('n_pairs')}，"
                 f"claim={effect.get('claim')}"
             )
-    for advisory in report.get("advisories") or []:
-        lines.append(f"  [warn] {advisory}")
+    advisories = report.get("advisories")
+    if isinstance(advisories, list):
+        lines.extend(f"  [warn] {advisory}" for advisory in advisories)
     return "\n".join(line for line in lines if line)
