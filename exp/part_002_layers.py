@@ -499,7 +499,7 @@ class _MergeExpertOutputs(torch.autograd.Function):
             first.dtype,
         )
 
-        outputs = torch.empty(
+        outputs = torch.zeros(
             perm.numel(),
             first.size(-1),
             dtype=output_dtype,
