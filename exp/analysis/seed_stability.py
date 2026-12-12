@@ -786,8 +786,18 @@ def run_bootstrap_adequacy_analysis(
     payload["verdict_counts"] = verdict_counts
     payload["n_evaluable"] = len(entries)
     payload["available"] = bool(entries)
-    if not entries and not excluded:
-        payload["reason"] = "没有可评估的对比"
+    if not entries:
+        if excluded:
+            # 全部对比都被排除时必须有明确 reason：缺了它，
+            # 汇总层只能显示「不可用：未知原因」，读者无法区分
+            # 「数据不足被排除」与「实现未知故障」。
+            payload["reason"] = (
+                "全部对比都因配对差值不足/混杂而无法评估"
+                "（见 excluded）：bootstrap 充分性诊断要求每个"
+                f"对比至少有 {_MIN_SEEDS_FOR_PREDICTION} 个配对差值"
+            )
+        else:
+            payload["reason"] = "没有可评估的对比"
     advisories: list[str] = payload["advisories"]
     for entry in entries:
         if entry.get("verdict") != "increase_b":
