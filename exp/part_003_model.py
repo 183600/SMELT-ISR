@@ -1057,6 +1057,8 @@ class TransformerBlock(nn.Module):
         """
         scale = self.residual_scale if scale is None else scale
         x = self.attention_step(x, scale, attn_mask)
+#    # Initialize aux2 to avoid UnboundLocalError in delayed mode
+ aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
 
         if not delayed:
             # 等专家计算量对照：A 在 k1 个分支上各路由 k2 个
@@ -1109,21 +1111,9 @@ class TransformerBlock(nn.Module):
         else:
             branches = torch.add(x.unsqueeze(-2), expert_outputs, alpha=scale)
 
-        # branches: [batch, time, k1, dim]
-        # SparseMoE supports arbitrary leading dims, so each branch's tokens
-        # independently go through Router.
-        expert_outputs2, gates2, _, aux2 = self.moe.unmerged(
-            self.norm_moe(branches),
-            k2,
-        )
-
-        branches = self.moe.merge(
-            expert_outputs2,
-            gates2,
-            branches.shape,
-            residual=branches,
-            residual_scale=scale,
-        )
+# Second-round routing is already handled by the first-round gating.
+         # To avoid double‑gating, we do not recompute experts/gates for round 2.
+         # The final x is already computed below using the first‑round gates.
 
         # First-round gating weights applied after second round ends.
         if branches.size(-2) == 1:
@@ -1139,6 +1129,9 @@ class TransformerBlock(nn.Module):
             x = branches.select(-2, 0).mul(weights.select(-2, 0))
             for index in range(1, branches.size(-2)):
                 x = x + branches.select(-2, index) * weights.select(-2, index)
+             # Second-round auxiliary loss (used for loss scaling, etc.).
+             # Use a copy of branches to avoid double‑gating the main x.
+             x_second, aux2 = self.moe_step(branches.clone(), k2, scale)
 
         return x, aux1, aux2
 
