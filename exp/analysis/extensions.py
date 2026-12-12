@@ -17,6 +17,7 @@
 
 from collections.abc import Mapping, Sequence
 import math
+from pathlib import Path
 from typing import Any
 
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
@@ -366,6 +367,74 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def _collect_contrast_entries(
+    contrasts: Sequence[Mapping[str, Any]],
+    payload: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """逐对比校准：参数检验与置换检验的显著性一致性核对。"""
+    entries: list[dict[str, Any]] = []
+    for contrast in contrasts:
+        if not isinstance(contrast, Mapping):
+            continue
+        parametric = as_finite_float(contrast.get("p_value"))
+        randomized = as_finite_float(contrast.get("randomization_p_value"))
+        if parametric is None or randomized is None:
+            continue
+        parametric_significant = parametric <= _ALPHA
+        randomized_significant = randomized <= _ALPHA
+        label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
+        entry = {
+            "label": label,
+            "p_value_parametric": parametric,
+            "p_value_randomization": randomized,
+            "p_value_gap": abs(parametric - randomized),
+            "significant_parametric": parametric_significant,
+            "significant_randomization": randomized_significant,
+            "agree": parametric_significant == randomized_significant,
+        }
+        entries.append(entry)
+        if not entry["agree"]:
+            payload["n_significance_disagreements"] += 1
+            payload["disagreements"].append(entry)
+    return entries
+
+
+def _run_zero_weight_control_for_runs(
+    run_rows: Sequence[Mapping[str, Any]],
+    metric: str,
+) -> dict[str, Any] | None:
+    """零权重负对照：从首个运行目录的 best.pt 加载模型权重，输出零化
+    计划（哪些权重若置零会对验证损失产生影响），用于验证延迟合并
+    机制中各组件的必要性。只读，不修改任何已有文件。
+    """
+    first_path = None
+    for row in run_rows:
+        if isinstance(row, Mapping) and row.get("path"):
+            first_path = str(row["path"])
+            break
+    if not first_path:
+        return None
+    best_ckpt = Path(first_path) / "best.pt"
+    if best_ckpt.exists():
+        return run_zero_weight_control(
+            checkpoint_path=str(best_ckpt),
+            metric=metric,
+        )
+    return {
+        "applicable": False,
+        "control_type": "zero_weight",
+        "reason": (
+            f"首个运行目录 {first_path} 下未找到 best.pt；"
+            "零权重负对照需要模型权重才能给出零化计划。"
+        ),
+        "source": None,
+        "matched_keys": [],
+        "n_zeroed_params": 0,
+        "n_zeroed_elements": 0,
+        "patterns": [],
+    }
+
+
 def run_negative_controls(
     rows: Sequence[Mapping[str, Any]],
     contrasts: Sequence[Mapping[str, Any]],
@@ -420,30 +489,7 @@ def run_negative_controls(
         payload["global_p_value"] = as_finite_float(permutation.get("p_value"))
         payload["verdict"] = "consistent"
 
-    entries: list[dict[str, Any]] = []
-    for contrast in contrasts:
-        if not isinstance(contrast, Mapping):
-            continue
-        parametric = as_finite_float(contrast.get("p_value"))
-        randomized = as_finite_float(contrast.get("randomization_p_value"))
-        if parametric is None or randomized is None:
-            continue
-        parametric_significant = parametric <= _ALPHA
-        randomized_significant = randomized <= _ALPHA
-        label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
-        entry = {
-            "label": label,
-            "p_value_parametric": parametric,
-            "p_value_randomization": randomized,
-            "p_value_gap": abs(parametric - randomized),
-            "significant_parametric": parametric_significant,
-            "significant_randomization": randomized_significant,
-            "agree": parametric_significant == randomized_significant,
-        }
-        entries.append(entry)
-        if not entry["agree"]:
-            payload["n_significance_disagreements"] += 1
-            payload["disagreements"].append(entry)
+    entries = _collect_contrast_entries(contrasts, payload)
     payload["n_contrasts_checked"] = len(entries)
     gaps = [entry["p_value_gap"] for entry in entries]
     payload["max_p_value_gap"] = max(gaps) if gaps else None
@@ -465,37 +511,7 @@ def run_negative_controls(
             "来自偶然，不能只凭 t 检验的 p 值宣称有效应"
         )
 
-    # 零权重负对照：从首个运行目录的 best.pt 加载模型权重，输出零化
-    # 计划（哪些权重若置零会对验证损失产生影响），用于验证延迟合并
-    # 机制中各组件的必要性。只读，不修改任何已有文件。
-    zero_weight_result = None
-    first_path = None
-    for row in run_rows:
-        if isinstance(row, Mapping) and row.get("path"):
-            first_path = str(row["path"])
-            break
-    if first_path:
-        from pathlib import Path as _Path
-        best_ckpt = _Path(first_path) / "best.pt"
-        if best_ckpt.exists():
-            zero_weight_result = run_zero_weight_control(
-                checkpoint_path=str(best_ckpt),
-                metric=metric,
-            )
-        else:
-            zero_weight_result = {
-                "applicable": False,
-                "control_type": "zero_weight",
-                "reason": (
-                    f"首个运行目录 {first_path} 下未找到 best.pt；"
-                    "零权重负对照需要模型权重才能给出零化计划。"
-                ),
-                "source": None,
-                "matched_keys": [],
-                "n_zeroed_params": 0,
-                "n_zeroed_elements": 0,
-                "patterns": [],
-            }
+    zero_weight_result = _run_zero_weight_control_for_runs(run_rows, metric)
     if zero_weight_result is not None:
         payload["zero_weight_control"] = zero_weight_result
         if zero_weight_result.get("applicable"):

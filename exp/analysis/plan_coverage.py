@@ -50,7 +50,6 @@
 """
 
 from collections.abc import Mapping
-import math
 from typing import Any
 
 from exp._helpers import _finite_float, _format_finite
