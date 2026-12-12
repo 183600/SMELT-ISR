@@ -529,6 +529,49 @@ def write_design_plan(
                     "正式套件的启动门也不因此拦截"
                 ),
             }
+    # 预算约束下的设计协商（budget_design 块，随 plan_id 冻结）：
+    # 先验功效（需要多少种子）与算力预算（跑得完多少小时）是
+    # 两个独立判定；两者冲突时研究者只能手工协商可行设计，
+    # 这正是「悄悄砍种子」的入口。这里在申报预算内回答
+    # 「最多支撑多少种子区组、该设计的 MDE 能否支撑预注册
+    # min_effect、按预注册功效完成原设计需要多少小时」，并
+    # 给出三条合法出路（全部是新研究阶段）。只生成协商证据，
+    # 不新增启动门；墙钟估计不可用时写明 unavailable_reason
+    # 与补齐路径（先跑够大的试点）。
+    budget_design: Optional[Dict[str, object]] = None
+    if power is not None:
+        plan_seed_blocks = len(
+            {
+                item.get("seed")
+                for item in plan
+                if item.get("seed") is not None
+            }
+        )
+        try:
+            budget_design = plan_budget_design(
+                power,
+                prereg,
+                wall_clock,
+                plan_seed_blocks,
+                planning_overhead=getattr(
+                    args, "budget_planning_overhead", None
+                )
+                or _BUDGET_PLANNING_OVERHEAD_DEFAULT,
+            )
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+            OverflowError,
+        ) as error:
+            # 协商失败不能让整个设计计划不可用；如实记录原因。
+            budget_design = {
+                "schema": _BUDGET_DESIGN_SCHEMA,
+                "available": False,
+                "unavailable_reason": "computation_error",
+                "error": str(error),
+            }
+        budget_design = _json_safe(budget_design)
 
     runs: List[Dict[str, object]] = []
     for item in plan:
@@ -665,6 +708,12 @@ def write_design_plan(
         # 块」被误判成另一份设计。模拟次数/种子进入 plan_id：
         # 冻结后改模拟口径 = 改设计，必须换新计划。
         core["design_simulation"] = design_simulation
+    if budget_design is not None:
+        # 预算协商块：power 块存在时写入（含 unavailable_reason
+        # 的引导信息）。规划余量系数是该块的输入之一，随
+        # plan_id 冻结：冻结后改 --budget-planning-overhead
+        # = 改设计，必须用新的 --out 重新生成。
+        core["budget_design"] = budget_design
     plan_id = _design_plan_id(core)
     payload = dict(core)
     payload["plan_id"] = plan_id
@@ -725,6 +774,7 @@ def write_design_plan(
         "pilot_evidence": pilot_evidence,
         "pilot_size_plan": pilot_size_plan,
         "design_simulation": design_simulation,
+        "budget_design": budget_design,
         "stopping_rules": stopping_rules_echo,
         "meta_analysis": (
             dict(meta_analysis_echo)

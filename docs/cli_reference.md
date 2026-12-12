@@ -135,7 +135,8 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
 | `--baseline-tuning-mode` | 模式名 | 无 | 基线调参的目标模式，必须与后续基线训练一致 |
 | `--baseline-tuning-lrs` | float 列表 | `1e-4 3e-4 1e-3` | 学习率网格候选 |
 | `--baseline-tuning-from` | 路径 | 无 | 用 winner 报告核对后续基线训练协议逐项一致 |
-| `--plan-design` | 标志 | 否 | 设计预检，不加载数据、不训练，只生成/打印 `design_plan.json` |
+| `--plan-design` | 标志 | 否 | 设计预检，不加载数据、不训练，只生成/打印 `design_plan.json`。预注册声明 `power` 与 `compute_budget` 时写入 `budget_design` 块：申报预算内最多支撑多少种子区组、该设计的 MDE 能否支撑 `min_effect`、按预注册功效完成原设计需要多少小时；冲突时 `[design][budget-feasible][warn]` 给出三条合法出路（申报更多算力 / 重新设计 / 新预注册中显式承认功效不足），不允许砍种子后沿用同一份预注册 |
+| `--budget-planning-overhead` | float | 1.5 | 预算协商的规划余量系数（[1.0, 20.0]）：墙钟估计只含前向+反向，规划按申报小时 / FACTOR 折算有效预算（余量覆盖评估、优化器更新、checkpoint I/O 与排队）。进入 `budget_design` 块并被 `plan_id` 冻结 |
 | `--run-order` | `grouped\|blocked\|randomized\|counterbalanced\|williams` | `randomized` | 运行顺序方案，`randomized` 默认完整区组随机化 |
 | `--run-order-seed` | int | 0 | 确定性洗牌种子，同一计划必须同种子复现顺序 |
 | `--sweep-stop-on-failure` | 标志 | 否 | 训练期失败后立即停止（fail-fast），默认 `continue` 保留完整区组 |

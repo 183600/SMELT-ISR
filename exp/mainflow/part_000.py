@@ -223,6 +223,7 @@ def _MAIN_part_001():
     parser.add_argument('--design-pilot-runs', nargs='+', default=None, metavar='RUN', help='试点/先前运行目录（必须包含失败目录）：从相同 seed 的配对差值估计实际种子间 sd，并按处理单元估计脱落率，与预注册 power 的 expected_seed_sd_relative / expected_attrition_rate 对照。观测值更大时设计计划按观测值强制重算功效并写入 pilot_evidence；仍不足则在第一个子进程前拒绝。需配合 --preregistration 与 --seeds/--plan-design')
     parser.add_argument('--design-simulate', type=int, default=0, metavar='N', help='设计阶段蒙特卡洛验证的模拟次数（0=关闭，默认）：以预注册 power 的声明先验（配对差值 sd、最小效应、脱落率）模拟完整 Holm step-down 决策与随机脱落（Binomial），估计经验功效、零假设 FWER 与经验 MDE，写入 design_plan.json 的 design_simulation 块并被 plan_id 冻结。经验功效明显低于解析值或 FWER 超出 alpha 时在计划里写警告，供冻结前调查；解析 adequate 仍是启动判定口径。需配合 --preregistration 的 power 块')
     parser.add_argument('--design-simulation-seed', type=int, default=0, metavar='SEED', help='配合 --design-simulate：模拟的 RNG 种子（默认 0）。同一设计必须用同一种子才能复现模拟结果；换种子 = 换设计计划指纹')
+    parser.add_argument('--budget-planning-overhead', type=float, default=1.5, metavar='FACTOR', help='预算协商的规划余量系数（默认 1.5，范围 [1.0, 20.0]）：墙钟估计只含前向+反向，规划按申报小时 / FACTOR 折算有效预算，余量覆盖评估、优化器更新、checkpoint I/O 与排队。进入 design_plan.json 的 budget_design 块并被 plan_id 冻结；有试点全流程计时时应传入更贴近实测的值')
     parser.add_argument('--design-history-append', type=str, default=None, metavar='FILE', help='不训练：向设计沿革账本（只追加 JSONL，SHA-256 哈希链）追加一条设计事件记录，需配合 --design-history-event。把「试点校准 → 设计修订 → 新预注册」的血缘变成机器可核对的链条，替代人工共同归档；每次追加前先核对已有链条，断链即拒绝追加')
     parser.add_argument('--design-history-event', type=str, default=None, choices=_DESIGN_HISTORY_EVENTS, metavar='EVENT', help='配合 --design-history-append：设计事件类型（plan_frozen=设计计划冻结 / pilot_evidence=试点证据归档 / preregistration_frozen=预注册冻结 / design_revised=试点后修订（note 必须写明原因） / analysis_locked=分析口径锁定 / note=备注）；被引用文件的 SHA-256 写进记录，之后被原地改写会在核对时暴露')
     parser.add_argument('--design-history-note', type=str, default=None, metavar='TEXT', help='配合 --design-history-append：本次事件的说明（如修订原因、依据的证据）')
@@ -683,6 +684,8 @@ def _MAIN_part_001():
                 prereg_power_simulate = None
         if not isinstance(prereg_power_simulate, dict):
             parser.error('--design-simulate 需要预注册 power 块：模拟以声明的 expected_seed_sd_relative / min_effect / expected_attrition_rate 为输入，没有先验声明就没有可模拟的设计')
+    if not math.isfinite(args.budget_planning_overhead) or not 1.0 <= args.budget_planning_overhead <= 20.0:
+        parser.error('--budget-planning-overhead 必须落在 [1.0, 20.0]：它是墙钟估计之外的规划余量（评估/优化器更新/checkpoint I/O/排队），1.0 表示按纯前向+反向外推申报预算，过小的余量会把不可行的设计规划成可行')
     if args.readiness_report is not None and not args.design_readiness:
         parser.error('--readiness-report 只能配合 --design-readiness 使用：它保存的是只读就绪度报告，不参与训练')
     if args.design_readiness:

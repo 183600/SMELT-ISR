@@ -193,6 +193,7 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `contrasts_adjusted_for_plan` | 列表 | 实际计划推断的对比类型并集 |
 | `pilot_evidence` | 对象 | `--design-pilot-runs` 校准结果：`metric`、`cells`、`pairs`、`sd_check`、`attrition_check`、`arm_coverage`、`warnings` |
 | `design_simulation` | 对象 | `--design-simulate` 结果：`null_fwer_empirical`、`power_single_effect_empirical`、`power_all_effects_empirical`、`power_delta_vs_analytic`、`empirical_mde_relative`、`consistent` |
+| `budget_design` | 对象 | 预算约束下的设计协商（`smelt-isr/budget-design/v1`；预注册声明 `power` 与 `compute_budget` 时写入，随 `plan_id` 冻结）：`declared_max_total_training_hours`、`planning_overhead_factor`、`effective_budget_hours`、`hours_per_seed_block`、`affordable_seed_blocks`、`affordable_usable_seeds`、`required_seed_blocks`、`required_binding_contrast`、`equivalence_required_seed_blocks`、`feasible_within_budget`、`mde_at_affordable_seeds_relative`、`binding_mde_at_affordable_seeds_relative`、`min_effect_relative`、`supports_preregistered_min_effect`、`equivalence_margin_at_affordable_seeds_relative`、`supports_preregistered_equivalence_margin`、`required_budget_hours_for_declared_design`、`actions`；输入不足时 `available=false` + `unavailable_reason`（`no_power_block`/`no_declared_budget`/`no_wall_clock_estimate`）与补齐路径 |
 | `stopping_rules` | 对象 | `max_total_runs`、`interim_look_steps`、`extension_requires_new_preregistration` |
 | `exclusion_criteria` | 对象 | `attrition_definition`、`exclusion_rules` |
 | `min_effect_justification` | 字符串 | 最小效应依据 |

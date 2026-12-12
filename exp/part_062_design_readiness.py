@@ -969,9 +969,26 @@ def _readiness_budget_gate(
         "wall_clock": budget.get("wall_clock"),
         "compute_budget": budget.get("compute_budget"),
         "memory_feasibility": budget.get("memory_feasibility"),
+        "budget_design": design.get("budget_design"),
         "stopping_rules": design.get("stopping_rules"),
     }
     actions: List[str] = []
+    budget_design = design.get("budget_design")
+    if (
+        isinstance(budget_design, dict)
+        and budget_design.get("available")
+        and budget_design.get("feasible_within_budget") is False
+    ):
+        actions.append(
+            "预算与功效需求冲突：申报预算只支撑 "
+            f"{budget_design.get('affordable_seed_blocks')} 个"
+            "种子区组，功效需求 "
+            f"{budget_design.get('required_seed_blocks')} 个。"
+            "提高预注册 compute_budget.max_total_training_hours、"
+            "重新设计（减臂/减步数/减对比类型）或在新预注册中"
+            "显式承认功效不足——三者都是新研究阶段；不允许砍"
+            "种子后沿用同一份预注册"
+        )
     if budget_error is not None:
         actions.append(
             "降低运行数/步数，或在预注册 compute_budget 中提高"

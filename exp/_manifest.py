@@ -84,6 +84,7 @@ CORE_PARTS = [
     'part_075_memory_feasibility.py',
     'part_076_comparison_family.py',
     'part_077_multi_metric_decision.py',
+    'part_078_budget_design.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',

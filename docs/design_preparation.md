@@ -4,7 +4,7 @@
 
 1. **先验功效分析**：基于预期种子间波动、最小有意义效应与预期脱落率，判断计划种子数是否足够，并报告计划可用种子数下的实际功效与最小可检出效应（MDE）。若研究主张「无实质差异」，需额外检查 TOST 在预注册等价界内的功效（见 2.2 节）。已有试点/先前运行时，需用观测到的配对差值标准差与脱落率校准声明值（见 2.3 节）。
 2. **随机化/平衡完整区组**：将“哪个臂先跑”从便利顺序改为预先声明的顺序，避免机器热漂移、负载漂移与处理效应混杂。
-3. **设计计划冻结**：把运行清单、执行顺序、位置/一阶 carryover 平衡、功效、试点证据与预算写入 `design_plan.json`，子进程开跑前逐项核对。
+3. **设计计划冻结**：把运行清单、执行顺序、位置/一阶 carryover 平衡、功效、试点证据与预算写入 `design_plan.json`，子进程开跑前逐项核对。功效需求与申报算力预算冲突时，先按预算约束下的设计协商（2.7 节）重新谈判——申报更多算力、重新设计或在新预注册中显式承认功效不足——不允许砍种子后沿用同一份预注册。
 
 这三项都属于**准备阶段**，与训练后的显著性检验、等价性检验和
 脆弱性分析互补。它们不能替研究者保证结论正确，但能避免几类
@@ -477,6 +477,84 @@ python experiment.py \
   I/O、评估峰值与框架保留缓存未计入；这些方向上真实峰值
   只会更高，安全系数是它们的粗略额度。
 
+### 2.7 预算约束下的设计协商：预算与功效需求冲突时先谈判，别砍种子
+
+先验功效（第 2 节）与算力预算门是两个独立判定：前者回答
+「检出预注册 `min_effect` 需要多少启动种子」，后者回答
+「计划设计的墙钟估计是否超出预注册
+`compute_budget.max_total_training_hours`」。两者各自不足时
+都会在第一个子进程前拒绝——但当它们**同时**起作用、且互相
+冲突（按功效需要的种子数跑不完申报的预算）时，研究者只能
+手工协商一个可行设计。这恰恰是「悄悄砍种子」的入口：砍完
+种子后忘了同步更新 `power` 块，或看到可行域后才反向放大
+`min_effect`，设计就这样在冻结前被稀释。
+
+`--plan-design` 现在把协商本身变成计划阶段可机器核对的一步。
+预注册声明了 `power` 块与 `compute_budget`、且有试点效率记录
+外推的墙钟估计时，`design_plan.json` 会写入 `budget_design`
+块（随 `plan_id` 冻结），回答三个冻结前必须回答的问题：
+
+```bash
+python experiment.py \
+  --data corpus.txt --out runs/confirm-design \
+  --preregistration preregistration.json \
+  --seeds 1 2 3 4 5 6 7 8 \
+  --suite-modes smelt A B \
+  --design-pilot-runs runs/pilot_* \
+  --plan-design
+```
+
+| 字段 | 回答的问题 |
+|---|---|
+| `affordable_seed_blocks` | 申报预算（按规划余量折算）最多支撑多少个种子区组：`floor((申报小时 / 规划余量) / 每区组小时)` |
+| `required_seed_blocks` | 按预注册功效（含脱落折算、含等价性主张）需要多少启动种子 |
+| `feasible_within_budget` | 两者是否相容；不相容时给出 `required_budget_hours_for_declared_design`（按预注册功效完成原设计需要申报多少小时） |
+| `mde_at_affordable_seeds_relative` | 预算内可行设计在每个对比类型下 80% 功效的 MDE（与启动门同一 Holm 首步 α/m 口径） |
+| `supports_preregistered_min_effect` | 预算内可行设计的 MDE 是否仍能支撑预注册 `min_effect`（主张等价性时另有 `supports_preregistered_equivalence_margin`） |
+
+冲突时摘要打印 `[design][budget-feasible][warn]`，并给出**三条
+合法出路**——每一条都是新研究阶段：
+
+1. **申报更多算力**：把预注册
+   `compute_budget.max_total_training_hours` 提高到
+   `required_budget_hours_for_declared_design` 后重新冻结
+   （算力申请材料同步更新）；
+2. **重新设计**：减少处理臂/对比类型（`planned_comparisons`
+   同步下调）、减少 steps，作为新预注册重新冻结；
+3. **显式承认功效不足**：在**新的**预注册中写
+   `underpowered_acknowledged=true` 与非空 `justification`。
+
+不允许在同一份预注册下直接砍种子后照跑：那会把功效不足的
+设计伪装成已批准的设计。若预算内可行设计的 MDE 仍能支撑
+`min_effect`，协商才有第三条诚实的中间路线——按预算内种子数
+**重新预注册**（新 `study_id`、新 `power` 块按真实可行种子数
+声明），而不是沿用旧文件。
+
+`--budget-planning-overhead`（默认 1.5，范围 [1.0, 20.0]）
+控制规划余量：墙钟估计只含前向+反向，规划按申报小时除以该
+系数折算有效预算，余量覆盖评估、优化器更新、checkpoint I/O
+与排队。它是规划假设不是实测值，随 `budget_design` 块落盘供
+评审复核；有试点全流程计时时应传入更贴近实测的值。
+
+口径与限制：
+
+- 每种子区组的小时数取设计计划自己的墙钟估计
+  （试点 `efficiency.training_ms_per_step` 按 mode 取最大值
+  外推，未覆盖 mode 不计入、估计为下界）除以计划种子区组数；
+  墙钟估计不可用时块写 `available=false`
+  （`no_wall_clock_estimate`）并指引先按 `pilot_size_plan`
+  跑一个够大的试点。
+- 未申报 `compute_budget.max_total_training_hours` 时块写
+  `no_declared_budget`：探测/估计值不能代替训练前申报，
+  预算协商需要申报的上限。
+- 本块只生成协商证据，不新增启动门：预算超限与功效不足仍由
+  既有硬门（`design_budget_gate_error` /
+  `design_power_gate_error`）拒绝；`--design-readiness` 的
+  算力预算门会把该块与冲突提示一并透出。
+- 规划余量系数是该块的输入之一，随 `plan_id` 冻结：冻结后改
+  `--budget-planning-overhead` = 改设计，必须用新的 `--out`
+  重新生成。
+
 ## 3. 运行顺序：随机化/平衡完整区组
 
 旧行为（`grouped`）按模式分组：
@@ -643,7 +721,11 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
    的峰值估计，避免计划中途 OOM 留下缺格区组；加
    `--design-simulate 2000` 用蒙特卡洛交叉验证解析功效
    （经验 FWER ≤ alpha、经验功效不低于解析值、经验 MDE
-   与预注册最小效应同量级）；调整种子数或最小效应后再冻结；
+   与预注册最小效应同量级）；声明了 `compute_budget` 时核对
+   `budget_design` 块：预算与功效需求冲突时先按第 2.7 节的
+   三条出路重新协商（申报更多算力 / 重新设计 / 新预注册中
+   显式承认功效不足），不允许砍种子后沿用同一份预注册；
+   调整种子数或最小效应后再冻结；
 3. 把 `design_plan.json`、预注册文件、`git archive` 与数据清单
    放入同一只读目录；
 4. 正式运行时使用同一 `--run-order-seed`；子进程核对计划；

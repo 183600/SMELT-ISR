@@ -933,6 +933,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 "[design][memory][warn] 没有可评估的处理单元，"
                 "显存可行性未判定"
             )
+        print_budget_design_summary(design.get("budget_design"))
     failure_policy = design.get("failure_policy")
     if failure_policy == "continue":
         print(

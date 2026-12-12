@@ -12,6 +12,7 @@ from _core_DesignPreparationTests_02 import DesignPreparationTestsPart3
 from _core_DesignPreparationTests_03 import DesignPreparationTestsPart4
 from _core_DesignPreparationTests_04 import DesignPreparationTestsPart5
 from _core_DesignPreparationTests_05 import DesignPreparationTestsPart6
+from _core_DesignPreparationTests_06 import DesignPreparationTestsPart7
 from _core_DesignPreparationTests_base import _DesignPreparationTestsBase
 from _core_DesignPreflightTests import DesignPreflightTests
 from _core_RoutingTests import RoutingTests
@@ -165,6 +166,7 @@ __all__ = [
     "DesignPreparationTestsPart3",
     "DesignPreparationTestsPart5",
     "DesignPreparationTestsPart6",
+    "DesignPreparationTestsPart7",
     "DocWeightingTests",
     "EdgeCaseRegressionTests",
     "EdgeCaseRegressionTestsPart2",
