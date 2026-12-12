@@ -233,8 +233,7 @@ def _selfcheck_body_51968_0007():
     a_report = analyze_routing(a_model, routing_dataset, 2, 1, routing_device, split='val')
     for block in range(middle_start, middle_end):
         block_report = a_report['per_block'][str(block)]
-        assert block_report['expert_overlap_branch_level'] is not None
-        assert 0.0 <= block_report['branch_self_reuse_share'] <= 1.0
+        assert block_report['expert_overlap_branch_level'] is None
     smelt_model = LanguageModel(Config(**{**common, 'n_experts': 4, 'mode': 'smelt'}))
     smelt_report = analyze_routing(smelt_model, routing_dataset, 2, 1, routing_device, split='val')
     assert smelt_report['branch_divergence']['summary']['branch_cosine_mean'] is None

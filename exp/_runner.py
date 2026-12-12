@@ -69,6 +69,7 @@ def run_isolated(part_paths, base_globals, owned_names, entry_calls, initial=Non
     namespace = _IsolatedNamespace(base_globals, owned_names)
     for path in part_paths:
         absolute = str(Path(path).resolve())
+        namespace["__file__"] = absolute
         try:
             code = compile(_read(absolute), absolute, "exec")
         except SyntaxError as exc:
