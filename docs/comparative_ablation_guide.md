@@ -56,7 +56,10 @@ other documents.
 | B（全局延迟合并） | `B_early` | 合并位置（第二轮后合并 → 第一轮后提前合并再复制回 k1 分支） |
 
 报告口径：
-- `mechanism_control_report` 逐方案给出状态：`supported`（校正后显著且延迟合并更好）、`contradicted`（显著更差）、`partial`（方向不一致）、`not_supported`（无支持证据）、`missing_control`（运行集里没有对照臂）、`no_control_defined`（该方案没登记对照）、`confounded`（对照臂存在，但两臂除被检验因子外还有差异）、`unverifiable`（一侧缺协议记录，无法核对两臂是否只差一个因子）、`insufficient_data`（对照臂没有可用运行）、`insufficient_seeds`（共同种子不足）。
+- `mechanism_control_report` 逐方案给出状态：`supported`（**所有可检验档位**都校正后显著且延迟合并更好）、`contradicted`（显著更差）、`partial`（档位之间不一致：有档位支持但其余不显著/变差，或有档位落在预注册等价界内，或有档位种子不足）、`not_supported`（无支持证据，含「全部落在等价界内」）、`missing_control`（运行集里没有对照臂）、`no_control_defined`（该方案没登记对照）、`confounded`（对照臂存在，但两臂除被检验因子外还有差异）、`unverifiable`（一侧缺协议记录，无法核对两臂是否只差一个因子）、`insufficient_data`（对照臂没有可用运行）、`insufficient_seeds`（共同种子不足）。
+- **档位一致性是硬要求**：逐档证据只有一档显著时不能宣称机制在所有设置下有用——`evidence.counts` 给出可检验/支持/变差/等价/不显著/种子不足的档位计数，`evidence.levels` 给出逐档判定（`classification` ∈ `supports` / `harms` / `equivalent` / `null` / `insufficient_seeds`）。
+- **实质等价优先于统计显著**：统计显著但落在预注册等价界内（TOST 校正后成立）的对比不算支持证据——否则极小幅度的「显著改进」会被包装成机制有效。
+- **机制自身的 2×2 因子效应**：每个方案的 `factorial` 字段给出「延迟合并方案 vs 机制对照 × 均衡档」的机制主效应（跨均衡档平均）、两个简单效应与「机制 × 均衡开关」交互，四条检验在同一家族内做 Holm 校正（实现见 `exp/analysis/mechanism_factorial.py`）。它回答逐档对比回答不了的问题：机制是普遍有效，还是只在某一档成立。机制主效应未达校正后显著、或交互显著时，报告会点名「逐档支持可能只来自单一档位」「机制只在部分档位成立」。
 - 单因素核对是逐「可比单元对」做的：先按分组键对齐方案臂与对照臂，再逐项核对两臂的 `comparison_protocol`（除 `mode` 外的全部协议项，含 `k1/k2/balance_coef/lr/训练步数` 等）。因为 `--compare-factors` 声明的因子默认不受受控变量检查约束，`k1/k2/balance_coef` 之间的差异只能在这里被拦住：协议项实际不同 → 该对比判 `confounded` 并在 `confounded_pairs` 里点名差异键；一侧缺协议记录 → 判 `unverifiable`；两臂该因子的水平没有交集（例如 A 的 `k2=4`、对照 `k2=2`）→ 判 `confounded` 并在 `unmatched_levels` 里点名因子。
 - 报告顶层给出 `single_factor_verified`（所有方案的单因素核对是否都通过）与 `single_factor_check` 汇总；只要有方案未通过，组件判定不会宣称延迟合并的收益可归因到机制本身。
 - 机制对照自成一个 Holm/BH 家族（不与全体两两对比混family），但每个对比仍要求「除被检验因子外其余受控变量逐项一致」。
@@ -76,7 +79,7 @@ python experiment.py --data corpus.txt --out runs/rq1 \
 ```
 - `--ablation-mechanism-controls` 是**显式 opt-in**：默认消融套件不变（避免家族规模与种子门槛被无意抬高）。
 - 开启后计划单元从 3 模式 × 2 档 = 6 臂变成 5 模式 × 2 档 = 10 臂；对照臂必须写进预注册声明的模式集合，否则预注册覆盖检查会拒绝该次分析。
-- 对照臂进入运行集后，探索性「全体两两对比」的家族规模从 15 升到 45，`--plan-design` 给出的保守所需种子数随之上升（稳健双检验下限约 11 个种子）；预先指定并分别校正的是 2×2 因子家族（每方案 7 个检验）与机制家族（每方案 2 个水平）。
+- 对照臂进入运行集后，探索性「全体两两对比」的家族规模从 15 升到 45，`--plan-design` 给出的保守所需种子数随之上升（稳健双检验下限约 11 个种子）；预先指定并分别校正的是 2×2 因子家族（每方案 7 个检验）、机制家族（每方案 2 个水平）与机制因子家族（每方案 4 个检验：主效应、两个简单效应、交互）。
 
 ### 2.4 计算量口径
 - 使用 `--budget-match smelt` 检查完整计算图：Attention 执行次数 + MoE assignment + 路由。

@@ -29,6 +29,9 @@ r"""SMELT-ISR 结果分析扩展包。
   作为频率论 p 值/TOST 的互补证据。
 - ``pcurve``：p-curve 分析——对可见的显著结果建立 p 值分布，
   做右偏/平坦/30%/90% 检验，评估证据价值并检测选择性汇报。
+- ``mechanism_factorial``：机制对照的因子效应与保守判定——估计
+  「延迟合并方案 vs 单因素机制对照」自身的 2×2 主效应/交互，并
+  按档位一致性与实质等价（TOST）给出不夸大的机制归因 verdict。
 """
 
 from .bayesian import (
@@ -59,6 +62,13 @@ from .extensions import (
     run_meta_analysis,
     run_negative_controls,
     run_sequential_analysis,
+)
+from .mechanism_factorial import (
+    MECHANISM_FACTORIAL_SCHEMA,
+    format_mechanism_factorial_summary,
+    mechanism_evidence_verdict,
+    mechanism_factorial_designs,
+    mechanism_factorial_effects,
 )
 from .multiverse import (
     MULTIVERSE_SCHEMA,
@@ -100,6 +110,7 @@ __all__ = [
     "BOOTSTRAP_ADEQUACY_SCHEMA",
     "CURVE_PHENOTYPE_SCHEMA",
     "EFFECT_CALIBRATION_SCHEMA",
+    "MECHANISM_FACTORIAL_SCHEMA",
     "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
     "PCURVE_SCHEMA",
@@ -115,6 +126,7 @@ __all__ = [
     "format_coverage_summary",
     "format_curve_phenotype_summary",
     "format_effect_calibration_summary",
+    "format_mechanism_factorial_summary",
     "format_meta_summary",
     "format_multiverse_summary",
     "format_negative_controls_summary",
@@ -122,6 +134,9 @@ __all__ = [
     "format_seed_stability_summary",
     "format_sequential_summary",
     "format_type_sm_summary",
+    "mechanism_evidence_verdict",
+    "mechanism_factorial_designs",
+    "mechanism_factorial_effects",
     "run_bayesian_analysis",
     "run_bootstrap_adequacy_analysis",
     "run_curve_phenotype_analysis",

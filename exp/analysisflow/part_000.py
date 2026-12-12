@@ -776,6 +776,20 @@ def _PA_part_002():
                 p_text = _format_finite(contrast.get('p_value_holm'), '.3g')
                 direction = '改善' if contrast.get('delayed_better') else ('变差' if contrast.get('delayed_better') is False else '方向不明')
                 print(f'''    {contrast.get('baseline')} vs {contrast.get('variant')}：Δ(延迟合并-对照)={delta_text}，Holm p={p_text}，{direction}，n={contrast.get('n_pairs')}''')
+            counts = (entry.get('evidence') or {}).get('counts') or {}
+            if counts:
+                print(f'''    档位一致性：可检验 {counts.get('n_testable')} 档（支持 {counts.get('n_supports')}、变差 {counts.get('n_harms')}、等价 {counts.get('n_equivalent')}、不显著 {counts.get('n_null')}）、种子不足 {counts.get('n_insufficient_seeds')} 档；supported 要求所有可检验档位都支持''')
+            mechanism_factorial = entry.get('factorial') or {}
+            for design in (mechanism_factorial.get('designs') or []):
+                design_report = design.get('report') or {}
+                context = design.get('context') or {}
+                context_text = '、'.join(f'{key}={value}' for key, value in dict(context).items())
+                header = f'    机制因子效应（M/C × 均衡档）' + (f'［{context_text}］' if context_text else '')
+                print(header)
+                for effect in (design_report.get('effects') or []):
+                    effect_delta = _format_finite(effect.get('mean_effect'), '+.4f')
+                    effect_p = _format_finite(effect.get('p_value_holm'), '.3g')
+                    print(f'''      {effect.get('description')}：Δ={effect_delta}，Holm p={effect_p}，方向={effect.get('direction')}，n={effect.get('n_pairs')}，claim={effect.get('claim')}''')
             reason = str(entry.get('reason') or '')
             if reason:
                 print(f'    {reason}')

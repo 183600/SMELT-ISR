@@ -464,7 +464,16 @@ def analyze_cross_extended_verdicts(
 
         all_supported = all(s == "supported" for s in statuses)
         any_supported = any(s == "supported" for s in statuses)
-        consistent_direction = len(set(1 if e > 0 else -1 if e < 0 else 0 for e in effects)) <= 1 if effects else True
+        consistent_direction = (
+            len(
+                {
+                    1 if e > 0 else -1 if e < 0 else 0
+                    for e in mean_effects
+                }
+            ) <= 1
+            if mean_effects
+            else True
+        )
 
         # Detailed per-condition analysis
         condition_details = {}

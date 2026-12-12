@@ -51,7 +51,6 @@ def factorial_effects(
         "effects": [],
         "advisories": [],
     }
-    _mechanism_control_warning: List[str] = []
 
     if not report["applicable"]:
         report["advisories"].append(
@@ -223,36 +222,19 @@ def factorial_effects(
 
         # 机制控制单因素假设验证：
         # 当声明使用机制对照（A↔local_base_k2 或 B↔B_early）时，
-        # 必须确保两臂除 mode 外的协议键完全一致。若存在协议差异，
-        # 效应不能归因到延迟合并机制本身，仅反映多因素差异。
+        # 对照臂必须与方案臂落在同一上下文（同一 k1/k2 等设置），
+        # 否则两者的差异是多因素的。协议逐项核对需要运行记录
+        # （comparison_protocol），聚合单元里没有协议信息，因此
+        # 那一步由 ``mechanism_control_report`` 依据 rows 完成；
+        # 这里负责点名「对照臂不在本上下文」的情况。
         if mechanism_control_modes:
             for mode, control in mechanism_control_modes.items():
-                if mode in present_modes and control in present_modes:
-                    # 检查该 context 中 mode vs control 的协议差异
-                    control_cells = {
-                        k: v for k, v in cells_by_key.items()
-                        if k[0] == control
-                    }
-                    if control_cells:
-                        # 收集该 context 下 mode 与 control 的协议键差异
-                        mode_cell = cells_by_key.get((mode, "off") or (mode, "on"))
-                        control_cell = control_cells.get(("off") or ("on"))
-                        if mode_cell and control_cell:
-                            mode_protocol = mode_cell.get("protocol")
-                            control_protocol = control_cell.get("protocol")
-                            if isinstance(mode_protocol, dict) and isinstance(
-                                control_protocol, dict
-                            ):
-                                diff_keys = set()
-                                for key in mode_protocol:
-                                    if key in control_protocol:
-                                        if mode_protocol[key] != control_protocol[key]:
-                                            diff_keys.add(key)
-                                if diff_keys:
-                                    _mechanism_control_warning.append(
-                                        f"{mode} vs {control} 在 context {dict(zip(context_keys, context))} "
-                                        f"有协议键差异: {sorted(diff_keys)[:5]}..."
-                                    )
+                if control not in present_modes:
+                    report["advisories"].append(
+                        f"{mode} 的机制对照 {control} 不在本上下文："
+                        "本上下文的延迟合并效应仍是多因素对比，"
+                        "机制归因未就绪"
+                    )
 
         present_modes = {
             mode
@@ -809,9 +791,6 @@ def factorial_effects(
     for message in attrition_sensitivity["advisories"]:
         report["advisories"].append(message)
 
-    for message in attrition_sensitivity["advisories"]:
-        report["advisories"].append(message)
-
     if report["incomplete_designs"]:
         report["advisories"].append(
             "存在不完整的 2×2 设计：缺格时不能估计对应"
@@ -819,11 +798,6 @@ def factorial_effects(
         )
 
     # 机制控制单因素假设警告
-    for warning in _mechanism_control_warning:
-        report["advisories"].append(
-            f"[mechanism-control] {warning}"
-        )
-
     return report
 
 
@@ -1242,6 +1216,49 @@ def _mechanism_contrast_direction(
 
 
 
+def _mechanism_factorial_designs(
+    comparable: List[
+        Tuple[Dict[str, object], Dict[str, object]]
+    ],
+    group_keys: List[str],
+    metric: str,
+    equivalence_margin: Optional[float] = None,
+) -> Dict[str, object]:
+    """机制对照自身的 2×2 因子效应（薄封装）。
+
+    实现在 ``exp/analysis/mechanism_factorial.py``（独立可导入、
+    受 ruff/mypy 检查）；这里只做命名空间桥接，避免拆分文件里
+    再写一份统计实现。
+    """
+    from exp.analysis.mechanism_factorial import (
+        mechanism_factorial_designs,
+    )
+
+    return mechanism_factorial_designs(
+        comparable,
+        group_keys,
+        metric,
+        equivalence_margin,
+    )
+
+
+def _mechanism_evidence_verdict(
+    contrasts: List[Dict[str, object]],
+    delayed_mode: str,
+    control_mode: str,
+) -> Dict[str, object]:
+    """机制对照的保守判定（薄封装，见 exp/analysis）。"""
+    from exp.analysis.mechanism_factorial import (
+        mechanism_evidence_verdict,
+    )
+
+    return mechanism_evidence_verdict(
+        contrasts,
+        delayed_mode,
+        control_mode,
+    )
+
+
 def mechanism_control_report(
     aggregates: List[Dict[str, object]],
     group_keys: List[str],
@@ -1282,10 +1299,18 @@ def mechanism_control_report(
       因子；
     - ``insufficient_data``：两臂没有可比的实验单元；
     - ``insufficient_seeds``：共同种子不足，做不了配对检验；
-    - ``supported``：校正后显著且延迟合并方案更好；
+    - ``supported``：**所有可检验档位**都校正后显著且延迟合并
+      方案更好；
     - ``contradicted``：校正后显著且延迟合并方案更差；
-    - ``partial``：部分水平支持、部分水平变差；
-    - ``not_supported``：对比存在但没有支持证据。
+    - ``partial``：档位之间不一致（部分支持、部分不显著或变差），
+      或有档位落在预注册等价界内、或有档位种子不足；
+    - ``not_supported``：对比存在但没有支持证据（含「全部落在
+      等价界内」这一情形：统计显著不等于有实质改善）。
+
+    另有 ``factorial`` 字段给出机制对照自身的 2×2 因子效应
+    （跨均衡档平均的机制主效应、两个简单效应与机制 × 均衡开关
+    交互，家族内单独做 Holm 校正），用来区分「机制普遍有效」与
+    「机制只在某一档有效」。
     """
     report: Dict[str, object] = {
         "metric": metric,
@@ -1372,27 +1397,14 @@ def mechanism_control_report(
         entry["comparable_cells"] = len(comparable)
         entry["unmatched_levels"] = unmatched
         entry["partial_levels"] = partial
-        # 单因素核对：核对两臂是否除 mode 外其余协议项一致
-        single_factor = _mechanism_single_factor_check(
-            [
-                row for row in control_cells
-                if str(row.get("mode")) == control
-            ],
-            [
-                row for row in delayed_cells
-                if str(row.get("mode")) == mode
-            ],
+        # 机制自身的 2×2 因子效应：跨均衡档平均的机制主效应、
+        # 两个简单效应与「机制 × 均衡开关」交互。逐档对比回答
+        # 「这一档有没有用」，主效应回答「平均起来机制有多大
+        # 作用」，交互回答「机制是否只在某一档成立」——后者是
+        # 把条件性结论包装成普遍结论的常见来源。
+        entry["factorial"] = _mechanism_factorial_designs(
+            comparable, group_keys, metric, equivalence_margin
         )
-        entry["single_factor_check"] = {
-            "performed": single_factor.get("performed", False),
-            "ok": single_factor.get("ok"),
-            "checked_keys": single_factor.get("checked_keys", []),
-            "differences": single_factor.get("differences", []),
-            "unverifiable": single_factor.get("unverifiable", []),
-            "unchecked_keys": single_factor.get("unchecked_keys", []),
-        }
-        if single_factor.get("performed") and single_factor.get("ok"):
-            entry["single_factor_verified"] = True
         if not comparable:
             if unmatched:
                 entry["status"] = "confounded"
@@ -1543,60 +1555,8 @@ def mechanism_control_report(
                 "之间没有可用的单因素对比"
             )
             continue
-        usable = [
-            contrast
-            for contrast in contrasts
-            if isinstance(contrast.get("n_pairs"), int)
-            and not isinstance(contrast.get("n_pairs"), bool)
-            and int(contrast["n_pairs"]) >= _MIN_SEEDS_FOR_STATS
-        ]
-        if not usable:
-            entry["status"] = "insufficient_seeds"
-            entry["reason"] = (
-                f"{mode} 与机制对照 {entry.get('control_mode')} "
-                "的共同种子不足 "
-                f"（< {_MIN_SEEDS_FOR_STATS}）：做不了配对检验"
-            )
-            continue
-        supports: List[Dict[str, object]] = []
-        harms: List[Dict[str, object]] = []
-        for contrast in usable:
-            direction = _mechanism_contrast_direction(
-                contrast, mode
-            )
-            if direction is None:
-                continue
-            if not contrast.get("significant"):
-                continue
-            if direction:
-                supports.append(contrast)
-            else:
-                harms.append(contrast)
-        if supports and harms:
-            entry["status"] = "partial"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "在不同水平上方向不一致：不能宣称延迟合并机制"
-                "在所有设置下有用"
-            )
-        elif harms:
-            entry["status"] = "contradicted"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "校正后显著更差：延迟合并机制本身没有带来收益"
-            )
-        elif supports:
-            entry["status"] = "supported"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "的单因素对比校正后显著且方向改善"
-            )
-        else:
-            entry["status"] = "not_supported"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "的单因素对比没有支持证据（未达校正后显著）"
-            )
+        # 先给每条对比标上「延迟合并方案是否更好」，再按档位
+        # 一致性与实质等价给出保守判定。
         for contrast in entry["contrasts"]:
             direction = _mechanism_contrast_direction(
                 contrast, mode
@@ -1618,6 +1578,41 @@ def mechanism_control_report(
                     else None
                 )
             )
+        verdict = _mechanism_evidence_verdict(
+            entry["contrasts"],
+            mode,
+            str(entry.get("control_mode")),
+        )
+        entry["status"] = verdict.get("status")
+        entry["reason"] = verdict.get("reason")
+        entry["evidence"] = {
+            "counts": verdict.get("counts"),
+            "levels": verdict.get("levels"),
+        }
+        # 机制因子效应与逐档判定的交叉检查：主效应不显著说明
+        # 逐档支持可能只来自单一档位；交互显著说明机制只在部分
+        # 档位成立，结论必须附带适用档位。
+        factorial = entry.get("factorial")
+        if isinstance(factorial, dict) and factorial.get("applicable"):
+            main_effect = factorial.get("main_effect")
+            interaction = factorial.get("interaction")
+            if (
+                isinstance(main_effect, dict)
+                and not main_effect.get("significant")
+            ):
+                report["advisories"].append(
+                    f"{mode} 的机制主效应（跨均衡档平均）未达家族校正后"
+                    "显著：逐档支持可能只来自单一档位，不能宣称机制"
+                    "在所有设置下有效"
+                )
+            if (
+                isinstance(interaction, dict)
+                and interaction.get("significant")
+            ):
+                report["advisories"].append(
+                    f"{mode} 的机制效应与均衡开关存在显著交互：机制只在"
+                    "部分档位成立，结论必须附带适用档位"
+                )
     for mode, entry in report["schemes"].items():
         if not isinstance(entry, dict):
             continue

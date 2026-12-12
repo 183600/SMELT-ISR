@@ -789,6 +789,147 @@ class StatisticsTests(unittest.TestCase):
         entry = report["schemes"]["A"]
         self.assertEqual(entry["status"], "partial")
 
+    def test_mechanism_control_report_requires_every_level_to_support(self):
+        # 一档显著支持、另一档不显著时不能宣称机制在所有设置下
+        # 有效：逐档证据必须一致，否则降级为 partial 并给出计数。
+        rows = self._mechanism_protocol_rows(
+            [
+                ("local_base_k2", 0.0, 0.0),
+                ("local_base_k2", 0.01, 0.0),
+                ("A", 0.0, -0.2),
+                ("A", 0.01, 0.0),
+            ]
+        )
+        aggregates = experiment.aggregate_runs(rows, ["mode", "balance_coef"])
+        report = experiment.mechanism_control_report(
+            aggregates,
+            ["mode", "balance_coef"],
+            "val_loss",
+            rows=rows,
+        )
+        entry = report["schemes"]["A"]
+        self.assertEqual(entry["status"], "partial")
+        counts = entry["evidence"]["counts"]
+        self.assertEqual(counts["n_testable"], 2)
+        self.assertEqual(counts["n_supports"], 1)
+        self.assertEqual(counts["n_null"], 1)
+        self.assertEqual(counts["n_harms"], 0)
+
+    def test_mechanism_control_report_equivalence_blocks_support(self):
+        # 统计显著但落在预注册等价界内的对比不算支持证据：
+        # 「显著」不等于有实质改善，不能据此宣称机制有用。
+        rows = self._mechanism_protocol_rows(
+            [
+                ("local_base_k2", 0.0, 0.0),
+                ("local_base_k2", 0.01, 0.0),
+                ("A", 0.0, -0.0001),
+                ("A", 0.01, -0.0001),
+            ]
+        )
+        aggregates = experiment.aggregate_runs(rows, ["mode", "balance_coef"])
+        report = experiment.mechanism_control_report(
+            aggregates,
+            ["mode", "balance_coef"],
+            "val_loss",
+            equivalence_margin=0.01,
+            rows=rows,
+        )
+        entry = report["schemes"]["A"]
+        self.assertEqual(entry["status"], "not_supported")
+        counts = entry["evidence"]["counts"]
+        self.assertEqual(counts["n_equivalent"], 2)
+        self.assertEqual(counts["n_supports"], 0)
+        for contrast in entry["contrasts"]:
+            self.assertTrue(contrast["significant"])
+            self.assertTrue(contrast["equivalent"])
+
+    def test_mechanism_control_report_exposes_mechanism_factorial(self):
+        # 机制对照自身的 2×2 因子效应：跨均衡档平均的机制主效应、
+        # 两个简单效应与「机制 × 均衡开关」交互。机制只在均衡关闭
+        # 档有效时，交互必须显著并被点名。
+        rows = self._mechanism_protocol_rows(
+            [
+                ("local_base_k2", 0.0, 0.0),
+                ("local_base_k2", 0.01, 0.0),
+                ("A", 0.0, -0.2),
+                ("A", 0.01, 0.0),
+            ]
+        )
+        aggregates = experiment.aggregate_runs(rows, ["mode", "balance_coef"])
+        report = experiment.mechanism_control_report(
+            aggregates,
+            ["mode", "balance_coef"],
+            "val_loss",
+            rows=rows,
+        )
+        entry = report["schemes"]["A"]
+        factorial = entry["factorial"]
+        self.assertTrue(factorial["applicable"])
+        effects = {
+            effect["effect_name"]: effect
+            for design in factorial["designs"]
+            for effect in design["report"]["effects"]
+        }
+        self.assertIn("mechanism_main", effects)
+        self.assertIn("mechanism_at_balance_off", effects)
+        self.assertIn("mechanism_at_balance_on", effects)
+        self.assertIn("mechanism_balance_interaction", effects)
+        self.assertTrue(effects["mechanism_at_balance_off"]["significant"])
+        self.assertEqual(
+            effects["mechanism_at_balance_off"]["direction"],
+            "improvement",
+        )
+        self.assertFalse(effects["mechanism_at_balance_on"]["significant"])
+        self.assertTrue(
+            effects["mechanism_balance_interaction"]["significant"]
+        )
+        self.assertTrue(
+            any(
+                "交互" in str(advisory)
+                for advisory in report["advisories"]
+            )
+        )
+
+    def test_extended_ablation_cross_verdicts_report_direction(self):
+        # 跨扩展因子条件的组件判定汇总必须报告方向一致性：
+        # 这里曾经引用未定义的变量而抛 NameError。
+        main_ablation = {
+            "residual_scaling=paper": {
+                "verdicts": {
+                    "components": [
+                        {
+                            "component": "delayed_merge_A",
+                            "status": "supported",
+                            "primary": {
+                                "mean_effect": -0.2,
+                                "confidence": "high",
+                            },
+                            "n_cells_tested": 2,
+                        },
+                        {
+                            "component": "delayed_merge_B",
+                            "status": "partial",
+                            "primary": {
+                                "mean_effect": 0.1,
+                                "confidence": "low",
+                            },
+                            "n_cells_tested": 2,
+                        },
+                    ]
+                }
+            }
+        }
+        report = experiment.analyze_cross_extended_verdicts(
+            main_ablation,
+            ["residual_scaling"],
+        )
+        components = report["components"]
+        self.assertEqual(components["delayed_merge_A"]["verdict"], "stable")
+        self.assertEqual(
+            components["delayed_merge_B"]["verdict"], "unstable"
+        )
+        self.assertTrue(components["delayed_merge_A"]["consistent_direction"])
+
     def test_ablation_coverage_tracks_mechanism_control_arms(self):
         # 机制对照臂只跑了一半时必须点名：残缺的单因素对比不能
         # 当成完整的两档证据。
