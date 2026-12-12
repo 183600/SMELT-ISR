@@ -1057,8 +1057,8 @@ class TransformerBlock(nn.Module):
         """
         scale = self.residual_scale if scale is None else scale
         x = self.attention_step(x, scale, attn_mask)
-#    # Initialize aux2 to avoid UnboundLocalError in delayed mode
- aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
+        # Initialize aux2 to avoid UnboundLocalError in delayed mode
+        aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
 
         if not delayed:
             # 等专家计算量对照：A 在 k1 个分支上各路由 k2 个
@@ -1129,9 +1129,9 @@ class TransformerBlock(nn.Module):
             x = branches.select(-2, 0).mul(weights.select(-2, 0))
             for index in range(1, branches.size(-2)):
                 x = x + branches.select(-2, index) * weights.select(-2, index)
-             # Second-round auxiliary loss (used for loss scaling, etc.).
-             # Use a copy of branches to avoid double‑gating the main x.
-             x_second, aux2 = self.moe_step(branches.clone(), k2, scale)
+            # Second-round auxiliary loss (used for loss scaling, etc.).
+            # Use a copy of branches to avoid double‑gating the main x.
+            x_second, aux2 = self.moe_step(branches.clone(), k2, scale)
 
         return x, aux1, aux2
 
