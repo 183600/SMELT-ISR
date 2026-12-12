@@ -85,6 +85,7 @@ _EXTENSION_KEYS = (
     "multiverse_analysis",
     "blinding",
     "bayesian",
+    "pcurve",
     "effect_size_calibration",
     "curve_phenotypes",
     "type_sm_error",
@@ -1099,6 +1100,96 @@ def _resampling_adequacy_dimension(
     )
 
 
+def _bayesian_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("bayesian"))
+    if enabled_extensions.get("bayesian") and report:
+        if report.get("available"):
+            n_evaluable = int(report.get("n_evaluable") or 0)
+            n_contrasts = int(report.get("n_contrasts") or 0)
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            n_evidence = sum(
+                v for k, v in verdict_counts.items()
+                if k in ("evidence_for_effect", "evidence_for_null")
+            )
+            return _dimension(
+                "bayesian",
+                "JZS 贝叶斯补充证据",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                f"已对 {n_evaluable}/{n_contrasts} 个对比做 JZS 贝叶斯补充（Cauchy r={report.get('prior', {}).get('scale') if isinstance(report.get('prior'), Mapping) else report.get('prior_scale')}），"
+                f"{n_evidence} 个对比的证据足以偏向 H1 或 H0；BF10 与 P(H1|D) 作为频率论 p 值/TOST 的互补，不改变任何判定",
+                evidence={
+                    "n_evaluable": n_evaluable,
+                    "n_contrasts": n_contrasts,
+                    "verdict_counts": verdict_counts,
+                    "max_bf10": report.get("max_bf10"),
+                    "max_posterior_prob_alternative": report.get(
+                        "max_posterior_prob_alternative"
+                    ),
+                },
+            )
+        return _dimension(
+            "bayesian",
+            "JZS 贝叶斯补充证据",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求贝叶斯补充分析但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "bayesian",
+        "JZS 贝叶斯补充证据",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有贝叶斯补充分析：频率论 p 值只能说明「与零假设不相容」，不能直接给出「效应存在」或「支持零假设」的后验概率；BF10、P(H1|D)、P(δ>0|D) 与后验区间可作为互补证据",
+        remedy="用 --bayesian（配合 --bayesian-prior-scale，先验尺度需预先声明）重跑本轮对比分析",
+    )
+
+
+def _pcurve_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("pcurve"))
+    if enabled_extensions.get("pcurve") and report:
+        if report.get("available"):
+            pcurve = as_mapping(report.get("pcurve_tests"))
+            verdict = str(pcurve.get("verdict") or "not_evaluable")
+            n_sig = int(report.get("n_significant") or 0)
+            n_contrasts = int(report.get("n_contrasts") or 0)
+            return _dimension(
+                "pcurve",
+                "p-curve 证据价值与选择性汇报检测",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                f"已对 {n_sig}/{n_contrasts} 个显著对比做 p-curve 分析：{verdict}。右偏检验 p={_format_finite((pcurve.get('right_skew_test') or {}).get('p_value'))}，平坦检验 p={_format_finite((pcurve.get('flatness_test') or {}).get('p_value'))}",
+                evidence={
+                    "n_significant": n_sig,
+                    "n_contrasts": n_contrasts,
+                    "verdict": verdict,
+                    "right_skew_p_value": (pcurve.get('right_skew_test') or {}).get('p_value'),
+                    "flatness_p_value": (pcurve.get('flatness_test') or {}).get('p_value'),
+                },
+            )
+        return _dimension(
+            "pcurve",
+            "p-curve 证据价值与选择性汇报检测",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求 p-curve 分析但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "pcurve",
+        "p-curve 证据价值与选择性汇报检测",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有 p-curve 分析：只报显著结果的可见集合可能存在选择性汇报，p-curve 右偏/平坦检验可评估证据价值与检测 p-hacking 风险",
+        remedy="用 --pcurve（可配 --pcurve-holm 使用校正后 p 值）重跑本轮对比分析",
+    )
+
+
 def analysis_plan_coverage(
     analysis: Mapping[str, Any],
     *,
@@ -1145,6 +1236,8 @@ def analysis_plan_coverage(
         _type_sm_error_dimension(analysis, extensions),
         _seed_stability_dimension(analysis, extensions),
         _resampling_adequacy_dimension(analysis, extensions),
+        _bayesian_dimension(analysis, extensions),
+        _pcurve_dimension(analysis, extensions),
     ]
     gaps = [
         dimension

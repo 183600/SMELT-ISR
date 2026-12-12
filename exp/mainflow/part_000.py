@@ -9,26 +9,32 @@ from exp.analysis import (
     analysis_plan_coverage,
     apply_blind_analysis,
     format_bootstrap_adequacy_summary,
+    format_bayesian_summary,
     format_coverage_summary,
     format_curve_phenotype_summary,
     format_effect_calibration_summary,
     format_multiverse_summary,
     format_negative_controls_summary,
+    format_pcurve_summary,
     format_seed_stability_summary,
     format_sequential_summary,
     format_type_sm_summary,
     run_bootstrap_adequacy_analysis,
+    run_bayesian_analysis,
     run_curve_phenotype_analysis,
     run_effect_size_calibration,
     run_multiverse_analysis,
     run_negative_controls,
+    run_pcurve_analysis,
     run_seed_stability_analysis,
     run_sequential_analysis,
     run_type_sm_analysis,
     unblind_and_record,
     validate_bootstrap_adequacy_options,
+    validate_bayesian_options,
     validate_curve_phenotype_options,
     validate_multiverse_options,
+    validate_pcurve_options,
     validate_seed_stability_options,
 )
 
@@ -154,6 +160,8 @@ def _MAIN_part_000():
     parser.add_argument('--compare-preregistration', type=str, default=None, metavar='FILE', help='配合 --compare：把分析集合与训练前冻结的预注册文件逐项核对，包括声明的模式/种子单元是否齐全、每个运行落盘的预注册文件指纹与 study_id 是否一致、数据协议与代码树指纹是否仍是被冻结的版本，以及分析指标/基线/共同步数/等价界是否就是预注册值。发现偏离时以非零状态码退出，避免少传失败臂或事后换指标仍得到「显著」报告')
     parser.add_argument('--bayesian', action='store_true', help='配合 --compare：在频率派判定（Holm 校正 + TOST）之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1|D)、P(δ>0|D)、后验均值与 95%% HDI）。默认关闭：贝叶斯因子是证据强度的补充度量，不改变任何显著性/等价性判定；先验尺度是分析者选择，必须随结果一起声明')
     parser.add_argument('--bayesian-prior-scale', type=float, default=_JZS_DEFAULT_PRIOR_SCALE, metavar='R', help=f'--bayesian 的 Cauchy 先验尺度 r（默认 {_JZS_DEFAULT_PRIOR_SCALE:.4g}，即「中等」先验 Cauchy(0, 1/√2)）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。改变尺度会改变 BF 数值：正式分析应在训练前把先验尺度写进预注册，而不是看到数据后再挑')
+    parser.add_argument('--pcurve', action='store_true', help='配合 --compare：对可见的统计显著结果（p < 0.05）做 p-curve 分析（右偏/平坦/30%/90% 检验），评估证据价值并检测选择性汇报。只对显著 p 值建立分布，不进入 Holm 家族、不改变任何显著性/等价性判定；显著结果不足 4 个时不可判读')
+    parser.add_argument('--pcurve-holm', action='store_true', help='--pcurve 时优先使用 Holm 校正后的 p 值（而非名义 p 值）构建曲线，评估多重比较校正后的证据价值。默认关闭：用名义 p 值，与大多数 p-curve 实践一致')
     parser.add_argument('--meta-analysis', action='store_true', help='配合 --compare：把本轮各对比的效应量与标准误做随机效应元分析（DerSimonian-Laird），给出汇总效应、异质性（τ²/I²/Cochran Q）与预测区间，量化不同套件之间的效应异质性。默认关闭：汇总只回答「跨套件是否一致」，不修复系统性偏差，且套件数少时 τ²/I² 只作描述性证据')
     parser.add_argument('--blind-analysis', type=str, default=None, metavar='MAPPING.json', help='配合 --compare：用盲分析映射把参与对比的运行匿名化（run_001… 与哈希化模式名）后再做统计，阻断分析期偏好（事后换指标/放宽等价界/挑基线）。映射文件由 blind_analysis_plan 生成，完整性摘要被改动即拒绝；不允许部分盲（映射外的运行直接报错）')
     parser.add_argument('--unblind-with', type=str, default=None, metavar='MAPPING.json', help='不训练：向盲分析映射追加一条解盲记录（时间戳、操作者、结论说明），用于结论定稿后的留痕。解盲记录只追加不覆盖，分配关系的完整性校验仍然有效；重复解盲允许但每次都留痕')
@@ -962,6 +970,8 @@ def _MAIN_part_002():
             'type_sm_error': bool(getattr(args, 'type_sm_error', False)),
             'seed_stability': bool(getattr(args, 'seed_stability', False)),
             'bootstrap_diagnostics': bool(getattr(args, 'bootstrap_diagnostics', False)),
+            'bayesian': bool(getattr(args, 'bayesian', False)),
+            'pcurve': bool(getattr(args, 'pcurve', False)),
         }
         if enabled_extensions['sequential_testing']:
             peek_k = None
@@ -1061,6 +1071,31 @@ def _MAIN_part_002():
             )
             compare_analysis['bootstrap_diagnostics'] = bootstrap_adequacy_report
             for line in format_bootstrap_adequacy_summary(bootstrap_adequacy_report):
+                print(line)
+        if enabled_extensions['bayesian']:
+            bayesian_error = validate_bayesian_options(
+                prior_scale=float(getattr(args, 'bayesian_prior_scale', _JZS_DEFAULT_PRIOR_SCALE))
+            )
+            if bayesian_error is not None:
+                parser.error(f'--bayesian 无法执行: {bayesian_error}')
+            bayesian_report = run_bayesian_analysis(
+                compare_contrasts,
+                prior_scale=float(getattr(args, 'bayesian_prior_scale', _JZS_DEFAULT_PRIOR_SCALE)),
+            )
+            compare_analysis['bayesian'] = bayesian_report
+            for line in format_bayesian_summary(bayesian_report):
+                print(line)
+        if enabled_extensions['pcurve']:
+            pcurve_error = validate_pcurve_options()
+            if pcurve_error is not None:
+                parser.error(f'--pcurve 无法执行: {pcurve_error}')
+            pcurve_report = run_pcurve_analysis(
+                compare_contrasts,
+                metric=str(args.compare_metric),
+                use_holm_corrected=bool(getattr(args, 'pcurve_holm', False)),
+            )
+            compare_analysis['pcurve'] = pcurve_report
+            for line in format_pcurve_summary(pcurve_report):
                 print(line)
         analysis_coverage = analysis_plan_coverage(compare_analysis, preregistration_coverage=preregistration_coverage if isinstance(preregistration_coverage, dict) else None, enabled_extensions=enabled_extensions)
         compare_analysis['analysis_plan_coverage'] = analysis_coverage

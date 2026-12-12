@@ -1,4 +1,4 @@
-"""SMELT-ISR 结果分析扩展包。
+r"""SMELT-ISR 结果分析扩展包。
 
 本包是 exec 组合的 ``exp/part_*.py`` 拆分文件之外的**独立可导入**
 模块：ruff 与 mypy 都会检查这里的代码（见 ``pyproject.toml``），
@@ -24,8 +24,19 @@
 - ``seed_stability``：种子抽样稳定性（平衡对半切分）与下一个
   种子的 t 预测区间，以及 bootstrap 区间边界的蒙特卡洛充分性
   诊断——量化「分析自身」对种子抽样与重分次数的可靠性。
+- ``bayesian``：JZS（Jeffreys-Zellner-Siow）Cauchy 先验的贝叶斯
+  补充分析——BF10、P(H1\|D)、P(δ>0\|D)、后验均值与 95% HDI，
+  作为频率论 p 值/TOST 的互补证据。
+- ``pcurve``：p-curve 分析——对可见的显著结果建立 p 值分布，
+  做右偏/平坦/30%/90% 检验，评估证据价值并检测选择性汇报。
 """
 
+from .bayesian import (
+    BAYESIAN_SCHEMA,
+    format_bayesian_summary,
+    run_bayesian_analysis,
+    validate_bayesian_options,
+)
 from .blinding import apply_blind_analysis, unblind_and_record
 from .curve_phenotype import (
     CURVE_PHENOTYPE_SCHEMA,
@@ -55,6 +66,12 @@ from .multiverse import (
     run_multiverse_analysis,
     validate_multiverse_options,
 )
+from .pcurve import (
+    PCURVE_SCHEMA,
+    format_pcurve_summary,
+    run_pcurve_analysis,
+    validate_pcurve_options,
+)
 from .plan_coverage import (
     ANALYSIS_COVERAGE_SCHEMA,
     analysis_plan_coverage,
@@ -79,11 +96,13 @@ from .type_errors import (
 
 __all__ = [
     "ANALYSIS_COVERAGE_SCHEMA",
+    "BAYESIAN_SCHEMA",
     "BOOTSTRAP_ADEQUACY_SCHEMA",
     "CURVE_PHENOTYPE_SCHEMA",
     "EFFECT_CALIBRATION_SCHEMA",
     "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
+    "PCURVE_SCHEMA",
     "SEED_STABILITY_SCHEMA",
     "SEQUENTIAL_SCHEMA",
     "TYPE_SM_SCHEMA",
@@ -91,6 +110,7 @@ __all__ = [
     "apply_blind_analysis",
     "compute_sequential_boundaries",
     "compute_type_sm_error",
+    "format_bayesian_summary",
     "format_bootstrap_adequacy_summary",
     "format_coverage_summary",
     "format_curve_phenotype_summary",
@@ -98,21 +118,26 @@ __all__ = [
     "format_meta_summary",
     "format_multiverse_summary",
     "format_negative_controls_summary",
+    "format_pcurve_summary",
     "format_seed_stability_summary",
     "format_sequential_summary",
     "format_type_sm_summary",
+    "run_bayesian_analysis",
     "run_bootstrap_adequacy_analysis",
     "run_curve_phenotype_analysis",
     "run_effect_size_calibration",
     "run_meta_analysis",
     "run_multiverse_analysis",
     "run_negative_controls",
+    "run_pcurve_analysis",
     "run_seed_stability_analysis",
     "run_sequential_analysis",
     "run_type_sm_analysis",
     "unblind_and_record",
+    "validate_bayesian_options",
     "validate_bootstrap_adequacy_options",
     "validate_curve_phenotype_options",
     "validate_multiverse_options",
+    "validate_pcurve_options",
     "validate_seed_stability_options",
 ]
