@@ -172,8 +172,7 @@ def _metric_specs(contrast: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "family": str(entry.get("family") or "other"),
                 "improvement": improvement,
                 "p_value": p_value,
-                "significant": bool(entry.get("significant"))
-                and p_value is not None,
+                "significant": bool(entry.get("significant")) and p_value is not None,
             }
         )
     return specs
@@ -190,11 +189,7 @@ def _estimator_specs(
     raw = contrast.get("paired_differences")
     if not isinstance(raw, (list, tuple)):
         return []
-    differences = [
-        value
-        for value in (as_finite_float(item) for item in raw)
-        if value is not None
-    ]
+    differences = [value for value in (as_finite_float(item) for item in raw) if value is not None]
     if len(differences) < _MIN_PAIRS_FOR_SPEC:
         return []
     # 配对差值是 variant−baseline（原始指标方向）；统一折算成
@@ -222,9 +217,7 @@ def _estimator_specs(
             n_bootstrap=n_bootstrap,
             label=label,
         )
-        excludes_zero = (
-            low is not None and high is not None and (low > 0.0 or high < 0.0)
-        )
+        excludes_zero = low is not None and high is not None and (low > 0.0 or high < 0.0)
         specs.append(
             {
                 "axis": "estimator",
@@ -239,9 +232,7 @@ def _estimator_specs(
     return specs
 
 
-def _primary_improvement(
-    contrast: Mapping[str, Any], *, higher_is_better: bool
-) -> float | None:
+def _primary_improvement(contrast: Mapping[str, Any], *, higher_is_better: bool) -> float | None:
     delta = as_finite_float(contrast.get("delta"))
     if delta is None:
         return None
@@ -315,14 +306,10 @@ def _contrast_multiverse(
     }
     if contrast.get("confounded"):
         payload["verdict"] = "confounded"
-        payload["reasons"].append(
-            "混杂对比不可归因：多重宇宙只对单因子对比有意义"
-        )
+        payload["reasons"].append("混杂对比不可归因：多重宇宙只对单因子对比有意义")
         return payload
     if not specs:
-        payload["reasons"].append(
-            "没有可枚举的规范（缺 cross_metric 剖面或逐种子配对差值）"
-        )
+        payload["reasons"].append("没有可枚举的规范（缺 cross_metric 剖面或逐种子配对差值）")
         return payload
     improvements = [
         float(spec["improvement"])
@@ -340,23 +327,15 @@ def _contrast_multiverse(
     )
     significant_metric = [spec for spec in metric_entries if spec["significant"]]
     payload["share_significant_metric_specs"] = (
-        len(significant_metric) / len(metric_entries)
-        if metric_entries
-        else None
+        len(significant_metric) / len(metric_entries) if metric_entries else None
     )
-    ci_specs = [
-        spec
-        for spec in estimator_entries
-        if spec.get("ci95_low") is not None
-    ]
+    ci_specs = [spec for spec in estimator_entries if spec.get("ci95_low") is not None]
     payload["share_ci_excluding_zero_estimator_specs"] = (
         sum(1 for spec in ci_specs if spec["ci_excludes_zero"]) / len(ci_specs)
         if ci_specs
         else None
     )
-    payload["spec_median_improvement"] = (
-        statistics.median(improvements) if improvements else None
-    )
+    payload["spec_median_improvement"] = statistics.median(improvements) if improvements else None
     # 主口径离群判定：只在**指标轴**上做——估计量规范与主口径
     # 共享同一批配对差值，不提供独立对照，把它们放进围栏会把
     # 判据稀释成永不触发。分析指标自身的 cross_metric 条目就是
@@ -366,8 +345,7 @@ def _contrast_multiverse(
     other_metric_improvements = [
         float(spec["improvement"])
         for spec in metric_entries
-        if spec.get("spec") != str(metric)
-        and as_finite_float(spec.get("improvement")) is not None
+        if spec.get("spec") != str(metric) and as_finite_float(spec.get("improvement")) is not None
     ]
     if (
         primary is not None
@@ -381,9 +359,7 @@ def _contrast_multiverse(
             "axis": "metric",
             "n_specs_in_fence": len(other_metric_improvements),
         }
-        payload["primary_spec_outlier"] = bool(
-            primary < low_fence or primary > high_fence
-        )
+        payload["primary_spec_outlier"] = bool(primary < low_fence or primary > high_fence)
     median_improvement = payload["spec_median_improvement"]
     primary_sign = _sign(primary)
     median_sign = _sign(median_improvement)
@@ -403,9 +379,7 @@ def _contrast_multiverse(
         )
     else:
         payload["verdict"] = "consistent"
-        payload["reasons"].append(
-            "主口径方向与多重宇宙一致，且不在规范分布尾部"
-        )
+        payload["reasons"].append("主口径方向与多重宇宙一致，且不在规范分布尾部")
     payload["metric"] = metric
     return payload
 
@@ -480,21 +454,16 @@ def run_multiverse_analysis(
     payload["n_evaluable_contrasts"] = len(evaluable)
     payload["n_divergent"] = verdict_counts.get("divergent", 0)
     payload["n_primary_outlier"] = verdict_counts.get("primary_outlier", 0)
-    payload["available"] = any(
-        entry.get("n_specs", 0) > 0 for entry in entries
-    )
+    payload["available"] = any(entry.get("n_specs", 0) > 0 for entry in entries)
     if not payload["available"]:
-        payload["reason"] = (
-            "所有对比都缺少规范证据（cross_metric 剖面与逐种子配对差值均不可用）"
-        )
+        payload["reason"] = "所有对比都缺少规范证据（cross_metric 剖面与逐种子配对差值均不可用）"
         return payload
     advisories: list[str] = payload["advisories"]
     for entry in entries:
         label = str(entry.get("label"))
         if entry.get("verdict") == "divergent":
             advisories.append(
-                f"[multiverse-divergent] {label}：主口径与规范中位数方向相反，"
-                "结论对口径选择不稳健"
+                f"[multiverse-divergent] {label}：主口径与规范中位数方向相反，结论对口径选择不稳健"
             )
         elif entry.get("verdict") == "primary_outlier":
             advisories.append(
@@ -528,9 +497,7 @@ def format_multiverse_summary(report: Mapping[str, Any]) -> list[str]:
             lines.append(f"  [confounded] {label}: 混杂对比不参与多重宇宙")
             continue
         share = entry.get("share_improving")
-        share_text = (
-            _format_number(share, ".0%") if as_finite_float(share) is not None else "NA"
-        )
+        share_text = _format_number(share, ".0%") if as_finite_float(share) is not None else "NA"
         median_text = _format_number(entry.get("spec_median_improvement"), "+.4g")
         marker = {
             "divergent": "[multiverse-divergent]",
@@ -543,8 +510,6 @@ def format_multiverse_summary(report: Mapping[str, Any]) -> list[str]:
             f"{_format_number(entry.get('primary_improvement'), '+.4g')}，"
             f"{entry.get('verdict')}）"
         )
-    lines.extend(
-        f"  {advisory}" for advisory in as_sequence(report.get("advisories"))
-    )
+    lines.extend(f"  {advisory}" for advisory in as_sequence(report.get("advisories")))
     lines.append(f"  说明：{report.get('note')}")
     return lines

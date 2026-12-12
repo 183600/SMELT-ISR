@@ -361,9 +361,7 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
             f"{zwc.get('patterns', [])}），源自 {zwc.get('source', '未知')}"
         )
     elif isinstance(zwc, Mapping):
-        lines.append(
-            f"  零权重负对照不可用：{zwc.get('reason', '未知原因')}"
-        )
+        lines.append(f"  零权重负对照不可用：{zwc.get('reason', '未知原因')}")
     return lines
 
 
@@ -526,8 +524,6 @@ def run_negative_controls(
                 "延迟合并环节可能可被简化。"
             )
         else:
-            advisories.append(
-                f"零权重负对照不可用：{zero_weight_result.get('reason', '未知原因')}"
-            )
+            advisories.append(f"零权重负对照不可用：{zero_weight_result.get('reason', '未知原因')}")
 
     return payload

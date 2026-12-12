@@ -897,8 +897,7 @@ def _curve_phenotype_dimension(
             "收敛表型异质性",
             STATUS_UNEVALUABLE,
             SEVERITY_MINOR,
-            "已请求曲线表型聚类但不可用："
-            + str(report.get("reason") or "未知原因"),
+            "已请求曲线表型聚类但不可用：" + str(report.get("reason") or "未知原因"),
         )
     return _dimension(
         "curve_phenotypes",
@@ -950,10 +949,8 @@ def _type_sm_error_dimension(
             "显著结论的符号/量级可信度",
             STATUS_UNEVALUABLE,
             SEVERITY_MINOR,
-            "已请求 Type S/M 分析但不可用："
-            + str(report.get("reason") or "未知原因"),
-            remedy="确认对比带 se/df 且设计效应可解析（预注册最小效应或 "
-            "--type-sm-effect）后重跑",
+            "已请求 Type S/M 分析但不可用：" + str(report.get("reason") or "未知原因"),
+            remedy="确认对比带 se/df 且设计效应可解析（预注册最小效应或 --type-sm-effect）后重跑",
         )
     return _dimension(
         "type_sm_error",
@@ -962,8 +959,7 @@ def _type_sm_error_dimension(
         SEVERITY_MINOR,
         "没有 Type S/M 分析：低功效设计下「显著」结果的符号可能出错、"
         "幅度被系统性夸大（winner's curse），该风险未被量化",
-        remedy="用 --type-sm-error（可配 --type-sm-effect 指定设计效应）"
-        "重跑本轮分析",
+        remedy="用 --type-sm-error（可配 --type-sm-effect 指定设计效应）重跑本轮分析",
     )
 
 
@@ -978,18 +974,13 @@ def _seed_stability_dimension(
             counts_text = ", ".join(
                 f"{key}={value}" for key, value in sorted(verdict_counts.items())
             )
-            message = (
-                "已用全部平衡对半切分量化结论对种子抽样的敏感性；"
-                f"裁决分布：{counts_text}"
-            )
-            n_unstable = (
-                int(report.get("n_direction_unstable") or 0)
-                + int(report.get("n_significance_unstable") or 0)
+            message = f"已用全部平衡对半切分量化结论对种子抽样的敏感性；裁决分布：{counts_text}"
+            n_unstable = int(report.get("n_direction_unstable") or 0) + int(
+                report.get("n_significance_unstable") or 0
             )
             if n_unstable:
                 message += (
-                    f"（{n_unstable} 个对比的方向/显著性对种子抽样敏感，"
-                    "见 seed_stability 条目）"
+                    f"（{n_unstable} 个对比的方向/显著性对种子抽样敏感，见 seed_stability 条目）"
                 )
             return _dimension(
                 "seed_stability",
@@ -999,9 +990,7 @@ def _seed_stability_dimension(
                 message,
                 evidence={
                     "n_contrasts": report.get("n_contrasts"),
-                    "n_evaluable_contrasts": report.get(
-                        "n_evaluable_contrasts"
-                    ),
+                    "n_evaluable_contrasts": report.get("n_evaluable_contrasts"),
                     "verdict_counts": report.get("verdict_counts"),
                 },
             )
@@ -1010,8 +999,7 @@ def _seed_stability_dimension(
             "种子抽样稳定性",
             STATUS_UNEVALUABLE,
             SEVERITY_MINOR,
-            "已请求种子稳定性诊断但不可用："
-            + str(report.get("reason") or "未知原因"),
+            "已请求种子稳定性诊断但不可用：" + str(report.get("reason") or "未知原因"),
             remedy="确认对比带逐种子配对差值且种子数足够后重跑",
         )
     return _dimension(
@@ -1064,8 +1052,7 @@ def _resampling_adequacy_dimension(
             "重分充分性（bootstrap MC 误差）",
             STATUS_UNEVALUABLE,
             SEVERITY_MINOR,
-            "已请求重分充分性诊断但不可用："
-            + str(report.get("reason") or "未知原因"),
+            "已请求重分充分性诊断但不可用：" + str(report.get("reason") or "未知原因"),
         )
     return _dimension(
         "resampling_adequacy",
@@ -1090,7 +1077,8 @@ def _bayesian_dimension(
             n_contrasts = int(report.get("n_contrasts") or 0)
             verdict_counts = as_mapping(report.get("verdict_counts"))
             n_evidence = sum(
-                v for k, v in verdict_counts.items()
+                v
+                for k, v in verdict_counts.items()
                 if k in ("evidence_for_effect", "evidence_for_null")
             )
             return _dimension(
@@ -1105,9 +1093,7 @@ def _bayesian_dimension(
                     "n_contrasts": n_contrasts,
                     "verdict_counts": verdict_counts,
                     "max_bf10": report.get("max_bf10"),
-                    "max_posterior_prob_alternative": report.get(
-                        "max_posterior_prob_alternative"
-                    ),
+                    "max_posterior_prob_alternative": report.get("max_posterior_prob_alternative"),
                 },
             )
         return _dimension(
@@ -1148,8 +1134,8 @@ def _pcurve_dimension(
                     "n_significant": n_sig,
                     "n_contrasts": n_contrasts,
                     "verdict": verdict,
-                    "right_skew_p_value": (pcurve.get('right_skew_test') or {}).get('p_value'),
-                    "flatness_p_value": (pcurve.get('flatness_test') or {}).get('p_value'),
+                    "right_skew_p_value": (pcurve.get("right_skew_test") or {}).get("p_value"),
+                    "flatness_p_value": (pcurve.get("flatness_test") or {}).get("p_value"),
                 },
             )
         return _dimension(

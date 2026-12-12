@@ -63,9 +63,7 @@ def _binomial_tail_probability(k: int, n: int, p: float) -> float:
     log_q = math.log(1.0 - p)
     total = 0.0
     # 递推计算 C(n, j) * p^j * q^(n-j)，从 j=k 到 n 累加。
-    log_comb = math.lgamma(n + 1.0) - math.lgamma(k + 1.0) - math.lgamma(
-        n - k + 1.0
-    )
+    log_comb = math.lgamma(n + 1.0) - math.lgamma(k + 1.0) - math.lgamma(n - k + 1.0)
     term = math.exp(log_comb + k * log_p + (n - k) * log_q)
     total += term
     for j in range(k + 1, n + 1):
@@ -84,9 +82,7 @@ def _binomial_lower_tail_probability(k: int, n: int, p: float) -> float:
     k = max(0, min(int(k), n))
     log_p = math.log(p)
     log_q = math.log(1.0 - p)
-    log_comb = math.lgamma(n + 1.0) - math.lgamma(0.0 + 1.0) - math.lgamma(
-        n + 1.0
-    )
+    log_comb = math.lgamma(n + 1.0) - math.lgamma(0.0 + 1.0) - math.lgamma(n + 1.0)
     term = math.exp(log_comb + 0.0 * log_p + n * log_q)
     total = term
     for j in range(1, k + 1):
@@ -142,9 +138,7 @@ def _pcurve_tests(
         "reasons": [],
     }
     if n < _MIN_PCURVE_N:
-        payload["reasons"].append(
-            f"显著 p 值不足（{n} < {_MIN_PCURVE_N}）：p-curve 诊断不可判读"
-        )
+        payload["reasons"].append(f"显著 p 值不足（{n} < {_MIN_PCURVE_N}）：p-curve 诊断不可判读")
         return payload
     n_below = sum(1 for p in sig if p < _PCURVE_BIN_EDGE)
     n_above = n - n_below  # [0.025, 0.05)
@@ -212,22 +206,16 @@ def _pcurve_tests(
     reasons: list[str] = []
     if p_right_skew <= _ALPHA:
         reasons.append(
-            f"右偏检验通过（p={p_right_skew:.4g}）：显著 p 值向 0 偏，"
-            "可见结果集具有证据价值"
+            f"右偏检验通过（p={p_right_skew:.4g}）：显著 p 值向 0 偏，可见结果集具有证据价值"
         )
     else:
-        reasons.append(
-            f"右偏检验未通过（p={p_right_skew:.4g}）：不存在足够证据价值"
-        )
+        reasons.append(f"右偏检验未通过（p={p_right_skew:.4g}）：不存在足够证据价值")
     if p_flatness <= _ALPHA:
         reasons.append(
-            f"平坦检验通过（p={p_flatness:.4g}）：存在拍扁/选择性汇报"
-            "证据，显著结果可能被选择性汇报"
+            f"平坦检验通过（p={p_flatness:.4g}）：存在拍扁/选择性汇报证据，显著结果可能被选择性汇报"
         )
     else:
-        reasons.append(
-            f"平坦检验未通过（p={p_flatness:.4g}）：无拍扁证据"
-        )
+        reasons.append(f"平坦检验未通过（p={p_flatness:.4g}）：无拍扁证据")
     if share_below >= _P90_THRESHOLD:
         payload["verdict"] = "strong_evidential_value"
     elif share_below >= _P30_THRESHOLD and p_right_skew <= _ALPHA:
@@ -264,12 +252,8 @@ def _z_curve_tests(
         return None
     n_beyond_0_025 = sum(1 for z in z_values if z > z_0_025)
     n_between = n - n_beyond_0_025
-    p_right_skew_z = _binomial_tail_probability(
-        n_beyond_0_025, n, _BINOMIAL_NULL_P
-    )
-    p_flatness_z = _binomial_lower_tail_probability(
-        n_beyond_0_025, n, _BINOMIAL_NULL_P
-    )
+    p_right_skew_z = _binomial_tail_probability(n_beyond_0_025, n, _BINOMIAL_NULL_P)
+    p_flatness_z = _binomial_lower_tail_probability(n_beyond_0_025, n, _BINOMIAL_NULL_P)
     share = n_beyond_0_025 / n
     return {
         "n_significant": n,
@@ -292,9 +276,7 @@ def validate_pcurve_options(
     """校验 p-curve 分析选项；非法时返回错误信息。"""
     alpha_value = as_finite_float(alpha)
     if alpha_value is None or not 0.0 < alpha_value < 1.0:
-        return (
-            f"--p-curve-alpha 必须落在 (0, 1)（当前 {alpha!r}）"
-        )
+        return f"--p-curve-alpha 必须落在 (0, 1)（当前 {alpha!r}）"
     return None
 
 
@@ -356,9 +338,7 @@ def run_pcurve_analysis(
     for contrast in records:
         label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
         if contrast.get("confounded"):
-            skipped.append(
-                {"label": label, "reason": "混杂对比不参与 p-curve"}
-            )
+            skipped.append({"label": label, "reason": "混杂对比不参与 p-curve"})
             continue
         p_value = as_finite_float(contrast.get(p_key))
         if p_value is None:
@@ -367,9 +347,7 @@ def run_pcurve_analysis(
         else:
             source = p_key
         if p_value is None:
-            skipped.append(
-                {"label": label, "reason": "缺少 p 值"}
-            )
+            skipped.append({"label": label, "reason": "缺少 p 值"})
             continue
         significant = p_value < _PCURVE_UPPER
         entry: dict[str, Any] = {
@@ -396,24 +374,16 @@ def run_pcurve_analysis(
     # 综合裁决：优先 p-curve，z-curve 作佐证。
     verdict = pcurve.get("verdict", "not_evaluable")
     if z_curve is not None:
-        if verdict == "evidential_value" and not z_curve[
-            "right_skew_significant"
-        ]:
+        if verdict == "evidential_value" and not z_curve["right_skew_significant"]:
             verdict = "weak_evidential_value"
-        elif verdict == "no_evidential_value" and z_curve[
-            "right_skew_significant"
-        ]:
+        elif verdict == "no_evidential_value" and z_curve["right_skew_significant"]:
             verdict = "mixed_evidence"
     payload["verdict"] = verdict
     reasons = list(pcurve.get("reasons", []))
     if z_curve is not None:
         reasons.append(
             f"z-curve 右偏检验 p={z_curve['right_skew_test_p_value']:.4g}"
-            + (
-                "（通过）"
-                if z_curve["right_skew_significant"]
-                else "（未通过）"
-            )
+            + ("（通过）" if z_curve["right_skew_significant"] else "（未通过）")
         )
     payload["reasons"] = reasons
     payload["available"] = pcurve["n_significant"] >= _MIN_PCURVE_N

@@ -36,7 +36,7 @@ from exp.part_025_statistics import (
 BAYESIAN_SCHEMA = "smelt-isr/bayesian-analysis/v1"
 
 # Jeffreys (1961) / Lee & Wagenmakers (2013) 贝叶斯因子证据标签阈值
-#（仅作描述性标签，不作为二元判定）。
+# （仅作描述性标签，不作为二元判定）。
 _BF_ANECDOTAL = 0.0  # 1~3 轶事性
 _BF_SUBSTANTIAL = math.log(3.0)
 _BF_STRONG = math.log(10.0)
@@ -61,10 +61,7 @@ def validate_bayesian_options(
     """校验贝叶斯分析选项；非法时返回错误信息。"""
     scale = _finite_float(prior_scale)
     if scale is None or scale <= 0.0:
-        return (
-            f"--bayesian-prior-scale 必须是有限正数（Cauchy 先验尺度 r，"
-            f"当前 {prior_scale!r}）"
-        )
+        return f"--bayesian-prior-scale 必须是有限正数（Cauchy 先验尺度 r，当前 {prior_scale!r}）"
     return None
 
 
@@ -156,52 +153,33 @@ def _contrast_bayesian(
     entry["log_bayes_factor_10"] = log_bf10
     entry["bayes_factor_10"] = bf10
     entry["evidence_category"] = result.get("evidence_category")
-    entry["posterior_prob_alternative"] = _finite_float(
-        result.get("posterior_prob_alternative")
-    )
+    entry["posterior_prob_alternative"] = _finite_float(result.get("posterior_prob_alternative"))
     entry["posterior_prob_alternative_label"] = _posterior_prob_label(
         entry["posterior_prob_alternative"]
     )
     summaries_available = bool(result.get("posterior_summaries_available"))
     entry["posterior_summaries_available"] = summaries_available
-    entry["posterior_summaries_reason"] = result.get(
-        "posterior_summaries_reason"
-    )
+    entry["posterior_summaries_reason"] = result.get("posterior_summaries_reason")
     if summaries_available:
-        entry["posterior_prob_superior"] = _finite_float(
-            result.get("posterior_prob_superior")
-        )
+        entry["posterior_prob_superior"] = _finite_float(result.get("posterior_prob_superior"))
         entry["posterior_mean"] = _finite_float(result.get("posterior_mean"))
         entry["posterior_sd"] = _finite_float(result.get("posterior_sd"))
-        entry["posterior_hdi95_low"] = _finite_float(
-            result.get("posterior_hdi95_low")
-        )
-        entry["posterior_hdi95_high"] = _finite_float(
-            result.get("posterior_hdi95_high")
-        )
-        entry["posterior_eti95_low"] = _finite_float(
-            result.get("posterior_eti95_low")
-        )
-        entry["posterior_eti95_high"] = _finite_float(
-            result.get("posterior_eti95_high")
-        )
+        entry["posterior_hdi95_low"] = _finite_float(result.get("posterior_hdi95_low"))
+        entry["posterior_hdi95_high"] = _finite_float(result.get("posterior_hdi95_high"))
+        entry["posterior_eti95_low"] = _finite_float(result.get("posterior_eti95_low"))
+        entry["posterior_eti95_high"] = _finite_float(result.get("posterior_eti95_high"))
     # 裁决：BF 证据强度 + 方向一致性。不作为显著性替代。
     prob_alt = entry["posterior_prob_alternative"]
     if prob_alt is not None and prob_alt >= _POST_STRONG:
         entry["verdict"] = "evidence_for_effect"
-        entry["verdict_reason"] = (
-            f"P(H1|D)≈{prob_alt:.3f}，证据支持存在非零效应"
-        )
+        entry["verdict_reason"] = f"P(H1|D)≈{prob_alt:.3f}，证据支持存在非零效应"
     elif prob_alt is not None and prob_alt <= _POST_NULL_EVIDENCE:
         entry["verdict"] = "evidence_for_null"
-        entry["verdict_reason"] = (
-            f"P(H1|D)≈{prob_alt:.3f}，证据支持零假设（无效应）"
-        )
+        entry["verdict_reason"] = f"P(H1|D)≈{prob_alt:.3f}，证据支持零假设（无效应）"
     else:
         entry["verdict"] = "inconclusive"
         entry["verdict_reason"] = (
-            f"P(H1|D)≈{prob_alt if prob_alt is not None else 'NA'}，"
-            "证据不足以偏向任一假设"
+            f"P(H1|D)≈{prob_alt if prob_alt is not None else 'NA'}，证据不足以偏向任一假设"
         )
     return entry
 
@@ -259,9 +237,7 @@ def run_bayesian_analysis(
     for contrast in records:
         entry = _contrast_bayesian(contrast, prior_scale)
         if not entry["available"]:
-            skipped.append(
-                {"label": entry["label"], "reason": entry.get("reason")}
-            )
+            skipped.append({"label": entry["label"], "reason": entry.get("reason")})
         else:
             entries.append(entry)
     payload["entries"] = entries
@@ -288,9 +264,7 @@ def run_bayesian_analysis(
         if isinstance(log_bf, (int, float)):
             bf_values.append(float(log_bf))
     payload["verdict_counts"] = dict(sorted(verdict_counts.items()))
-    payload["evidence_distribution"] = dict(
-        sorted(evidence_distribution.items())
-    )
+    payload["evidence_distribution"] = dict(sorted(evidence_distribution.items()))
     payload["posterior_direction_distribution"] = dict(
         sorted(posterior_direction_distribution.items())
     )
@@ -315,28 +289,20 @@ def format_bayesian_summary(report: Mapping[str, Any]) -> list[str]:
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
         return lines
     verdict_counts = report.get("verdict_counts") or {}
-    count_text = ", ".join(
-        f"{key}={value}" for key, value in sorted(verdict_counts.items())
-    )
+    count_text = ", ".join(f"{key}={value}" for key, value in sorted(verdict_counts.items()))
     lines.append(f"  裁决分布: {count_text}")
     evidence = report.get("evidence_distribution") or {}
     if evidence:
-        ev_text = ", ".join(
-            f"{key}={value}" for key, value in sorted(evidence.items())
-        )
+        ev_text = ", ".join(f"{key}={value}" for key, value in sorted(evidence.items()))
         lines.append(f"  BF10 证据强度分布: {ev_text}")
     post = report.get("posterior_direction_distribution") or {}
     if post:
-        post_text = ", ".join(
-            f"{key}={value}" for key, value in sorted(post.items())
-        )
+        post_text = ", ".join(f"{key}={value}" for key, value in sorted(post.items()))
         lines.append(f"  P(H1|D) 概率带分布: {post_text}")
     max_bf = report.get("max_bf10")
     max_post = report.get("max_posterior_prob_alternative")
     if max_bf is not None:
-        lines.append(
-            f"  最大 BF10: {math.exp(max_bf):.3f}（log BF10={max_bf:.3f}）"
-        )
+        lines.append(f"  最大 BF10: {math.exp(max_bf):.3f}（log BF10={max_bf:.3f}）")
     if max_post is not None:
         lines.append(f"  最大 P(H1|D): {max_post:.3f}")
     for entry in report.get("entries", []):
@@ -354,22 +320,14 @@ def format_bayesian_summary(report: Mapping[str, Any]) -> list[str]:
         hdi_high = entry.get("posterior_hdi95_high")
         bf_text = f"BF10={bf10:.3f}" if isinstance(bf10, (int, float)) else "BF10=NA"
         post_text = (
-            f"P(H1|D)={prob_alt:.3f}"
-            if isinstance(prob_alt, (int, float))
-            else "P(H1|D)=NA"
+            f"P(H1|D)={prob_alt:.3f}" if isinstance(prob_alt, (int, float)) else "P(H1|D)=NA"
         )
         sup_text = (
-            f"P(δ>0|D)={prob_sup:.3f}"
-            if isinstance(prob_sup, (int, float))
-            else "P(δ>0|D)=NA"
+            f"P(δ>0|D)={prob_sup:.3f}" if isinstance(prob_sup, (int, float)) else "P(δ>0|D)=NA"
         )
         interval_text = ""
-        if all(
-            isinstance(v, (int, float)) for v in (mean, hdi_low, hdi_high)
-        ):
-            interval_text = (
-                f"，后验均值={mean:+.4g}，95% HDI [{hdi_low:+.4g}, {hdi_high:+.4g}]"
-            )
+        if all(isinstance(v, (int, float)) for v in (mean, hdi_low, hdi_high)):
+            interval_text = f"，后验均值={mean:+.4g}，95% HDI [{hdi_low:+.4g}, {hdi_high:+.4g}]"
         lines.append(
             f"  [{entry.get('verdict')}] {label}: {bf_text}，{post_text}，{sup_text}{interval_text}（{entry.get('design')}, df={entry.get('df')}）"
         )
