@@ -1513,3 +1513,242 @@ def _baseline_tuning_axis_error(
             "该轴实际没有调参证据"
         )
     return None
+
+
+def ablation_gap_fill_plan(
+    coverage_report: Dict[str, object],
+    *,
+    base_command: Optional[str] = None,
+    target_seeds: int = 6,
+    min_seeds: int = 3,
+    balance_coef: Optional[float] = None,
+    ablation_modes: Optional[List[str]] = None,
+) -> Dict[str, object]:
+    """
+    从 ablation_coverage 报告生成可复现的消融缺格补跑计划。
+
+    消融覆盖只告诉「哪些单元格缺/哪些格种子不够」，不告诉「下一步
+    该跑什么命令」。本函数把缺失/低复制单元格合并成最小的 CLI 片段：
+    - 缺失的整体模式（local_base 或某延迟合并方案）→ 并入
+      ``--suite-ablation --ablation-modes``；
+    - 缺失的具体 ``mode/b=level`` 单元格 → 标注缺的是 balance=off（0）
+      还是 balance=on（当前 --balance-coef），与缺失模式一起给出补齐
+      建议；
+    - 低复制单元格（共同随机种子不足）→ 给出种子缺口
+      ``max(0, target_seeds - n_common_seeds)``，下限 min_seeds；
+    - 机制对照缺格（local_base_k2 / B_early）→ 建议开启
+      ``--ablation-mechanism-controls`` 并补齐缺层。
+
+    返回结构：
+    - ``plan``：按「缺单元格 / 低复制 / 机制对照缺格」分类的补跑条目；
+    - ``command_fragment``：可直接粘贴到训练命令里的最小 CLI 片段；
+    - ``suggested_command``：把 base_command 与 command_fragment 组装后的
+      完整建议命令（base_command 缺失时只输出 fragment）；
+    - ``seed_gaps``：每个低复制单元格当前共同种子数与建议补齐数；
+    - ``fillable``：全部缺格是否都能通过同一次 --suite-ablation 补齐。
+
+    示例（把 fragment 追加到已有训练命令）：:
+
+        python experiment.py --data corpus.txt --out runs/rq1 \
+          --seeds 42 43 44 45 46 47 \
+          --suite-ablation --ablation-modes A B \
+          --ablation-mechanism-controls \
+          --balance-coef 0.01 --common-step 2000 --budget-match smelt
+    """
+    if not isinstance(coverage_report, dict):
+        return {
+            "plan": [],
+            "command_fragment": "",
+            "suggested_command": "",
+            "seed_gaps": [],
+            "fillable": False,
+            "advisories": ["coverage_report 不是有效的 ablation_coverage 报告"],
+        }
+
+    target_seeds = int(target_seeds) if target_seeds is not None else 6
+    min_seeds = int(min_seeds) if min_seeds is not None else 3
+    if target_seeds < min_seeds:
+        target_seeds = min_seeds
+
+    missing_cells = coverage_report.get("missing_cells") or []
+    low_replicate = coverage_report.get("low_replicate_cells") or []
+    mechanism_missing = coverage_report.get("mechanism_missing_cells") or []
+    seed_alignment = coverage_report.get("seed_alignment") or []
+    expected_delayed = coverage_report.get("expected_delayed_modes") or []
+    declared = ablation_modes if ablation_modes is not None else expected_delayed
+
+    plan: List[Dict[str, object]] = []
+    seed_gaps: List[Dict[str, object]] = []
+    advisories: List[str] = []
+
+    # 1. 缺失的整体模式：把未出现的延迟合并方案 / local_base 并入 modes。
+    modes_present: List[str] = []
+    present_cells = coverage_report.get("present_cells") or []
+    for cell in present_cells:
+        if isinstance(cell, str) and "/" in cell:
+            mode = cell.split("/", 1)[0]
+            if mode not in modes_present:
+                modes_present.append(mode)
+
+    missing_modes: List[str] = []
+    for mode in ("local_base", *(declared or _DELAYED_MERGE_MODES)):
+        if mode not in modes_present and mode not in missing_modes:
+            missing_modes.append(mode)
+    if missing_modes:
+        plan.append({
+            "kind": "missing_mode",
+            "modes": missing_modes,
+            "action": (
+                "把以下模式加入 --suite-ablation --ablation-modes，使全因子"
+                " (mode × balance) 完整："
+                + ", ".join(missing_modes)
+            ),
+        })
+        advisories.append(
+            "缺失整体模式："
+            + ", ".join(missing_modes)
+            + "；未覆盖的方案不能声称「各自有效」。"
+        )
+
+    # 2. 缺失的具体单元格 mode/b=level：标注缺 balance off/on。
+    missing_cells_detail: List[str] = []
+    for entry in missing_cells:
+        if not isinstance(entry, str):
+            continue
+        if entry.startswith("缺少"):
+            # 文本式缺失提示（如「缺少延迟合并方案 A 的运行」），已被
+            # missing_mode 条目覆盖，这里不再重复，只记录。
+            continue
+        if "/" in entry and entry.endswith(("/b=off", "/b=on")):
+            missing_cells_detail.append(entry)
+    if missing_cells_detail:
+        plan.append({
+            "kind": "missing_cells",
+            "cells": missing_cells_detail,
+            "action": (
+                "以下消融单元格缺失，需补跑对应的 mode 与 balance 档："
+                + ", ".join(missing_cells_detail)
+                + "（off=balance_coef=0，on=当前 --balance-coef）"
+            ),
+        })
+        advisories.append(
+            "缺失具体消融单元格："
+            + ", ".join(missing_cells_detail)
+            + "；缺格的 2×2 不能估计主效应/交互。"
+        )
+
+    # 3. 低复制单元格：从 seed_alignment 读取 per_cell_seed_counts 与共同种子数。
+    for entry in seed_alignment:
+        if not isinstance(entry, dict):
+            continue
+        mode = str(entry.get("delayed_mode") or "")
+        per_cell = entry.get("per_cell_seed_counts") or {}
+        n_common = entry.get("n_common_seeds")
+        n_common = _finite_float(n_common)
+        if n_common is None:
+            continue
+        for cell_key, count in per_cell.items():
+            count = _finite_float(count)
+            if count is None:
+                continue
+            gap = max(0, target_seeds - int(count))
+            min_gap = max(0, min_seeds - int(count))
+            if gap > 0:
+                seed_gaps.append({
+                    "delayed_mode": mode,
+                    "cell": cell_key,
+                    "current_seeds": int(count),
+                    "target_seeds": target_seeds,
+                    "seed_gap": gap,
+                    "min_seed_gap": min_gap,
+                    "action": (
+                        f"在 {mode} 的 {cell_key} 单元格补跑 {gap} 个随机种子"
+                        f"（建议 {target_seeds} 个，下限 {min_seeds} 个；当前 {int(count)} 个）"
+                    ),
+                })
+        if n_common < _MIN_SEEDS_FOR_STATS:
+            advisories.append(
+                f"{mode} 的 2×2 消融共同种子只有 {int(n_common)} 个（"
+                f"< {_MIN_SEEDS_FOR_STATS}）：无法做配对检验。"
+            )
+
+    # 4. 机制对照缺格：建议开启 --ablation-mechanism-controls 并补齐缺层。
+    if mechanism_missing:
+        plan.append({
+            "kind": "mechanism_missing_cells",
+            "cells": list(mechanism_missing),
+            "action": (
+                "以下机制对照单元格缺失，请开启 --ablation-mechanism-controls "
+                "并补齐："
+                + ", ".join(mechanism_missing)
+                + "；没有单因素对照，延迟合并的机制归因未就绪。"
+            ),
+        })
+        advisories.append(
+            "机制对照缺格："
+            + ", ".join(mechanism_missing)
+            + "；补齐后再做单因素延迟合并归因。"
+        )
+
+    # 5. 组装最小 CLI 片段。
+    fragment_parts: List[str] = ["--suite-ablation"]
+    modes_to_add = []
+    for p in plan:
+        if p["kind"] == "missing_mode":
+            modes_to_add.extend(p["modes"])
+    if modes_to_add:
+        fragment_parts.append("--ablation-modes")
+        fragment_parts.extend(modes_to_add)
+    if any(p["kind"] == "mechanism_missing_cells" for p in plan):
+        fragment_parts.append("--ablation-mechanism-controls")
+    if balance_coef is not None:
+        fragment_parts.append("--balance-coef")
+        fragment_parts.append(str(balance_coef))
+    # 种子缺口：把最大 gap 所需的总种子数体现为 --seeds 的建议。
+    max_gap = max((g["seed_gap"] for g in seed_gaps), default=0)
+    if max_gap > 0:
+        fragment_parts.append("--seeds")
+        fragment_parts.append(
+            f"<当前已跑种子> + {max_gap} 个新种子（建议共 {target_seeds} 个）"
+        )
+    command_fragment = " ".join(fragment_parts)
+
+    suggested_command = ""
+    if base_command:
+        suggested_command = (
+            base_command.rstrip()
+            + " \\\n  "
+            + command_fragment.replace(" ", " \\\n  ")
+        )
+    else:
+        suggested_command = (
+            "python experiment.py --data <corpus> --out <out> \\\n  "
+            + command_fragment.replace(" ", " \\\n  ")
+        )
+
+    fillable = bool(
+        missing_modes or missing_cells_detail or mechanism_missing or seed_gaps
+    )
+
+    return _json_safe({
+        "plan": plan,
+        "seed_gaps": seed_gaps,
+        "command_fragment": command_fragment,
+        "suggested_command": suggested_command,
+        "fillable": fillable,
+        "target_seeds": target_seeds,
+        "min_seeds": min_seeds,
+        "advisories": advisories,
+        "n_missing_modes": len(missing_modes),
+        "n_missing_cells": len(missing_cells_detail),
+        "n_mechanism_missing": len(mechanism_missing),
+        "n_seed_gaps": len(seed_gaps),
+    })
+
+
+__all__ = [
+    "ablation_coverage",
+    "ablation_gap_fill_plan",
+    "tuning_seed_overlap_report",
+]
+
