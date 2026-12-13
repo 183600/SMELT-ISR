@@ -1111,12 +1111,6 @@ class TransformerBlock(nn.Module):
         else:
             branches = torch.add(x.unsqueeze(-2), expert_outputs, alpha=scale)
 
-# Second-round routing is already handled by the first-round gating.
-         # To avoid double‑gating, we do not recompute experts/gates for round 2.
-         # The final x is already computed below using the first‑round gates.
-
-# First-round gating weights applied after second round ends.
-        # Second-round routing is already handled by the first-round gating.
         if branches.size(-2) == 1:
             # k1 == 1: branch already has full residual, first-round expert
             # output already scaled by p1; can't multiply by p1 again (would
@@ -1126,17 +1120,34 @@ class TransformerBlock(nn.Module):
             # This makes A with k1=1 equivalent to local_base with same params.
             x, aux2 = self.moe_step(x, k2, scale)
         else:
-            # Cross-branch gating-weighted sum: per-branch mul + addcmul,
-            # keep branches / gates out-of-place.
-            weights = gates.to(branches.dtype).unsqueeze(-1)
+            # 第二轮：对每个分支独立路由 k2 个专家（延迟合并的核心）。
+            # 每个分支状态已含第一轮 residual，moe_step 再加第二轮
+            # residual：branch_out = branch + scale * moe_k2(branch)。
+            n_branches = branches.size(-2)
+            branch_outputs = []
+            aux2_parts: List[torch.Tensor] = []
+            for branch_index in range(n_branches):
+                branch_x = branches.select(-2, branch_index)
+                branch_out, branch_aux = self.moe_step(branch_x, k2, scale)
+                branch_outputs.append(branch_out)
+                aux2_parts.append(branch_aux)
 
-            x = branches.select(-2, 0).mul(weights.select(-2, 0))
-            for index in range(1, branches.size(-2)):
-                x = x + branches.select(-2, index) * weights.select(-2, index)
-            # For A mode (delayed merge), second round routing is handled by
-            # first-round gating - no additional moe_step needed. aux2 is zero
-            # since there's no second round execution (only merge).
-            aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
+            # 堆叠为 [batch, time, k1, dim]，再跨分支按第一轮 gates 加权。
+            branch_stacked = torch.stack(branch_outputs, dim=-2)
+            weights = gates.to(branch_stacked.dtype).unsqueeze(-1)
+
+            x = branch_stacked.select(-2, 0).mul(weights.select(-2, 0))
+            for index in range(1, n_branches):
+                x = x + branch_stacked.select(-2, index) * weights.select(-2, index)
+
+            # 第二轮负载均衡损失：各分支 aux_loss 平均（与 non-delayed
+            # 路径的 aux2 口径一致，第二轮宽度固定 k2，无需缩放）。
+            if aux2_parts:
+                aux2 = torch.stack(aux2_parts).mean()
+            else:
+                aux2 = torch.tensor(
+                    0.0, dtype=torch.float32, device=x.device
+                )
 
         return x, aux1, aux2
 
