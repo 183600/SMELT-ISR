@@ -28,11 +28,14 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import random
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import numpy as np
 
 from _core_support import _load_experiment
 
@@ -51,9 +54,6 @@ from exp.analysis.time_to_quality import (
 experiment = _load_experiment()
 
 # Reproducibility: Set random seeds
-import random
-import numpy as np
-
 SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
@@ -217,7 +217,7 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
     def test_derived_metric_written_for_reached_runs_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             rows = self._rows(Path(tmp))
-            report = run_time_to_quality_analysis(
+            run_time_to_quality_analysis(
                 rows, "val_loss", target=1.5, group_keys=["mode"]
             )
             by_run = {row["run"]: row for row in rows}

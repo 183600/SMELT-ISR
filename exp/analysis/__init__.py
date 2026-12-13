@@ -97,16 +97,16 @@ from .seed_stability import (
     validate_bootstrap_adequacy_options,
     validate_seed_stability_options,
 )
+from .time_to_quality import DERIVED_METRIC as TIME_TO_QUALITY_DERIVED_METRIC
 from .time_to_quality import (
-    DERIVED_METRIC as TIME_TO_QUALITY_DERIVED_METRIC,
     TIME_TO_QUALITY_SCHEMA,
     first_passage_step,
     format_time_to_quality_summary,
-    metric_is_lower_better as time_to_quality_metric_is_lower_better,
     resolve_run_targets,
     run_time_to_quality_analysis,
     validate_time_to_quality_options,
 )
+from .time_to_quality import metric_is_lower_better as time_to_quality_metric_is_lower_better
 from .type_errors import (
     TYPE_SM_SCHEMA,
     compute_type_sm_error,
@@ -133,6 +133,7 @@ __all__ = [
     "apply_blind_analysis",
     "compute_sequential_boundaries",
     "compute_type_sm_error",
+    "first_passage_step",
     "format_bayesian_summary",
     "format_bootstrap_adequacy_summary",
     "format_coverage_summary",
@@ -147,7 +148,6 @@ __all__ = [
     "format_sequential_summary",
     "format_time_to_quality_summary",
     "format_type_sm_summary",
-    "first_passage_step",
     "mechanism_evidence_verdict",
     "mechanism_factorial_designs",
     "mechanism_factorial_effects",

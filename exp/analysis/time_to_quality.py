@@ -34,15 +34,16 @@ RQ1 关心的「收敛速度」目前只有两个口径：共同步数单点
 模块，ruff 与 mypy 都会检查这里的代码。
 """
 
-from collections.abc import Mapping, Sequence
-from pathlib import Path
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 import math
-from typing import Any, Callable, Optional
+from pathlib import Path
+from typing import Any
 
 from exp._helpers import _row_factor_value, _stable_factor_key
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
 from exp.analysis._format import format_finite as _format_number
 from exp.part_020_curve_metrics import _val_step_curve_points
+from exp.part_022_comparison_protocol import _LOWER_IS_BETTER_METRICS
 from exp.part_023_factorial_helpers import _two_sided_t_p_value
 from exp.part_031_ablation_coverage import _TRIVIAL_REFERENCE_FIELDS
 
@@ -65,6 +66,12 @@ _EVAL_INTERVAL_SPREAD_RATIO = 2.0
 # 预注册声明与实际使用的目标数值一致性：相对容差。
 _PREREGISTRATION_TOLERANCE = 1e-9
 
+# 样本标准差 / 配对 t 检验需要的最小观测数（n>=2 才有自由度）。
+_MIN_OBSERVATIONS_FOR_STD = 2
+
+# 线性插值 bracket 的两端点数（prev_step, step）。
+_INTERPOLATION_BRACKET_POINTS = 2
+
 # 排序指标（PR-AUC / lift / ROC-AUC）在 _TRIVIAL_REFERENCE_FIELDS
 # 里登记的「参考」是常数预测器的随机水平：PR-AUC = 纳入类平均
 # prevalence（随评估集构成变化，不是固定参考值），lift = 0
@@ -84,27 +91,21 @@ def metric_is_lower_better(metric: str) -> bool:
     """指标方向：沿用受控协议注册表（steps 指标自身越低越好）。"""
     if metric == DERIVED_METRIC:
         return True
-    from exp.part_022_comparison_protocol import (
-        _LOWER_IS_BETTER_METRICS,
-    )
-
     return metric in _LOWER_IS_BETTER_METRICS
 
 
-def validate_time_to_quality_options(
+def validate_time_to_quality_options(  # noqa: PLR0911
     metric: str,
-    target: Optional[float],
-    rel_unigram: Optional[float],
-) -> Optional[str]:
+    target: float | None,
+    rel_unigram: float | None,
+) -> str | None:
     """校验 ``--time-to-quality`` / ``--time-to-quality-rel-unigram``。
 
-    返回错误说明（供 ``parser.error`` 使用）或 ``None``。
+    返回错误说明（供 ``parser.error`` 使用）或 ``None``。逐项校验
+    需要多个提前返回分支，故对返回数告警整体豁免（见 def 行 noqa）。
     """
     if metric == DERIVED_METRIC:
-        return (
-            "时间-质量目标必须声明在原始判定指标上：对"
-            f" {DERIVED_METRIC} 自身再设目标没有定义"
-        )
+        return f"时间-质量目标必须声明在原始判定指标上：对 {DERIVED_METRIC} 自身再设目标没有定义"
     if target is None and rel_unigram is None:
         return (
             "时间-质量分析需要显式目标：--time-to-quality VALUE"
@@ -118,10 +119,7 @@ def validate_time_to_quality_options(
         )
     target_value = as_finite_float(target)
     if target is not None and (target_value is None or target_value <= 0.0):
-        return (
-            "--time-to-quality 必须是有限正数（判定指标的目标值；"
-            "训练 loss 不会 <= 0）"
-        )
+        return "--time-to-quality 必须是有限正数（判定指标的目标值；训练 loss 不会 <= 0）"
     rel_value = as_finite_float(rel_unigram)
     if rel_unigram is not None:
         if rel_value is None or not 0.0 < rel_value < 1.0:
@@ -131,10 +129,7 @@ def validate_time_to_quality_options(
                 "不设界的目标没有解读意义"
             )
         reference_field = _TRIVIAL_REFERENCE_FIELDS.get(metric)
-        if (
-            reference_field is None
-            or reference_field in _RANDOM_LEVEL_REFERENCE_FIELDS
-        ):
+        if reference_field is None or reference_field in _RANDOM_LEVEL_REFERENCE_FIELDS:
             return (
                 f"--time-to-quality-rel-unigram 需要判定指标 {metric} 有"
                 "unigram 参考口径（reference_baselines）；当前指标没有"
@@ -219,7 +214,7 @@ def first_passage_step(
         denominator = value - prev_value
         # 跨越点的线性插值对两个方向是同一个公式：值沿验证点
         # 之间线性变化，fraction = (target − v_prev)/(v_cur − v_prev)。
-        fraction: Optional[float] = None
+        fraction: float | None = None
         if denominator != 0.0 and math.isfinite(denominator):
             fraction = (target - prev_value) / denominator
         if fraction is not None and 0.0 <= fraction <= 1.0 and span > 0.0:
@@ -246,7 +241,7 @@ def _default_curve_reader(
     return _val_step_curve_points(Path(path), metric)
 
 
-def _unigram_reference(row: Mapping[str, Any], metric: str) -> Optional[float]:
+def _unigram_reference(row: Mapping[str, Any], metric: str) -> float | None:
     field = _TRIVIAL_REFERENCE_FIELDS.get(metric)
     if field is None:
         return None
@@ -257,8 +252,8 @@ def _unigram_reference(row: Mapping[str, Any], metric: str) -> Optional[float]:
 def resolve_run_targets(
     rows: Sequence[Mapping[str, Any]],
     metric: str,
-    target: Optional[float],
-    rel_unigram: Optional[float],
+    target: float | None,
+    rel_unigram: float | None,
 ) -> dict[str, Any]:
     """把 CLI 目标口径折算成逐运行绝对目标，并判定跨运行可比性。
 
@@ -313,7 +308,7 @@ def _format_factor_value(value: Any) -> str:
     return str(value)
 
 
-def _sign_test_two_sided(deltas: Sequence[float]) -> Optional[float]:
+def _sign_test_two_sided(deltas: Sequence[float]) -> float | None:
     """精确双侧符号检验 p 值（零差异丢弃并计数）。"""
     positive = sum(1 for value in deltas if value > 0.0)
     negative = sum(1 for value in deltas if value < 0.0)
@@ -351,9 +346,7 @@ def _paired_speed_comparison(
         "n_pairs_both_reached": len(deltas),
         "n_censored_baseline": cell_a.get("n_censored"),
         "n_censored_variant": cell_b.get("n_censored"),
-        "differential_censoring": (
-            cell_a.get("n_censored") != cell_b.get("n_censored")
-        ),
+        "differential_censoring": (cell_a.get("n_censored") != cell_b.get("n_censored")),
         "mean_delta_steps": None,
         "std_delta_steps": None,
         "median_delta_steps": None,
@@ -369,46 +362,42 @@ def _paired_speed_comparison(
     mean_delta = sum(deltas) / len(deltas)
     # 单一共同种子对（len=1）时样本方差除零：std/df/t 检验都
     # 不可得，只保留均值/中位数/符号检验（符号检验此时 p=1）。
-    variance: Optional[float] = None
-    if len(deltas) >= 2:
-        variance = sum((value - mean_delta) ** 2 for value in deltas) / (
-            len(deltas) - 1
-        )
-    std_delta = (
-        math.sqrt(variance) if variance is not None and variance >= 0.0 else None
-    )
+    variance: float | None = None
+    if len(deltas) >= _MIN_OBSERVATIONS_FOR_STD:
+        variance = sum((value - mean_delta) ** 2 for value in deltas) / (len(deltas) - 1)
+    std_delta = math.sqrt(variance) if variance is not None and variance >= 0.0 else None
     entry["mean_delta_steps"] = mean_delta
     entry["std_delta_steps"] = std_delta
     entry["median_delta_steps"] = _median(deltas)
     entry["sign_test_p_value"] = _sign_test_two_sided(deltas)
-    if len(deltas) >= 2 and std_delta is not None and std_delta > 0.0:
+    if len(deltas) >= _MIN_OBSERVATIONS_FOR_STD and std_delta is not None and std_delta > 0.0:
         se = std_delta / math.sqrt(len(deltas))
         t_stat = mean_delta / se
         df = float(len(deltas) - 1)
         entry["t_statistic"] = t_stat
         entry["df"] = df
         entry["p_value"] = _two_sided_t_p_value(abs(t_stat), df)
-    entry["deltas_by_seed"] = dict(zip(common, deltas))
+    entry["deltas_by_seed"] = dict(zip(common, deltas, strict=True))
     entry["available"] = True
     return entry
 
 
-def run_time_to_quality_analysis(
-    rows: Sequence[Mapping[str, Any]],
+def run_time_to_quality_analysis(  # noqa: PLR0913
+    rows: Sequence[MutableMapping[str, Any]],
     metric: str,
     *,
-    target: Optional[float] = None,
-    rel_unigram: Optional[float] = None,
-    group_keys: Optional[Sequence[str]] = None,
-    curve_reader: Optional[
-        Callable[[Mapping[str, Any], str], list[tuple[float, float]]]
-    ] = None,
+    target: float | None = None,
+    rel_unigram: float | None = None,
+    group_keys: Sequence[str] | None = None,
+    curve_reader: Callable[[Mapping[str, Any], str], list[tuple[float, float]]] | None = None,
 ) -> dict[str, Any]:
     """时间-质量分析：测量 + 分组 + 配对 + 预注册核对的完整报告。
 
     同时把可比较的首达步数写回行级派生指标
     ``steps_to_quality_target``（未达标/不可比时保持缺失），
-    使该口径能直接作为 ``--compare-metric`` 走既有统计管线。
+    使该口径能直接作为 ``--compare-metric`` 走既有统计管线；
+    写回会原地修改传入的行（``MutableMapping``），调用方传入
+    ``compare_runs`` 返回的 dict 行即可。
     ``curve_reader`` 仅供测试注入固定曲线；默认从运行目录的
     ``metrics.jsonl`` 读周期验证记录。
     """
@@ -428,19 +417,23 @@ def run_time_to_quality_analysis(
         resolved = as_mapping(per_run_targets.get(run))
         run_target = as_finite_float(resolved.get("target"))
         if run_target is None:
-            excluded.append({
-                "run": run,
-                "reason": str(resolved.get("reason") or "target_unresolvable"),
-            })
+            excluded.append(
+                {
+                    "run": run,
+                    "reason": str(resolved.get("reason") or "target_unresolvable"),
+                }
+            )
             continue
         row.pop(DERIVED_METRIC, None)
         row.pop(f"{DERIVED_METRIC}_reached", None)
         row.pop(f"{DERIVED_METRIC}_censored_at", None)
         if str(row.get("numerical_status")) == "failed":
-            excluded.append({
-                "run": run,
-                "reason": "数值失败运行已从聚合与检验排除，不参与首达步计算",
-            })
+            excluded.append(
+                {
+                    "run": run,
+                    "reason": "数值失败运行已从聚合与检验排除，不参与首达步计算",
+                }
+            )
             continue
         points = reader(row, metric)
         passage = first_passage_step(points, run_target, lower_better)
@@ -448,10 +441,12 @@ def run_time_to_quality_analysis(
             # 连一条周期验证曲线都没有（旧运行 / ngram 查表
             # 基线）：连删失视界都定义不了，进排除清单而不是
             # 冒充「未达标」拉低达标比例。
-            excluded.append({
-                "run": run,
-                "reason": str(passage.get("reason") or "no_periodic_validation_curve"),
-            })
+            excluded.append(
+                {
+                    "run": run,
+                    "reason": str(passage.get("reason") or "no_periodic_validation_curve"),
+                }
+            )
             continue
         factors = {key: _row_factor_value(dict(row), key) for key in keys}
         entry: dict[str, Any] = {
@@ -467,9 +462,7 @@ def run_time_to_quality_analysis(
             "censored_at": as_finite_float(passage.get("censored_at")),
             "curve_last_step": as_finite_float(passage.get("curve_last_step")),
             "n_points": passage.get("n_points"),
-            "eval_interval_median": as_finite_float(
-                passage.get("eval_interval_median")
-            ),
+            "eval_interval_median": as_finite_float(passage.get("eval_interval_median")),
             "reason": passage.get("reason"),
         }
         if comparable and entry["step"] is not None:
@@ -483,7 +476,7 @@ def run_time_to_quality_analysis(
             bracket = entry.get("bracket")
             row[f"{DERIVED_METRIC}_reached"] = bool(
                 isinstance(bracket, (list, tuple))
-                and len(bracket) == 2
+                and len(bracket) == _INTERPOLATION_BRACKET_POINTS
                 and bracket[0] < entry["step"] < bracket[1]
             )
             row[f"{DERIVED_METRIC}_censored_at"] = None
@@ -509,11 +502,7 @@ def run_time_to_quality_analysis(
         "metric": metric,
         "derived_metric": DERIVED_METRIC,
         "basis": resolution.get("basis"),
-        "target": (
-            sorted(resolution.get("distinct_targets") or [])[0]
-            if comparable
-            else None
-        ),
+        "target": (sorted(resolution.get("distinct_targets") or [])[0] if comparable else None),
         "lower_is_better": lower_better,
         "comparable": comparable,
         "runs": entries,
@@ -522,9 +511,7 @@ def run_time_to_quality_analysis(
         "note": str(resolution.get("note")),
     }
     report["cells"] = _aggregate_time_to_quality(entries, keys)
-    report["pairs"] = _pairwise_speed_comparisons(
-        list(as_sequence(report.get("cells")))
-    )
+    report["pairs"] = _pairwise_speed_comparisons(list(as_sequence(report.get("cells"))))
     report.update(_preregistration_check(rows, metric, resolution))
     report["caveats"] = _analysis_caveats(report)
     return report
@@ -544,8 +531,7 @@ def _aggregate_time_to_quality(
         if keys not in groups:
             groups[keys] = {
                 "label": ", ".join(
-                    f"{key}={_format_factor_value(factors.get(key))}"
-                    for key in group_keys
+                    f"{key}={_format_factor_value(factors.get(key))}" for key in group_keys
                 )
                 or "(全部运行)",
                 "entries": [],
@@ -580,31 +566,33 @@ def _aggregate_time_to_quality(
         n_censored = n_runs - n_reached
         mean_steps = sum(reached_steps) / n_reached if reached_steps else None
         std_steps = None
-        if len(reached_steps) >= 2 and mean_steps is not None:
-            variance = sum(
-                (value - mean_steps) ** 2 for value in reached_steps
-            ) / (len(reached_steps) - 1)
+        if len(reached_steps) >= _MIN_OBSERVATIONS_FOR_STD and mean_steps is not None:
+            variance = sum((value - mean_steps) ** 2 for value in reached_steps) / (
+                len(reached_steps) - 1
+            )
             std_steps = math.sqrt(variance) if variance >= 0.0 else None
         budget_spread = None
         if horizons and max(horizons) > 0.0:
             budget_spread = (max(horizons) - min(horizons)) / max(horizons)
-        cells.append({
-            "label": str(group.get("label")),
-            "n_runs": n_runs,
-            "n_reached": n_reached,
-            "n_censored": n_censored,
-            "reach_rate": (n_reached / n_runs) if n_runs else None,
-            "steps_mean": mean_steps,
-            "steps_std": std_steps,
-            "steps_median": _median(reached_steps) if reached_steps else None,
-            "steps_by_seed": steps_by_seed,
-            "censored_runs": censored,
-            "curve_last_step_min": min(horizons) if horizons else None,
-            "curve_last_step_max": max(horizons) if horizons else None,
-            "budget_spread_fraction": budget_spread,
-            "eval_interval_median_min": min(intervals) if intervals else None,
-            "eval_interval_median_max": max(intervals) if intervals else None,
-        })
+        cells.append(
+            {
+                "label": str(group.get("label")),
+                "n_runs": n_runs,
+                "n_reached": n_reached,
+                "n_censored": n_censored,
+                "reach_rate": (n_reached / n_runs) if n_runs else None,
+                "steps_mean": mean_steps,
+                "steps_std": std_steps,
+                "steps_median": _median(reached_steps) if reached_steps else None,
+                "steps_by_seed": steps_by_seed,
+                "censored_runs": censored,
+                "curve_last_step_min": min(horizons) if horizons else None,
+                "curve_last_step_max": max(horizons) if horizons else None,
+                "budget_spread_fraction": budget_spread,
+                "eval_interval_median_min": min(intervals) if intervals else None,
+                "eval_interval_median_max": max(intervals) if intervals else None,
+            }
+        )
     return cells
 
 
@@ -613,8 +601,10 @@ def _pairwise_speed_comparisons(
 ) -> list[dict[str, Any]]:
     pairs: list[dict[str, Any]] = []
     for index in range(len(cells)):
-        for other in range(index + 1, len(cells)):
-            pairs.append(_paired_speed_comparison(cells[index], cells[other]))
+        pairs.extend(
+            _paired_speed_comparison(cells[index], cells[other])
+            for other in range(index + 1, len(cells))
+        )
     return pairs
 
 
@@ -636,23 +626,17 @@ def _preregistration_check(
             not_declared += 1
             continue
         run = str(row.get("run"))
-        resolved = as_finite_float(
-            as_mapping(per_run_targets.get(run)).get("target")
-        )
+        resolved = as_finite_float(as_mapping(per_run_targets.get(run)).get("target"))
         basis = str(declared.get("basis") or "")
         declared_value = as_finite_float(declared.get("value"))
-        declared_target: Optional[float] = None
+        declared_target: float | None = None
         if basis == BASIS_ABSOLUTE:
             declared_target = declared_value
         elif basis == BASIS_UNIGRAM_RELATIVE:
             reference = _unigram_reference(row, metric)
             lower_better = bool(resolution.get("lower_is_better"))
             if reference is not None and declared_value is not None:
-                scale = (
-                    (1.0 - declared_value)
-                    if lower_better
-                    else (1.0 + declared_value)
-                )
+                scale = (1.0 - declared_value) if lower_better else (1.0 + declared_value)
                 declared_target = reference * scale
         if resolved is None or declared_target is None:
             declared_mismatch += 1
@@ -702,10 +686,7 @@ def _analysis_caveats(report: Mapping[str, Any]) -> list[str]:
             # 配对不可得的常见原因就是删失：一臂没有（足够的）
             # 达标种子。这不是「无差异」，而是速度对比根本无法
             # 在达标条件上进行，必须显式点名。
-            if (
-                pair.get("n_censored_baseline")
-                or pair.get("n_censored_variant")
-            ):
+            if pair.get("n_censored_baseline") or pair.get("n_censored_variant"):
                 cells = list(as_sequence(pair.get("cells")))
                 caveats.append(
                     f"{' → '.join(str(item) for item in cells)}: "
@@ -747,8 +728,15 @@ def _analysis_caveats(report: Mapping[str, Any]) -> list[str]:
     return caveats
 
 
-def format_time_to_quality_summary(report: Mapping[str, Any]) -> list[str]:
-    """把时间-质量分析渲染成终端可打印的多行文本。"""
+def format_time_to_quality_summary(  # noqa: PLR0912, PLR0915
+    report: Mapping[str, Any],
+) -> list[str]:
+    """把时间-质量分析渲染成终端可打印的多行文本。
+
+    逐段（运行表 / 单元 / 配对 / 警示 / 预注册）按报告结构顺序
+    渲染，分支数是报告结构本身的反映，故对复杂度告警整体豁免
+    （见 def 行 noqa）。
+    """
     basis_text = str(report.get("basis") or "unknown")
     header = (
         f"[time-to-quality] 收敛里程碑（首达步）：目标声明在指标 "
@@ -759,11 +747,7 @@ def format_time_to_quality_summary(report: Mapping[str, Any]) -> list[str]:
     elif not report.get("comparable"):
         header += "（运行间目标不一致，步数只在目标一致的子集内可比）"
     lines = [header]
-    runs = [
-        entry
-        for entry in as_sequence(report.get("runs"))
-        if isinstance(entry, Mapping)
-    ]
+    runs = [entry for entry in as_sequence(report.get("runs")) if isinstance(entry, Mapping)]
     if not runs:
         lines.append("  无可用的周期验证曲线：无法计算首达步数")
     else:
@@ -801,13 +785,9 @@ def format_time_to_quality_summary(report: Mapping[str, Any]) -> list[str]:
         if not isinstance(cell, Mapping):
             continue
         reach_rate = cell.get("reach_rate")
-        rate_text = (
-            _format_number(reach_rate, ".0%") if reach_rate is not None else "NA"
-        )
+        rate_text = _format_number(reach_rate, ".0%") if reach_rate is not None else "NA"
         if cell.get("steps_mean") is not None:
-            steps_text = (
-                f"，达标步数 Mean={_format_number(cell.get('steps_mean'), '.1f')}"
-            )
+            steps_text = f"，达标步数 Mean={_format_number(cell.get('steps_mean'), '.1f')}"
             if cell.get("steps_std") is not None:
                 steps_text += f"±{_format_number(cell.get('steps_std'), '.1f')}"
         else:
@@ -831,29 +811,23 @@ def format_time_to_quality_summary(report: Mapping[str, Any]) -> list[str]:
             if pair.get("sign_test_p_value") is not None
             else ""
         )
-        censoring_marker = (
-            " [differential-censoring]"
-            if pair.get("differential_censoring")
-            else ""
-        )
+        censoring_marker = " [differential-censoring]" if pair.get("differential_censoring") else ""
         lines.append(
             f"  {' → '.join(str(item) for item in cells)}: "
             f"Δ步数(后者-前者)={delta_text}，n={pair.get('n_pairs_both_reached')}"
             f"（{p_text}{sign_text}）{censoring_marker}"
         )
-    for caveat in as_sequence(report.get("caveats")):
-        lines.append(f"  [warn] {caveat}")
-    for advisory in as_sequence(report.get("advisories")):
-        lines.append(f"  [note] {advisory}")
+    lines.extend(f"  [warn] {caveat}" for caveat in as_sequence(report.get("caveats")))
+    lines.extend(f"  [note] {advisory}" for advisory in as_sequence(report.get("advisories")))
     prereg = as_mapping(report.get("preregistration"))
     status = str(prereg.get("status") or "not_preregistered")
     if status == "consistent":
-        lines.append(
-            "  预注册核对: OK（分析目标与训练前冻结的 time_to_quality 一致）"
-        )
+        lines.append("  预注册核对: OK（分析目标与训练前冻结的 time_to_quality 一致）")
     else:
-        for advisory in as_sequence(prereg.get("advisories")):
-            lines.append(f"  [time-to-quality-prereg] [warn] {advisory}")
+        lines.extend(
+            f"  [time-to-quality-prereg] [warn] {advisory}"
+            for advisory in as_sequence(prereg.get("advisories"))
+        )
     lines.append(f"  说明：{report.get('note')}")
     lines.append(
         "  解读边界：首达步数回答「多快到达目标质量」，与共同步数单点、"
