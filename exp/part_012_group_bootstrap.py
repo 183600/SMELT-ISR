@@ -619,11 +619,11 @@ def _bootstrap_eval_intervals(
     sampled_tp = true_positive[indices].sum(dim=1)
     sampled_predicted = predicted[indices].sum(dim=1)
     sampled_support = support[indices].sum(dim=1)
-    sampled_total_support = sampled_support
+    sampled_total_support = sampled_support.sum(dim=1)
 
     sampled_accuracy = (
     # Bootstrap CI output below (see result dict)
-        sampled_tp
+        sampled_tp.sum(dim=1)
         / sampled_total_support.clamp_min(1.0)
     )
 

@@ -65,6 +65,20 @@ _EVAL_INTERVAL_SPREAD_RATIO = 2.0
 # 预注册声明与实际使用的目标数值一致性：相对容差。
 _PREREGISTRATION_TOLERANCE = 1e-9
 
+# 排序指标（PR-AUC / lift / ROC-AUC）在 _TRIVIAL_REFERENCE_FIELDS
+# 里登记的「参考」是常数预测器的随机水平：PR-AUC = 纳入类平均
+# prevalence（随评估集构成变化，不是固定参考值），lift = 0
+# （对 0 取相对改进没有定义），ROC-AUC = 0.5。它们不是 unigram
+# 预测器在同一指标上的成绩，相对改进比例无法折算成跨运行固定
+# 的质量目标，``--time-to-quality-rel-unigram`` 必须显式拒绝。
+_RANDOM_LEVEL_REFERENCE_FIELDS = frozenset(
+    {
+        "unigram_pr_auc_macro_chance",
+        "unigram_pr_auc_macro_lift",
+        "unigram_roc_auc_macro",
+    }
+)
+
 
 def metric_is_lower_better(metric: str) -> bool:
     """指标方向：沿用受控协议注册表（steps 指标自身越低越好）。"""
@@ -116,7 +130,11 @@ def validate_time_to_quality_options(
                 "它是相对 unigram 参考的改进比例（0.2 = 改进掉参考的 20%）；"
                 "不设界的目标没有解读意义"
             )
-        if metric not in _TRIVIAL_REFERENCE_FIELDS:
+        reference_field = _TRIVIAL_REFERENCE_FIELDS.get(metric)
+        if (
+            reference_field is None
+            or reference_field in _RANDOM_LEVEL_REFERENCE_FIELDS
+        ):
             return (
                 f"--time-to-quality-rel-unigram 需要判定指标 {metric} 有"
                 "unigram 参考口径（reference_baselines）；当前指标没有"
@@ -447,7 +465,19 @@ def run_time_to_quality_analysis(
         }
         if comparable and entry["step"] is not None:
             row[DERIVED_METRIC] = entry["step"]
-            row[f"{DERIVED_METRIC}_reached"] = True
+            # 行级 reached 只标记「在两个验证点之间插值定位」的
+            # 首达步：精确命中验证点（含首个验证点即达标）时，
+            # 步数只是验证分辨率内的上界，不能声称已定位达标
+            # 时刻，标记保持 False；censored_at 显式写 None——
+            # 运行确实达标，不是删失，只是定位精度受验证密度
+            # 限制。删失运行由下方分支标记并给出删失视界。
+            bracket = entry.get("bracket")
+            row[f"{DERIVED_METRIC}_reached"] = bool(
+                isinstance(bracket, (list, tuple))
+                and len(bracket) == 2
+                and bracket[0] < entry["step"] < bracket[1]
+            )
+            row[f"{DERIVED_METRIC}_censored_at"] = None
         elif comparable:
             row[f"{DERIVED_METRIC}_reached"] = False
             row[f"{DERIVED_METRIC}_censored_at"] = entry["censored_at"]

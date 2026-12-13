@@ -317,7 +317,7 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
                 _write_run(root, "A42", "A", 42,
                            [(100, 2.9), (200, 2.7), (300, 2.6), (400, 2.5), (500, 2.4)]),
                 _write_run(root, "A43", "A", 43,
-                           [(100, 2.3), (200, 1.9), (300, 1.5), (400, 1.3), (500, 1.2)]),
+                           [(100, 2.3), (200, 1.9), (300, 1.7), (400, 1.3), (500, 1.2)]),
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
             report = run_time_to_quality_analysis(
