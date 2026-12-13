@@ -18,6 +18,7 @@ from exp.analysis import (
     format_pcurve_summary,
     format_seed_stability_summary,
     format_sequential_summary,
+    format_time_to_quality_summary,
     format_type_sm_summary,
     run_bootstrap_adequacy_analysis,
     run_bayesian_analysis,
@@ -28,6 +29,7 @@ from exp.analysis import (
     run_pcurve_analysis,
     run_seed_stability_analysis,
     run_sequential_analysis,
+    run_time_to_quality_analysis,
     run_type_sm_analysis,
     unblind_and_record,
     validate_bootstrap_adequacy_options,
@@ -163,6 +165,9 @@ def _MAIN_part_000():
     parser.add_argument('--pcurve', action='store_true', help='配合 --compare：对可见的统计显著结果（p < 0.05）做 p-curve 分析（右偏/平坦/30%%/90%% 检验），评估证据价值并检测选择性汇报。只对显著 p 值建立分布，不进入 Holm 家族、不改变任何显著性/等价性判定；显著结果不足 4 个时不可判读')
     parser.add_argument('--pcurve-holm', action='store_true', help='--pcurve 时优先使用 Holm 校正后的 p 值（而非名义 p 值）构建曲线，评估多重比较校正后的证据价值。默认关闭：用名义 p 值，与大多数 p-curve 实践一致')
     parser.add_argument('--meta-analysis', action='store_true', help='配合 --compare：把本轮各对比的效应量与标准误做随机效应元分析（DerSimonian-Laird），给出汇总效应、异质性（τ²/I²/Cochran Q）与预测区间，量化不同套件之间的效应异质性。默认关闭：汇总只回答「跨套件是否一致」，不修复系统性偏差，且套件数少时 τ²/I² 只作描述性证据')
+    parser.add_argument('--time-to-quality', type=float, default=None, metavar='VALUE', help='配合 --compare：收敛里程碑（首达步）分析的质量目标（--compare-metric 的绝对目标值，如 loss 目标）。逐运行记录首次达到目标的训练步数（验证点之间线性插值），写入行级派生指标 steps_to_quality_target（越低越好），可直接作为 --compare-metric 走聚合/显著性/TOST 管线；预算内未达标是删失（不赋值最后一步），报告同时给出达标比例与差分删失警告。目标必须事先声明（预注册 time_to_quality 块），看到曲线后再挑目标属于 post-hoc target shopping')
+    parser.add_argument('--time-to-quality-rel-unigram', type=float, default=None, metavar='REL', help='配合 --compare：以各运行存档的 unigram 参考为锚的相对目标（REL 落在 (0,1)，如 0.2 = 改进掉参考的 20%%；loss 类指标目标 = unigram×(1−REL)）。与 --time-to-quality 互斥；各运行参考不一致时折算出的目标不同，步数只在目标一致的运行之间比较并在报告显式声明')
+    parser.add_argument('--time-to-quality-metric', type=str, default=None, metavar='METRIC', help='时间-质量目标声明在哪个指标上（默认跟随 --compare-metric；--compare-metric 已是 steps_to_quality_target 时必须显式给出底层指标）。目标指标与判定指标可以不同：如判定走 steps_to_quality_target 的统计管线，目标声明在 val_loss 上')
     parser.add_argument('--blind-analysis', type=str, default=None, metavar='MAPPING.json', help='配合 --compare：用盲分析映射把参与对比的运行匿名化（run_001… 与哈希化模式名）后再做统计，阻断分析期偏好（事后换指标/放宽等价界/挑基线）。映射文件由 blind_analysis_plan 生成，完整性摘要被改动即拒绝；不允许部分盲（映射外的运行直接报错）')
     parser.add_argument('--unblind-with', type=str, default=None, metavar='MAPPING.json', help='不训练：向盲分析映射追加一条解盲记录（时间戳、操作者、结论说明），用于结论定稿后的留痕。解盲记录只追加不覆盖，分配关系的完整性校验仍然有效；重复解盲允许但每次都留痕')
     parser.add_argument('--unblind-analyst', type=str, default=None, metavar='NAME', help='配合 --unblind-with：记录本次解盲的操作者')
@@ -324,6 +329,8 @@ def _MAIN_part_001():
         parser.error('--bayesian 只能配合 --compare 使用：它是只读对比分析的贝叶斯补充证据，不参与训练')
     if getattr(args, 'meta_analysis', False) and args.compare is None:
         parser.error('--meta-analysis 只能配合 --compare 使用：它汇总的是只读对比分析的效应量，不参与训练')
+    if (getattr(args, 'time_to_quality', None) is not None or getattr(args, 'time_to_quality_rel_unigram', None) is not None) and args.compare is None:
+        parser.error('--time-to-quality/--time-to-quality-rel-unigram 只能配合 --compare 使用：它们声明的是对比分析的质量目标，不参与训练')
     if getattr(args, 'blind_analysis', None) is not None and args.compare is None:
         parser.error('--blind-analysis 只能配合 --compare 使用：它匿名化的是只读对比分析的运行标签，不参与训练')
     if getattr(args, 'sequential_testing', False) and args.compare is None:
@@ -935,8 +942,42 @@ def _MAIN_part_002():
             except (OSError, ValueError) as error:
                 parser.error(f'--blind-analysis 无法应用: {error}')
             print('[blinding] 已按盲分析映射匿名化全部运行后再做统计；解盲前报告不得指名具体方案')
+        # 时间-质量（首达步）分析：必须在 print_comparison_analysis
+        # 之前执行——它写回的行级派生指标 steps_to_quality_target
+        # 要进入聚合、对比与显著性检验管线；报告本体在对比分析
+        # 之后追加（与 seed_stability 等扩展同一顺序）。
+        time_to_quality_report = None
+        if getattr(args, 'time_to_quality', None) is not None or getattr(args, 'time_to_quality_rel_unigram', None) is not None:
+            # 目标声明的底层指标：默认跟随判定指标；判定指标已经
+            # 是派生的首达步指标时必须显式指定底层指标，否则
+            # 「对首达步再设目标」没有定义。
+            time_to_quality_metric = str(getattr(args, 'time_to_quality_metric', None) or args.compare_metric)
+            if time_to_quality_metric == 'steps_to_quality_target':
+                parser.error('--time-to-quality-metric 必须显式给出底层指标：--compare-metric 已是 steps_to_quality_target，目标要声明在它之前的原始指标（如 val_loss）上')
+            try:
+                time_to_quality_report = run_time_to_quality_analysis(
+                    compare_rows,
+                    metric=time_to_quality_metric,
+                    target=(
+                        float(args.time_to_quality)
+                        if getattr(args, 'time_to_quality', None) is not None
+                        else None
+                    ),
+                    rel_unigram=(
+                        float(args.time_to_quality_rel_unigram)
+                        if getattr(args, 'time_to_quality_rel_unigram', None) is not None
+                        else None
+                    ),
+                    group_keys=[key for key in parse_factor_spec(args.compare_factors) if key != 'seed'],
+                )
+            except ValueError as error:
+                parser.error(f'--time-to-quality 无法执行: {error}')
         print_comparison(compare_rows)
         compare_analysis = print_comparison_analysis(compare_rows, factors=parse_factor_spec(args.compare_factors), baseline_mode=args.compare_baseline, metric=args.compare_metric, equivalence_margin=args.equivalence_margin, common_step=args.common_step, bayesian=bool(args.bayesian), bayesian_prior_scale=float(args.bayesian_prior_scale), meta_analysis=bool(getattr(args, 'meta_analysis', False)))
+        if time_to_quality_report is not None:
+            compare_analysis['time_to_quality'] = time_to_quality_report
+            for line in format_time_to_quality_summary(time_to_quality_report):
+                print(line)
         preregistration_coverage = compare_analysis.get('preregistration_coverage')
         if args.compare_preregistration is not None:
             try:
@@ -975,6 +1016,7 @@ def _MAIN_part_002():
             'bootstrap_diagnostics': bool(getattr(args, 'bootstrap_diagnostics', False)),
             'bayesian': bool(getattr(args, 'bayesian', False)),
             'pcurve': bool(getattr(args, 'pcurve', False)),
+            'time_to_quality': time_to_quality_report is not None,
         }
         if enabled_extensions['sequential_testing']:
             peek_k = None

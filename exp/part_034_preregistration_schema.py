@@ -783,6 +783,63 @@ def preregistration_schema_error(
         ):
             return "meta_analysis.note 必须是字符串"
 
+    # 时间-质量目标声明：收敛速度的「首达步」口径取决于目标值，
+    # 看到验证曲线后再挑目标等于给每个方法各挑一个最好看的
+    # 里程碑。声明该块不强制（旧协议不受影响），但
+    # --compare --time-to-quality 会逐运行核对分析使用的目标与
+    # 这里冻结的目标一致；不一致的对比只能作探索性证据。
+    time_to_quality = payload.get("time_to_quality", _PREREGISTRATION_MISSING)
+    if time_to_quality is not _PREREGISTRATION_MISSING:
+        if not isinstance(time_to_quality, dict):
+            return "time_to_quality 必须是对象"
+        unknown_t2q = sorted(
+            set(time_to_quality) - set(_TIME_TO_QUALITY_KEYS)
+        )
+        if unknown_t2q:
+            return (
+                "time_to_quality 含未知字段: "
+                + ", ".join(unknown_t2q)
+            )
+        t2q_basis = time_to_quality.get("basis")
+        if t2q_basis not in _TIME_TO_QUALITY_BASES:
+            return (
+                "time_to_quality.basis 必须是 "
+                + ", ".join(_TIME_TO_QUALITY_BASES)
+                + "（absolute=判定指标的绝对目标值；"
+                "unigram_relative=相对各运行 unigram 参考的改进比例）"
+            )
+        t2q_value = time_to_quality.get("value")
+        if t2q_basis == "absolute":
+            error = _preregistration_finite_number(
+                t2q_value,
+                "time_to_quality.value",
+            )
+            if error is not None:
+                return error
+            if float(t2q_value) <= 0.0:  # type: ignore[arg-type]
+                return (
+                    "time_to_quality.value 必须是正数"
+                    "（判定指标的目标值；训练 loss 不会 <= 0）"
+                )
+        else:
+            error = _preregistration_finite_number(
+                t2q_value,
+                "time_to_quality.value",
+                minimum=0.0,
+                maximum=1.0,
+            )
+            if error is not None:
+                return error
+            if not 0.0 < float(t2q_value) < 1.0:  # type: ignore[arg-type]
+                return (
+                    "time_to_quality.value 必须落在 (0, 1)"
+                    "（相对 unigram 参考的改进比例，如 0.2 = "
+                    "改进掉参考的 20%）"
+                )
+        t2q_note = time_to_quality.get("note")
+        if t2q_note is not None and not isinstance(t2q_note, str):
+            return "time_to_quality.note 必须是字符串"
+
     # 最小有意义效应的论证：min_effect 决定「多小的差异算
     # 没有实际意义」，是预注册里最容易事后反向拟合的声明。
     # 不强制（旧协议不受影响），但声明时必须是实质性内容，

@@ -36,6 +36,7 @@
 ``type_sm_error``            显著结论的符号/量级可信度被量化（防把显著性选择下的夸大读成真实幅度）
 ``seed_stability``           结论对种子抽样的敏感性被穷举量化（防把「恰好抽到的种子」当成稳定结论）
 ``resampling_adequacy``      bootstrap 区间边界的蒙特卡洛误差被量化（防把重分噪声当成统计证据）
+``time_to_quality``          收敛速度用预注册目标的首达步数量化（防把「看到曲线后挑的里程碑」当成速度证据）
 ===========================  ==========================================
 
 结论强度分级：
@@ -90,6 +91,7 @@ _EXTENSION_KEYS = (
     "type_sm_error",
     "seed_stability",
     "bootstrap_diagnostics",
+    "time_to_quality",
 )
 
 
@@ -910,6 +912,72 @@ def _curve_phenotype_dimension(
     )
 
 
+def _time_to_quality_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("time_to_quality"))
+    if enabled_extensions.get("time_to_quality") and report:
+        prereg = as_mapping(report.get("preregistration"))
+        status = str(prereg.get("status") or "not_preregistered")
+        cells = as_sequence(report.get("cells"))
+        cells_text = ", ".join(
+            f"{cell.get('label')}={cell.get('n_reached')}/{cell.get('n_runs')}"
+            for cell in cells
+            if isinstance(cell, Mapping)
+        )
+        if status == "consistent":
+            message = (
+                "已用预注册目标的首达步数量化收敛速度（达标比例与条件步数"
+                "分开报告）；分析目标与训练前冻结的 time_to_quality 一致"
+            )
+            severity = SEVERITY_INFO
+            return _dimension(
+                "time_to_quality",
+                "收敛速度的首达步量化",
+                STATUS_APPLIED,
+                severity,
+                message,
+                evidence={
+                    "cells": cells_text,
+                    "preregistration": status,
+                },
+            )
+        if status == "mismatch":
+            return _dimension(
+                "time_to_quality",
+                "收敛速度的首达步量化",
+                STATUS_MISSING,
+                SEVERITY_MAJOR,
+                "分析使用的质量目标与预注册声明的 time_to_quality 不一致："
+                "看到曲线后改目标可以给每个方法各挑一个最好看的里程碑，"
+                "该首达步结论只能作探索性证据",
+                evidence={"preregistration": status},
+                remedy="按预注册目标重跑分析；确需改目标时先更新预注册并重跑实验",
+            )
+        return _dimension(
+            "time_to_quality",
+            "收敛速度的首达步量化",
+            STATUS_PARTIAL,
+            SEVERITY_MAJOR,
+            "已计算首达步数，但目标未随预注册冻结（"
+            f"{cells_text or '无分组统计'}）：未冻结的目标无法排除"
+            "「看到曲线后挑里程碑」，速度结论只能作探索性证据",
+            evidence={"preregistration": status},
+            remedy="在预注册文件声明 time_to_quality 块后重跑本轮分析（确证性使用）",
+        )
+    return _dimension(
+        "time_to_quality",
+        "收敛速度的首达步量化",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有时间-质量分析：时均损失把「早期下降快」与「最终水平低」"
+        "混在一个数里，收敛速度缺少「多少步到达预注册目标质量」的"
+        "直接口径",
+        remedy="用 --time-to-quality（或 --time-to-quality-rel-unigram）重跑本轮分析",
+    )
+
+
 def _type_sm_error_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
@@ -1203,6 +1271,7 @@ def analysis_plan_coverage(
         _resampling_adequacy_dimension(analysis, extensions),
         _bayesian_dimension(analysis, extensions),
         _pcurve_dimension(analysis, extensions),
+        _time_to_quality_dimension(analysis, extensions),
     ]
     gaps = [
         dimension

@@ -74,10 +74,23 @@ _PREREGISTRATION_OPTIONAL_FIELDS = (
     "stopping_rules",
     "exclusion_criteria",
     "meta_analysis",
+    "time_to_quality",
     "min_effect_justification",
     "notes",
     "metadata",
 )
+
+
+# 预注册的**时间-质量目标**（time_to_quality）。收敛速度的
+# 「首达步」口径取决于目标值：看到验证曲线后再挑目标，等于给
+# 每个方法各挑一个最好看的里程碑（post-hoc target shopping）。
+# 声明该块后，--compare --time-to-quality 会逐运行核对分析使用
+# 的目标与训练前冻结的目标一致。权威实现在
+# exp/analysis/time_to_quality.py；拆分文件内使用字符串字面量
+# （原因同 part_031 的字面量注释）。
+_TIME_TO_QUALITY_KEYS = ("basis", "value", "note")
+
+_TIME_TO_QUALITY_BASES = ("absolute", "unigram_relative")
 
 
 # 预注册的**元分析前置声明**（meta_analysis）。跨研究元分析的

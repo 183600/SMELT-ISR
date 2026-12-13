@@ -115,6 +115,16 @@ from _core_EvaluationDesignTests import (
     EvaluationDesignRealizedAuditTests,
     EvaluationDesignSchemaTests,
 )
+from _core_TimeToQualityTests import (
+    TimeToQualityAggregateIntegrationTests,
+    TimeToQualityCliWiringTests,
+    TimeToQualityCoverageDimensionTests,
+    TimeToQualityFirstPassageTests,
+    TimeToQualityOptionTests,
+    TimeToQualityPreregistrationTests,
+    TimeToQualityRunAnalysisTests,
+    TimeToQualityUnigramRelativeTests,
+)
 
 # Reproducibility: Set random seeds
 import random
@@ -195,6 +205,14 @@ __all__ = [
     "StatisticsTests",
     "StripSweepArgsExtraFlagsTests",
     "TestLedgerEnvironmentTests",
+    "TimeToQualityAggregateIntegrationTests",
+    "TimeToQualityCliWiringTests",
+    "TimeToQualityCoverageDimensionTests",
+    "TimeToQualityFirstPassageTests",
+    "TimeToQualityOptionTests",
+    "TimeToQualityPreregistrationTests",
+    "TimeToQualityRunAnalysisTests",
+    "TimeToQualityUnigramRelativeTests",
     "UnblindAnalysisTests",
     "WindowSizeSensitivityTests",
     "_DesignPreparationTestsBase",

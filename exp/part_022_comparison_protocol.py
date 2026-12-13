@@ -16,6 +16,8 @@ _LOWER_IS_BETTER_METRICS = {
     "val_loss",
     "val_loss_at_matched_flops",
     _CURVE_MEAN_METRIC,
+    # 时间-质量首达步：越少步达标 = 收敛越快，越低越好。
+    _TIME_TO_QUALITY_METRIC,
     "val_ppl",
     "val_bits_per_byte",
     # 类平衡似然：同样是 NLL，越低越好。

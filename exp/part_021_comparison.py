@@ -1346,6 +1346,10 @@ COMPARISON_METRIC_KEYS: Tuple[str, ...] = (
     "val_loss_at_matched_flops",
     *_COMMON_STEP_METRICS,
     _CURVE_MEAN_METRIC,
+    # 时间-质量首达步（--time-to-quality 显式提供目标后由
+    # exp.analysis.time_to_quality 写入行级值；未提供/删失时
+    # 为 None，与等计算量指标一样只在可用时参与聚合）。
+    _TIME_TO_QUALITY_METRIC,
     "val_ppl",
     "val_bits_per_byte",
     # 类平衡似然：val_loss 按 token 频率加权，高频字节几乎

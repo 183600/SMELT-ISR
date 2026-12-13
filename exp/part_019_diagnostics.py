@@ -1194,6 +1194,14 @@ _COMMON_STEP_METRIC = "val_loss_at_common_step"
 # 从第 0 步开始的完整曲线面积。
 _CURVE_MEAN_METRIC = "val_loss_curve_mean_to_common_step"
 
+# RQ1「收敛速度」的第三种口径：时间-质量（首达步）。判定指标
+# 在预注册目标下的首达训练步数（越低越好；预算内未达标是删失，
+# 保持缺失）。权威实现与解读报告在 exp/analysis/time_to_quality.py
+# （独立可导入模块）；此处是拆分命名空间内的字面量，与其它派生
+# 指标名一样不能从拆分文件 import exp.analysis（见 part_031 的
+# 字面量注释）。
+_TIME_TO_QUALITY_METRIC = "steps_to_quality_target"
+
 _CURVE_DERIVED_METRICS: Tuple[str, ...] = (
     _CURVE_MEAN_METRIC,
 )

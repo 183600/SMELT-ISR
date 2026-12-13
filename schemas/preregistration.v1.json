@@ -521,6 +521,34 @@
       },
       "description": "元分析前置声明：计划跨研究元分析时在训练前冻结汇总口径（效应量标准与随机效应模型）。声明该块后子研究 config.json 写入 meta_analyze_eligible=true；--compare --meta-analysis 会点名未声明的运行，其对比只能作探索性汇总证据。"
     },
+    "time_to_quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "basis",
+        "value"
+      ],
+      "properties": {
+        "basis": {
+          "type": "string",
+          "enum": [
+            "absolute",
+            "unigram_relative"
+          ],
+          "description": "目标口径：absolute=主判定指标的绝对目标值；unigram_relative=相对各运行 unigram 参考（reference_baselines）的改进比例，目标 = 参考×(1−value)（越低越好指标）或 参考×(1+value)（越高越好指标）。"
+        },
+        "value": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "目标值：basis=absolute 时为判定指标单位的目标（正数）；basis=unigram_relative 时为落在 (0, 1) 的改进比例。"
+        },
+        "note": {
+          "type": "string",
+          "description": "目标选取依据（领域里程碑、先前研究的收敛水平等）。"
+        }
+      },
+      "description": "时间-质量（收敛里程碑）目标：收敛速度的「首达步」口径取决于目标值，看到验证曲线后再挑目标等于给每个方法各挑一个最好看的里程碑（post-hoc target shopping）。声明该块后 --compare --time-to-quality 会逐运行核对分析使用的目标与此处冻结的目标一致；未声明时首达步分析降级为探索性证据。"
+    },
     "min_effect_justification": {
       "type": "string",
       "minLength": 1,
