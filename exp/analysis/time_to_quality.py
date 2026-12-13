@@ -324,7 +324,10 @@ def _sign_test_two_sided(deltas: Sequence[float]) -> Optional[float]:
     cumulative = 0.0
     for count in range(0, head + 1):
         cumulative += math.comb(n, count)
-    probability = cumulative / (2.0**n)
+    # 双侧 p 值 = 2 × 单侧尾部概率（夹到 1）：与 _exact_sign_test
+    # （exp/_helpers.py、part_024_window_comparison.py）同一口径。
+    # 漏掉因子 2 会把 p 值减半，系统性夸大显著性。
+    probability = 2.0 * cumulative / (2.0**n)
     return min(1.0, probability)
 
 
@@ -364,10 +367,16 @@ def _paired_speed_comparison(
         entry["reason"] = "no_seed_pair_with_both_arms_reached"
         return entry
     mean_delta = sum(deltas) / len(deltas)
-    variance = sum((value - mean_delta) ** 2 for value in deltas) / (
-        len(deltas) - 1
+    # 单一共同种子对（len=1）时样本方差除零：std/df/t 检验都
+    # 不可得，只保留均值/中位数/符号检验（符号检验此时 p=1）。
+    variance: Optional[float] = None
+    if len(deltas) >= 2:
+        variance = sum((value - mean_delta) ** 2 for value in deltas) / (
+            len(deltas) - 1
+        )
+    std_delta = (
+        math.sqrt(variance) if variance is not None and variance >= 0.0 else None
     )
-    std_delta = math.sqrt(variance) if variance >= 0.0 else None
     entry["mean_delta_steps"] = mean_delta
     entry["std_delta_steps"] = std_delta
     entry["median_delta_steps"] = _median(deltas)

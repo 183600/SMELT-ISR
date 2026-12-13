@@ -44,6 +44,7 @@ from exp.analysis import (
 )
 from exp.analysis.time_to_quality import (
     DERIVED_METRIC,
+    _sign_test_two_sided,
     first_passage_step,
 )
 
@@ -369,6 +370,73 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
                 any("验证密度" in caveat for caveat in report["caveats"]),
                 report["caveats"],
             )
+
+
+class TimeToQualityPairStatisticsTests(unittest.TestCase):
+    """配对速度对比的统计口径回归。
+
+    - 符号检验必须是双侧：p = min(1, 2·P(X ≤ min(pos, neg)))，
+      与 ``_exact_sign_test``（exp/_helpers.py、
+      part_024_window_comparison.py）同口径；漏掉因子 2 会把
+      p 值减半、系统性夸大显著性。
+    - 只有 1 个「双侧都达标」的种子对时不能除零崩溃：std/df/t
+      检验置缺失，均值/中位数/符号检验仍然可用。
+    """
+
+    def test_sign_test_two_sided_matches_canonical_implementation(self):
+        from exp._helpers import _exact_sign_test
+
+        deltas = [3.0, -1.0, 2.0, -4.0, 1.0, -2.0]
+        p_value = _sign_test_two_sided(deltas)
+        canonical, _ = _exact_sign_test(positive=3, negative=3)
+        self.assertIsNotNone(p_value)
+        self.assertAlmostEqual(p_value, canonical)
+        # 对称方向（3 正 3 负）的双侧 p 值应为 1.0，而不是单侧的
+        # 0.65625。
+        self.assertEqual(_sign_test_two_sided([1.0, 1.0, 1.0, -1.0, -1.0, -1.0]), 1.0)
+        # 全部同向：双侧最小可达 p = 2/2^n。
+        self.assertAlmostEqual(
+            _sign_test_two_sided([1.0] * 5 + [-1.0]), 2.0 * 7 / 64
+        )
+        self.assertIsNone(_sign_test_two_sided([0.0, 0.0]))
+
+    def test_single_common_seed_pair_does_not_crash(self):
+        report = run_time_to_quality_analysis(
+            [
+                {
+                    "run": "a1",
+                    "mode": "A",
+                    "seed": 1,
+                    "numerical_status": "ok",
+                    "path": "",
+                },
+                {
+                    "run": "b1",
+                    "mode": "B",
+                    "seed": 1,
+                    "numerical_status": "ok",
+                    "path": "",
+                },
+            ],
+            "val_loss",
+            target=1.5,
+            group_keys=["mode"],
+            curve_reader=lambda row, metric: (
+                [(100.0, 1.2), (200.0, 1.1)]
+                if row["run"] == "a1"
+                else [(150.0, 1.2), (200.0, 1.1)]
+            ),
+        )
+        cells = {cell["label"]: cell for cell in report["cells"]}
+        self.assertEqual(cells["mode=A"]["n_reached"], 1)
+        pair = report["pairs"][0]
+        self.assertTrue(pair["available"])
+        self.assertEqual(pair["n_pairs_both_reached"], 1)
+        # 单对样本方差不可得：std/df/t 检验置缺失，不崩溃。
+        self.assertIsNone(pair["std_delta_steps"])
+        self.assertIsNone(pair["p_value"])
+        self.assertEqual(pair["sign_test_p_value"], 1.0)
+        self.assertAlmostEqual(pair["mean_delta_steps"], 50.0)
 
 
 class TimeToQualityUnigramRelativeTests(unittest.TestCase):
