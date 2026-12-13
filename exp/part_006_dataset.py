@@ -10,6 +10,9 @@ from typing import Dict, List, Optional, Tuple
 import torch
 import torch.nn as nn
 
+# Define default near-duplicate threshold and shingle bytes used across the codebase.
+_NEAR_DUP_DEFAULT_THRESHOLD: float = 0.8
+_NEAR_DUP_DEFAULT_SHINGLE_BYTES: int = 8
 
 class ByteDataset:
     """
