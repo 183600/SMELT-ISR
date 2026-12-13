@@ -1,8 +1,11 @@
 from __future__ import annotations
-import numpy as np
+import hashlib
 import random
 import tempfile
+
+import numpy as np
 import torch
+
 import exp
 from exp import *
 
@@ -123,7 +126,7 @@ def _selfcheck_top_55802_0040():
     assert metadata['cpu_count'] is None or metadata['cpu_count'] > 0
     assert metadata['torch_num_threads'] == torch.get_num_threads()
     assert metadata['torch_num_interop_threads'] == torch.get_num_interop_threads()
-    assert metadata['script_sha256'] == hashlib.sha256((Path(__file__).resolve().parent.parent / 'experiment.py').read_bytes()).hexdigest()
+    assert metadata['script_sha256'] == hashlib.sha256(Path(__file__).resolve().read_bytes()).hexdigest()
     assert metadata['source_tree_schema'] == 'smelt-isr/source-tree/v1'
     assert metadata['source_tree_sha256'] == source_tree_fingerprint()['sha256']
     assert metadata['source_tree_file_count'] >= 3

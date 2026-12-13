@@ -37,3 +37,13 @@ for _part_name in _manifest.CORE_PARTS:
     exec(compile(_part_source, str(_part_path), "exec"), globals())  # nosec B102
 
 del _part_name, _part_path, _part_handle, _part_source
+
+# Define complete __all__ for star imports.
+# All names from exec'd part files should be exported.
+# Filter out private names (starting with _) and the module's own names.
+this_module = sys.modules[__name__]
+__all__ = [
+    name
+    for name in vars(this_module)
+    if not name.startswith('_') or (name.startswith('__') and name.endswith('__'))
+]
