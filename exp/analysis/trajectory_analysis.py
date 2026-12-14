@@ -177,7 +177,8 @@ def first_significant_step(
     - ``first_significant_at_index``：首次达标在 timeline 中的索引位置；
     - ``significance_timeline``：每一步的显著性标记（True/False）；
     - ``censored_at``：若从未达标，最后一个验证步作为视界；
-    - ``n_significant_after``：达标后（含该步）剩余步数的计数。
+    - ``n_significant_after``：首显著步之后仍显著的验证步数（不含首显著步
+      本身；从未达标时为 0）。
     """
     n = len(steps)
     if n < _MIN_STEPS_FOR_FIRST_SIGNIFICANT:
@@ -215,8 +216,10 @@ def first_significant_step(
             first_step = int(steps[i])
             first_at = i
 
-    if first_step is not None:
-        after_count = n - (first_at + 1) if first_at is not None else 0
+    if first_at is not None:
+        # 「达标后仍显著」按字面语义统计首显著步之后 timeline 仍为 True
+        # 的步数，而不是剩余步总数（否则效应随后消失也会被计为持续显著）。
+        after_count = sum(1 for s in timeline[first_at + 1:] if s)
         censored_at = None
         reason = None
     else:
@@ -421,17 +424,43 @@ def _first_significant_from_reports(
     return None
 
 
+def _first_significant_from_timeline(
+    steps: Sequence[int],
+    timeline: Sequence[bool | None],
+) -> tuple[int | None, int | None]:
+    """从跨种子逐步显著性时间线定位首个显著步。
+
+    每步的显著性由 ``_aggregate_effects`` 用跨种子符号检验判定
+    （每步有 n_seeds 个方向观测，统计上可判读）；单种子轨迹每步只有
+    一个差值，单观测精确符号检验 p 恒为 1.0，永远不可能显著，
+    因此「首显著步数」必须取自跨种子时间线。
+    """
+    for i, sig in enumerate(timeline):
+        if sig:
+            return int(steps[i]), i
+    return None, None
+
+
+def _significant_after_index(
+    timeline: Sequence[bool | None],
+    first_index: int | None,
+) -> int:
+    """统计首显著步（timeline 索引）之后仍显著的步数。"""
+    if first_index is None:
+        return 0
+    return sum(1 for sig in timeline[first_index + 1:] if sig)
+
+
 def _trajectory_advisories(
     mean_effect_per_step: Sequence[float | None],
-    seed_reports: Sequence[Mapping[str, Any]],
+    first_significant_step: int | None,
     common_steps: Sequence[int],
 ) -> list[str]:
     advisories: list[str] = []
-    first_step_from_reports = _first_significant_from_reports(seed_reports)
-    if first_step_from_reports is not None and first_step_from_reports in common_steps:
+    if first_significant_step is not None and first_significant_step in common_steps:
         advisories.append(
-            f"首显著步数: 第 {first_step_from_reports} 轮验证即达显著（"
-            f"从 {len(common_steps)} 个验证步中）"
+            f"首显著步数: 第 {first_significant_step} 轮验证即达显著（"
+            f"从 {len(common_steps)} 个验证步中，跨种子符号检验）"
         )
 
     final_mean_effect = mean_effect_per_step[-1] if mean_effect_per_step else None
@@ -470,8 +499,10 @@ def run_trajectory_analysis(
     目前支持单对模式比较（pair_baseline / pair_variant）；若未提供，
     将使用 rows 里第一对出现的模式组合。
 
-    返回结构含 ``schema``、``metric``、``alpha``、``rows_analyzed``、
-    ``cells``（每个 cell 是一个模式对的轨迹报告）与 ``advisories``。
+    返回结构含 ``schema``、``metric``、``alpha``、``baseline_mode``、
+    ``variant_mode``、``significance_timeline``（跨种子逐步显著性）、
+    ``first_significant_step``（跨种子符号检验的首次达标步）与
+    ``cells``（每个 cell 是一个模式对的轨迹报告）、``advisories``。
     """
     error = validate_trajectory_options(alpha=alpha)
     if error is not None:
@@ -534,6 +565,17 @@ def run_trajectory_analysis(
         common_steps,
         alpha,
     )
+    # 「首显著步数」与「达标后仍显著」取自跨种子逐步符号检验时间线：
+    # 单种子每步只有一个差值，单观测精确符号检验恒不显著，逐种子报告
+    # 里的 first_significant_step 永远为 None（只作种子级删失展示）。
+    agg_first_step, agg_first_index = _first_significant_from_timeline(
+        common_steps,
+        significant_per_step,
+    )
+    agg_n_significant_after = _significant_after_index(
+        significant_per_step,
+        agg_first_index,
+    )
     cell_reports = _build_seed_reports(seed_trajectories, alpha)
     summary_cell: dict[str, Any] = {
         "baseline_mode": pair_baseline,
@@ -543,13 +585,16 @@ def run_trajectory_analysis(
         "n_common_steps": n_steps,
         "mean_effect_per_step": mean_effect_per_step,
         "significance_timeline": significant_per_step,
+        "first_significant_step": agg_first_step,
+        "first_significant_at_index": agg_first_index,
+        "n_significant_after": agg_n_significant_after,
         "common_steps": common_steps,
         "alpha": alpha,
         "seed_reports": cell_reports,
     }
     advisories = _trajectory_advisories(
         mean_effect_per_step,
-        cell_reports,
+        agg_first_step,
         common_steps,
     )
 
@@ -565,6 +610,9 @@ def run_trajectory_analysis(
         "n_common_steps": n_steps,
         "mean_effect_per_step": mean_effect_per_step,
         "significance_timeline": significant_per_step,
+        "first_significant_step": agg_first_step,
+        "first_significant_at_index": agg_first_index,
+        "n_significant_after": agg_n_significant_after,
         "common_steps": common_steps,
         "seed_trajectories": seed_trajectories,
         "seed_reports": cell_reports,
@@ -646,18 +694,17 @@ def format_trajectory_summary(report: Mapping[str, Any]) -> list[str]:
     step_labels = report.get("common_steps", [])
     _append_effect_evolution(lines, effect_per_step, step_labels, n_steps)
 
-    # 首显著步（使用符号检验阈值）
-    first_sig = _first_significant_from_reports(report.get("seed_reports", []))
+    # 首显著步（取自跨种子逐步符号检验时间线；逐种子单差值检验恒不显著）
+    first_sig = report.get("first_significant_step")
     if first_sig is not None:
-        lines.append(f"  首显著步数: {first_sig}")
+        lines.append(f"  首显著步数: {first_sig}（跨种子符号检验）")
     else:
         lines.append("  首显著步数: 未在验证范围内达标（删失）")
 
-    # 达标后剩余步数
-    n_sig_after = sum(
-        1 for c in report.get("seed_reports", []) if c.get("n_significant_after", 0) > 0
-    )
-    lines.append(f"  达标后持续显著种子数: {n_sig_after}/{n_seeds}")
+    # 首显著步之后仍显著的验证步数
+    if first_sig is not None:
+        n_sig_after = report.get("n_significant_after", 0)
+        lines.append(f"  达标后仍显著的验证步数: {n_sig_after}/{max(0, n_steps - 1)}")
 
     _append_seed_diagnostics(lines, report.get("seed_reports", []))
     lines.extend(f"  [warn] {advisory}" for advisory in report.get("advisories", []))
