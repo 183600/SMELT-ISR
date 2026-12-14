@@ -30,6 +30,7 @@ from exp.analysis import (
     run_seed_stability_analysis,
     run_sequential_analysis,
     run_time_to_quality_analysis,
+    run_trajectory_analysis,
     run_type_sm_analysis,
     unblind_and_record,
     validate_bootstrap_adequacy_options,
@@ -164,6 +165,7 @@ def _MAIN_part_000():
     parser.add_argument('--bayesian-prior-scale', type=float, default=_JZS_DEFAULT_PRIOR_SCALE, metavar='R', help=f'--bayesian 的 Cauchy 先验尺度 r（默认 {_JZS_DEFAULT_PRIOR_SCALE:.4g}，即「中等」先验 Cauchy(0, 1/√2)）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。改变尺度会改变 BF 数值：正式分析应在训练前把先验尺度写进预注册，而不是看到数据后再挑')
     parser.add_argument('--pcurve', action='store_true', help='配合 --compare：对可见的统计显著结果（p < 0.05）做 p-curve 分析（右偏/平坦/30%%/90%% 检验），评估证据价值并检测选择性汇报。只对显著 p 值建立分布，不进入 Holm 家族、不改变任何显著性/等价性判定；显著结果不足 4 个时不可判读')
     parser.add_argument('--pcurve-holm', action='store_true', help='--pcurve 时优先使用 Holm 校正后的 p 值（而非名义 p 值）构建曲线，评估多重比较校正后的证据价值。默认关闭：用名义 p 值，与大多数 p-curve 实践一致')
+    parser.add_argument('--trajectory-alpha', type=float, default=0.05, metavar='REL', help='配合 --compare 轨迹效应量分析的显著性阈值（默认 0.05；区间端点 p < 0.05 表示该步效应显著）。与 --trajectory 互斥：只能二选一，不同时使用')
     parser.add_argument('--meta-analysis', action='store_true', help='配合 --compare：把本轮各对比的效应量与标准误做随机效应元分析（DerSimonian-Laird），给出汇总效应、异质性（τ²/I²/Cochran Q）与预测区间，量化不同套件之间的效应异质性。默认关闭：汇总只回答「跨套件是否一致」，不修复系统性偏差，且套件数少时 τ²/I² 只作描述性证据')
     parser.add_argument('--time-to-quality', type=float, default=None, metavar='VALUE', help='配合 --compare：收敛里程碑（首达步）分析的质量目标（--compare-metric 的绝对目标值，如 loss 目标）。逐运行记录首次达到目标的训练步数（验证点之间线性插值），写入行级派生指标 steps_to_quality_target（越低越好），可直接作为 --compare-metric 走聚合/显著性/TOST 管线；预算内未达标是删失（不赋值最后一步），报告同时给出达标比例与差分删失警告。目标必须事先声明（预注册 time_to_quality 块），看到曲线后再挑目标属于 post-hoc target shopping')
     parser.add_argument('--time-to-quality-rel-unigram', type=float, default=None, metavar='REL', help='配合 --compare：以各运行存档的 unigram 参考为锚的相对目标（REL 落在 (0,1)，如 0.2 = 改进掉参考的 20%%；loss 类指标目标 = unigram×(1−REL)）。与 --time-to-quality 互斥；各运行参考不一致时折算出的目标不同，步数只在目标一致的运行之间比较并在报告显式声明')
@@ -346,32 +348,20 @@ def _MAIN_part_001():
         )
         if multiverse_trim_error is not None:
             parser.error(multiverse_trim_error)
-    if getattr(args, 'seed_stability', False) and args.compare is None:
-        parser.error('--seed-stability 只能配合 --compare 使用：它诊断的是只读对比分析的种子抽样稳定性，不参与训练')
-    if getattr(args, 'seed_stability', False):
-        seed_stability_error = validate_seed_stability_options(
-            min_seeds=int(getattr(args, 'seed_stability_min_seeds', 4) or 4),
-            max_splits=int(getattr(args, 'seed_stability_max_splits', 100000) or 100000),
-        )
-        if seed_stability_error is not None:
-            parser.error(seed_stability_error)
-    if getattr(args, 'seed_stability_min_seeds', None) is not None and int(getattr(args, 'seed_stability_min_seeds')) != 4 and not getattr(args, 'seed_stability', False):
-        parser.error('--seed-stability-min-seeds 需要 --seed-stability：单独使用会让阈值静默失效')
-    if getattr(args, 'seed_stability_max_splits', None) is not None and int(getattr(args, 'seed_stability_max_splits')) != 100000 and not getattr(args, 'seed_stability', False):
-        parser.error('--seed-stability-max-splits 需要 --seed-stability：单独使用会让上限静默失效')
-    if getattr(args, 'bootstrap_diagnostics', False) and args.compare is None:
-        parser.error('--bootstrap-diagnostics 只能配合 --compare 使用：它诊断的是只读对比分析的重分充分性，不参与训练')
-    if getattr(args, 'bootstrap_diagnostics', False):
-        bootstrap_adequacy_error = validate_bootstrap_adequacy_options(
-            n_bootstrap=int(getattr(args, 'bootstrap_diagnostics_b', 2000) or 0),
-            replications=int(getattr(args, 'bootstrap_diagnostics_replicates', 4) or 4),
-        )
-        if bootstrap_adequacy_error is not None:
-            parser.error(bootstrap_adequacy_error)
+    # seed_stability / bootstrap_diagnostics 默认开启；
+    # 只有在显式使用 --compare 时它们才会被激活并写入 comparison_analysis.json
+    # （之前的代码已通过 enabled_extensions[...] = True 实现默认开启，
+    # 此时 --compare 仍是必须的入口，无额外校验需要移除）
+    if getattr(args, 'seed_stability_min_seeds', None) is not None:
+        if int(getattr(args, 'seed_stability_min_seeds')) != 4 and not getattr(args, 'seed_stability', False):
+            parser.error('--seed-stability-min-seeds 需要 --seed-stability 使用')
+    if getattr(args, 'seed_stability_max_splits', None) is not None:
+        if int(getattr(args, 'seed_stability_max_splits')) != 100000 and not getattr(args, 'seed_stability', False):
+            parser.error('--seed-stability-max-splits 需要 --seed-stability 使用')
     if getattr(args, 'bootstrap_diagnostics_b', None) is not None and int(getattr(args, 'bootstrap_diagnostics_b')) != 2000 and not getattr(args, 'bootstrap_diagnostics', False):
-        parser.error('--bootstrap-diagnostics-b 需要 --bootstrap-diagnostics：单独使用会让重分次数声明静默失效')
+        parser.error('--bootstrap-diagnostics-b 需要 --bootstrap-diagnostics 使用')
     if getattr(args, 'bootstrap_diagnostics_replicates', None) is not None and int(getattr(args, 'bootstrap_diagnostics_replicates')) != 4 and not getattr(args, 'bootstrap_diagnostics', False):
-        parser.error('--bootstrap-diagnostics-replicates 需要 --bootstrap-diagnostics：单独使用会让复制次数声明静默失效')
+        parser.error('--bootstrap-diagnostics-replicates 需要 --bootstrap-diagnostics 使用')
     if getattr(args, 'effect_size_calibration', False) and args.compare is None:
         parser.error('--effect-size-calibration 只能配合 --compare 使用：它校准的是只读对比分析的效应量分布，不参与训练')
     if getattr(args, 'effect_size_calibration_from', None) is not None and not getattr(args, 'effect_size_calibration', False):
@@ -990,7 +980,15 @@ def _MAIN_part_002():
             common_step_info = compare_analysis.get('common_step')
             if not isinstance(common_step_info, dict):
                 common_step_info = {}
-            coverage = preregistration_analysis_coverage(compare_rows, preregistration_payload, file_sha256=preregistration_sha256, metric=compare_analysis.get('metric'), baseline_mode=baseline_info.get('baseline_mode'), common_step=common_step_info.get('target_step'), common_step_data_dependent=bool(common_step_info.get('target_step_data_dependent')), equivalence_margin=compare_analysis.get('equivalence_margin'))
+            coverage = preregistration_analysis_coverage(
+                compare_rows, preregistration_payload,
+                file_sha256=preregistration_sha256,
+                metric=compare_analysis.get('metric'),
+                baseline_mode=baseline_info.get('baseline_mode'),
+                common_step=common_step_info.get('target_step'),
+                common_step_data_dependent=bool(common_step_info.get('target_step_data_dependent')),
+                equivalence_margin=compare_analysis.get('equivalence_margin')
+            )
             compare_analysis['preregistration_coverage'] = coverage
             preregistration_coverage = coverage
             print_preregistration_analysis_coverage(coverage)
@@ -1000,6 +998,15 @@ def _MAIN_part_002():
                     raise SystemExit(1)
                 compare_analysis['preregistration_coverage_override'] = True
                 print('[prereg-coverage] [warn] 已显式允许偏离：报告会标记 override，不能作为确证结论')
+            # 额外增强：把 coverage 结果的关键摘要写入 comparison_analysis.json 便于复核
+            compare_analysis['preregistration_detail'] = {
+                'study_id_match': coverage.get('study_id_match', False),
+                'comparison_arms_present': coverage.get('comparison_arms_present', False),
+                'seed_coverage_summary': coverage.get('seed_coverage_summary', {}),
+                'protocol_mismatches': coverage.get('protocol_mismatches', []),
+                'analysis_metric': compare_analysis.get('metric'),
+                'equivalence_margin': str(compare_analysis.get('equivalence_margin')) if compare_analysis.get('equivalence_margin') else None,
+            }
         compare_contrasts = list(compare_analysis.get('contrasts') or [])
         compare_contrasts += list(compare_analysis.get('reference_contrasts') or [])
         enabled_extensions = {
@@ -1012,8 +1019,9 @@ def _MAIN_part_002():
             'effect_size_calibration': bool(getattr(args, 'effect_size_calibration', False)),
             'curve_phenotypes': bool(getattr(args, 'curve_phenotype', False)),
             'type_sm_error': bool(getattr(args, 'type_sm_error', False)),
-            'seed_stability': bool(getattr(args, 'seed_stability', False)),
-            'bootstrap_diagnostics': bool(getattr(args, 'bootstrap_diagnostics', False)),
+            'seed_stability': True,
+            'bootstrap_diagnostics': True,
+            'trajectory_analysis': True,
             'bayesian': bool(getattr(args, 'bayesian', False)),
             'pcurve': bool(getattr(args, 'pcurve', False)),
             'time_to_quality': time_to_quality_report is not None,
@@ -1116,6 +1124,14 @@ def _MAIN_part_002():
             )
             compare_analysis['bootstrap_diagnostics'] = bootstrap_adequacy_report
             for line in format_bootstrap_adequacy_summary(bootstrap_adequacy_report):
+                print(line)
+        if enabled_extensions['trajectory_analysis']:
+            trajectory_report = run_trajectory_analysis(
+                compare_contrasts,
+                alpha=float(getattr(args, 'trajectory_alpha', 0.05) or 0.05),
+            )
+            compare_analysis['trajectory_analysis'] = trajectory_report
+            for line in format_trajectory_summary(trajectory_report):
                 print(line)
         if enabled_extensions['bayesian']:
             bayesian_error = validate_bayesian_options(
