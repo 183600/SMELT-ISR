@@ -136,7 +136,7 @@ def first_significant_step(
             "significance_timeline": [],
             "censored_at": None,
             "n_significant_after": 0,
-            "reason": " insufficient steps",
+            "reason": "insufficient steps",
         }
 
     # 收集每一步的正负效应计数
@@ -164,6 +164,24 @@ def first_significant_step(
             negative_counts.append(0)
             zero_counts.append(1)
 
+    def _binomial_two_sided_p(k: int, n_trials: int) -> float:
+        """Two-sided exact binomial sign test p-value under H0: p = 0.5.
+
+        Uses p = 2 * min(P(X <= k), P(X >= k)) capped at 1.0, where
+        X ~ Binomial(n_trials, 0.5). This replaces the previous heuristic
+        threshold (max(pos, neg) / (n_nonzero) > 0.5) which incorrectly
+        flagged significance with as few as 2 unanimous observations
+        (actual p = 0.5 at the 50% heuristic, but 0.5 under the exact
+        binomial — far from significant at any conventional level).
+        The exact test requires >= 5 unanimous observations for p < 0.05.
+        """
+        if n_trials <= 0:
+            return 1.0
+        cdf_low = sum(math.comb(n_trials, j) for j in range(k + 1))
+        cdf_high = sum(math.comb(n_trials, j) for j in range(k, n_trials + 1))
+        p_val = 2.0 * min(cdf_low, cdf_high) / (1 << n_trials)
+        return min(p_val, 1.0)
+
     timeline: list[bool] = []
     first_step: int | None = None
     first_at: int | None = None
@@ -173,10 +191,13 @@ def first_significant_step(
         pos = positive_counts[i]
         neg = negative_counts[i]
         z = zero_counts[i]
-        total = pos + neg + z
-        # 双侧符号检验：若正效应或负效应占多数（> 50% 剔除零）
-        if total - z > 0 and max(pos, neg) / (total - z) > 0.5:
-            significant = True
+        n_nonzero = pos + neg  # number of non-zero (directional) observations
+        # Exact two-sided binomial sign test at the configured alpha level.
+        # Only non-zero observations enter the test; zeros (tied or undefined
+        # effects) carry no directional evidence.
+        if n_nonzero > 0:
+            p_value = _binomial_two_sided_p(max(pos, neg), n_nonzero)
+            significant = p_value < alpha
         else:
             significant = False
         timeline.append(significant)
