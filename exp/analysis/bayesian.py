@@ -53,6 +53,9 @@ _POST_NULL_EVIDENCE = 0.05
 # 后验均值与 HDI 端点非有限时的兜底。
 _FALLBACK_NONE = "unavailable"
 
+# math.exp 的安全上界（超过则按 inf 处理，避免 OverflowError）。
+_MAX_SAFE_EXP = 709.0
+
 
 def validate_bayesian_options(
     *,
@@ -274,7 +277,13 @@ def run_bayesian_analysis(
         sorted(posterior_direction_distribution.items())
     )
     if bf_values:
-        payload["max_bf10"] = max(bf_values)
+        # max_bf10 与条目级 bayes_factor_10 同为线性尺度（BF10 本身，
+        # 不是 log BF10）；log 域取最大值后需指数化还原。log 值超过
+        # exp 溢出界时记为 inf，避免 OverflowError。
+        max_log_bf = max(bf_values)
+        payload["max_bf10"] = (
+            math.exp(max_log_bf) if max_log_bf < _MAX_SAFE_EXP else float("inf")
+        )
     if prob_values:
         payload["max_posterior_prob_alternative"] = max(prob_values)
     payload["available"] = bool(entries)
@@ -307,7 +316,12 @@ def format_bayesian_summary(report: Mapping[str, Any]) -> list[str]:
     max_bf = report.get("max_bf10")
     max_post = report.get("max_posterior_prob_alternative")
     if max_bf is not None:
-        lines.append(f"  最大 BF10: {math.exp(max_bf):.3f}（log BF10={max_bf:.3f}）")
+        # max_bf10 已是线性尺度（BF10）；对数尺度仅作展示补充，线性
+        # 值非正（下溢到 0）时不再取 log。
+        if max_bf > 0.0:
+            lines.append(f"  最大 BF10: {max_bf:.3f}（log BF10={math.log(max_bf):.3f}）")
+        else:
+            lines.append(f"  最大 BF10: {max_bf:.3g}（log BF10=NA）")
     if max_post is not None:
         lines.append(f"  最大 P(H1|D): {max_post:.3f}")
     for entry in report.get("entries", []):
