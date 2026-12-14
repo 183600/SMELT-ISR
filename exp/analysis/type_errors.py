@@ -148,7 +148,7 @@ def compute_type_sm_error(
       因为正负两个方向的错误完全对称）；
     - E[|Ẑ|·1{显著}] = φ(λ−z_c) + φ(λ+z_c)
       + λ·[Φ(λ−z_c) − Φ(−z_c−λ)]（截尾正态一阶矩的闭式），
-      除以 power 得 E[|δ̂| | 显著]；
+      除以 power 再乘 se 得数据单位的 E[|δ̂| | 显著]；
     - 夸大因子 = E[|δ̂| | 显著] / |D|。
 
     ``design_effect`` 为 0 时夸大因子无定义（除以零），显式返回
@@ -202,11 +202,13 @@ def compute_type_sm_error(
     if power <= 0.0:
         payload["reason"] = "该设计状态下显著概率为 0：条件错误率无定义"
         return payload
-    # 截尾正态一阶矩：E[|Ẑ|·1{显著}] 的闭式。
+    # 截尾正态一阶矩：E[|Ẑ|·1{显著}] 的闭式。Ẑ = δ̂/se 无量纲，
+    # 乘回 se 才是数据单位的 E[|δ̂| | 显著]；夸大因子再除以 |D|
+    # 即 E[|Ẑ| | 显著] / λ，对指标量纲缩放不变。
     density_right = _normal_pdf(noncentrality - critical)
     density_left = _normal_pdf(noncentrality + critical)
     mean_abs_gated = density_right + density_left + noncentrality * (right_tail - left_tail)
-    expected_abs = mean_abs_gated / power
+    expected_abs = mean_abs_gated / power * se_value
     exaggeration = expected_abs / abs_effect
     type_s = left_tail / power
     payload["expected_abs_effect"] = expected_abs
