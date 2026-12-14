@@ -107,6 +107,12 @@ from .time_to_quality import (
     validate_time_to_quality_options,
 )
 from .time_to_quality import metric_is_lower_better as time_to_quality_metric_is_lower_better
+from .trajectory_analysis import (
+    TRAJECTORY_SCHEMA,
+    format_trajectory_summary,
+    run_trajectory_analysis,
+    validate_trajectory_options,
+)
 from .type_errors import (
     TYPE_SM_SCHEMA,
     compute_type_sm_error,
@@ -128,6 +134,7 @@ __all__ = [
     "SEQUENTIAL_SCHEMA",
     "TIME_TO_QUALITY_DERIVED_METRIC",
     "TIME_TO_QUALITY_SCHEMA",
+    "TRAJECTORY_SCHEMA",
     "TYPE_SM_SCHEMA",
     "analysis_plan_coverage",
     "apply_blind_analysis",
@@ -148,6 +155,7 @@ __all__ = [
     "format_sequential_summary",
     "format_time_to_quality_summary",
     "format_type_sm_summary",
+    "format_trajectory_summary",
     "mechanism_evidence_verdict",
     "mechanism_factorial_designs",
     "mechanism_factorial_effects",
@@ -163,8 +171,10 @@ __all__ = [
     "run_seed_stability_analysis",
     "run_sequential_analysis",
     "run_time_to_quality_analysis",
+    "run_trajectory_analysis",
     "run_type_sm_analysis",
     "time_to_quality_metric_is_lower_better",
+    "trajectory_analysis_metric_is_lower_better",
     "unblind_and_record",
     "validate_bayesian_options",
     "validate_bootstrap_adequacy_options",
@@ -173,4 +183,5 @@ __all__ = [
     "validate_pcurve_options",
     "validate_seed_stability_options",
     "validate_time_to_quality_options",
+    "validate_trajectory_options",
 ]
