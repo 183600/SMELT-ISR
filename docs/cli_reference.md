@@ -100,10 +100,10 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
-| `--compare` | 运行目录列表 | 无 | 只读对比，受控变量检查 + Mean ± Std + 显著性检验 + 等价性检验 + 脆弱性分析 |
-| `--compare-baseline` | 模式名 | 无 | 指定基线模式（需先用 `--suite-baseline-tuning` 调强并记录来源） |
+| `--compare` | 运行目录列表 | 无 | 受控变量检查 + Mean ± Std 显著性检验 + 等价性检验 (TOST) + 脆弱性分析 (属性/脱落界) + 收敛速度对比。默认要求声明因子 (`mode,k1,k2,balance_coef,seed,dense_fnn_hidden`) 之外的设置逐项一致；任何优化器、学习率、步数、AMP/设备、final 指标口径或数据协议的差异都会被明确列出，避免把调参收益误当成方法本身的收益。声明因子之外的差异会在报告中标记 `[violation]` 并中止统计判定。
+| `--compare-baseline` | 模式名 | 无 | 指定基线模式（需先用 `--suite-baseline-tuning` 调强并记录来源，通过 `config.json` 的 `baseline_tuning` 字段证明已调参）。若基线未调强，对比报告会标记 `[straw-man]`：战胜未调参的弱基线不能证明复杂模型的收益。基线主指标必须强于无上下文 unigram 参考；不劣于调优好的字节级 n-gram 统计基线；种子数 ≥3；且带有调参证据。未通过时不再打印无条件的 OK，而是显式警告「不能证明基线在该指标上被调强」。
 | `--compare-metric` | 指标名 | `val_loss_at_common_step` | 对比判定指标 |
-| `--compare-factors` | 因子列表 | `mode,k1,k2,balance_coef,seed,dense_fnn_hidden` | 声明因子，之外设置必须逐项一致 |
+| `--compare-factors` | 因子列表 | `mode,k1,k2,balance_coef,seed,dense_fnn_hidden` | 声明因子，之外的设置在 `--compare` 时必须逐项一致。声明的因子会从 `comparison_protocol` 中剥离，仅用于区分有意的实验差异与意外的协议偏差。默认值 `mode,k1,k2,balance_coef,seed,dense_fnn_hidden` 涵盖了主要的模式切换、路由宽度、均衡系数、随机种子与 FFN 容量差异。如需对比除这些因子外的任意设置，必须显式声明，否则设置不一致会被列为协议违规。
 | `--compare-csv` | 路径 | 无 | 导出对比表与聚合表为 CSV（列名只增不改） |
 | `--compare-report` | 路径 | 无 | 导出完整分析为 JSON（含 fragility_summary、window 两层 bootstrap、方差分解） |
 | `--compare-preregistration` | 路径 | 无 | 核对分析集合是否覆盖预注册声明的全部模式/种子，偏离则非零退出 |
@@ -287,7 +287,7 @@ python experiment.py --data corpus.txt --out runs/confirm-design \
 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
-| `--test-ledger` | 路径 | 无 | 测试集访问账本，按 `(data_sha256, test split sha256, test_fraction)` 记录每次解封；默认拒绝同一测试集重复解封 |
+| `--test-ledger` | 路径 | 无 | 测试集访问账本，按 `(data_sha256, test split sha256, test_fraction)` 记录每次解封的唯一凭钥；默认拒绝同一测试集被重复解封（同一数据/种子组合的多次解封会被记录为重复访问并报警）。跨目录共享时必须使用同一账本， `--study-id` 会写入每条记录以区分不同研究。 `--allow-repeat-test-access` 显式豁免重复解封，并在最终报告中列出全部访问记录，不能只报告最优候选。
 | `--study-id` | 字符串 | 无 | 研究 ID，写入测试集记录与账本 |
 | `--allow-repeat-test-access` | 标志 | 否 | 显式豁免同一测试集重复解封，并在最终报告中列出全部访问 |
 | `--final-test-comparison` | 运行目录列表 | 无 | 只读汇总全部冻结候选的 test 记录（包括缺失 test 的候选），不重新评估、不挑选候选 |

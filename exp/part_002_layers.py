@@ -22,6 +22,9 @@ def document_segment_ids(
     Multi-byte separators match full byte sequence; truncated separators at
     window boundaries are ignored (boundaries outside window don't affect
     visibility inside).
+
+    Returns a tensor of same shape as input_ids, where each entry is the
+    document ID (0, 1, 2, ...) for the corresponding token position.
     """
     batch, length = input_ids.shape
     byte_values = [int(byte) for byte in separator]
@@ -40,6 +43,8 @@ def document_segment_ids(
             device=input_ids.device,
         )
 
+    # starts[row, pos] = True means a separator is found starting at pos.
+    # We AND across byte positions to find full-separator matches.
     starts = torch.ones(
         (batch, span),
         dtype=torch.bool,
@@ -49,16 +54,17 @@ def document_segment_ids(
         starts &= input_ids[:, offset:offset + span] == value
 
     separator_bytes = bytes(byte_values)
-    # Separators with non-empty borders (e.g., "\n\n", "aba") can produce
-    # overlapping candidate matches; group scanning uses non-overlapping greedy
-    # matching, so doc mask must match that or it inserts spurious boundaries.
-    # Without borders, no two matches can overlap; continue vectorized path.
+    # Separators with overlapping borders (e.g., "\n\n", "aba") can produce
+    # candidate positions that overlap. Group scanning uses non-overlapping
+    # greedy matching; if overlapping borders are present we must select
+    # non-overlapping matches manually to avoid inserting spurious boundaries.
     self_overlapping = any(
         separator_bytes[:border] == separator_bytes[-border:]
         for border in range(1, len(separator_bytes))
     )
 
     if self_overlapping and bool(starts.any()):
+        # Manual non-overlapping selection for self-overlapping separators.
         starts_cpu = starts.cpu()
         selected_cpu = torch.zeros_like(starts_cpu)
         for row in range(batch):
@@ -72,19 +78,29 @@ def document_segment_ids(
                 next_allowed = position + len(byte_values)
         starts = selected_cpu.to(input_ids.device)
 
+    # boundary[row, pos] = doc_id for token at pos; cumsum along seq dim
+    # gives each token its document number. First window token is forced to
+    # doc 0 even if it matches the separator.
     boundary = torch.zeros(
         (batch, length),
         dtype=torch.long,
         device=input_ids.device,
     )
     boundary[:, :span] = starts.to(torch.long)
-    # First window token belongs to doc 0 even if it matches separator.
     boundary[:, 0] = 0
     return torch.cumsum(boundary, dim=1)
 
 
 
 class CausalSelfAttention(nn.Module):
+    """Causal self-attention with optional GQA (Grouped-Query Attention).
+
+    When ``n_kv_heads == n_heads``: uses fused qkv linear (one GEMM, legacy
+    checkpoint compatible, MHA saves one projection).
+    When ``n_kv_heads < n_heads``: separate Q/K/V projections; K/V width is
+    ``n_kv_heads * head_dim``, and GQA routing is applied in ``core()``.
+    """
+
     def __init__(self, cfg: Config):
         super().__init__()
 
@@ -94,9 +110,9 @@ class CausalSelfAttention(nn.Module):
         self.head_dim = cfg.d_model // cfg.n_heads
         self.kv_dim = self.n_kv_heads * self.head_dim
 
-        # When n_kv_heads == n_heads, keep fused qkv (legacy checkpoint
-        # compat, and MHA saves one GEMM); for GQA, K/V projection width
-        # is smaller than Q, so must use separate projections.
+        # Fused qkv: n_kv_heads == n_heads preserves legacy checkpoint compat
+        # and saves one GEMM. For GQA the K/V width is smaller, requiring
+        # separate Q/K/V projections and explicit routing in core().
         if self.n_kv_heads == self.n_heads:
             self.qkv = nn.Linear(
                 cfg.d_model,
@@ -135,8 +151,8 @@ class CausalSelfAttention(nn.Module):
         x: torch.Tensor,
         attn_mask: Optional["SegmentAttentionMask"] = None,
     ) -> torch.Tensor:
-        """
-        Attention core, returns [batch, length, dim] before output projection.
+        """Attention core, returns [batch, length, dim] before output projection.
+
         Caller handles output projection and residual add.
         """
         batch, length, dim = x.shape
@@ -169,10 +185,14 @@ class CausalSelfAttention(nn.Module):
         k = k.transpose(1, 2)
         v = v.transpose(1, 2)
 
-        # GQA: when divisible, each KV head shared by kv_repeat contiguous
-        # Q heads; otherwise uniform mapping via floor(i * n_kv / n_heads),
-        # ensuring arbitrary n_kv_heads can precisely control KV cache (paper
-        # doesn't disclose head geometry, budget matching needs this freedom).
+        # GQA routing: when kv_repeat > 1 and n_heads is divisible by
+        # n_kv_heads, repeat each KV head across its contiguous Q heads
+        # (the common case, e.g., n_heads=8, n_kv_heads=4 → each KV head
+        # serves 2 Q heads). When n_kv_heads != n_heads but kv_repeat == 1,
+        # use uniform index mapping (floor(i * n_kv / n_heads)) so that
+        # arbitrary GQA ratios can precisely control KV cache layout; the
+        # paper does not disclose head geometry, and budget matching needs
+        # this freedom.
         if self.kv_repeat > 1 and self.n_heads % self.n_kv_heads == 0:
             k = k.repeat_interleave(self.kv_repeat, dim=1)
             v = v.repeat_interleave(self.kv_repeat, dim=1)
@@ -185,8 +205,9 @@ class CausalSelfAttention(nn.Module):
             v = v.index_select(1, index)
 
         if attn_mask is not None:
-            # Segment mask includes causal constraint; don't add is_causal=True
-            # on masked path (would be inconsistent).
+            # Segment mask includes causal constraint; do not set
+            # is_causal=True on the masked path as that would be
+            # inconsistent with the segment mask's own causality.
             y = attn_mask.attention(q, k, v)
         else:
             y = F.scaled_dot_product_attention(
@@ -216,23 +237,26 @@ def _swiglu_backward(
     gate_up: torch.Tensor,
     return_hidden: bool = False,
 ) -> torch.Tensor | Tuple[torch.Tensor, torch.Tensor]:
-    """
-    Shared SwiGLU backward implementation (used by _SwiGLUDown).
+    """Shared SwiGLU backward implementation (used by _SwiGLUDown).
 
-    gate_up is [..., 2*hidden] concatenated (gate then up). mul backward
-    gives two gradients; gate path goes through silu backward. Both
-    gradients written to corresponding halves of grad_gate_up (disjoint
-    and covering the whole tensor).
+    gate_up is [..., 2*hidden] with gate in the first half and up in the
+    second half. Chunk splits them. The backward passes two gradients:
 
-    When ``return_hidden=True``, also returns hidden layer recomputed from
-    the same ``silu(gate)`` for down-projection weight gradient.
+    * grad_gate : flows through silu backward into the gate path.
+    * grad_up   : receives grad_hidden * up (element-wise mul).
+
+    Both gradients are written into disjoint halves of the original
+    gate_up tensor. When return_hidden=True the hidden recomputation
+    ``silu(gate) * up`` is also returned for the down-projection weight
+    gradient.
     """
     gate, up = gate_up.chunk(2, dim=-1)
 
     grad_gate_up = torch.empty_like(gate_up)
     grad_gate, grad_up = grad_gate_up.chunk(2, dim=-1)
 
-    # Write grad_hidden * up to grad_up half as input to silu backward.
+    # Write grad_hidden * up into the up half of grad_gate_up as input
+    # to silu backward; the gate half receives the silu gradient.
     torch.mul(grad_hidden, up, out=grad_up)
     torch.ops.aten.silu_backward.grad_input(
         grad_up,
@@ -240,8 +264,9 @@ def _swiglu_backward(
         grad_input=grad_gate,
     )
 
-    # grad_up = grad_hidden * silu(gate). silu(gate) written in-place to
-    # grad_up half; if hidden needed, multiply same silu result by up.
+    # Write silu(gate) * up into the up half of grad_gate_up in-place.
+    # Numerically identical to the fused path when gate_up does not
+    # require grad (then SiLU is in-place into gate).
     torch.ops.aten.silu.out(gate, out=grad_up)
     hidden = None
     if return_hidden:
@@ -254,15 +279,16 @@ def _swiglu_backward(
 
 
 class _SwiGLUDown(torch.autograd.Function):
-    """
-    Fused SwiGLU + down-projection autograd node.
+    """Fused SwiGLU + down-projection autograd node.
 
-    Forward matches "silu(gate) * up then down-projection" bit-for-bit;
-    hidden intermediate not saved in autograd, recomputed from gate_up
-    in backward using same operators.
-    down_weight supports two layouts:
-    - [E, D, H]: batched experts, down-projection via bmm;
-    - [D, H]: single expert, down-projection via linear.
+    Forward: ``hidden = silu(gate) * up`` then ``down`` via linear or bmm.
+    Hidden intermediate is NOT saved in autograd; it is recomputed from
+    ``gate_up`` in the backward pass using the same operators, so that
+    the backward graph uses minimal memory.
+
+    ``down_weight`` supports two layouts:
+    - ``[E, D, H]``: batched experts, down-projection via batch matrix multiply.
+    - ``[D, H]``: single expert, down-projection via ``F.linear``.
     """
 
     @staticmethod
@@ -271,24 +297,19 @@ class _SwiGLUDown(torch.autograd.Function):
         gate_up: torch.Tensor,
         down_weight: torch.Tensor,
     ) -> torch.Tensor:
-        # gate/up are views of gate_up slices; saving gate_up covers both
-        # and enables hidden recomputation in backward. forward runs in
-        # no_grad by default, so use requires_grad to decide save.
+        # gate and up are views of gate_up's two halves; saving gate_up
+        # enables hidden recomputation in backward. forward runs in
+        # no_grad by default, so use requires_grad to decide what to save.
         gate, up = gate_up.chunk(2, dim=-1)
 
         if gate_up.requires_grad:
             ctx.save_for_backward(gate_up, down_weight)
 
-# gate_up needed for backward; SiLU out-of-place, mul_ in-place.
-            hidden = (F.silu(gate) * up)
-        else:
-            # No backward needed: gate_up is temporary, SiLU in-place
-            # into gate (first half of gate_up), numerically identical.
-            hidden = (F.silu(gate) * up)
+        # SiLU of gate, then element-wise multiply by up.
+        hidden = (F.silu(gate) * up)
 
-        # Under autocast, single-expert weight and activation may differ
-        # in dtype; align weight to activation dtype (batched path's
-        # weight stack already cached in autocast dtype, no-op here).
+        # Under autocast the weight dtype may differ from activation dtype;
+        # align them so the downstream linear/bmm is numerically identical.
         if down_weight.dtype != hidden.dtype:
             down_weight = down_weight.to(hidden.dtype)
 
@@ -303,38 +324,38 @@ class _SwiGLUDown(torch.autograd.Function):
     ) -> tuple:
         gate_up, down_weight = ctx.saved_tensors
 
-        # Align weight dtype for computation; restore to weight dtype on return.
+        # Align weight dtype for the backward computation; restore on return.
         compute_weight = down_weight
         if compute_weight.dtype != grad_out.dtype:
             compute_weight = compute_weight.to(grad_out.dtype)
 
         if down_weight.dim() == 3:
-            # Matches bmm(hidden, down_weight) backward order:
-            # hidden: [E, rows, H], down_weight: [E, H, D]
-            # grad_out: [E, rows, D]
-            # grad_hidden = grad_out @ down_weight^T = bmm(grad_out, down_weight.T)
-            # grad_down_weight = hidden^T @ grad_out
+            # bmm backward: grad_hidden = grad_out @ down_weight^T
+            # (hidden: [E, rows, H], down_weight: [E, H, D],
+            #  grad_out: [E, rows, D]).
             grad_hidden = torch.bmm(grad_out, compute_weight.swapaxes(-1, -2))
+            # Also compute gate_up backward (SwiGLU) and weight gradient.
             grad_gate_up, hidden = _swiglu_backward(
                 grad_hidden,
                 gate_up,
                 return_hidden=True,
             )
+            # grad_down_weight = hidden^T @ grad_out
             grad_weight = torch.bmm(
                 hidden.transpose(1, 2),
                 grad_out,
             )
         else:
-            # Matches F.linear(hidden, W) backward order; input may have
-            # arbitrary leading dims (e.g., dense [batch, time, dim]);
-            # weight grad summed over all leading dims, matching linear
-            # layer's flattened convention.
+            # F.linear backward: grad_hidden = grad_out @ W^T
+            # (input may have arbitrary leading dims, weight grad is summed
+            # over all leading dims matching the flattened convention).
             grad_hidden = torch.matmul(grad_out, compute_weight)
             grad_gate_up, hidden = _swiglu_backward(
                 grad_hidden,
                 gate_up,
                 return_hidden=True,
             )
+            # Weight gradient: sum over all leading dims.
             grad_weight = torch.matmul(
                 grad_out.reshape(
                     -1,

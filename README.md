@@ -18,7 +18,8 @@ pip install -e .
 
 # 2. 准备语料（UTF-8 纯文本）
 # 示例：使用维基百科转储或其他语料
-# wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
+#   中文：wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
+#   English：wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
 
 # 3. 运行结构自测（推荐首次运行前执行）
 python experiment.py --self-test
@@ -48,6 +49,8 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 ```
 
 > 完整的 CLI 参数列表、默认值与受控变量约定，请参阅 [docs/cli_reference.md](docs/cli_reference.md)；也可直接运行 `python experiment.py --help` 查看本地安装版的选项。
+>
+> 本项目严格遵守「只改不改义」原则：代码与外部接口的数值行为完全不变，仅重构代码结构与文档表述。
 
 ## 📖 目录
 
