@@ -86,11 +86,14 @@ class CostModelTests(unittest.TestCase):
         )
 
         # B 有 k1=2 个独立分支：分支只出现在 middle，pre/post
-        # 仍各一份。middle=2 -> 物理容量 (1+1+2*2)=6 份。
+        # 仍各一份。第一个 middle Block Attention 共享(1份)，其余
+        # middle-1=1 个 Block 第1轮按 k1=2 分支，第2轮全部 middle=2 个
+        # Block 按 k1=2 分支。物理容量 = pre(1) + post(1) + 1 + (middle-1)*k1 + middle*k1
+        # = 1 + 1 + 1 + 1*2 + 2*2 = 9 份。
         branch_profile = experiment.mode_cost_profile(_tiny_config(mode="B"))
         self.assertEqual(
             branch_profile["kv_cache_bytes_per_token"],
-            6 * bytes_per_layer,
+            9 * bytes_per_layer,
         )
         # 访问次数：pre 1 + [首块 1 + 剩余 1 块×2 分支 +
         # 第二轮 2 块×2 分支] + post 1 = 9。

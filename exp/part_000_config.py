@@ -529,10 +529,11 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     # 为 K、V 各存一个 kv_dim 向量，fp16 每元素 2 字节。
     #
     # 分支只存在于 middle 区域（B/B_early 的第一轮第一个 Block
-    # 在 Attention 之后才创建分支，其余 middle Block 与第二轮按
-    # 分支执行）；pre/post 始终只有一份 KV。因此物理容量按
-    # ``pre + post + middle * branch_factor`` 计，不能把分支数
-    # 乘到全部层上。
+    # 在 Attention 之后才创建分支，其余 middle Block 第一轮与
+    # 第二轮均按分支执行）；pre/post 始终只有一份 KV。
+    # 物理 KV cache 层数 = pre + post（各1份）+ 1（第一个middle共享）
+    # + (middle-1)*k1（第一轮剩余middle分支）+ middle*k1（第二轮全middle分支）
+    # = pre + post + 1 + (2*middle - 1)*branch_factor
     #
     # per-visit 口径是「每个 token 实际执行多少次 Attention」，
     # 即 attention_executions：smelt 只有 middle 访问两次，
@@ -541,7 +542,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     # 高估容量。
     kv_bytes_per_layer = 2 * 2 * kv_dim  # K+V × fp16 bytes
     kv_cache_layers = (
-        pre + post + middle * branch_factor
+        pre + post + 1 + (2 * middle - 1) * branch_factor
         if mode in ("B", "B_early")
         else layers
     )
@@ -624,7 +625,9 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
         "kv_cache_physical_layers": int(kv_cache_layers),
         "kv_cache_note": (
             "按物理层各缓存一份 K/V 的 fp16 估计；B/B_early "
-            "只在 middle 区域按分支数乘 k1，pre/post 保持一份。"
+            "middle 区域：第1个Block共享Attention(1份)，其余第1轮按分支数乘k1，"
+            "第2轮全部middle按分支数乘k1；pre/post保持一份。"
+            "物理层数 = pre + post + 1 + (2*middle - 1)*k1。"
             "per_visit 口径为每个 token 实际执行的 Attention "
             "次数（含循环与分支），不是物理层数乘循环次数。"
             "增量解码尚未实现，这里只是容量估计/口径说明"
