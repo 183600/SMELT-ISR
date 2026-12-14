@@ -4,7 +4,7 @@ import hashlib
 import json
 from typing import Dict, List, Optional, Tuple
 
-from ._helpers import _finite_float, _json_safe
+from ._helpers import _json_safe, inference_p_value
 
 _SIGNIFICANCE_LEVEL = 0.05
 _FAMILY_REGISTRY: Dict[str, Dict[str, object]] = {}
@@ -25,7 +25,9 @@ def _family_id(members: List[Dict[str, object]]) -> str:
 
 
 def _member_p_value(member: Dict[str, object]) -> Optional[float]:
-    return _finite_float(member.get("p_value"))
+    """成员的判定用 p 值：参数检验不可用时退回符号翻转检验口径。"""
+    value, _source = inference_p_value(member)
+    return value
 
 
 def declare_comparison_family(
@@ -84,6 +86,19 @@ def declare_comparison_family(
 def get_family_registry() -> Dict[str, Dict[str, object]]:
     """返回已声明的全部对比家族（按 family_id 索引），只读副本。"""
     return {fid: _json_safe(dict(fam)) for fid, fam in _FAMILY_REGISTRY.items()}
+
+
+def reset_family_registry() -> int:
+    """清空已声明的对比家族，返回被清掉的家族数。
+
+    家族登记是进程级状态：同一进程里做多次独立分析（例如批量
+    重算或测试）时，上一次分析的家族会留在登记里，让
+    ``get_family_registry`` 混入无关记录。独立分析开始前调用它
+    可以把状态收敛到本次分析。
+    """
+    count = len(_FAMILY_REGISTRY)
+    _FAMILY_REGISTRY.clear()
+    return count
 
 
 def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
@@ -249,6 +264,7 @@ def report_comparison_family_bounds(
 __all__ = [
     "declare_comparison_family",
     "get_family_registry",
+    "reset_family_registry",
     "apply_family_correction",
     "cells_key",
     "check_family_overlap",

@@ -25,7 +25,7 @@ def _prereg_payload() -> dict:
     """能通过 preregistration_schema_error 的最小预注册（种子集合用）。"""
     return {
         "study_id": "smelt-isr-rq1-delayed-merge-2026",
-        "frozen_commit": "0" * 64,
+        "frozen_commit": "a" * 64,
         "primary_metric": "val_loss_at_common_step",
         "common_step": 2000,
         "min_effect": 0.01,
@@ -35,7 +35,7 @@ def _prereg_payload() -> dict:
         "seeds": [42, 43, 44],
         "budget_match": "smelt",
         "data": {
-            "sha256": "0" * 64,
+            "sha256": "b" * 64,
             "split_policy": "contiguous",
             "val_fraction": 0.05,
             "test_fraction": 0.05,

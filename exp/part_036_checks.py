@@ -2762,6 +2762,8 @@ _COMPARISON_CSV_CONTRAST_COLUMNS = (
     "p_value",
     "p_value_holm",
     "p_value_bh",
+    "p_value_correction_basis",
+    "p_value_source",
     "significant",
     "significant_raw",
     "randomization_p_value",
@@ -2954,6 +2956,10 @@ def _comparison_contrast_row(
         "p_value": contrast.get("p_value"),
         "p_value_holm": contrast.get("p_value_holm"),
         "p_value_bh": contrast.get("p_value_bh"),
+        "p_value_correction_basis": contrast.get(
+            "p_value_correction_basis"
+        ),
+        "p_value_source": contrast.get("p_value_source"),
         "significant": contrast.get("significant"),
         "significant_raw": contrast.get("significant_raw"),
         "randomization_p_value": contrast.get(

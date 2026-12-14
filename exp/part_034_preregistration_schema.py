@@ -59,6 +59,11 @@ def preregistration_schema_error(
             "frozen_commit 必须是 7~64 位十六进制 git commit "
             "（冻结代码版本，不能用分支名或工作区状态代替）"
         )
+    if frozen_commit.strip("0") == "":
+        return (
+            "frozen_commit 不能是全零占位符：必须填入真实冻结"
+            "提交的 commit（复制本仓库时用当前 HEAD 替换）"
+        )
 
     primary_metric = payload.get("primary_metric")
     if not isinstance(primary_metric, str) or not primary_metric:
@@ -150,6 +155,30 @@ def preregistration_schema_error(
             "comparisons 中：预注册的对照臂必须参与至少一个"
             "声明的比较"
         )
+    # 机制对照硬门：研究一旦把 local_base（立即合并基线）与
+    # A/B（延迟合并）放进同一组比较，就进入了「收益来自延迟合并
+    # 机制」的归因口径；缺少只改一个变量的机制对照时，2×2 主效应
+    # 只能说明「方案整体更好」，不能宣称机制有效。协议文档把
+    # local_base_k2（A）与 B_early（B）列为强制对照，这里在 schema
+    # 层强制，避免协议文档与实现漂移。
+    if "local_base" in declared_modes and (
+        declared_modes & {"A", "B"}
+    ):
+        missing_controls = [
+            f"{mode} 需要 {control}"
+            for mode, control in sorted(
+                _DELAYED_MERGE_MECHANISM_CONTROLS.items()
+            )
+            if mode in declared_modes and control not in declared_modes
+        ]
+        if missing_controls:
+            return (
+                "comparisons 同时含 local_base 与延迟合并臂，必须"
+                "声明机制对照（只改合并时机/位置的单因素对照）："
+                + "；".join(missing_controls)
+                + "。缺少机制对照时只能报告「方案整体差异」，"
+                "不能把收益归因到延迟合并机制"
+            )
 
     seeds = payload.get("seeds")
     if not isinstance(seeds, list) or not seeds:
@@ -899,7 +928,16 @@ def preregistration_schema_error(
             "data 含未知字段（拼写错误会让协议静默失效）: "
             + ", ".join(unknown_data)
         )
-    if not _preregistration_sha256_text(data.get("sha256")):
+    data_sha256 = data.get("sha256")
+    if not _preregistration_sha256_text(data_sha256):
+        if (
+            isinstance(data_sha256, str)
+            and data_sha256.strip("0") == ""
+        ):
+            return (
+                "data.sha256 不能是全零占位符：必须填入实际训练"
+                "语料的 SHA-256 指纹"
+            )
         return "data.sha256 必须是 64 位十六进制 SHA-256"
     if data.get("split_policy") not in ("contiguous", "chronological"):
         return "data.split_policy 必须是 contiguous 或 chronological"

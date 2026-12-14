@@ -38,6 +38,8 @@ for _part_name in _manifest.CORE_PARTS:
 
 del _part_name, _part_path, _part_handle, _part_source
 
+from .analysis.extensions import compute_sequential_boundaries as compute_sequential_boundaries  # noqa: E402
+
 # Define complete __all__ for star imports.
 # All names from exec'd part files should be exported.
 # Filter out private names (starting with _) and the module's own names.

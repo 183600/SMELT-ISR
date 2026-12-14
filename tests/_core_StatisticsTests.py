@@ -455,7 +455,7 @@ class StatisticsTests(unittest.TestCase):
     def _mechanism_rows(self, effects):
         rows = []
         for mode, balance, offset in effects:
-            for seed in (41, 42, 43, 44, 45, 46):
+            for seed in (41, 42, 43, 44, 45, 46, 47, 48, 49):
                 rows.append(
                     {
                         "run": f"{mode}_{balance}_{seed}",
@@ -628,7 +628,7 @@ class StatisticsTests(unittest.TestCase):
         self,
         effects,
         protocol_overrides=None,
-        seeds=(41, 42, 43, 44, 45, 46),
+        seeds=(41, 42, 43, 44, 45, 46, 47, 48, 49),
     ):
         """构造带 comparison_protocol 的机制对照运行行。
 
@@ -979,7 +979,7 @@ class StatisticsTests(unittest.TestCase):
             ("A", -0.2),
         ):
             for balance in (0.0, 0.01):
-                for seed in (41, 42, 43, 44):
+                for seed in (41, 42, 43, 44, 45, 46, 47, 48, 49):
                     rows.append(
                         {
                             "run": f"{mode}_{balance}_{seed}",
@@ -1036,7 +1036,7 @@ class StatisticsTests(unittest.TestCase):
             ("A", -0.2),
         ):
             for balance in (0.0, 0.01):
-                for seed in (41, 42, 43, 44, 45, 46):
+                for seed in (41, 42, 43, 44, 45, 46, 47, 48, 49):
                     rows.append(
                         {
                             "run": f"{mode}_{balance}_{seed}",
@@ -1617,7 +1617,12 @@ class ResultsAnalysisDiagnosticsTests(unittest.TestCase):
                         "run": f"{mode}{seed}",
                         "mode": mode,
                         "seed": seed,
-                        "val_loss": 3.0 - offset + (seed % 3) * 0.05,
+                        "val_loss": (
+                            3.0
+                            - offset
+                            + (seed % 3) * 0.05
+                            + (0.01 * (seed % 2) if mode == "B" else 0.0)
+                        ),
                         "protocol": {
                             "comparison_family": "neural",
                         },

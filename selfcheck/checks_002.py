@@ -139,8 +139,10 @@ def _selfcheck_body_60737_0079():
     assert not b_full_coverage['missing_cells'], b_full_coverage
     assert any(('3×2 全因子组合齐全' in message for message in b_full_coverage['advisories'])), b_full_coverage['advisories']
     factorial_paths = []
-    for seed, offset in ((1, 0.0), (2, 0.02), (3, -0.02)):
-        factorial_paths.extend([_write_analysis_run(f'fact_local_off_s{seed}', 'local_base', seed, 0.0003, 100, 0.0, 3.0 + offset), _write_analysis_run(f'fact_A_off_s{seed}', 'A', seed, 0.0003, 100, 0.0, 2.9 + offset), _write_analysis_run(f'fact_local_on_s{seed}', 'local_base', seed, 0.0003, 100, 0.01, 2.95 + offset), _write_analysis_run(f'fact_A_on_s{seed}', 'A', seed, 0.0003, 100, 0.01, 2.85 + offset)])
+    factorial_jitter = ((1e-06, -2e-06, 1e-06), (-2e-06, 1e-06, 1e-06), (1e-06, 1e-06, -2e-06))
+    for index, (seed, offset) in enumerate(((1, 0.0), (2, 0.02), (3, -0.02))):
+        jitter_off, jitter_local_on, jitter_a_on = (vector[index] for vector in factorial_jitter)
+        factorial_paths.extend([_write_analysis_run(f'fact_local_off_s{seed}', 'local_base', seed, 0.0003, 100, 0.0, 3.0 + offset + jitter_off), _write_analysis_run(f'fact_A_off_s{seed}', 'A', seed, 0.0003, 100, 0.0, 2.9 + offset - jitter_off), _write_analysis_run(f'fact_local_on_s{seed}', 'local_base', seed, 0.0003, 100, 0.01, 2.95 + offset + jitter_local_on), _write_analysis_run(f'fact_A_on_s{seed}', 'A', seed, 0.0003, 100, 0.01, 2.85 + offset + jitter_a_on)])
     factorial_aggregates = aggregate_runs(compare_runs(factorial_paths), ['mode', 'balance_coef'])
     factorial = factorial_effects(factorial_aggregates, ['mode', 'balance_coef'], 'val_loss', equivalence_margin=0.01)
     assert factorial['applicable']
@@ -238,8 +240,10 @@ def _selfcheck_body_61007_0081():
 
 def _selfcheck_body_61132_0082():
     global common_delta, global_seed_coverage, global_seed_rows, offset, seed, sensitivity_aggregates, sensitivity_common, sensitivity_coverage, sensitivity_primary, sensitivity_report, sensitivity_rows, sensitivity_verdicts
-    for seed, offset, common_delta in ((1, 0.0, 0.02), (2, 0.02, -0.01), (3, -0.02, -0.01)):
-        sensitivity_paths.extend([_write_analysis_run(f'sens_local_off_s{seed}', 'local_base', seed, 0.0003, 10, 0.0, 3.0 + offset, periodic_val_loss=[(10, 4.0 + offset)]), _write_analysis_run(f'sens_A_off_s{seed}', 'A', seed, 0.0003, 10, 0.0, 2.9 + offset, periodic_val_loss=[(10, 4.0 + offset + common_delta)]), _write_analysis_run(f'sens_local_on_s{seed}', 'local_base', seed, 0.0003, 10, 0.01, 2.95 + offset, periodic_val_loss=[(10, 3.95 + offset)]), _write_analysis_run(f'sens_A_on_s{seed}', 'A', seed, 0.0003, 10, 0.01, 2.85 + offset, periodic_val_loss=[(10, 3.95 + offset + common_delta)])])
+    sensitivity_jitter = ((1e-06, -2e-06, 1e-06), (-2e-06, 1e-06, 1e-06), (1e-06, 1e-06, -2e-06))
+    for index, (seed, offset, common_delta) in enumerate(((1, 0.0, 0.02), (2, 0.02, -0.01), (3, -0.02, -0.01))):
+        jitter_off, jitter_local_on, jitter_a_on = (vector[index] for vector in sensitivity_jitter)
+        sensitivity_paths.extend([_write_analysis_run(f'sens_local_off_s{seed}', 'local_base', seed, 0.0003, 10, 0.0, 3.0 + offset + jitter_off, periodic_val_loss=[(10, 4.0 + offset)]), _write_analysis_run(f'sens_A_off_s{seed}', 'A', seed, 0.0003, 10, 0.0, 2.9 + offset - jitter_off, periodic_val_loss=[(10, 4.0 + offset + common_delta)]), _write_analysis_run(f'sens_local_on_s{seed}', 'local_base', seed, 0.0003, 10, 0.01, 2.95 + offset + jitter_local_on, periodic_val_loss=[(10, 3.95 + offset)]), _write_analysis_run(f'sens_A_on_s{seed}', 'A', seed, 0.0003, 10, 0.01, 2.85 + offset + jitter_a_on, periodic_val_loss=[(10, 3.95 + offset + common_delta)])])
     sensitivity_rows = compare_runs(sensitivity_paths)
     sensitivity_common = annotate_common_step_metrics(sensitivity_rows)
     assert sensitivity_common['ok'], sensitivity_common
@@ -275,7 +279,11 @@ def _selfcheck_body_61261_0083():
 
 def _selfcheck_body_61347_0084():
     global by_effect, interaction_effects, interaction_paths
-    interaction_paths = [_write_analysis_run('ix_local_off_s7', 'local_base', 7, 0.0003, 100, 0.0, 3.0), _write_analysis_run('ix_B_off_s7', 'B', 7, 0.0003, 100, 0.0, 2.9), _write_analysis_run('ix_local_on_s7', 'local_base', 7, 0.0003, 100, 0.01, 2.9), _write_analysis_run('ix_B_on_s7', 'B', 7, 0.0003, 100, 0.01, 2.6), _write_analysis_run('ix_local_off_s8', 'local_base', 8, 0.0003, 100, 0.0, 3.01), _write_analysis_run('ix_B_off_s8', 'B', 8, 0.0003, 100, 0.0, 2.91), _write_analysis_run('ix_local_on_s8', 'local_base', 8, 0.0003, 100, 0.01, 2.91), _write_analysis_run('ix_B_on_s8', 'B', 8, 0.0003, 100, 0.01, 2.61), _write_analysis_run('ix_local_off_s9', 'local_base', 9, 0.0003, 100, 0.0, 2.99), _write_analysis_run('ix_B_off_s9', 'B', 9, 0.0003, 100, 0.0, 2.89), _write_analysis_run('ix_local_on_s9', 'local_base', 9, 0.0003, 100, 0.01, 2.89), _write_analysis_run('ix_B_on_s9', 'B', 9, 0.0003, 100, 0.01, 2.59)]
+    interaction_paths = []
+    interaction_jitter = ((1e-06, -2e-06, 1e-06), (-1e-06, 1e-06, 0.0), (2e-06, -1e-06, -1e-06), (-1e-06, 0.0, 1e-06))
+    for index, (seed, local_off, b_off, local_on, b_on) in enumerate(((7, 3.0, 2.9, 2.9, 2.6), (8, 3.01, 2.91, 2.91, 2.61), (9, 2.99, 2.89, 2.89, 2.59))):
+        jitter_local_off, jitter_b_off, jitter_local_on, jitter_b_on = (vector[index] for vector in interaction_jitter)
+        interaction_paths.extend([_write_analysis_run(f'ix_local_off_s{seed}', 'local_base', seed, 0.0003, 100, 0.0, local_off + jitter_local_off), _write_analysis_run(f'ix_B_off_s{seed}', 'B', seed, 0.0003, 100, 0.0, b_off + jitter_b_off), _write_analysis_run(f'ix_local_on_s{seed}', 'local_base', seed, 0.0003, 100, 0.01, local_on + jitter_local_on), _write_analysis_run(f'ix_B_on_s{seed}', 'B', seed, 0.0003, 100, 0.01, b_on + jitter_b_on)])
     interaction_effects = factorial_effects(aggregate_runs(compare_runs(interaction_paths), ['mode', 'balance_coef']), ['mode', 'balance_coef'], 'val_loss', equivalence_margin=1.0)
     by_effect = {effect['effect_name']: effect for effect in interaction_effects['effects']}
     assert abs(by_effect['interaction']['mean_effect'] + 0.2) < 1e-09, by_effect['interaction']

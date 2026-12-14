@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Tuple, Any, Callable
 from collections import defaultdict
-import functools
 import math
 import random
 
@@ -30,17 +29,54 @@ from .part_031_ablation_coverage import ablation_coverage
 SEQUENTIAL_BOUNDARIES = {
     "pocock": {
         "description": "Pocock boundary: constant critical value across looks",
-        "alpha_spending": "constant",
+        "shape": "constant",
+        "calibration": "union_bound_fwer",
     },
     "obrien_fleming": {
         "description": "O'Brien-Fleming: conservative early, liberal late",
-        "alpha_spending": "lan_demets",
+        "shape": "t^-0.5",
+        "calibration": "union_bound_fwer",
     },
     "wang_tsiatis": {
         "description": "Wang-Tsiatis (rho=0.5): intermediate",
-        "alpha_spending": "power",
+        "shape": "t^-0.25",
+        "calibration": "union_bound_fwer",
     },
 }
+
+
+def _sequential_seed_order(
+    max_seeds: int,
+    randomization_seed: int,
+    seeds: Optional[List[int]] = None,
+) -> List[int]:
+    if seeds is None:
+        if isinstance(max_seeds, bool) or not isinstance(max_seeds, int):
+            raise ValueError("max_seeds 必须是整数")
+        if max_seeds < 1:
+            raise ValueError("max_seeds 必须至少为 1")
+        pool = list(range(max_seeds))
+    else:
+        if not isinstance(seeds, list) or not seeds:
+            raise ValueError("seeds 必须是非空整数列表")
+        if any(
+            isinstance(seed, bool) or not isinstance(seed, int) or seed < 0
+            for seed in seeds
+        ):
+            raise ValueError("seeds 必须只包含非负整数")
+        if len(set(seeds)) != len(seeds):
+            raise ValueError("seeds 存在重复随机种子")
+        pool = list(seeds)
+    if (
+        isinstance(randomization_seed, bool)
+        or not isinstance(randomization_seed, int)
+        or randomization_seed < 0
+        or randomization_seed > MAX_SEED
+    ):
+        raise ValueError(f"randomization_seed 必须是 [0, {MAX_SEED}] 内的整数")
+    generator = random.Random(randomization_seed)
+    generator.shuffle(pool)
+    return pool
 
 
 def run_sequential_ablation(
@@ -55,6 +91,8 @@ def run_sequential_ablation(
     boundary: str = "obrien_fleming",
     equivalence_margin: Optional[float] = 0.01,
     futility_threshold: float = 0.1,
+    seeds: Optional[List[int]] = None,
+    randomization_seed: int = 20261129,
 ) -> Dict[str, object]:
     """
     Run sequential ablation: add seeds one at a time and test for significance.
@@ -87,9 +125,14 @@ def run_sequential_ablation(
 
     balance_coef = base_config.get("balance_coef", 0.01)
 
-    # Pre-generate all seeds
-    all_seeds = list(range(max_seeds))
-    random.shuffle(all_seeds)
+    all_seeds = _sequential_seed_order(
+        max_seeds,
+        randomization_seed,
+        seeds,
+    )
+    max_seeds = len(all_seeds)
+    if max_seeds < min_seeds:
+        raise ValueError("序贯设计至少需要 min_seeds 个种子")
 
     report: Dict[str, object] = {
         "metric": metric,
@@ -98,7 +141,10 @@ def run_sequential_ablation(
         "alpha": alpha,
         "beta": beta,
         "boundary": boundary,
+        "randomization_seed": randomization_seed,
+        "seed_order": list(all_seeds),
         "equivalence_margin": equivalence_margin,
+        "futility_threshold": futility_threshold,
         "looks": [],
         "final_verdict": None,
         "seeds_used": 0,
@@ -107,15 +153,15 @@ def run_sequential_ablation(
         "advisories": [],
     }
 
-    # Sequential testing boundaries
     boundaries = compute_sequential_boundaries(
-        max_looks=(max_seeds - min_seeds + 1),
+        max_seeds - min_seeds + 1,
         alpha=alpha,
-        boundary_type=boundary,
+        shape=boundary,
     )
 
-    # Run seeds sequentially
     completed_seeds = 0
+    completed_looks = 0
+    decision_boundary = None
     all_run_paths = []
 
     for seed in all_seeds:
@@ -145,6 +191,22 @@ def run_sequential_ablation(
                             "n_kv_heads", "init_scheme"]:
                     if key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
+                for option, key in (
+                    ("--hypothesis", "hypothesis"),
+                    ("--rq", "research_question"),
+                    ("--primary-metric", "primary_metric"),
+                    ("--common-step", "common_step"),
+                    ("--budget-match", "budget_match"),
+                ):
+                    value = base_config.get(key)
+                    if value is not None and value != "":
+                        cmd.extend([option, str(value)])
+                preregistration = base_config.get(
+                    "preregistration_path",
+                    base_config.get("preregistration"),
+                )
+                if isinstance(preregistration, (str, Path)) and str(preregistration):
+                    cmd.extend(["--preregistration", str(preregistration)])
 
                 print(f"[sequential] Seed {seed}: {run_label}")
                 result = subprocess.run(cmd, capture_output=True, text=True)
@@ -166,9 +228,13 @@ def run_sequential_ablation(
                 beta=beta,
                 equivalence_margin=equivalence_margin,
                 boundary=boundaries[completed_seeds - min_seeds],
+                boundary_type=boundary,
+                futility_threshold=futility_threshold,
                 metric=metric,
                 ablation_modes=ablation_modes,
             )
+            completed_looks += 1
+            decision_boundary = look_result.get("boundary")
 
             report["looks"].append(look_result)
 
@@ -207,155 +273,13 @@ def run_sequential_ablation(
             metric=metric,
             ablation_modes=ablation_modes,
             equivalence_margin=equivalence_margin,
+            alpha=alpha,
+            boundary_type=boundary,
+            n_looks=max(completed_looks, 1),
+            decision_boundary=decision_boundary,
         )
 
     return report
-
-
-def _pocock_crossing_probability(
-    scale: float,
-    max_looks: int,
-    grid_points: int = 161,
-) -> float:
-    """
-    等分信息下、常数边界（Z 尺度 ``scale``）至少一次越界的概率。
-
-    标准 Brownian 运动递归（Armitage–McPherson–Rowe）：Z_k =
-    B(t_k)/√t_k（t_k = k/K），B 尺度边界 b_k = scale·√t_k。
-    把 B(t_{k-1}) 的截断密度在继续区域上离散，用梯形积分卷积
-    出 B(t_k) 的截断密度；1 − 最终存活密度积分即越界概率。
-    K=1 退化为单次正态越界概率。
-    """
-    if max_looks <= 1:
-        return 2.0 * (0.5 * math.erfc(scale / math.sqrt(2.0)))
-
-    def _pdf(x: float) -> float:
-        return math.exp(-0.5 * x * x) / math.sqrt(2.0 * math.pi)
-
-    t_prev = 1.0 / max_looks
-    b_prev = scale * math.sqrt(t_prev)
-    xs = [
-        -b_prev + 2.0 * b_prev * i / grid_points
-        for i in range(grid_points + 1)
-    ]
-    sigma_prev = math.sqrt(t_prev)
-    dens = [
-        _pdf(x / sigma_prev) / sigma_prev for x in xs
-    ]
-    for look in range(2, max_looks + 1):
-        t_k = look / max_looks
-        b_k = scale * math.sqrt(t_k)
-        sigma = math.sqrt(t_k - t_prev)
-        ys = [
-            -b_k + 2.0 * b_k * i / grid_points
-            for i in range(grid_points + 1)
-        ]
-        new_dens = [0.0] * (grid_points + 1)
-        for j, y in enumerate(ys):
-            acc = 0.0
-            for i in range(grid_points):
-                h = xs[i + 1] - xs[i]
-                upper = xs[i + 1] - y
-                lower = xs[i] - y
-                f_upper = dens[i] * _pdf(upper / sigma)
-                f_lower = dens[i + 1] * _pdf(lower / sigma)
-                acc += 0.5 * (f_upper + f_lower) * h
-            new_dens[j] = acc / sigma
-        dens = new_dens
-        xs = ys
-        t_prev = t_k
-    survived = 0.0
-    for i in range(grid_points):
-        survived += 0.5 * (dens[i] + dens[i + 1]) * (
-            xs[i + 1] - xs[i]
-        )
-    return 1.0 - survived
-
-
-@functools.lru_cache(maxsize=None)
-def _pocock_constant(max_looks: int, alpha: float) -> Optional[float]:
-    """
-    双侧 Pocock 常数：解常数 c 使「任一次查看越界」概率恰为
-    ``alpha``（数值递归标定，结果与标准表一致：K=2: 2.178、
-    K=3: 2.289、K=5: 2.413、K=10: 2.556）。
-
-    旧实现按 max_looks 分段硬编码（K≤5 取 2.24 等），低于
-    标准常数，家族错误率会超过声明的 alpha；且注释给出的
-    参考值（2.04）与代码自身（2.24）互相矛盾。无法标定时
-    返回 None，由调用方退化处理。
-    """
-    try:
-        looks_value = int(max_looks)
-        alpha_value = float(alpha)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    if (
-        looks_value < 1
-        or not math.isfinite(alpha_value)
-        or not 0.0 < alpha_value < 1.0
-    ):
-        return None
-    if looks_value == 1:
-        return _t_critical(float("inf"), alpha_value)
-    lo, hi = 1.0, 20.0
-    if _pocock_crossing_probability(hi, looks_value) > alpha_value:
-        return None
-    for _ in range(48):
-        middle = 0.5 * (lo + hi)
-        if (
-            _pocock_crossing_probability(middle, looks_value)
-            > alpha_value
-        ):
-            lo = middle
-        else:
-            hi = middle
-    return 0.5 * (lo + hi)
-
-
-def compute_sequential_boundaries(
-    max_looks: int,
-    alpha: float,
-    boundary_type: str = "obrien_fleming",
-) -> List[Dict[str, float]]:
-    """
-    Compute critical values for group sequential testing.
-
-    Returns list of boundary dicts with efficacy/futility/equivalence thresholds.
-    """
-    boundaries = []
-
-    for look in range(1, max_looks + 1):
-        t = look / max_looks  # Information fraction
-
-        if boundary_type == "pocock":
-            # Pocock: constant critical value across looks; the
-            # constant is calibrated so the family-wise crossing
-            # probability equals alpha (see _pocock_constant).
-            z_eff = _pocock_constant(max_looks, alpha) or 1.96
-        elif boundary_type == "obrien_fleming":
-            # O'Brien-Fleming: z = z_alpha/2 / sqrt(t)
-            z_alpha = _t_critical(float('inf'), alpha) or 1.96
-            z_eff = z_alpha / math.sqrt(t)
-        elif boundary_type == "wang_tsiatis":
-            # Wang-Tsiatis with rho=0.5
-            rho = 0.5
-            z_alpha = _t_critical(float('inf'), alpha) or 1.96
-            z_eff = z_alpha / (t ** (rho / 2))
-        else:
-            z_eff = 1.96
-
-        # Futility boundary (conditional power < 0.5)
-        z_fut = 0.0  # Simplified
-
-        boundaries.append({
-            "look": look,
-            "information_fraction": t,
-            "efficacy_z": z_eff,
-            "efficacy_p": 2 * (1 - 0.5 * (1 + math.erf(z_eff / math.sqrt(2)))),  # Two-sided
-            "futility_z": z_fut,
-        })
-
-    return boundaries
 
 
 def analyze_sequential_look(
@@ -365,92 +289,129 @@ def analyze_sequential_look(
     alpha: float,
     beta: float,
     equivalence_margin: Optional[float],
-    boundary: Dict[str, float],
+    boundary: Dict[str, object],
     metric: str,
     ablation_modes: Optional[List[str]] = None,
+    boundary_type: str = "obrien_fleming",
+    futility_threshold: float = 0.1,
 ) -> Dict[str, object]:
     """
     Analyze a single sequential look.
     """
     from .part_027_aggregation import aggregate_runs
 
-    delayed_modes = ablation_modes or list(_DELAYED_MERGE_MODES)
+    if not 0.0 < float(alpha) < 1.0:
+        raise ValueError("序贯 alpha 必须落在 (0, 1) 内")
+    if not 0.0 < float(beta) < 1.0:
+        raise ValueError("beta 必须落在 (0, 1) 内")
+    if not 0.0 < float(futility_threshold) < 1.0:
+        raise ValueError("futility_threshold 必须落在 (0, 1) 内")
+    if total_looks < 1 or not 1 <= look_number <= total_looks:
+        raise ValueError("look_number 必须落在 [1, total_looks] 内")
 
-    # Run standard ablation analysis
+    delayed_modes = ablation_modes or list(_DELAYED_MERGE_MODES)
     coverage = ablation_coverage(rows, ["mode", "balance_coef"], ablation_modes)
     aggregates = aggregate_runs(rows, ["mode", "balance_coef"])
-    factorial = factorial_effects(aggregates, ["mode", "balance_coef"], metric, equivalence_margin)
+    factorial = factorial_effects(
+        aggregates,
+        ["mode", "balance_coef"],
+        metric,
+        equivalence_margin,
+    )
+    effects = [
+        effect
+        for effect in factorial.get("effects", [])
+        if isinstance(effect, dict)
+        and _finite_float(effect.get("p_value")) is not None
+    ]
+    family_alpha = (
+        float(alpha) / len(effects) if effects else float(alpha)
+    )
+    shape = str(boundary.get("shape") or boundary_type)
+    family_boundaries = compute_sequential_boundaries(
+        total_looks,
+        alpha=family_alpha,
+        shape=shape,
+    )
+    current_boundary = {
+        **family_boundaries[look_number - 1],
+        "family_alpha": family_alpha,
+    }
+    critical_p = float(current_boundary["critical_p"])
 
     result: Dict[str, object] = {
         "look": look_number,
-        "n_seeds": len(set(r.get("seed") for r in rows if r.get("seed") is not None)),
-        "boundary": boundary,
+        "n_seeds": len(
+            {
+                row.get("seed")
+                for row in rows
+                if row.get("seed") is not None
+            }
+        ),
+        "boundary": current_boundary,
+        "alpha": float(alpha),
+        "family_alpha": family_alpha,
+        "n_effects": len(effects),
+        "futility_threshold": float(futility_threshold),
         "components": {},
         "stop_for_efficacy": False,
         "stop_for_futility": False,
         "stop_for_equivalence": False,
     }
 
-    efficacy_z = boundary["efficacy_z"]
-    futility_z = boundary["futility_z"]
-
     if factorial.get("applicable"):
-        for effect in factorial.get("effects", []):
-            comp_name = effect.get("effect_name")
+        for effect in effects:
+            comp_name = str(effect.get("effect_name"))
             t_stat = _finite_float(effect.get("t"))
             p_val = _finite_float(effect.get("p_value"))
             mean_effect = _finite_float(effect.get("mean_effect"))
             se = _finite_float(effect.get("se"))
             df = _finite_float(effect.get("df"))
-
-            if t_stat is None or p_val is None:
+            if p_val is None:
                 continue
-
-            # Two-sided z-approximation
-            z = abs(t_stat)
             significant = bool(effect.get("significant"))
-
-            # Efficacy: Holm 校正显著且 z > efficacy boundary
-            if significant and z > efficacy_z:
+            observed_z = (
+                abs(mean_effect / se)
+                if mean_effect is not None
+                and se is not None
+                and se > 0.0
+                else None
+            )
+            if significant and p_val <= critical_p:
                 result["stop_for_efficacy"] = True
                 result["components"][comp_name] = {
-                    "z": z,
+                    "z": observed_z,
+                    "t": t_stat,
                     "p": p_val,
+                    "critical_p": critical_p,
                     "effect": mean_effect,
                     "verdict": "efficacy",
                 }
-
-            # Futility: 未达显著性且条件功效不足。futility 判定
-            # 必须覆盖「不显著」的效应——显著效应不可能同时是
-            # 无效信号；z < futility_z(futility_z=0) 对 z=|t| 恒假，
-            # 以条件功效 cp < 0.2 为可判定的无效准则。
             if (
                 not significant
                 and comp_name not in result["components"]
-                and se is not None
-                and mean_effect is not None
-                and se > 0.0
+                and observed_z is not None
             ):
-                # Pass information fraction so expected_final_z is properly
-                # scaled: interim z = effect/se_interim, final z = effect/se_final
-                # = interim_z / sqrt(t). Without this, conditional power is
-                # systematically underestimated at interim looks.
-                info_frac = float(boundary.get("information_fraction", 1.0))
-                cp = conditional_power(mean_effect, se, alpha, z,
-                                       info_fraction=info_frac)
-                if cp < 0.2:  # Low conditional power
+                info_frac = float(
+                    current_boundary.get("information_fraction", 1.0)
+                )
+                cp = conditional_power(
+                    mean_effect,
+                    se,
+                    family_alpha,
+                    observed_z,
+                    info_fraction=info_frac,
+                )
+                if cp < float(futility_threshold):
                     result["stop_for_futility"] = True
                     result["components"][comp_name] = {
-                        "z": z,
+                        "z": observed_z,
+                        "t": t_stat,
                         "p": p_val,
                         "effect": mean_effect,
                         "conditional_power": cp,
                         "verdict": "futility",
                     }
-
-            # Equivalence: 效应落在等价界内且 TOST 在 alpha 水平
-            # 显著（均值与 TOST 双条件），才宣布等价并提前停止；
-            # 只检查 |effect| < margin 不足以排除「界内但不精确」。
             if (
                 equivalence_margin is not None
                 and equivalence_margin > 0
@@ -458,14 +419,13 @@ def analyze_sequential_look(
                 and se is not None
                 and df is not None
                 and se > 0.0
-                and z < efficacy_z
             ):
                 tost = _tost_test(
                     mean_effect,
                     se,
                     df,
                     float(equivalence_margin),
-                    alpha,
+                    family_alpha,
                 )
                 tost_p = (
                     _finite_float(tost.get("tost_p_value"))
@@ -474,11 +434,14 @@ def analyze_sequential_look(
                 )
                 entry = result["components"].setdefault(comp_name, {})
                 entry["equivalence_check"] = bool(
-                    tost_p is not None and tost_p <= alpha
+                    tost_p is not None and tost_p <= family_alpha
                 )
                 if tost_p is not None:
                     entry["tost_p_value"] = tost_p
-                if entry["equivalence_check"] and abs(mean_effect) < equivalence_margin:
+                if (
+                    entry["equivalence_check"]
+                    and abs(mean_effect) < equivalence_margin
+                ):
                     result["stop_for_equivalence"] = True
 
     return result
@@ -537,12 +500,21 @@ def analyze_final_sequential(
     metric: str,
     ablation_modes: Optional[List[str]] = None,
     equivalence_margin: Optional[float] = None,
+    alpha: float = 0.05,
+    boundary_type: str = "obrien_fleming",
+    n_looks: int = 1,
+    decision_boundary: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     """
     Final analysis with all collected seeds, adjusting for sequential testing.
     """
     from .part_027_aggregation import aggregate_runs
     from .part_029_ablation import ablation_component_verdicts
+
+    if not 0.0 < float(alpha) < 1.0:
+        raise ValueError("序贯 alpha 必须落在 (0, 1) 内")
+    if n_looks < 1:
+        raise ValueError("n_looks 必须至少为 1")
 
     delayed_modes = ablation_modes or list(_DELAYED_MERGE_MODES)
 
@@ -561,20 +533,75 @@ def analyze_final_sequential(
         rows=rows,
     )
 
+    effects = [
+        effect
+        for effect in factorial.get("effects", [])
+        if isinstance(effect, dict)
+    ]
+    family_alpha = (
+        float(alpha) / len(effects) if effects else float(alpha)
+    )
+    if decision_boundary is not None:
+        final_boundary = dict(decision_boundary)
+        family_alpha = float(
+            final_boundary.get("family_alpha", family_alpha)
+        )
+    else:
+        final_boundary = dict(
+            compute_sequential_boundaries(
+                n_looks,
+                alpha=family_alpha,
+                shape=boundary_type,
+            )[-1]
+        )
+    critical_p = float(final_boundary["critical_p"])
+
+    for effect in effects:
+        p_value = _finite_float(effect.get("p_value"))
+        effect["significant_holm"] = bool(effect.get("significant"))
+        effect["p_value_sequential_threshold"] = critical_p
+        effect["sequential_significant"] = bool(
+            p_value is not None and p_value <= critical_p
+        )
+        effect["significant"] = effect["sequential_significant"]
+        if not effect["sequential_significant"]:
+            effect["claim"] = "not_significant"
+        elif effect.get("kind") == "interaction":
+            effect["claim"] = "interaction_detected"
+        elif effect.get("direction") == "improvement":
+            effect["claim"] = "supports_component"
+        elif effect.get("direction") == "regression":
+            effect["claim"] = "harms_component"
+        else:
+            effect["claim"] = "not_significant"
+
     verdicts = None
     if factorial.get("applicable"):
         verdicts = ablation_component_verdicts(factorial, coverage, mechanism=mechanism)
 
-    # Adjust p-values for sequential testing (using final boundary)
-    n_looks = len(set(r.get("seed") for r in rows if r.get("seed") is not None))
+    seeds_used = len(
+        {
+            row.get("seed")
+            for row in rows
+            if row.get("seed") is not None
+        }
+    )
 
     return {
         "coverage": coverage,
         "factorial": factorial,
         "mechanism": mechanism,
         "verdicts": verdicts,
-        "n_seeds": n_looks,
-        "sequential_adjustment": "Final boundary used (no further adjustment needed for group sequential)",
+        "n_seeds": seeds_used,
+        "n_looks": int(n_looks),
+        "alpha": float(alpha),
+        "family_alpha": family_alpha,
+        "boundary": final_boundary,
+        "critical_p": critical_p,
+        "sequential_adjustment": (
+            "union-bound alpha-spending boundary with family-wise error "
+            "control across effects and looks"
+        ),
     }
 
 

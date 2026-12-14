@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._helpers import inference_p_value as _inference_p_value
+
 
 
 def factorial_effects(
@@ -343,6 +345,7 @@ def factorial_effects(
                 # 有限参考均值直接求和仍可能溢出（如 +1e308
                 # 与 -(-1e308)）；用带缩放的均值保留真实相消。
                 reference_mean = _mean(reference_values)
+                inference_p, inference_source = _inference_p_value(result)
 
                 effect_record = {
                     "design": design_label,
@@ -382,6 +385,8 @@ def factorial_effects(
                     "df": result.get("df"),
                     "se": result.get("se"),
                     "p_value": result.get("p_value"),
+                    "p_value_inference": inference_p,
+                    "p_value_source": inference_source,
                     "randomization_p_value": result.get(
                         "randomization_p_value"
                     ),
@@ -580,12 +585,12 @@ def factorial_effects(
     eligible = [
         effect
         for effect in report["effects"]
-        if effect.get("p_value") is not None
+        if effect.get("p_value_inference") is not None
     ]
     # 主效应/交互家族的功效口径同步按家族规模校正（与下方
     # Holm 判定同口径），见 _attach_family_power。
     effect_p_values = [
-        float(effect["p_value"]) for effect in eligible
+        float(effect["p_value_inference"]) for effect in eligible
     ]
     effect_thresholds = _holm_rank_thresholds(effect_p_values)
     for effect, holm_threshold in zip(
@@ -597,7 +602,7 @@ def factorial_effects(
     for effect, adjusted in zip(eligible, holm):
         effect["p_value_holm"] = adjusted
         effect["significant_raw"] = bool(
-            float(effect["p_value"]) <= _SIGNIFICANCE_LEVEL
+            float(effect["p_value_inference"]) <= _SIGNIFICANCE_LEVEL
         )
         corrected = bool(
             adjusted is not None

@@ -1,6 +1,6 @@
 {
   "study_id": "smelt-isr-rq1-delayed-merge-2026",
-  "frozen_commit": "0000000000000000000000000000000000000000000000000000000000000000",
+  "frozen_commit": "309a97dbbe0c827748114d96336f5e4d21a9d8ec",
   "primary_metric": "val_loss_at_common_step",
   "common_step": 2000,
   "min_effect": 0.01,
@@ -9,12 +9,14 @@
   "comparisons": [
     ["smelt", "B"],
     ["smelt", "A"],
-    ["smelt", "local_base"]
+    ["smelt", "local_base"],
+    ["smelt", "local_base_k2"],
+    ["smelt", "B_early"]
   ],
-  "seeds": [42, 43, 44, 45, 46, 47],
+  "seeds": [42, 43, 44, 45, 46, 47, 48, 49, 50],
   "budget_match": "smelt",
   "data": {
-    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "sha256": "9349f3b6f599cacade513eb13a421a2f0c2f36afa07e9017d771075ad59cefad",
     "split_policy": "contiguous",
     "val_fraction": 0.05,
     "test_fraction": 0.05
@@ -25,7 +27,7 @@
     "expected_seed_sd_relative": 0.005,
     "target_power": 0.8,
     "alpha": 0.05,
-    "planned_comparisons": 3,
+    "planned_comparisons": 5,
     "planned_contrasts": ["pairwise"],
     "expected_attrition_rate": 0.1,
     "pilot_calibration": "point",
@@ -37,11 +39,11 @@
     "seed": 1234
   },
   "compute_budget": {
-    "max_total_training_hours": 24,
+    "max_total_training_hours": 60,
     "device_memory_gb": 24
   },
   "stopping_rules": {
-    "max_total_runs": 24,
+    "max_total_runs": 54,
     "interim_look_steps": [2000],
     "extension_requires_new_preregistration": true
   },
@@ -65,7 +67,7 @@
     "note": "RQ1 收敛速度用「达到目标验证损失的首达步数」量化；目标在冻结本文件时依据试点运行的最终损失水平设定，分析期不得更改"
   },
   "min_effect_justification": "1% 验证损失改善是本算力规模下能被下游任务感知的最小收益下限（依据：先前同规模运行的损失-困惑度换算与算力申请的收益承诺）",
-  "notes": "RQ1: 延迟合并 (A/B) 是否显著优于原始 SMELT。等计算量口径由 --budget-match smelt 核对；主指标 val_loss_at_common_step 避免检查点选型偏差。",
+  "notes": "RQ1: 延迟合并 (A/B) 是否显著优于原始 SMELT。等计算量口径由 --budget-match smelt 核对；主指标 val_loss_at_common_step 避免检查点选型偏差。复制本模板后必须把 frozen_commit 换成实际冻结的提交、data.sha256 换成实际训练语料的指纹（全零占位会被 schema 拒绝）。",
   "metadata": {
     "rq": "RQ1",
     "hypothesis": "延迟合并降低验证损失",

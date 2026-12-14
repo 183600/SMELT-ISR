@@ -273,9 +273,15 @@ def _preregistration_finite_number(
 
 
 def _preregistration_sha256_text(value: object) -> bool:
+    """是否是合法的 64 位十六进制 SHA-256 指纹。
+
+    全零指纹被拒绝：它是「还没算」的占位符，不是任何真实内容的
+    摘要，接受它等于让预注册在训练前就可以指向一个空引用。
+    """
     return bool(
         isinstance(value, str)
         and re.fullmatch(r"[0-9a-fA-F]{64}", value)
+        and value.strip("0") != ""
     )
 
 

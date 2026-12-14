@@ -892,8 +892,9 @@ def _ar1_adjusted_mean_test(
             result["df"] = None
             result["note"] = "zero_variance"
         else:
-            result["p_value"] = 0.0
+            result["p_value"] = None
             result["df"] = None
+            result["inference_available"] = False
             result["note"] = "noise_free_separation"
         return result
 

@@ -187,16 +187,25 @@
   `A`/`B` 与 `smelt` 时 `budget_match` 不能为 `null`。
   确需研究其它问题时，在 `notes` 中写明并单独预注册，
   不能靠删掉对照让预算/归因检查静默失效。
+- 机制对照由 schema 层强制：`comparisons` 同时含
+  `local_base` 与 `A`/`B` 时，必须再声明 `local_base_k2`
+  （A 的对照）与 `B_early`（B 的对照），否则预注册被拒绝；
+  缺少它们时只能报告「方案整体差异」，不能把收益归因到
+  延迟合并机制。
+- `frozen_commit` 与 `data.sha256` 必须是真实值：全零占位符
+  （`0000...`）会被 schema 拒绝，避免「还没冻结」的文件被当成
+  已冻结协议。
 
 ### 2.1 设计预检（训练前，不烧算力）
 
-若在预注册中声明先验功效，示例（8 个种子、5 个比较，
-`expected_seed_sd_relative=0.005`、`min_effect=0.01` 时
-`required_seeds=8`，恰好充足；实际数值必须由试点/先前运行
-估计，不能照抄）：
+若在预注册中声明先验功效，示例（9 个种子、5 个比较，
+`expected_seed_sd_relative=0.005`、`min_effect=0.01`、
+`expected_attrition_rate=0.1` 时 `required_seeds_with_attrition=9`，
+恰好充足；8 个种子在同样的脱落率下不够——实际数值必须由
+试点/先前运行估计，不能照抄）：
 
 ```json
-"seeds": [42, 43, 44, 45, 46, 47, 48, 49],
+"seeds": [42, 43, 44, 45, 46, 47, 48, 49, 50],
 "power": {
   "expected_seed_sd_relative": 0.005,
   "target_power": 0.8,
@@ -218,7 +227,7 @@
 默认 `pairwise`）。若同一设计改跑 `--suite-ablation`，必须把
 `"planned_contrasts": ["pairwise", "main", "interaction", "simple"]`
 写进 `power`，此时 `binding_contrast` 通常是 `interaction`，
-交互的方差是两两对比的 2 倍，8 个种子通常不够；设计计划会在
+交互的方差是两两对比的 2 倍，9 个种子通常不够；设计计划会在
 开跑前按实际计划重算并拒绝不足的设计。
 
 写好预注册文件后，先用 `--plan-design` 检查设计是否可执行：

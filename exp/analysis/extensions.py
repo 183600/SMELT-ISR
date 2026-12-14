@@ -33,9 +33,14 @@ SEQUENTIAL_SCHEMA = "smelt-isr/sequential-analysis/v1"
 NEGATIVE_CONTROLS_SCHEMA = "smelt-isr/negative-controls/v1"
 
 _ALPHA = 0.05
-_MIN_LOOKS = 2
+_MIN_LOOKS = 1
 _MAX_BOUNDARY_SCALE = 20.0
 _BOUNDARY_SCALE_STEPS = 200
+_SEQUENTIAL_BOUNDARY_SHAPES = (
+    "obrien_fleming",
+    "pocock",
+    "wang_tsiatis",
+)
 
 
 def _normal_sf(z: float) -> float:
@@ -134,7 +139,16 @@ def _boundary_shape(information_fraction: float, shape: str) -> float:
     """单次查看的边界形状（未做 union bound 标定）。"""
     if shape == "obrien_fleming":
         return 1.0 / math.sqrt(information_fraction)
-    return 1.0
+    if shape == "wang_tsiatis":
+        return math.pow(information_fraction, -0.25)
+    if shape == "pocock":
+        return 1.0
+    raise ValueError(
+        "未知序贯边界形状: "
+        + repr(shape)
+        + "，可用: "
+        + " / ".join(_SEQUENTIAL_BOUNDARY_SHAPES)
+    )
 
 
 def _solve_boundary_scale(
@@ -167,31 +181,51 @@ def _solve_boundary_scale(
 
 def compute_sequential_boundaries(
     n_looks: int,
-    *,
     alpha: float = _ALPHA,
     shape: str = "obrien_fleming",
+    *,
+    boundary_type: str | None = None,
 ) -> list[dict[str, Any]]:
     """给出 ``n_looks`` 次查看的群体序贯边界。
 
     信息分数按等分近似（``t_k = k / K``）：种子是逐步加入的，
     实际信息增量并不严格等分，这里取保守的等分近似并在报告中
-    声明。
+    声明。``boundary_type`` 是旧接口的兼容别名。
     """
-    looks = max(int(n_looks), _MIN_LOOKS)
-    z_alpha = _normal_quantile(alpha / 2.0)
+    if boundary_type is not None:
+        shape = boundary_type
+    try:
+        looks = int(n_looks)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError("序贯查看次数必须是整数") from error
+    if looks < _MIN_LOOKS:
+        raise ValueError("序贯查看次数必须至少为 1")
+    try:
+        alpha_value = float(alpha)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError("序贯显著性水平必须是有限数值") from error
+    if not math.isfinite(alpha_value) or not 0.0 < alpha_value < 1.0:
+        raise ValueError("序贯显著性水平必须落在 (0, 1) 内")
+    z_alpha = _normal_quantile(alpha_value / 2.0)
     shape_values = [
-        z_alpha * _boundary_shape(index / looks, shape) for index in range(1, looks + 1)
+        z_alpha * _boundary_shape(index / looks, shape)
+        for index in range(1, looks + 1)
     ]
-    scale = _solve_boundary_scale(shape_values, alpha)
+    scale = _solve_boundary_scale(shape_values, alpha_value)
     boundaries: list[dict[str, Any]] = []
     for index, value in enumerate(shape_values, start=1):
         critical_z = scale * value
+        critical_p = 2.0 * _normal_sf(critical_z)
         boundaries.append(
             {
                 "look": index,
                 "information_fraction": index / looks,
                 "critical_z": critical_z,
-                "critical_p": 2.0 * _normal_sf(critical_z),
+                "critical_p": critical_p,
+                "efficacy_z": critical_z,
+                "efficacy_p": critical_p,
+                "futility_z": None,
+                "shape": shape,
             }
         )
     return boundaries
@@ -221,7 +255,12 @@ def run_sequential_analysis(
         seeds = {seed for contrast in records for seed in as_sequence(contrast.get("paired_seeds"))}
         looks = max(len(seeds), _MIN_LOOKS)
     else:
-        looks = max(int(n_looks), _MIN_LOOKS)
+        try:
+            looks = int(n_looks)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise ValueError("序贯查看次数必须是整数") from error
+        if looks < _MIN_LOOKS:
+            raise ValueError("序贯查看次数必须至少为 1")
     boundaries = compute_sequential_boundaries(looks, alpha=alpha, shape=shape)
     final_boundary = boundaries[-1]
     entries: list[dict[str, Any]] = []

@@ -28,7 +28,10 @@
     "frozen_commit": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{7,64}$",
-      "description": "冻结的 git commit（7~64 位十六进制）。确证实验必须在该提交的代码上运行。"
+      "not": {
+        "pattern": "^0+$"
+      },
+      "description": "冻结的 git commit（7~64 位十六进制，不能是全零占位符）。确证实验必须在该提交的代码上运行。"
     },
     "primary_metric": {
       "type": "string",
@@ -136,7 +139,10 @@
         "sha256": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{64}$",
-          "description": "训练数据文件的 SHA-256 指纹。"
+          "not": {
+            "pattern": "^0+$"
+          },
+          "description": "训练数据文件的 SHA-256 指纹，不能是全零占位符。"
         },
         "split_policy": {
           "type": "string",
@@ -276,12 +282,18 @@
         "entity_manifest_sha256": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{64}$",
-          "description": "实体清单 SHA-256 指纹（可选）。"
+          "not": {
+            "pattern": "^0+$"
+          },
+          "description": "实体清单 SHA-256 指纹（可选），不能是全零占位符。"
         },
         "time_order_manifest_sha256": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{64}$",
-          "description": "时间顺序清单 SHA-256 指纹（split_policy=chronological 时推荐提供）。"
+          "not": {
+            "pattern": "^0+$"
+          },
+          "description": "时间顺序清单 SHA-256 指纹（split_policy=chronological 时推荐提供），不能是全零占位符。"
         }
       },
       "description": "数据协议：数据指纹、切分口径与比例、清洗开关。split_sha256 等逐 split 指纹由训练入口补填，不在预注册文件中声明。"
@@ -300,12 +312,18 @@
     "frozen_script_sha256": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{64}$",
-      "description": "entry 脚本 experiment.py 的 SHA-256 指纹。"
+      "not": {
+        "pattern": "^0+$"
+      },
+      "description": "entry 脚本 experiment.py 的 SHA-256 指纹，不能是全零占位符。"
     },
     "frozen_source_tree_sha256": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{64}$",
-      "description": "完整源码树（experiment.py + exp/ + selfcheck/）的 SHA-256 指纹。"
+      "not": {
+        "pattern": "^0+$"
+      },
+      "description": "完整源码树（experiment.py + exp/ + selfcheck/）的 SHA-256 指纹，不能是全零占位符。"
     },
     "power": {
       "type": "object",

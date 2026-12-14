@@ -1,6 +1,8 @@
 from __future__ import annotations
 import numpy as np
 
+from ._helpers import inference_p_value
+
 def _cost_comparison(
     cell_a: Dict[str, object],
     cell_b: Dict[str, object],
@@ -249,7 +251,10 @@ def _apply_multiple_comparison_correction(
     for contrast in contrasts:
         # 旧/手工记录的 p 值可能是字符串、NaN/Inf 或超范围整数；
         # 这些不是可校正的检验结果，跳过而不是中断整份报告。
-        p_value = _finite_probability(contrast.get("p_value"))
+        # 退化样本（零方差）下参数检验没有定义，用符号翻转检验的
+        # p 值作为校正基准，并把来源记录在对比里。
+        inference_p, p_source = inference_p_value(contrast)
+        p_value = _finite_probability(inference_p)
         if p_value is None:
             if "p_value" in contrast:
                 if "significant_raw" not in contrast:
@@ -258,6 +263,8 @@ def _apply_multiple_comparison_correction(
                     )
                 contrast["significant"] = False
             continue
+        contrast["p_value_correction_basis"] = p_value
+        contrast["p_value_source"] = p_source
         eligible.append(contrast)
         p_values.append(p_value)
     holm_values = _holm_bonferroni(p_values)
@@ -1022,10 +1029,10 @@ def factor_contrasts(
             # 效率与精度的权衡：给出变体相对基线的效率倍率，并
             # 把「统计显著但效率更低」「变差且效率更低」单独
             # 标记，避免只报涨点而不报效率变化。
-            test_p_value = _finite_float(test.get("p_value"))
+            inference_p, _p_source = inference_p_value(test)
             significant = (
-                test_p_value is not None
-                and test_p_value <= _SIGNIFICANCE_LEVEL
+                inference_p is not None
+                and inference_p <= _SIGNIFICANCE_LEVEL
             )
             cost, cost_verdict = _cost_comparison(
                 cell_a,

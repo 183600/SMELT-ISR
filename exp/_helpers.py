@@ -83,6 +83,25 @@ def _finite_float(value: object) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def inference_p_value(
+    result: Mapping[str, object],
+) -> tuple[float | None, str]:
+    """挑选用于显著性判定的 p 值及其来源。
+
+    退化样本（零方差、极端分离）下参数检验没有定义，用 ``p=0``
+    冒充「极强证据」会系统性高估显著性。此时退回配对符号翻转
+    检验的 p 值（同一对称性假设下的精确/蒙特卡洛口径，最小可达
+    p 值受种子数限制），并把来源记录下来，让报告能说明判定依据。
+    """
+    parametric = _finite_float(result.get("p_value"))
+    if parametric is not None:
+        return parametric, "parametric"
+    randomization = _finite_float(result.get("randomization_p_value"))
+    if randomization is not None:
+        return randomization, "randomization_sign_flip"
+    return None, "unavailable"
+
+
 def _format_finite(
     value: object,
     spec: str = ".4f",
@@ -241,8 +260,8 @@ def _bootstrap_ci(
     hi_p = 1 - alpha / 2
     lo_idx_f = lo_p * (n_stats - 1)
     hi_idx_f = hi_p * (n_stats - 1)
-    lo_idx = int(math.floor(lo_idx_f))
-    hi_idx = int(math.floor(hi_idx_f))
+    lo_idx = math.floor(lo_idx_f)
+    hi_idx = math.floor(hi_idx_f)
     lo_frac = lo_idx_f - lo_idx
     hi_frac = hi_idx_f - hi_idx
     lo_idx = max(0, min(lo_idx, n_stats - 2))
@@ -481,11 +500,12 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     # Continuity correction: rank sum is discrete, use (|deviation| - 0.5)
     deviation = abs(stat - mu)
     z = max(0.0, deviation - 0.5) / sigma
-    if st is not None:
-        p = 2 * st.norm.sf(z)
-    else:
-        # Normal approximation fallback with continuity correction
-        p = 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
+    # Normal approximation fallback with continuity correction
+    p = (
+        2 * st.norm.sf(z)
+        if st is not None
+        else 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
+    )
     return (stat, p)
 
 

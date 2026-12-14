@@ -1,7 +1,7 @@
 # SMELT-ISR 质量门统一入口。
 #
 # 用法（需先 `pip install -e ".[dev]"` 安装开发依赖）：
-#   make check         全部质量门（lint + typecheck + test + coverage）
+#   make check         全部质量门（lint + typecheck + test + coverage + self-test）
 #   make lint          ruff 静态检查
 #   make format        ruff 格式化（只影响手写文件，机械拆分文件由
 #                      pyproject 的 per-file-ignores 范围约束）
@@ -31,7 +31,7 @@ DOCKER_IMAGE ?= smelt-isr:latest
 help:
 	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / audit-run / freeze / docker-build / docker-run / docker-run-gpu"
 
-check: lint typecheck test-cov
+check: lint typecheck test-cov self-test
 
 lint:
 	$(PYTHON) -m ruff check .
