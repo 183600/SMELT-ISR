@@ -1664,11 +1664,15 @@ def _jzs_u_nodes_kernel(
     kernel = np.concatenate(
         (_integrand(first), _integrand(second[1:]))
     )
+    weights_first = _simpson_weights(u_transition, nodes)
+    weights_second = _simpson_weights(u_max - u_transition, nodes)
+    # 两个 panel 共享过渡节点 u_transition：复合 Simpson 在该
+    # 节点上的权重必须是两侧端点权重之和（h1/3 + h2/3）。只保留
+    # 一侧（丢掉 second[0]）会把积分系统性低估 (h2/3)·f(u_t)；
+    # 先验尺度较小时 f(u_t) 并不小，误差不可忽略。
+    weights_first[-1] += weights_second[0]
     weights = np.concatenate(
-        (
-            _simpson_weights(u_transition, nodes),
-            _simpson_weights(u_max - u_transition, nodes)[1:],
-        )
+        (weights_first, weights_second[1:])
     )
     return u, kernel, weights
 

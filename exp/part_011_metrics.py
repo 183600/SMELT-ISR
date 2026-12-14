@@ -847,7 +847,12 @@ def _ar1_adjusted_mean_test(
             "note": "insufficient_windows",
         }
     numeric = _finite_values(values)
-    if numeric is None:
+    if numeric is None or len(numeric) != n:
+        # 与 _paired_t_test / _welch_t_test 的口径一致：混入
+        # 非有限值时拒绝推断，而不是静默丢弃后用原 n 计算 SE
+        # 与有效窗口数（会把 SE 偏小、df 偏大，给出过于乐观的
+        # p 值）。AR(1) 的 lag-1 结构也要求相邻窗口逐个可用：
+        # 有缺口的序列筛掉 NaN 后已不是真正的 lag-1 邻居。
         return {
             "applied": False,
             "lag1_autocorrelation": None,
