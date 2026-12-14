@@ -19,6 +19,7 @@ from exp.analysis import (
     format_seed_stability_summary,
     format_sequential_summary,
     format_time_to_quality_summary,
+    format_trajectory_summary,
     format_type_sm_summary,
     run_bootstrap_adequacy_analysis,
     run_bayesian_analysis,
@@ -353,7 +354,7 @@ def _MAIN_part_001():
     # （之前的代码已通过 enabled_extensions[...] = True 实现默认开启，
     # 此时 --compare 仍是必须的入口，无额外校验需要移除）
     if getattr(args, 'seed_stability_min_seeds', None) is not None:
-        if int(getattr(args, 'seed_stability_min_seeds')) != 4 and not getattr(args, 'seed_stability', False):
+        if int(getattr(args, 'seed_stability_min_seeds')) != 4:
             parser.error('--seed-stability-min-seeds 需要 --seed-stability 使用')
     if getattr(args, 'seed_stability_max_splits', None) is not None:
         if int(getattr(args, 'seed_stability_max_splits')) != 100000 and not getattr(args, 'seed_stability', False):
