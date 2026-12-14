@@ -581,41 +581,38 @@ def _contrast_test(
             result["wilcoxon_can_reach_significance"] = (
                 wilcoxon.get("can_reach_significance")
             )
-        # 配对差值的 Hedges gz 与 95% CI，作为 Cohen's d 的校样本本质修正版。
-        # SE = sqrt(1/n + dz²/(2n))，其中 dz 是平均配对差值。
-        if result.get("paired_differences_finite") is True and len(
-            result.get("paired_differences", [])
-        ) > 0:
-            differences = result["paired_differences"]
-            n = len(differences)
-            dz = sum(differences) / n
-            se_dz = math.sqrt(max(1e-12, (1.0 / n) + (dz ** 2) / (2.0 * n)))
-            if se_dz > 0:
-                cohens_dz = dz / se_dz
-                # 大样本近似 95% CI：dz ± 1.96·se_dz
-                z_crit = 1.96
-                ci_low = dz - z_crit * se_dz
-                ci_high = dz + z_crit * se_dz
-                result["cohens_dz"] = round(cohens_dz, 6)
+        # 配对标准化效应量（Cohen's dz / Hedges gz）与 95% CI：
+        # 统一走 _paired_effect_size 的权威实现——dz 以差值标准差
+        # 为尺度（dz = |Δ| / (se·√n)）。此前这里把 SE 公式套在
+        # 原始均值差上（mean / sqrt(1/n + mean²/(2n))），得到的
+        # 是一个 t 形量而不是 dz，且 CI 把原始单位与标准化 SE
+        # 混在一起；现有消费方都会用 _paired_effect_size 覆盖
+        # 这些键，但共享helper 内保留错误数学会误导直接调用者。
+        if result.get("paired_differences_finite") is True:
+            paired_effect_size = _paired_effect_size(
+                result.get("effect"),
+                result,
+            )
+            if paired_effect_size.get("cohens_dz") is not None:
+                result["cohens_dz"] = round(
+                    paired_effect_size["cohens_dz"], 6
+                )
+            if paired_effect_size.get("hedges_gz") is not None:
+                result["hedges_gz"] = round(
+                    paired_effect_size["hedges_gz"], 6
+                )
+            dz_ci = paired_effect_size.get("cohens_dz_ci95")
+            if isinstance(dz_ci, dict) and dz_ci.get("low") is not None:
                 result["cohens_dz_ci95"] = {
-                    "low": round(ci_low, 6),
-                    "high": round(ci_high, 6),
+                    "low": round(dz_ci["low"], 6),
+                    "high": round(dz_ci["high"], 6),
                 }
-                # Hedges gz：小样本偏倚校正 gz = dz · (1 − 3/(4·df − 1))，df = n−1
-                df = n - 1
-                if df > 0:
-                    hedge_gz = cohens_dz * (1.0 - 3.0 / (4.0 * df - 1))
-                    result["hedges_gz"] = round(hedge_gz, 6)
-                    # Hedges gz 95% CI：SE_gz = sqrt(1/n + gz²/(2n)) 近似
-                    se_gz = math.sqrt(max(1e-12, (1.0 / n) + (hedge_gz ** 2) / (2.0 * n)))
-                    if se_gz > 0:
-                        z_crit = 1.96
-                        ci_gz_low = hedge_gz - z_crit * se_gz
-                        ci_gz_high = hedge_gz + z_crit * se_gz
-                        result["hedges_gz_ci95"] = {
-                            "low": round(ci_gz_low, 6),
-                            "high": round(ci_gz_high, 6),
-                        }
+            gz_ci = paired_effect_size.get("hedges_gz_ci95")
+            if isinstance(gz_ci, dict) and gz_ci.get("low") is not None:
+                result["hedges_gz_ci95"] = {
+                    "low": round(gz_ci["low"], 6),
+                    "high": round(gz_ci["high"], 6),
+                }
         return result
 
     values_a = [float(sample["value"]) for sample in samples_a]
