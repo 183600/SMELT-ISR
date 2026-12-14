@@ -299,16 +299,16 @@ def _mean_diff_t_tail(mean_diff: float, se: float, df: float) -> tuple[float, fl
     if st is not None:
         p = 2 * st.t.sf(abs(t_stat), df=df)
     else:
-        # Fallback: normal approximation for t-distribution when scipy unavailable
-        # For large df, t approaches normal; for small df, this is conservative
-        # Use math.erfc for better precision with large values
-        z = abs(t_stat) / math.sqrt(2)
-        p = math.erfc(z)
-        # For small df, t-distribution has heavier tails; this is a rough correction
-        if df < _T_DIST_NORMAL_APPROX_DF_THRESHOLD:
-            # Very rough correction: add a small amount to prevent p=0 underflow
-            # This is not mathematically exact but prevents p=0 for significant results
-            p = min(1.0, p + 1e-15 * (_T_DIST_NORMAL_APPROX_DF_THRESHOLD / df))
+        # Fallback: Hill (1970) approximation for t-distribution tail probability
+        # when scipy unavailable. More accurate than plain normal approximation.
+        # z = t * (1 - 1/(4*df)) / sqrt(1 + t^2/(2*df))
+        # p = 2 * (1 - Phi(z)) where Phi is standard normal CDF.
+        t_abs = abs(t_stat)
+        if df > 0:
+            z = t_abs * (1.0 - 1.0 / (4.0 * df)) / math.sqrt(1.0 + t_abs * t_abs / (2.0 * df))
+        else:
+            z = t_abs
+        p = math.erfc(z / math.sqrt(2.0))
     return (mean_diff, se, t_stat, p)
 
 
