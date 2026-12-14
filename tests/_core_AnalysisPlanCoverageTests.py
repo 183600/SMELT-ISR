@@ -94,6 +94,15 @@ def _dimension(coverage: dict, key: str) -> dict:
 
 
 class AnalysisPlanCoverageTests(unittest.TestCase):
+    def test_public_star_import_exports_resolve(self):
+        from exp import analysis
+
+        namespace = {}
+        exec("from exp.analysis import *", namespace)
+        for name in analysis.__all__:
+            self.assertIn(name, namespace)
+            self.assertTrue(hasattr(analysis, name))
+
     def test_schema_and_dimension_inventory(self):
         coverage = analysis_plan_coverage(_analysis())
         self.assertEqual(coverage["schema"], ANALYSIS_COVERAGE_SCHEMA)

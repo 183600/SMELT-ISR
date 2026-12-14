@@ -174,7 +174,6 @@ __all__ = [
     "run_trajectory_analysis",
     "run_type_sm_analysis",
     "time_to_quality_metric_is_lower_better",
-    "trajectory_analysis_metric_is_lower_better",
     "unblind_and_record",
     "validate_bayesian_options",
     "validate_bootstrap_adequacy_options",
