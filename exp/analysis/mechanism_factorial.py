@@ -42,7 +42,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from exp._helpers import _finite_float, _mean
+from exp._helpers import _finite_float, _format_factor_value, _mean, _stable_factor_key
 from exp.part_026_equivalence import _attach_power_equivalence
 from exp.part_027_aggregation import metric_higher_is_better
 from exp.part_028_contrasts import (
@@ -425,6 +425,10 @@ def mechanism_factorial_designs(
         tuple[object, ...],
         dict[str, tuple[Mapping[str, object], Mapping[str, object]]],
     ] = {}
+    positive_balances_by_context: dict[
+        tuple[object, ...],
+        dict[object, float],
+    ] = {}
     for delayed_cell, control_cell in comparable_pairs:
         cell_keys = delayed_cell.get("keys")
         if not isinstance(cell_keys, Mapping):
@@ -436,8 +440,41 @@ def mechanism_factorial_designs(
         context = tuple(cell_keys.get(key) for key in context_keys)
         levels = designs_by_context.setdefault(context, {})
         levels[level] = (delayed_cell, control_cell)
+        if float(balance) > 0.0:
+            positive = positive_balances_by_context.setdefault(
+                context, {}
+            )
+            positive[_stable_factor_key(balance)] = float(balance)
 
     for context, levels in designs_by_context.items():
+        # 「开启臂」必须只有一个明确的均衡强度。若同一上下文里
+        # 同时出现多个正 balance_coef 取值，它们都会被折叠成
+        # "on" 档并用最后出现的单元对静默覆盖前面的值，主效应
+        # 会混入均衡强度差异。这里宁可不估计，也不输出口径
+        # 错误的数字（与全因子消融的 confounded_designs 同一口径）。
+        positive_balances = positive_balances_by_context.get(context, {})
+        if len(positive_balances) > 1:
+            advisories.append(
+                "机制对照上下文 "
+                + (
+                    ", ".join(
+                        f"{key}={_format_factor_value(value)}"
+                        for key, value in zip(
+                            context_keys, context, strict=False
+                        )
+                    )
+                    or "(无额外上下文)"
+                )
+                + " 出现多个正 balance_coef 取值（"
+                + ", ".join(
+                    format(value, "g")
+                    for value in sorted(positive_balances.values())
+                )
+                + "）：不能把它们折叠成同一个开启臂，"
+                "未估计该上下文的机制主效应/交互；"
+                "请统一均衡强度后重跑"
+            )
+            continue
         missing_levels = [
             level for level in ("off", "on") if level not in levels
         ]
@@ -623,7 +660,7 @@ def _verdict_equivalence_side(
         )
     return (
         _NOT_SUPPORTED,
-        prefix + "的单因素对比没有支持证据（未达校正后显著）",
+        prefix + "没有支持证据（未达校正后显著）",
     )
 
 
@@ -707,17 +744,17 @@ def format_mechanism_factorial_summary(
             for effect in effects:
                 if not isinstance(effect, Mapping):
                     continue
-            delta = _finite_float(effect.get("mean_effect"))
-            delta_text = "n/a" if delta is None else f"{delta:+.6f}"
-            p_value = _finite_float(effect.get("p_value_holm"))
-            p_text = "n/a" if p_value is None else f"{p_value:.3g}"
-            direction = str(effect.get("direction") or "unknown")
-            lines.append(
-                f"  {effect.get('description')}: Δ={delta_text}，"
-                f"Holm p={p_text}，方向={direction}，"
-                f"n={effect.get('n_pairs')}，"
-                f"claim={effect.get('claim')}"
-            )
+                delta = _finite_float(effect.get("mean_effect"))
+                delta_text = "n/a" if delta is None else f"{delta:+.6f}"
+                p_value = _finite_float(effect.get("p_value_holm"))
+                p_text = "n/a" if p_value is None else f"{p_value:.3g}"
+                direction = str(effect.get("direction") or "unknown")
+                lines.append(
+                    f"  {effect.get('description')}: Δ={delta_text}，"
+                    f"Holm p={p_text}，方向={direction}，"
+                    f"n={effect.get('n_pairs')}，"
+                    f"claim={effect.get('claim')}"
+                )
     advisories = report.get("advisories")
     if isinstance(advisories, list):
         lines.extend(f"  [warn] {advisory}" for advisory in advisories)
