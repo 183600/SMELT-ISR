@@ -67,8 +67,8 @@ def _binomial_tail_probability(k: int, n: int, p: float) -> float:
     term = math.exp(log_comb + k * log_p + (n - k) * log_q)
     total += term
     for j in range(k + 1, n + 1):
-        # C(n, j+1)/C(n, j) = (n-j)/(j+1)
-        term *= (n - j) / float(j + 1)
+        # C(n, j)/C(n, j-1) = (n-j+1)/j；再乘 p/q 更新幂次。
+        term *= (n - j + 1) / float(j) * (p / (1.0 - p))
         total += term
         if not math.isfinite(total):
             return 1.0
@@ -86,7 +86,8 @@ def _binomial_lower_tail_probability(k: int, n: int, p: float) -> float:
     term = math.exp(log_comb + 0.0 * log_p + n * log_q)
     total = term
     for j in range(1, k + 1):
-        term *= (n - j + 1) / float(j)
+        # C(n, j)/C(n, j-1) = (n-j+1)/j；再乘 p/q 更新幂次。
+        term *= (n - j + 1) / float(j) * (p / (1.0 - p))
         total += term
         if not math.isfinite(total):
             return 1.0
@@ -406,7 +407,9 @@ def format_pcurve_summary(report: Mapping[str, Any]) -> list[str]:
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
         return lines
     pcurve = report.get("pcurve_tests") or {}
-    lines.append(f"  综合裁决：{pcurve.get('verdict')}")
+    # 综合裁决取顶层 verdict（含 z-curve 佐证的降/升级），不是
+    # p-curve 子报告自身的 verdict。
+    lines.append(f"  综合裁决：{report.get('verdict')}")
     rs = pcurve.get("right_skew_test") or {}
     lines.append(
         f"  右偏检验：p={_format_number(rs.get('p_value'))}，"

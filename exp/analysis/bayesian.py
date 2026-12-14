@@ -256,7 +256,12 @@ def run_bayesian_analysis(
         prob_alt = entry.get("posterior_prob_alternative")
         if isinstance(prob_alt, (int, float)):
             prob_values.append(float(prob_alt))
-            band = _posterior_prob_label(float(prob_alt))
+        # 方向分布按 P(δ>0|D)（posterior_prob_superior）分带，与
+        # 字段名与文档口径一致；P(H1|D) 是模型层面概率，已由逐条
+        # posterior_prob_alternative_label 覆盖。
+        prob_sup = entry.get("posterior_prob_superior")
+        if isinstance(prob_sup, (int, float)):
+            band = _posterior_prob_label(float(prob_sup))
             posterior_direction_distribution[band] = (
                 posterior_direction_distribution.get(band, 0) + 1
             )
@@ -298,7 +303,7 @@ def format_bayesian_summary(report: Mapping[str, Any]) -> list[str]:
     post = report.get("posterior_direction_distribution") or {}
     if post:
         post_text = ", ".join(f"{key}={value}" for key, value in sorted(post.items()))
-        lines.append(f"  P(H1|D) 概率带分布: {post_text}")
+        lines.append(f"  P(δ>0|D) 概率带分布: {post_text}")
     max_bf = report.get("max_bf10")
     max_post = report.get("max_posterior_prob_alternative")
     if max_bf is not None:
