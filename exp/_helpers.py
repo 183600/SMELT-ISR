@@ -218,7 +218,8 @@ def _bootstrap_ci(
 
     Returns (low, high).  Input should already be a sequence of paired differences
     or single-sample statistics.  A deterministic RNG seed (0) is used so results
-    are reproducible across processes.
+    are reproducible across processes.  Uses linear interpolation between order
+    statistics for better accuracy with small replicate counts.
     """
     if not isinstance(values, (list, tuple)):
         return None
@@ -231,11 +232,24 @@ def _bootstrap_ci(
         sample = [rng.choice(values) for _ in range(n)]
         stats.append(stat_fn(sample))
     stats.sort()
-    lo = int((alpha / 2) * replicates)
-    hi = int((1 - alpha / 2) * replicates) - 1
-    lo = max(0, min(lo, len(stats) - 1))
-    hi = max(0, min(hi, len(stats) - 1))
-    return (stats[lo], stats[hi])
+    # Percentile method with linear interpolation (matching numpy/scipy convention)
+    # For percentile P (0-1), index = P * (N - 1), interpolate between floor and ceil
+    n_stats = len(stats)
+    if n_stats == 1:
+        return (stats[0], stats[0])
+    lo_p = alpha / 2
+    hi_p = 1 - alpha / 2
+    lo_idx_f = lo_p * (n_stats - 1)
+    hi_idx_f = hi_p * (n_stats - 1)
+    lo_idx = int(math.floor(lo_idx_f))
+    hi_idx = int(math.floor(hi_idx_f))
+    lo_frac = lo_idx_f - lo_idx
+    hi_frac = hi_idx_f - hi_idx
+    lo_idx = max(0, min(lo_idx, n_stats - 2))
+    hi_idx = max(0, min(hi_idx, n_stats - 2))
+    low = stats[lo_idx] + lo_frac * (stats[lo_idx + 1] - stats[lo_idx])
+    high = stats[hi_idx] + hi_frac * (stats[hi_idx + 1] - stats[hi_idx])
+    return (low, high)
 
 
 def _trapezoid_mean(x: list[float], y: list[float]) -> float | None:
