@@ -97,10 +97,10 @@ def _two_sided_p_from_t(t_stat: float, df: float) -> float | None:
 
 
 def _t_stat_from_g(g: float, n: int) -> float | None:
-    """从 Hedges' g 反推 t 统计量（近似），便于 p 值计算。"""
+    """从 Hedges' g 反推 t 统计量，便于 p 值计算。"""
     if n <= 1 or g is None or not math.isfinite(g):
         return None
-    # g ≈ t / sqrt(n) 的近似（当两组方差相等时）
+    # 配对设计下 t = g * sqrt(n) 精确成立（非近似）
     if g == 0.0:
         return 0.0
     return g * math.sqrt(n)
