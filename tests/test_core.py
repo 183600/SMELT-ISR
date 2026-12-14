@@ -32,7 +32,7 @@ from _core_DataProcessingWiringTests import (
 )
 from _core_DocWeightingTests import DocWeightingTests, TestLedgerEnvironmentTests
 from _core_ProcessTests import ProcessTests
-from _core_PreregistrationTests import PreregistrationTests
+from _core_PreregistrationTests import PreregistrationCoverageTests, PreregistrationTests
 from _core_AnalysisImprovementTests import (
     MetaAnalysisTests,
     CompareMetaAnalysisIntegrationTests,
@@ -121,14 +121,55 @@ from _core_TimeToQualityTests import (
     TimeToQualityCoverageDimensionTests,
     TimeToQualityFirstPassageTests,
     TimeToQualityOptionTests,
+    TimeToQualityPairStatisticsTests,
     TimeToQualityPreregistrationTests,
     TimeToQualityRunAnalysisTests,
     TimeToQualityUnigramRelativeTests,
 )
+from _core_NegativeControlTests import (
+    InputShufflingControlTests,
+    NegativeControlsIntegrationTests,
+    ZeroWeightControlTests,
+)
+from _core_ParetoTests import ParetoFrontierTests
+from _core_ReproPackageTests import ReproPackageTests
+from _core_ResearchLedgerTests import (
+    DesignHistoryLedgerTests,
+    PeekLedgerTests,
+    SeedSetGuardTests,
+)
+
+import importlib
+import inspect
+import random
+import sys
+
+import numpy as np
+
+
+class CoreTestCollectionTests(unittest.TestCase):
+    def test_every_concrete_core_test_class_is_imported(self):
+        aggregator = sys.modules[__name__]
+        for path in sorted(Path(__file__).parent.glob("_core_*Tests.py")):
+            module = importlib.import_module(path.stem)
+            for name, obj in inspect.getmembers(module, inspect.isclass):
+                if obj.__module__ != module.__name__ or not issubclass(obj, unittest.TestCase):
+                    continue
+                has_tests = any(
+                    callable(getattr(obj, attr, None))
+                    for attr in dir(obj)
+                    if attr.startswith("test_")
+                )
+                if not has_tests:
+                    continue
+                self.assertTrue(
+                    hasattr(aggregator, name),
+                    f"{path.name}:{name} 未汇入 tests/test_core.py",
+                )
+                self.assertIs(getattr(aggregator, name), obj)
+
 
 # Reproducibility: Set random seeds
-import random
-import numpy as np
 
 SEED = 42
 random.seed(SEED)
@@ -163,6 +204,7 @@ __all__ = [
     "CliWiringTests",
     "ComparisonAnalysisExtensionTests",
     "CoreModelTests",
+    "CoreTestCollectionTests",
     "CostEfficiencyTests",
     "CostModelTests",
     "CrossMetricConsistencyTests",
@@ -170,6 +212,7 @@ __all__ = [
     "DataMethodologyTests",
     "DataMethodologyWiringTests",
     "DataPlanTests",
+    "DesignHistoryLedgerTests",
     "DesignPreflightTests",
     "DesignPreparationTests",
     "DesignPreparationTestsPart2",
@@ -186,14 +229,20 @@ __all__ = [
     "GroupClusterRegressionTests",
     "HierarchicalMultiplicityTests",
     "HolmAdjustTests",
+    "InputShufflingControlTests",
     "MetaAnalysisExtensionTests",
     "NearDuplicateDataTests",
     "NegativeControlTests",
+    "NegativeControlsIntegrationTests",
     "NumericalScaleTests",
     "ParetoFrontierExtensionTests",
+    "ParetoFrontierTests",
+    "PeekLedgerTests",
+    "PreregistrationCoverageTests",
     "PreregistrationTests",
     "ProcessTests",
     "ReportIntegrationTests",
+    "ReproPackageTests",
     "ReproducibilityTests",
     "ResultVerdictTests",
     "ResultsAnalysisDiagnosticsTests",
@@ -201,6 +250,7 @@ __all__ = [
     "RoutingTests",
     "RunAuditTests",
     "SchemaStructureTests",
+    "SeedSetGuardTests",
     "SequentialAnalysisTests",
     "StatisticsTests",
     "StripSweepArgsExtraFlagsTests",
@@ -210,10 +260,12 @@ __all__ = [
     "TimeToQualityCoverageDimensionTests",
     "TimeToQualityFirstPassageTests",
     "TimeToQualityOptionTests",
+    "TimeToQualityPairStatisticsTests",
     "TimeToQualityPreregistrationTests",
     "TimeToQualityRunAnalysisTests",
     "TimeToQualityUnigramRelativeTests",
     "UnblindAnalysisTests",
     "WindowSizeSensitivityTests",
+    "ZeroWeightControlTests",
     "_DesignPreparationTestsBase",
 ]
