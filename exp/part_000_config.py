@@ -971,11 +971,17 @@ def paper_cell(
 def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
     """按本实现的结构精确统计非 embedding 参数。
 
-    total  = L * (attn + 2*norm + router + E * expert) + final_norm
-    active = L * (attn + 2*norm + router + top_k * expert) + final_norm
+    MoE modes (base, smelt, A, B, B_early, local_base, local_base_k2):
+      total  = L * (attn + 2*norm + router + E * expert) + final_norm
+      active = L * (attn + 2*norm + router + top_k * expert) + final_norm
+
+    Dense mode:
+      total  = L * (attn + 2*norm + dense_ffn) + final_norm
+      active = total (no sparsity)
 
     其中 attn = 2*D^2 + 2*D*kv_dim（q/out 各 D^2，k/v 各 D*kv_dim），
     expert = 3*D*H_exp（SwiGLU 的 gate_up 为 D×2H、down 为 H×D）。
+    dense_ffn = 3*D*H_dense（结构同 expert，但每层都执行）。
     ``_analytic_param_count_roundtrip`` 在自测里与本实现的
     ``nn.Module`` 参数计数逐位核对。
     """
@@ -987,19 +993,30 @@ def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
     experts = int(cfg.n_experts)
     top_k = int(cfg.top_k)
     hidden = int(cfg.expert_hidden)
-    per_layer_fixed = (
+
+    # Per-layer attention + norms (shared across all modes)
+    per_layer_attn_norm = (
         2 * dim * dim
         + 2 * dim * kv_dim
         + 2 * dim
-        + experts * dim
     )
-    expert_params = 3 * dim * hidden
-    total = layers * (
-        per_layer_fixed + experts * expert_params
-    ) + dim
-    active = layers * (
-        per_layer_fixed + top_k * expert_params
-    ) + dim
+
+    if cfg.mode == "dense":
+        dense_hidden = int(cfg.effective_dense_fnn_hidden)
+        dense_ffn_params = 3 * dim * dense_hidden
+        total = layers * (per_layer_attn_norm + dense_ffn_params) + dim
+        active = total
+        expert_params = 0
+    else:
+        per_layer_fixed = per_layer_attn_norm + experts * dim
+        expert_params = 3 * dim * hidden
+        total = layers * (
+            per_layer_fixed + experts * expert_params
+        ) + dim
+        active = layers * (
+            per_layer_fixed + top_k * expert_params
+        ) + dim
+
     return {
         "total": int(total),
         "active": int(active),
