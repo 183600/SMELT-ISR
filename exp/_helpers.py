@@ -451,8 +451,9 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     if n <= _WILCOXON_EXACT_THRESHOLD and st is not None:
         dist = st.wilcoxon(nz, zero_method="pratt", alternative="two-sided")
         return (stat, dist.pvalue)
-    # Fallback for small n without scipy: use normal approximation
-    # (not exact, but better than nothing)
+    # Fallback for n > threshold without scipy: use normal approximation
+    # with continuity correction (matching scipy default and the wrapper
+    # in part_023_factorial_helpers.py).
     mu = n * (n + 1) / 4.0
     # Tie-corrected variance: subtract sum(t_j*(t_j^2-1))/48 for each tie group
     tie_groups = _tie_group_sizes(abs_diffs)
@@ -463,14 +464,14 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
         # Degenerate case: all values tied — no meaningful test
         return (stat, 1.0)
     sigma = math.sqrt(variance)
-    # scipy uses z = (stat - mu) / sigma without continuity correction for
-    # consistency with the exact path; we match that convention here.
-    z = (stat - mu) / sigma
+    # Continuity correction: rank sum is discrete, use (|deviation| - 0.5)
+    deviation = abs(stat - mu)
+    z = max(0.0, deviation - 0.5) / sigma
     if st is not None:
-        p = 2 * st.norm.sf(abs(z))
+        p = 2 * st.norm.sf(z)
     else:
-        # Normal approximation fallback
-        p = 2 * (1 - 0.5 * (1 + math.erf(abs(z) / math.sqrt(2))))
+        # Normal approximation fallback with continuity correction
+        p = 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
     return (stat, p)
 
 
