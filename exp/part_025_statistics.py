@@ -483,6 +483,24 @@ def _welch_t_test(
 
 
 
+# 纯函数缓存：同一 (df, alpha) 的临界值在功效规划里会被成千上万次
+# 重复查询（_seeds_to_detect 对每个候选 n 都要查一次临界值，而
+# plan_pilot_size 的网格会在不同 sd 下重复同一 df 序列）。缓存只
+# 保存已验证合法的 (df, alpha) 组合；条目数有上限，超限即清空，
+# 避免异常调用模式下无界增长。
+_T_CRITICAL_CACHE_MAX_ENTRIES = 4096
+_T_CRITICAL_CACHE: Dict[Tuple[float, float], Optional[float]] = {}
+
+
+def _t_critical_cache_store(
+    key: Tuple[float, float],
+    value: Optional[float],
+) -> None:
+    if len(_T_CRITICAL_CACHE) >= _T_CRITICAL_CACHE_MAX_ENTRIES:
+        _T_CRITICAL_CACHE.clear()
+    _T_CRITICAL_CACHE[key] = value
+
+
 def _t_critical(
     df: float,
     alpha: float = _SIGNIFICANCE_LEVEL,
@@ -496,6 +514,10 @@ def _t_critical(
         alpha_value = float(alpha)
     except (TypeError, ValueError, OverflowError):
         return None
+    cache_key = (df_value, alpha_value)
+    cached = _T_CRITICAL_CACHE.get(cache_key)
+    if cached is not None or cache_key in _T_CRITICAL_CACHE:
+        return cached
     if (
         math.isnan(df_value)
         or df_value <= 0.0
@@ -509,6 +531,7 @@ def _t_critical(
     # P(|T| > |t|) = 1 - (2/pi) * arctan(|t|), so critical = cot(pi*alpha/2)
     if df_value == 1.0:
         critical = 1.0 / math.tan(math.pi * alpha_value / 2.0)
+        _t_critical_cache_store(cache_key, critical)
         return critical
     # Special case: df=2
     # t = (1-alpha)*sqrt(max(2/(alpha*(2-alpha, 0.0))))
@@ -516,6 +539,7 @@ def _t_critical(
         critical = (1.0 - alpha_value) * math.sqrt(
             2.0 / (alpha_value * (2.0 - alpha_value))
         )
+        _t_critical_cache_store(cache_key, critical)
         return critical
 
     low = 0.0
@@ -523,6 +547,7 @@ def _t_critical(
     while True:
         p_high = _two_sided_t_p_value(high, df_value)
         if p_high is None:
+            _t_critical_cache_store(cache_key, None)
             return None
         if p_high <= alpha_value:
             break
@@ -534,18 +559,28 @@ def _t_critical(
         # 也会被误判为不可用。按 double 可表示范围设上限，
         # 下一轮先比较 p 值再决定是否继续。
         if not math.isfinite(high) or high > 1.0e300:
+            _t_critical_cache_store(cache_key, None)
             return None
 
     for _ in range(200):
         mid = (low + high) / 2.0
         p_mid = _two_sided_t_p_value(mid, df_value)
         if p_mid is None:
+            _t_critical_cache_store(cache_key, None)
             return None
         if p_mid > alpha_value:
             low = mid
         else:
             high = mid
-    return (low + high) / 2.0
+        # 二分到浮点分辨率即可提前退出：区间宽度已低于 mid 的
+        # 几个 ulp 时，继续迭代不会再改变可表示的结果，只重复
+        # 昂贵的 p 值计算。极端输入（临界值极大）在 200 步内
+        # 达不到该分辨率时仍按原上限跑满，行为与旧实现一致。
+        if high - low <= math.ulp(mid) * 4.0:
+            break
+    critical = (low + high) / 2.0
+    _t_critical_cache_store(cache_key, critical)
+    return critical
 
 
 
@@ -1285,6 +1320,10 @@ def _minimum_detectable_effect(
             low = mid
         else:
             high = mid
+        # 二分到 δ 的浮点分辨率即可提前退出；此后的迭代不会再
+        # 改变括号，只重复昂贵的功效积分。
+        if high - low <= math.ulp(mid) * 4.0:
+            break
     mde = ((low + high) / 2.0) * se_value
     return mde if math.isfinite(mde) else None
 
