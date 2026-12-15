@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-import os as _os
 import sys
 
 from . import _manifest as _manifest
@@ -43,9 +42,9 @@ del _part_name, _part_path, _part_handle, _part_source
 
 def main():
     """CLI 入口：按 MAIN_ENTRY 顺序组合执行拆分的 mainflow 部分（原 main 函数）。"""
-    _root = _os.path.dirname(_os.path.abspath(__file__))
+    _root = Path(__file__).resolve().parent
     _paths = [
-        _os.path.join(_root, 'exp', 'mainflow', _name)
+        _root / 'exp' / 'mainflow' / _name
         for _name in _manifest.MAIN_PARTS
     ]
     return _runner.run_isolated(_paths, globals(), _manifest.MAIN_OWNED, _manifest.MAIN_ENTRY, {})
