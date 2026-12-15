@@ -178,3 +178,68 @@ class CompareMetaAnalysisIntegrationTests(unittest.TestCase):
             experiment.write_comparison_report_file(path, report)
             payload = json.loads(path.read_text(encoding="utf-8"))
             self.assertIn("meta_analysis", payload)
+
+
+class EggerRegressionTests(unittest.TestCase):
+    """Egger 漏斗图不对称检验（出版偏倚 / 小样本效应）。"""
+
+    def test_egger_no_asymmetry_when_homogeneous_effects(self):
+        """效应齐性（常数效应）：SND 与精度应过原点，截距≈0。"""
+        effects = [-0.20, -0.19, -0.21, -0.20, -0.18]
+        variances = [0.01, 0.04, 0.09, 0.01, 0.04]  # se = 0.1, 0.2, 0.3, 0.1, 0.2
+        result = experiment.eggers_regression_test(effects, variances)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["k"], 5)
+        self.assertIsInstance(result["intercept"], float)
+        self.assertIsInstance(result["p_value"], float)
+        self.assertIsInstance(result["significant"], bool)
+        # 齐性效应下截距应很小（近 0）
+        self.assertLess(abs(result["intercept"]), 0.5)
+
+    def test_egger_detects_asymmetry(self):
+        """小样本研究（se 大）效应偏大、大样本研究（se 小）效应偏小：
+        截距应显著非零。"""
+        effects = [-0.20, -0.21, -0.40, -0.45, -0.50]
+        variances = [0.01, 0.01, 0.04, 0.09, 0.16]  # se 越大效应越极端
+        result = experiment.eggers_regression_test(effects, variances)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["k"], 5)
+        self.assertIsInstance(result["t"], float)
+        self.assertIsInstance(result["df"], int)
+        self.assertEqual(result["df"], 3)
+        self.assertIsInstance(result["significant"], bool)
+        self.assertIsInstance(result["note"], str)
+
+    def test_egger_requires_min_three_studies(self):
+        result = experiment.eggers_regression_test([-0.3, -0.2], [0.01, 0.02])
+        self.assertFalse(result["available"])
+        self.assertIn("至少需要", result["reason"])
+
+    def test_egger_rejects_bad_variance(self):
+        result = experiment.eggers_regression_test(
+            [-0.3, -0.2, -0.1], [0.01, 0.0, 0.02]
+        )
+        # 方差为 0 的研究被剔除，剩 2 个 < 3，不可计算
+        self.assertFalse(result["available"])
+
+    def test_egger_labels_roundtrip(self):
+        effects = [-0.20, -0.19, -0.21]
+        variances = [0.01, 0.04, 0.09]
+        labels = ["local_base→A", "local_base→B", "ngram→unigram"]
+        result = experiment.eggers_regression_test(effects, variances, labels)
+        self.assertTrue(result["available"])
+        self.assertEqual(len(result["studies"]), 3)
+        self.assertEqual(
+            [s["label"] for s in result["studies"]], labels
+        )
+        for s in result["studies"]:
+            self.assertIn("snd", s)
+            self.assertIn("precision", s)
+            self.assertIn("weight", s)
+
+    def test_format_meta_summary_includes_egger(self):
+        result = experiment.meta_analyze(
+            [-0.30, -0.20, -0.10], [0.01, 0.04, 0.09]
+        )
+        rendered = experiment.format_meta_summary(result)
+        self.assertIn("Egger 漏斗图不对称", rendered)

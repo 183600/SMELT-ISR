@@ -27,6 +27,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 _META_Z_975 = 1.959963984540054  # 标准正态 97.5% 分位数
 _META_MIN_STUDIES = 2
 
+# Egger 漏斗图不对称检验（出版偏倚 / 小样本效应）所需的最少研究数：
+# 加权回归截距的显著性检验需要 df = k−2 ≥ 1，即 k ≥ 3。
+_EGGER_MIN_STUDIES = 3
+_EGGER_ALPHA = 0.05
+
 
 def _meta_lgamma(value: float) -> float:
     if value <= 0.0:
@@ -337,6 +342,11 @@ def meta_analyze(
             "method": "theta_hat +/- t_{0.975,k-1} * sqrt(max(se^2 + tau^2, 0.0))",
             "t_critical": t_critical,
         },
+        # 漏斗图不对称 / 出版偏倚 / 小样本效应：只有 k≥3 时才可计算，
+        # k 小时结果仅作描述性证据，不应单独用来否定汇总结论。
+        "funnel_asymmetry": eggers_regression_test(
+            clean_effects, clean_variances, clean_labels
+        ),
         "note": (
             "元分析汇总的是效应量与标准误，不重新训练、也不修复"
             "系统性偏差：各套件共享同一混杂（同一数据泄露、同一"
@@ -410,6 +420,150 @@ def meta_analyze_contrasts(
     return result
 
 
+def _weighted_least_squares_intercept(
+    xs: Sequence[float],
+    ys: Sequence[float],
+    weights: Sequence[float],
+) -> Tuple[Optional[float], Optional[float]]:
+    """
+    加权最小二乘直线 y = a + b*x，返回截距 a 及其标准误。
+
+    权重 w_i = 1/se_i^2（等价于 precision_i^2）。截距 a 是 Egger 检验的
+    统计量：在无出版偏倚时，SND 与精度不相关，截距应接近 0。
+    """
+    sw = sum(weights)
+    if sw <= 0.0 or not math.isfinite(sw):
+        return None, None
+    xw = sum(w * x for w, x in zip(weights, xs)) / sw
+    yw = sum(w * y for w, y in zip(weights, ys)) / sw
+    sxx = sum(
+        w * (x - xw) ** 2 for w, x, y in zip(weights, xs, ys)
+    )
+    if sxx <= 0.0 or not math.isfinite(sxx):
+        return None, None
+    sxy = sum(
+        w * (x - xw) * (y - yw) for w, x, y in zip(weights, xs, ys)
+    )
+    slope = sxy / sxx
+    intercept = yw - slope * xw
+    residuals = [y - intercept - slope * x for x, y in zip(xs, ys)]
+    sigma2 = sum(
+        w * r * r for w, r in zip(weights, residuals)
+    ) / max(len(xs) - 2, 1)
+    se_a_sq = sigma2 * (1.0 / sw + xw * xw / sxx)
+    if not math.isfinite(se_a_sq) or se_a_sq < 0.0:
+        return intercept, None
+    return intercept, math.sqrt(se_a_sq)
+
+
+def eggers_regression_test(
+    effects: Sequence[float],
+    variances: Sequence[float],
+    labels: Optional[Sequence[str]] = None,
+) -> Dict[str, object]:
+    """
+    Egger 漏斗图不对称检验（出版偏倚 / 小样本效应）。
+
+    对每个研究计算标准正态偏差 SND = effect/se 与精度 precision = 1/se，
+    用权重 w = 1/se^2 做加权回归 SND ~ precision。截距 a 显著非零
+    提示小样本效应/出版偏倚：大样本研究的效应应接近汇总值，而小样本
+    研究若系统性地偏离，说明非显著或反向的小样本研究可能未被报告。
+
+    返回字段：
+    - ``available``：是否能计算（k≥3 且有足够有效研究）；
+    - ``intercept``：Egger 回归截距（统计量）；
+    - ``se``：截距标准误；
+    - ``t``、``df``、``p_value``：双侧 t 检验；
+    - ``significant``：p < 0.05，提示存在漏斗图不对称；
+    - ``k``：实际参与检验的研究数；
+    - ``label``/``studies``：各研究的 SND、精度、权重（供绘制漏斗图）。
+
+    k < 3 时不可计算（df<1，无法区分截距与抽样噪声）。该检验只能
+    提示偏倚可能，不能证明出版偏倚存在；k 小时 I²/τ² 同样不稳定，
+    结果只作描述性证据，不应单独用来否定汇总结论。
+    """
+    k = len(effects)
+    if k < _EGGER_MIN_STUDIES:
+        return {
+            "available": False,
+            "reason": (
+                f"Egger 检验至少需要 {_EGGER_MIN_STUDIES} 个研究（收到 {k}）"
+            ),
+            "k": k,
+        }
+    clean: List[Tuple[float, float, float, str]] = []
+    for i in range(k):
+        effect = effects[i]
+        variance = variances[i]
+        if (
+            not math.isfinite(effect)
+            or not math.isfinite(variance)
+            or variance <= 0.0
+        ):
+            continue
+        se = math.sqrt(variance)
+        snd = effect / se
+        precision = 1.0 / se
+        weight = 1.0 / variance
+        label = (
+            str(labels[i])
+            if labels is not None and i < len(labels)
+            else f"study_{i}"
+        )
+        clean.append((snd, precision, weight, label))
+    if len(clean) < _EGGER_MIN_STUDIES:
+        return {
+            "available": False,
+            "reason": (
+                f"可用于 Egger 检验的有效研究不足（{len(clean)} < {_EGGER_MIN_STUDIES}）"
+            ),
+            "k": len(clean),
+        }
+    xs = [c[1] for c in clean]
+    ys = [c[0] for c in clean]
+    ws = [c[2] for c in clean]
+    study_labels = [c[3] for c in clean]
+    intercept, se_intercept = _weighted_least_squares_intercept(xs, ys, ws)
+    if intercept is None or se_intercept is None or se_intercept <= 0.0:
+        return {
+            "available": False,
+            "reason": "Egger 回归无法估计截距标准误（精度无方差或标准误为零）",
+            "k": len(clean),
+        }
+    t_stat = intercept / se_intercept
+    df = len(clean) - 2
+    p_two_sided = 2.0 * _meta_student_t_sf(abs(t_stat), df)
+    significant = bool(p_two_sided < _EGGER_ALPHA)
+    return {
+        "available": True,
+        "schema": "smelt-isr/eggers-test/v1",
+        "method": "egger regression (weighted least squares, w=1/se^2)",
+        "k": len(clean),
+        "intercept": intercept,
+        "se": se_intercept,
+        "t": t_stat,
+        "df": df,
+        "p_value": p_two_sided,
+        "significant": significant,
+        "alpha": _EGGER_ALPHA,
+        "studies": [
+            {
+                "label": label,
+                "snd": snd,
+                "precision": precision,
+                "weight": weight,
+            }
+            for snd, precision, weight, label in clean
+        ],
+        "note": (
+            "截距显著非零（p<0.05）提示漏斗图不对称：小样本研究的效应"
+            "系统性偏离大样本研究，可能存在出版偏倚/选择性报告。"
+            "该检验只能提示偏倚可能，不能证明存在，且 k 小时统计功效"
+            "低、结果不稳定，只作描述性证据。"
+        ),
+    }
+
+
 def format_meta_summary(result: Dict[str, object]) -> str:
     """把元分析结果渲染成可打印的简短文本。"""
     random_effects = result.get("random_dl") or {}
@@ -432,6 +586,27 @@ def format_meta_summary(result: Dict[str, object]) -> str:
         f"  预测区间: [{_format_finite(prediction.get('low'))}, "
         f"{_format_finite(prediction.get('high'))}]",
     ]
+    funnel = result.get("funnel_asymmetry") or {}
+    if funnel.get("available"):
+        lines.append(
+            "  Egger 漏斗图不对称: 截距="
+            f"{_format_finite(funnel.get('intercept'))} "
+            f"(SE={_format_finite(funnel.get('se'))}, "
+            f"t={_format_finite(funnel.get('t'))}, "
+            f"df={funnel.get('df')}, "
+            f"p={_format_finite(funnel.get('p_value'), '.4f')}) "
+            + (
+                "显著非零（p<0.05）：提示小样本效应/出版偏倚，"
+                "汇总结论应谨慎解读"
+                if funnel.get("significant")
+                else "未显著：未检测到漏斗图不对称（k 小时功效低，"
+                "仅作描述性证据）"
+            )
+        )
+    elif funnel.get("reason"):
+        lines.append(
+            f"  Egger 漏斗图不对称: 不可计算（{funnel.get('reason')}）"
+        )
     excluded = result.get("excluded") or []
     if excluded:
         lines.append(
