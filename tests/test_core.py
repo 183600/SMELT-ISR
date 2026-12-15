@@ -36,6 +36,7 @@ from _core_PreregistrationTests import PreregistrationCoverageTests, Preregistra
 from _core_AnalysisImprovementTests import (
     MetaAnalysisTests,
     CompareMetaAnalysisIntegrationTests,
+    EggerRegressionTests,
 )
 from _core_AnalysisPlanCoverageTests import (
     AnalysisPlanCoverageTests,
@@ -223,6 +224,7 @@ __all__ = [
     "DocWeightingTests",
     "EdgeCaseRegressionTests",
     "EdgeCaseRegressionTestsPart2",
+    "EggerRegressionTests",
     "EnvironmentSnapshotTests",
     "ExampleConsistencyTests",
     "ExtrapolationRiskTests",
