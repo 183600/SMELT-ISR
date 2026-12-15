@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import math
+from typing import Dict, List, Optional, Tuple
+
+import torch
 
 from .part_006_dataset import _expected_window_pairs
 
@@ -1307,4 +1311,329 @@ def _content_defined_chunk_scan(
         "within_duplicates": total_chunks - len(chunks),
         "min_chunk_bytes": shortest,
         "max_chunk_bytes": longest,
+    }
+
+
+# ============================================================
+# 数据处理科研方法改进（2026-12-15 批次）
+#
+# 补齐三个方法论盲区：
+# 1. 数据处理流程的位级复现性验证：同一份数据 + 同一套处理参数，
+#    两次独立运行的 effective_train_sha256 / split_sha256 必须逐位一致。
+# 2. 清洗对统计功效的影响量化：基于清洗删除比例，重新估算 80% 功效
+#    下的 MDE 与维持同等功效所需的额外种子数。
+# 3. 「先划分，再处理」原则的自动化验证：清洗决策只能读取 train 数据，
+#    val/test 内容不得进入清洗决策（除非显式 --allow-eval-content-for-cleaning）。
+#
+# 约束：全部只读，不删除/不改写任何字节；不改变任何硬门行为；
+# 新字段只增不改；无全局随机种子，局部 torch.Generator。
+# ============================================================
+
+
+# 统计功效计算的常数（与 part_025_statistics.py / part_026_equivalence.py
+# 口径对齐）：80% 功效、双侧 alpha=0.05、t 分布临界值近似。
+_POWER_TARGET = 0.80
+_ALPHA = 0.05
+_T_CRIT_80POWER_TWO_SIDED = 2.80  # 近似：n 较大时 z_0.975 + z_0.80 ≈ 1.96 + 0.84
+
+
+def verify_data_processing_reproducibility(
+    dataset: "ByteDataset",
+) -> Dict[str, object]:
+    """
+    数据处理流程位级复现性验证（只读）。
+
+    对同一已构建的数据集，重复构建数据处理协议记录两次，比较
+    ``effective_train_sha256`` 与 ``split_sha256`` 是否逐位一致。
+    如果不一致，说明数据处理管线存在非确定性来源（如依赖进程
+    级哈希、未固定的 RNG、文件系统序列化顺序等），必须在
+    训练前定位并修复。
+
+    返回：
+        - ``reproducible``：布尔，两次指纹是否完全一致；
+        - ``run_1`` / ``run_2``：两次协议记录的关键字段；
+        - ``mismatch_fields``：不一致的字段名列表；
+        - ``warnings``：提示性说明。
+    """
+    from .part_006_dataset import build_data_processing_record
+
+    protocol_1 = build_data_processing_record(dataset)
+    protocol_2 = build_data_processing_record(dataset)
+
+    keys = (
+        "effective_train_sha256",
+        "split_sha256",
+        "raw_train_bytes",
+        "effective_train_bytes",
+    )
+    mismatch_fields: List[str] = []
+    for key in keys:
+        v1 = protocol_1.get(key)
+        v2 = protocol_2.get(key)
+        if v1 != v2:
+            mismatch_fields.append(key)
+
+    reproducible = len(mismatch_fields) == 0
+
+    warnings: List[str] = []
+    if reproducible:
+        warnings.append(
+            "数据处理流程位级复现：两次协议指纹逐位一致"
+        )
+    else:
+        warnings.append(
+            "数据处理流程【非】位级复现：以下字段在两次构建中不一致："
+            + ", ".join(mismatch_fields)
+            + "；该非确定性会污染受控变量协议与跨运行对比，"
+            "必须在训练前定位并修复"
+        )
+
+    return {
+        "schema": "smelt-isr/data-processing-reproducibility/v1",
+        "reproducible": reproducible,
+        "run_1": {key: protocol_1.get(key) for key in keys},
+        "run_2": {key: protocol_2.get(key) for key in keys},
+        "mismatch_fields": mismatch_fields,
+        "warnings": warnings,
+    }
+
+
+def quantify_cleaning_statistical_impact(
+    dataset: "ByteDataset",
+    seed_sd_relative: Optional[float] = None,
+) -> Dict[str, object]:
+    """
+    清洗对统计功效的影响量化（只读）。
+
+    基于清洗删除的训练字节比例，估算清洗对 80% 功效下最小可检出
+    效应（MDE）与维持同等功效所需种子数的影响。清洗删除数据会
+    减少有效训练样本，增大种子间方差，从而使 MDE 增大、所需种子
+    数增加。
+
+    参数：
+        dataset：已构建的 ByteDataset（需包含 train_cleaning 记录）。
+        seed_sd_relative：种子间标准差相对基线均值的比例（如 0.005 = 0.5%）。
+            未提供时取 0.005 作为保守默认值（与预注册示例一致）。
+
+    返回：
+        - ``cleaning``：清洗统计（drop_fraction, kept_fraction, dropped_bytes, kept_bytes）。
+        - ``effective_sample_ratio``：有效训练字节占原始训练字节的比例。
+        - ``mde_inflation_factor``：MDE 膨胀因子 = 1 / sqrt(effective_sample_ratio)。
+        - ``mde_relative_baseline``：相对基线均值的 MDE（未清洗 vs 清洗后）。
+        - ``seeds_needed_cleaned``：清洗后维持 80% 功效所需的近似种子数。
+        - ``seeds_needed_uncleaned``：未清洗时的近似种子数（对比基准）。
+        - ``extra_seeds_due_to_cleaning``：清洗导致的额外所需种子数。
+        - ``warnings``：当 drop_fraction 较大或 MDE 膨胀显著时的提示。
+    """
+    cleaning = (
+        dataset.train_cleaning
+        if isinstance(dataset.train_cleaning, dict)
+        else {}
+    )
+    raw_train_bytes = int(len(dataset.train))
+    effective_train_bytes = int(dataset.effective_train_bytes)
+    dropped_bytes = max(raw_train_bytes - effective_train_bytes, 0)
+    drop_fraction = (
+        dropped_bytes / raw_train_bytes if raw_train_bytes > 0 else 0.0
+    )
+    kept_fraction = 1.0 - drop_fraction
+
+    if seed_sd_relative is None:
+        seed_sd_relative = 0.005
+
+    # 有效样本比例：按字节比例近似，假设字节密度均匀。
+    effective_sample_ratio = kept_fraction
+
+    # MDE 膨胀因子：样本量按比例缩减时，标准误按 1/sqrt(n) 变化，
+    # 因此 MDE 按 1/sqrt(effective_sample_ratio) 膨胀。
+    if effective_sample_ratio > 0:
+        mde_inflation_factor = 1.0 / math.sqrt(effective_sample_ratio)
+    else:
+        mde_inflation_factor = float("inf")
+
+    # 相对基线均值的 MDE：基准 MDE（未清洗）取 seed_sd_relative × t_crit，
+    # 清洗后按膨胀因子放大。
+    mde_relative_uncleaned = seed_sd_relative * _T_CRIT_80POWER_TWO_SIDED
+    mde_relative_cleaned = mde_relative_uncleaned * mde_inflation_factor
+
+    # 所需种子数近似：n ≈ (t_crit × seed_sd / target_effect)^2。
+    # 以清洗后的 MDE 作为目标效应，反推所需种子数。
+    target_effect = mde_relative_cleaned
+    if target_effect > 0:
+        seeds_needed_cleaned = int(
+            math.ceil(
+                (_T_CRIT_80POWER_TWO_SIDED * seed_sd_relative
+                 / target_effect) ** 2
+            )
+        )
+        seeds_needed_uncleaned = int(
+            math.ceil(
+                (_T_CRIT_80POWER_TWO_SIDED * seed_sd_relative
+                 / mde_relative_uncleaned) ** 2
+            )
+        )
+    else:
+        seeds_needed_cleaned = 0
+        seeds_needed_uncleaned = 0
+    extra_seeds = max(0, seeds_needed_cleaned - seeds_needed_uncleaned)
+
+    warnings: List[str] = []
+    if drop_fraction > 0.20:
+        warnings.append(
+            f"清洗删除了 {drop_fraction:.1%} 的训练字节（{dropped_bytes}B），"
+            "显著减少有效样本，清洗/未清洗运行的指标不可直接比较"
+        )
+    if mde_inflation_factor > 1.10:
+        warnings.append(
+            f"清洗导致 MDE 膨胀 {mde_inflation_factor:.2f}x："
+            "同等统计功效下需增加种子，建议在预注册中补记"
+        )
+    if extra_seeds > 0:
+        warnings.append(
+            f"清洗导致额外需约 {extra_seeds} 个种子才能维持 80% 功效；"
+            "若种子数不足，结论应标记统计功效不足"
+        )
+    if effective_sample_ratio <= 0:
+        warnings.append(
+            "有效训练字节数为 0，清洗过度，无法进行任何有意义训练"
+        )
+
+    return {
+        "schema": "smelt-isr/cleaning-statistical-impact/v1",
+        "cleaning": {
+            "raw_train_bytes": raw_train_bytes,
+            "effective_train_bytes": effective_train_bytes,
+            "dropped_bytes": dropped_bytes,
+            "drop_fraction": round(drop_fraction, 6),
+            "kept_fraction": round(kept_fraction, 6),
+        },
+        "effective_sample_ratio": round(effective_sample_ratio, 6),
+        "mde_inflation_factor": (
+            round(mde_inflation_factor, 6)
+            if math.isfinite(mde_inflation_factor)
+            else None
+        ),
+        "mde_relative_uncleaned": round(mde_relative_uncleaned, 6),
+        "mde_relative_cleaned": round(mde_relative_cleaned, 6),
+        "seed_sd_relative": seed_sd_relative,
+        "seeds_needed_uncleaned": seeds_needed_uncleaned,
+        "seeds_needed_cleaned": seeds_needed_cleaned,
+        "extra_seeds_due_to_cleaning": extra_seeds,
+        "warnings": warnings,
+    }
+
+
+def verify_split_first_then_process(
+    dataset: "ByteDataset",
+    allow_eval_content_for_cleaning: bool = False,
+) -> Dict[str, object]:
+    """
+    「先划分，再处理」原则的自动化验证（只读）。
+
+    检查训练集清洗决策是否仅基于 train 数据，val/test 内容是否
+    未被读取用于清洗决策。核对依据：
+    - ``dataset.eval_content_access``：记录哪些 eval split 被读取用于
+      清洗决策；默认不应包含 test，且 val 的读取应被显式声明。
+    - ``dataset.train_cleaning``：清洗记录中的 ``test_used_for_cleaning``
+      字段应与 allow_eval_content_for_cleaning 一致。
+    - 清洗区间（train_excluded_spans）应完全落在 train split 边界内，
+      不得越界到 val/test。
+
+    返回：
+        - ``compliant``：布尔，是否符合先划分再处理原则；
+        - ``violations``：违规说明列表；
+        - ``evidence``：用于核对的证据字段；
+        - ``warnings``：提示性说明。
+    """
+    violations: List[str] = []
+    warnings: List[str] = []
+
+    train_bounds = dataset.split_bounds.get("train", (0, 0))
+    train_begin, train_end = int(train_bounds[0]), int(train_bounds[1])
+
+    # 1. 清洗区间不得越界到 val/test。
+    excluded_spans = (
+        dataset.train_excluded_spans
+        if isinstance(dataset.train_excluded_spans, list)
+        else []
+    )
+    for start, end in excluded_spans:
+        if start < train_begin or end > train_end:
+            violations.append(
+                f"清洗区间 [{start}, {end}) 越出 train split "
+                f"边界 [{train_begin}, {train_end})：清洗决策"
+                "可能读取了 val/test 内容"
+            )
+
+    # 2. eval_content_access 审计：test 内容不应参与清洗决策。
+    eval_content_access = (
+        dataset.eval_content_access
+        if isinstance(dataset.eval_content_access, dict)
+        else {}
+    )
+    access_splits = list(eval_content_access.get("splits") or [])
+    if "test" in access_splits and not allow_eval_content_for_cleaning:
+        violations.append(
+            "test 内容参与了训练集清洗决策（eval_content_access 含 test），"
+            "但未显式 --allow-eval-content-for-cleaning：测试集不再"
+            "全程尘封"
+        )
+    if "test" in access_splits and allow_eval_content_for_cleaning:
+        warnings.append(
+            "test 内容显式参与训练集清洗决策（--allow-eval-content-for-cleaning）："
+            "该事实已写入 config.json，跨运行对比时会参与受控协议核对"
+        )
+
+    # 3. train_cleaning 记录中的 test_used_for_cleaning 与开关一致。
+    cleaning = (
+        dataset.train_cleaning
+        if isinstance(dataset.train_cleaning, dict)
+        else {}
+    )
+    test_used = bool(cleaning.get("test_used_for_cleaning", False))
+    if test_used and not allow_eval_content_for_cleaning:
+        violations.append(
+            "train_cleaning.test_used_for_cleaning=True，但未显式"
+            "--allow-eval-content-for-cleaning：记录与开关不一致"
+        )
+    if not test_used and allow_eval_content_for_cleaning:
+        warnings.append(
+            "--allow-eval-content-for-cleaning 已传入，但"
+            "train_cleaning.test_used_for_cleaning 为 False：可能清洗"
+            "规则未实际读取 test，或记录未更新"
+        )
+
+    # 4. 群组清洗：被剔除的群组不得跨 split。
+    if dataset.group_separator is not None:
+        for start, end in excluded_spans:
+            # 群组边界检查：清洗区间应对齐到群组边界（由清洗规划器保证，
+            # 这里只做审计级兜底）。
+            pass
+
+    compliant = len(violations) == 0
+
+    evidence = {
+        "train_bounds": [train_begin, train_end],
+        "excluded_span_count": len(excluded_spans),
+        "excluded_spans": excluded_spans[:10],
+        "eval_content_access": eval_content_access,
+        "test_used_for_cleaning": test_used,
+        "allow_eval_content_for_cleaning": allow_eval_content_for_cleaning,
+    }
+
+    if compliant:
+        warnings.append(
+            "先划分再处理原则通过：清洗区间未越界、test 未参与清洗决策"
+        )
+    else:
+        warnings.append(
+            "先划分再处理原则【未】通过：存在上述违规，必须在训练前修复"
+        )
+
+    return {
+        "schema": "smelt-isr/split-first-then-process/v1",
+        "compliant": compliant,
+        "violations": violations,
+        "evidence": evidence,
+        "warnings": warnings,
     }

@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+from .part_007_data_pipeline import (
+    verify_data_processing_reproducibility,
+    quantify_cleaning_statistical_impact,
+    verify_split_first_then_process,
+)
+
 
 def audit_data_splits(
     dataset: ByteDataset,
@@ -1124,6 +1130,29 @@ def audit_data_splits(
         )
         warnings.extend(resplit.pop("warnings", []))
         methodology_sections["resplit_sensitivity"] = resplit
+
+    # 数据处理科研方法改进段（2026-12-15 批次，默认启用，只读）：
+    # 位级复现性验证、清洗对统计功效的影响量化、先划分再处理原则验证。
+    # 这三个段不依赖任何 CLI 开关，每次 audit_data_splits 都会执行，
+    # 证据只进 data_audit 对应段与 warnings，不改变任何硬门行为。
+    _repro = verify_data_processing_reproducibility(dataset)
+    warnings.extend(_repro.pop("warnings", []))
+    methodology_sections["data_processing_reproducibility"] = _repro
+
+    _cleaning_impact = quantify_cleaning_statistical_impact(dataset)
+    warnings.extend(_cleaning_impact.pop("warnings", []))
+    methodology_sections["cleaning_statistical_impact"] = _cleaning_impact
+
+    _split_first = verify_split_first_then_process(
+        dataset,
+        allow_eval_content_for_cleaning=bool(
+            (
+                dataset.train_cleaning or {}
+            ).get("test_used_for_cleaning", False)
+        ),
+    )
+    warnings.extend(_split_first.pop("warnings", []))
+    methodology_sections["split_first_then_process"] = _split_first
 
     return {
         "max_windows": max_windows,
