@@ -1,4 +1,5 @@
 from __future__ import annotations
+import sys
 
 _CLEANING_ABLATION_SCHEMA = "smelt-isr/cleaning-ablation/v1"
 
