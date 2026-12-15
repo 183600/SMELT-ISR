@@ -3,6 +3,10 @@
 # 用法（需先 `pip install -e ".[dev]"` 安装开发依赖）：
 #   make check         全部质量门（lint + typecheck + test + coverage + self-test +
 #                      security + preregistration-validate + readme-consistency）
+#   make check-schemas 验证 schemas/ 下全部 JSON Schema 文件自身的有效性
+#   make license-check 依赖许可证扫描（兼容科研开源发布）
+#   make sbom-export   导出软件物料清单（SBOM，用于可复现环境审计）
+#   make reproducibility-audit-all  对全部 runs/ 目录执行只读归档前核对
 #   make lint          ruff 静态检查
 #   make format        ruff 格式化（只影响手写文件，机械拆分文件由
 #                      pyproject 的 per-file-ignores 范围约束）
@@ -30,7 +34,7 @@
 PYTHON ?= python3
 DOCKER_IMAGE ?= smelt-isr:latest
 
-.PHONY: help check lint format typecheck test test-cov self-test repro-check security preregistration-validate readme-consistency audit-run freeze docker-build docker-run docker-run-gpu
+.PHONY: help check lint format typecheck test test-cov self-test repro-check security preregistration-validate readme-consistency audit-run freeze docker-build docker-run docker-run-gpu check-schemas license-check sbom-export reproducibility-audit-all
 
 help:
 	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / security / preregistration-validate / readme-consistency / audit-run / freeze / docker-build / docker-run / docker-run-gpu"
@@ -82,6 +86,33 @@ audit-run:
 	@test -n "$(RUN)" || { echo "用法: make audit-run RUN=runs/<运行目录>"; exit 2; }
 	$(PYTHON) experiment.py --verify-manifest $(RUN)
 	$(PYTHON) experiment.py --audit-run $(RUN)
+
+# 验证 schemas/ 下全部 JSON Schema 文件自身的有效性（Draft-07 语法、
+# $id 唯一、必需字段存在）。不依赖网络，仅本地校验。
+check-schemas:
+	$(PYTHON) scripts/check_schemas.py
+
+# 依赖许可证扫描（pip-licenses 不在锁文件中时退回提示；科研开源
+# 发布需确认无限制性许可证意外混入）。
+license-check:
+	@$(PYTHON) -m pip show pip-licenses >/dev/null 2>&1 && $(PYTHON) -m pip_licenses --from=requirements-lock.txt --format=json --output-file=/tmp/sbom_licenses.json && echo "许可证清单已写入 /tmp/sbom_licenses.json" || { echo "[warn] pip-licenses 未安装，跳过详细许可证扫描；可 \`pip install pip-licenses\` 后重新运行"; exit 0; }
+
+# 导出软件物料清单（SBOM）：已安装发行包的规范名与精确版本，
+# 用于可复现环境审计与归档随运行目录一并保存。
+sbom-export:
+	@$(PYTHON) -m pip freeze --all > /tmp/sbom_packages.txt 2>/dev/null && cp /tmp/sbom_packages.txt sbom.txt && echo "SBOM 已写入 sbom.txt" || { echo "[warn] 导出 SBOM 失败"; exit 1; }
+
+# 对全部 runs/ 目录执行只读归档前核对（--verify-manifest + --audit-run）。
+# 任一运行不通过即非零退出，不可作为最终可复现证据归档。
+reproducibility-audit-all:
+	@set -e; \
+	for d in runs/*/; do \
+	  d="$${d%/}"; \
+	  echo "[audit] $$d"; \
+	  $(PYTHON) experiment.py --verify-manifest "$$d" --verify-manifest-strict || exit 1; \
+	  $(PYTHON) experiment.py --audit-run "$$d" --audit-strict || exit 1; \
+	done; \
+	echo "[audit] 全部运行目录归档核对通过"
 
 # 从当前环境生成完整依赖锁（运行依赖 + 开发工具链 + 传递依赖）。头注释由
 # 生成命令自带，保证重复执行结果稳定；pip/setuptools 属引导工具，不锁。
