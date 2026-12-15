@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os as _os
 import sys
 
 from . import _manifest as _manifest
+from . import _runner as _runner
 
 # NOTE: Module-level seed setting removed to prevent silent RNG state
 # reset on import. The centralized seed is set once by the experiment
@@ -37,6 +39,17 @@ for _part_name in _manifest.CORE_PARTS:
     exec(compile(_part_source, str(_part_path), "exec"), globals())  # nosec B102
 
 del _part_name, _part_path, _part_handle, _part_source
+
+
+def main():
+    """CLI 入口：按 MAIN_ENTRY 顺序组合执行拆分的 mainflow 部分（原 main 函数）。"""
+    _root = _os.path.dirname(_os.path.abspath(__file__))
+    _paths = [
+        _os.path.join(_root, 'exp', 'mainflow', _name)
+        for _name in _manifest.MAIN_PARTS
+    ]
+    return _runner.run_isolated(_paths, globals(), _manifest.MAIN_OWNED, _manifest.MAIN_ENTRY, {})
+
 
 from .analysis.extensions import compute_sequential_boundaries as compute_sequential_boundaries  # noqa: E402
 
