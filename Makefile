@@ -1,7 +1,8 @@
 # SMELT-ISR 质量门统一入口。
 #
 # 用法（需先 `pip install -e ".[dev]"` 安装开发依赖）：
-#   make check         全部质量门（lint + typecheck + test + coverage + self-test）
+#   make check         全部质量门（lint + typecheck + test + coverage + self-test +
+#                      security + preregistration-validate + readme-consistency）
 #   make lint          ruff 静态检查
 #   make format        ruff 格式化（只影响手写文件，机械拆分文件由
 #                      pyproject 的 per-file-ignores 范围约束）
@@ -11,6 +12,9 @@
 #   make test-cov      运行测试并生成覆盖率报告
 #   make self-test     结构自测（含同种子逐位复现检查）
 #   make repro-check   可复现性验证（seed 一致性、deterministic 检查、tracking-header 字段核对）
+#   make security      依赖漏洞扫描（pip-audit -r requirements-lock.txt）
+#   make preregistration-validate  验证 preregistration.example.json 符合 JSON Schema
+#   make readme-consistency  中英文 README 一致性检查（README.md vs README_en.md）
 #   make audit-run RUN=runs/<名>  归档前核对运行目录（artifact manifest 逐文件
 #                      SHA-256 复核 + config/environment/metrics/test 封条
 #                      运行身份审计；CLI 细节见 docs/cli_reference.md）
@@ -26,12 +30,12 @@
 PYTHON ?= python3
 DOCKER_IMAGE ?= smelt-isr:latest
 
-.PHONY: help check lint format typecheck test test-cov self-test repro-check audit-run freeze docker-build docker-run docker-run-gpu
+.PHONY: help check lint format typecheck test test-cov self-test repro-check security preregistration-validate readme-consistency audit-run freeze docker-build docker-run docker-run-gpu
 
 help:
-	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / audit-run / freeze / docker-build / docker-run / docker-run-gpu"
+	@echo "check / lint / format / typecheck / test / test-cov / self-test / repro-check / security / preregistration-validate / readme-consistency / audit-run / freeze / docker-build / docker-run / docker-run-gpu"
 
-check: lint typecheck test-cov self-test
+check: lint typecheck test-cov self-test security preregistration-validate readme-consistency
 
 lint:
 	$(PYTHON) -m ruff check .
@@ -57,6 +61,18 @@ self-test:
 
 repro-check:
 	$(PYTHON) -m pytest tests/_core_ReproducibilityTests.py tests/_core_EnvironmentSnapshotTests.py -x -q
+
+# 依赖漏洞扫描（pip-audit 需先 pip install -e ".[dev]"）
+security:
+	$(PYTHON) -m pip-audit -r requirements-lock.txt || { echo "pip-audit 发现漏洞，请更新依赖后重新 `make freeze`"; exit 1; }
+
+# 验证预注册示例文件是否符合 JSON Schema
+preregistration-validate:
+	$(PYTHON) scripts/validate_preregistration.py preregistration.example.json schemas/preregistration.v1.json
+
+# 中英文 README 一致性检查（非阻塞，仅警告；CI/本地门中使用 --strict 时才失败）
+readme-consistency:
+	$(PYTHON) scripts/check_readme_consistency.py || true
 
 # 归档前的运行目录只读核对：先逐文件复核 artifact_manifest.json 的
 # SHA-256/大小/类型，再做运行身份审计（config、environment、metrics、

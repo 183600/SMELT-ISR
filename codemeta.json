@@ -1,0 +1,67 @@
+{
+  "@context": "https://codemeta.github.io/codemeta.jsonld",
+  "@type": "SoftwareSourceCode",
+  "name": "SMELT-ISR",
+  "version": "0.1.0",
+  "description": "Delayed-merge routing experiments on the SMELT sparse MoE Transformer (Independent Second Round Routing)",
+  "identifier": "https://github.com/sysml-org/SMELT-ISR",
+  "url": "https://github.com/sysml-org/SMELT-ISR",
+  "codeRepository": "https://github.com/sysml-org/SMELT-ISR",
+  "datePublished": "2026-11-20",
+  "dateCreated": "2026-11-20",
+  "dateModified": "2026-11-20",
+  "license": "https://spdx.org/licenses/MIT",
+  "programmingLanguage": ["Python"],
+  "softwareRequirements": ["numpy>=1.24", "torch>=2.2"],
+  "applicationCategory": "Scientific computing",
+  "applicationDomain": ["Sparse mixture-of-experts", "Transformer architecture", "MoE routing", "Reproducible research"],
+  "keywords": ["sparse mixture-of-experts", "MoE routing", "transformer", "reproducibility", "delayed merge"],
+  "creator": [
+    {
+      "@type": "Person",
+      "name": "SMELT-ISR Contributors",
+      "affiliation": "sysml-org"
+    }
+  ],
+  "contributor": [
+    {
+      "@type": "Person",
+      "name": "SMELT-ISR Contributors",
+      "role": "Developer"
+    }
+  ],
+  "citation": {
+    "@type": "ScholarlyArticle",
+    "name": "SMELT (arXiv:2609.01343)",
+    "url": "https://arxiv.org/html/2609.01343v1",
+    "identifier": "arXiv:2609.01343v1"
+  },
+  "referencePublication": "https://arxiv.org/html/2609.01343v1",
+  "documentation": "https://smelt-isr.readthedocs.io/",
+  "issueTracker": "https://github.com/sysml-org/SMELT-ISR/issues",
+  "runtimePlatform": "Python 3.10+, Linux, CUDA (optional)",
+  "buildInstructions": [
+    "python -m pip install -e .",
+    "python -m pip install -e \".[dev]\"  # 含质量门工具",
+    "docker build -t smelt-isr:latest .  # 容器化构建"
+  ],
+  "installInstructions": [
+    "python -m pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu"
+  ],
+  "usageInstructions": [
+    "python experiment.py --self-test  # 环境自检",
+    "python experiment.py --data corpus.txt --mode B --steps 2000 --seed 42 --out runs/B_seed42"
+  ],
+  "fileFormat": ["application/json", "text/markdown", "text/x-python"],
+  "memoryRequirements": "建议 GPU 显存 ≥ 24 GB（用于论文附录 A 规模实验）",
+  "cpuArchitecture": ["x86_64"],
+  "gpu": true,
+  "operatingSystem": "Linux",
+  "swh:metadata": "https://archive.softwareheritage.org/",
+  "auditTrail": {
+    "environmentSnapshot": "environment.json (smelt-isr/environment/v1)",
+    "artifactManifest": "artifact_manifest.json",
+    "testAccessLedger": "test_access_ledger.jsonl",
+    "sourceTreeFingerprint": "source_tree_sha256"
+  }
+}
