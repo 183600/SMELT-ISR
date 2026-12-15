@@ -26,22 +26,22 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # 安装系统依赖
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3.12 \
-    python3.12-venv \
-    python3.12-dev \
+    python3 \
+    python3-venv \
     git \
     curl \
     ca-certificates \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# 设置 python3.12 为默认 python3
-RUN update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1 \
-    && update-alternatives --install /usr/bin/python python /usr/bin/python3.12 1
+# 创建 Python 3.12 虚拟环境
+ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python
+RUN python3 -m venv /opt/uv-bootstrap && \
+    /opt/uv-bootstrap/bin/pip install --no-cache-dir uv && \
+    /opt/uv-bootstrap/bin/uv venv --python 3.12 /opt/venv
 
-# 升级 pip 并安装 uv（更快的包管理器）
-RUN python3 -m pip install --upgrade pip && \
-    python3 -m pip install uv
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
 
 # 设置工作目录
 WORKDIR /workspace
@@ -50,14 +50,14 @@ WORKDIR /workspace
 COPY requirements-ci.txt pyproject.toml ./
 
 # 安装运行时依赖（CPU wheel）
-RUN uv pip install --system -r requirements-ci.txt \
+RUN /opt/uv-bootstrap/bin/uv pip install --python /opt/venv/bin/python -r requirements-ci.txt \
     --extra-index-url https://download.pytorch.org/whl/cpu
-
-# 安装开发依赖
-RUN uv pip install --system -e ".[dev]"
 
 # 复制源码
 COPY . .
+
+# 安装开发依赖
+RUN /opt/uv-bootstrap/bin/uv pip install --python /opt/venv/bin/python -e ".[dev]"
 
 # 设置环境变量（可被运行时覆盖）
 ENV TORCH_CUDA_ALLOC_CONF="expandable_segments:True" \
