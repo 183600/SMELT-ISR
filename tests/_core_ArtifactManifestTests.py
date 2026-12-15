@@ -488,21 +488,74 @@ class ArtifactManifestTests(unittest.TestCase):
                 ]
                 with contextlib.redirect_stdout(io.StringIO()):
                     experiment.main()
-                self.assertTrue((root / "artifact_manifest.json").is_file())
+                manifest_path = root / "artifact_manifest.json"
+                self.assertTrue(manifest_path.is_file())
+
+                payload = json.loads(manifest_path.read_text())
+                self.assertEqual(
+                    payload["schema"],
+                    "smelt-isr/artifact-manifest/v1",
+                )
+                entries = {
+                    entry["path"]: entry for entry in payload["files"]
+                }
+                self.assertEqual(
+                    set(entries),
+                    {"config.json", "metrics.jsonl", "logs/train.log"},
+                )
+                self.assertEqual(
+                    entries["metrics.jsonl"]["sha256"],
+                    experiment._sha256_file(root / "metrics.jsonl"),
+                )
+                self.assertEqual(
+                    entries["metrics.jsonl"]["bytes"],
+                    (root / "metrics.jsonl").stat().st_size,
+                )
 
                 sys.argv = [
                     "experiment.py",
                     "--verify-manifest",
                     str(root),
                 ]
-                with contextlib.redirect_stdout(io.StringIO()):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
                     experiment.main()
+                report = json.loads(out.getvalue())
+                self.assertTrue(report["ok"], report)
+                self.assertEqual(report["checked"], 3)
 
-                (root / "metrics.jsonl").write_text("broken")
+                metrics_path = root / "metrics.jsonl"
+                original = metrics_path.read_text()
+                metrics_path.write_text(original.replace("3.0", "3.5"))
                 sys.argv = [
                     "experiment.py",
                     "--verify-manifest",
                     str(root),
+                ]
+                with (
+                    contextlib.redirect_stdout(io.StringIO()),
+                    self.assertRaises(SystemExit) as raised,
+                ):
+                    experiment.main()
+                self.assertEqual(raised.exception.code, 1)
+
+                metrics_path.write_text(original)
+                (root / "extra.txt").write_text("late output")
+                sys.argv = [
+                    "experiment.py",
+                    "--verify-manifest",
+                    str(root),
+                ]
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    experiment.main()
+                report = json.loads(out.getvalue())
+                self.assertTrue(report["ok"], report)
+                self.assertEqual(report["untracked"], ["extra.txt"])
+
+                sys.argv = [
+                    "experiment.py",
+                    "--verify-manifest",
+                    str(root),
+                    "--verify-manifest-strict",
                 ]
                 with (
                     contextlib.redirect_stdout(io.StringIO()),

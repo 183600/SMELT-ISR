@@ -246,7 +246,7 @@ class EnvironmentSnapshotTests(unittest.TestCase):
                     experiment.main()
                 self.assertIn("[env] OK", out.getvalue())
 
-                snapshot["environment_id"] = "0" * 64
+                snapshot["environment_id"] = "1" * 64
                 path.write_text(json.dumps(snapshot), encoding="utf-8")
                 with (
                     contextlib.redirect_stdout(io.StringIO()),
