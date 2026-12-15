@@ -1383,13 +1383,16 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
             f"{resplit_seed!r}"
         )
 
-    # ── 方法论扩展生效标志（此前已由 data_methodology_effective_settings
-    #     统一布尔化，此处只读取已转换后的布尔整数） ─────────────────────
+# ── 方法论扩展生效标志（此前已由 data_methodology_effective_settings
+#     统一布尔化，此处只读取已转换后的布尔整数） ─────────────────────
+    _master = bool(master) if isinstance(master, bool) else bool(
+        getattr(args, "data_methodology_audit", False)
+    )
     group_length_diagnostics = getattr(
         args, "group_length_diagnostics", None
     )
     if group_length_diagnostics is None:
-        group_length_diagnostics = False
+        group_length_diagnostics = _master
     else:
         group_length_diagnostics = bool(group_length_diagnostics)
 
@@ -1397,7 +1400,7 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
         args, "subpopulation_shift_audit", None
     )
     if subpopulation_shift_audit is None:
-        subpopulation_shift_audit = False
+        subpopulation_shift_audit = _master
     else:
         subpopulation_shift_audit = bool(subpopulation_shift_audit)
 
@@ -1405,7 +1408,7 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
         args, "near_dup_threshold_sensitivity", None
     )
     if near_dup_threshold_sensitivity is None:
-        near_dup_threshold_sensitivity = False
+        near_dup_threshold_sensitivity = _master
     else:
         near_dup_threshold_sensitivity = bool(near_dup_threshold_sensitivity)
 
@@ -1413,7 +1416,7 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
         args, "near_dup_containment_audit", None
     )
     if near_dup_containment_audit is None:
-        near_dup_containment_audit = False
+        near_dup_containment_audit = _master
     else:
         near_dup_containment_audit = bool(near_dup_containment_audit)
 
@@ -1427,16 +1430,16 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
     # ─────────────────────────────────────────────────────────────────
 
     return {
-        "data_methodology_audit": master,
+        "data_methodology_audit": _master,
         "shift_null_permutations": permutations,
         "shift_null_seed": int(seed),
         "train_drift_blocks": int(drift_blocks),
-        "group_length_diagnostics": bool(group_length_diagnostics) or master,
-        "near_dup_threshold_sensitivity": bool(near_dup_threshold_sensitivity) or master,
-        "near_dup_containment_audit": bool(near_dup_containment_audit) or master,
+        "group_length_diagnostics": group_length_diagnostics or _master,
+        "near_dup_threshold_sensitivity": near_dup_threshold_sensitivity or _master,
+        "near_dup_containment_audit": near_dup_containment_audit or _master,
         "near_dup_sensitivity_margin": margin_value,
-        "subpopulation_shift_audit": bool(subpopulation_shift_audit) or master,
-        "resplit_sensitivity_audit": bool(resplit_sensitivity_audit),
+        "subpopulation_shift_audit": subpopulation_shift_audit or _master,
+        "resplit_sensitivity_audit": resplit_sensitivity_audit,
         "resplit_count": int(resplit_count),
         "resplit_seed": int(resplit_seed),
         "time_order_manifest_used": (
