@@ -1,4 +1,6 @@
 from __future__ import annotations
+import math
+import platform
 import numpy as np
 
 from pathlib import Path
@@ -9,6 +11,7 @@ import subprocess
 import os
 import json
 import torch
+import torch.nn as nn
 from .part_000_config import _PYTHONHASHSEED_AT_START
 from ._helpers import _git_output, _sha256_text
 

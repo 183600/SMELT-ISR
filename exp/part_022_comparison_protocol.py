@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from .part_019_diagnostics import _BALANCE_WIDTH_NORMALIZATION
 from .part_021_comparison import (
     COMPARISON_METRIC_KEYS,
