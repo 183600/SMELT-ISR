@@ -1,8 +1,10 @@
 r"""SMELT-ISR 结果分析扩展包。
 
 本包是 exec 组合的 ``exp/part_*.py`` 拆分文件之外的**独立可导入**
-模块：ruff 与 mypy 都会检查这里的代码（见 ``pyproject.toml``），
-因此新增的结果分析能力优先放在这里，而不是追加到拆分文件里。
+模块：ruff 会检查这里的代码；mypy 目前不检查本包（``pyproject.toml``
+的 ``[tool.mypy] exclude`` 显式排除了 ``exp/analysis``，静态检查由
+pytest + unittest + ``--self-test`` 的运行时门兜底），新增结果的
+分析能力仍优先放在这里，而不是追加到拆分文件里。
 
 职责边界：
 
@@ -10,6 +12,14 @@ r"""SMELT-ISR 结果分析扩展包。
   方法得到的、缺了哪些方法学保障」。
 - ``extensions``：已实现但此前无法从 CLI 触达的纯分析扩展
   （元分析、序贯检验、负对照）。
+- ``sequential``：精确群体序贯边界——Armitage–McPherson–Rowe
+  递归数值积分 + Lan–DeMets α 花费函数，支持任意信息分数；
+  取代 union bound 标定（更紧、功效更高，FWER 仍恰好 = alpha）。
+- ``reml_meta``：REML 随机效应元分析——兑现文档承诺的第二估计器，
+  与 DerSimonian-Laird 并列作敏感性对照。
+- ``restricted_permutation``：种子区组内的受限置换零分布（配对
+  符号翻转）——修复全局标签置换在随机化区组设计下的可交换性
+  违反。
 - ``multiverse``：多重宇宙分析（specification curve）——枚举
   同样可辩护的分析口径，量化预注册未锁定的残余分析者自由度。
 - ``blinding``：盲分析映射的匿名化与解盲留痕入口。
@@ -62,6 +72,28 @@ from .extensions import (
     run_meta_analysis,
     run_negative_controls,
     run_sequential_analysis,
+)
+from .reml_meta import (
+    REML_META_SCHEMA,
+    REML_MIN_STUDIES,
+    meta_analyze_reml,
+    reml_tau_squared,
+)
+from .restricted_permutation import (
+    RESTRICTED_PERMUTATION_SCHEMA,
+    format_paired_permutation_summary,
+    paired_sign_flip_null,
+)
+from .sequential import (
+    SEQUENTIAL_BOUNDARY_SCHEMA,
+    alpha_spending_boundaries,
+    boundary_shape_values,
+    crossing_probability,
+    exact_shape_boundaries,
+    normalize_information_fractions,
+    obrien_fleming_spending,
+    pocock_spending,
+    spending_function,
 )
 from .mechanism_factorial import (
     MECHANISM_FACTORIAL_SCHEMA,
@@ -130,16 +162,24 @@ __all__ = [
     "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
     "PCURVE_SCHEMA",
+    "REML_META_SCHEMA",
+    "REML_MIN_STUDIES",
+    "RESTRICTED_PERMUTATION_SCHEMA",
     "SEED_STABILITY_SCHEMA",
+    "SEQUENTIAL_BOUNDARY_SCHEMA",
     "SEQUENTIAL_SCHEMA",
     "TIME_TO_QUALITY_DERIVED_METRIC",
     "TIME_TO_QUALITY_SCHEMA",
     "TRAJECTORY_SCHEMA",
     "TYPE_SM_SCHEMA",
+    "alpha_spending_boundaries",
     "analysis_plan_coverage",
     "apply_blind_analysis",
+    "boundary_shape_values",
     "compute_sequential_boundaries",
     "compute_type_sm_error",
+    "crossing_probability",
+    "exact_shape_boundaries",
     "first_passage_step",
     "format_bayesian_summary",
     "format_bootstrap_adequacy_summary",
@@ -150,6 +190,7 @@ __all__ = [
     "format_meta_summary",
     "format_multiverse_summary",
     "format_negative_controls_summary",
+    "format_paired_permutation_summary",
     "format_pcurve_summary",
     "format_seed_stability_summary",
     "format_sequential_summary",
@@ -159,6 +200,12 @@ __all__ = [
     "mechanism_evidence_verdict",
     "mechanism_factorial_designs",
     "mechanism_factorial_effects",
+    "meta_analyze_reml",
+    "normalize_information_fractions",
+    "obrien_fleming_spending",
+    "paired_sign_flip_null",
+    "pocock_spending",
+    "reml_tau_squared",
     "resolve_run_targets",
     "run_bayesian_analysis",
     "run_bootstrap_adequacy_analysis",
@@ -173,6 +220,7 @@ __all__ = [
     "run_time_to_quality_analysis",
     "run_trajectory_analysis",
     "run_type_sm_analysis",
+    "spending_function",
     "time_to_quality_metric_is_lower_better",
     "unblind_and_record",
     "validate_bayesian_options",

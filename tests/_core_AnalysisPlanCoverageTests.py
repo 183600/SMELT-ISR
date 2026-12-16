@@ -7,8 +7,9 @@
   补救动作清单；缺预注册、缺盲分析、方向与预注册相反等情形必须
   被显式标出，不能默认「方法学齐备」；
 - **序贯检验**（``compute_sequential_boundaries`` /
-  ``run_sequential_analysis``）：union bound 标定保证 K 次查看下
-  FWER ≤ alpha；「看到显著就停」必须被检出；
+  ``run_sequential_analysis``）：精确群体序贯标定（递归数值积分）
+  保证 K 次查看下 FWER 恰好 = alpha（比 union bound 更紧）；
+  「看到显著就停」必须被检出；
 - **负对照**（``run_negative_controls``）：标签置换零分布 + 参数/
   置换检验逐对比一致性核对；
 - **盲分析往返**（``apply_blind_analysis`` / ``unblind_and_record``）：
@@ -227,15 +228,23 @@ class AnalysisPlanCoverageTests(unittest.TestCase):
 
 
 class SequentialAnalysisTests(unittest.TestCase):
-    def test_union_bound_controls_family_wise_error(self):
+    def test_exact_calibration_attains_target_family_wise_error(self):
         import math
+
+        from exp.analysis import crossing_probability
 
         for looks in (2, 4, 6):
             boundaries = compute_sequential_boundaries(looks)
             self.assertEqual(len(boundaries), looks)
-            # 双侧 p = erfc(z/√2)；各次查看的越界概率之和 ≈ alpha。
-            total = sum(math.erfc(entry["critical_z"] / math.sqrt(2.0)) for entry in boundaries)
-            self.assertAlmostEqual(total, 0.05, delta=1e-6)
+            fractions = [entry["information_fraction"] for entry in boundaries]
+            critical_z = [entry["critical_z"] for entry in boundaries]
+            # 精确标定：联合越界概率（递归积分）恰好 = alpha。
+            self.assertAlmostEqual(crossing_probability(critical_z, fractions), 0.05, delta=1e-8)
+            # Bonferroni 不等式：各次查看边际越界概率之和 ≥ 联合概率。
+            marginal_sum = sum(
+                math.erfc(entry["critical_z"] / math.sqrt(2.0)) for entry in boundaries
+            )
+            self.assertGreaterEqual(marginal_sum, 0.05 - 1e-12)
 
     def test_obrien_fleming_is_more_conservative_early(self):
         boundaries = compute_sequential_boundaries(6, shape="obrien_fleming")
@@ -250,12 +259,16 @@ class SequentialAnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(critical[0], critical[-1], delta=1e-9)
 
     def test_repeated_looking_flips_significance(self):
-        contrasts = [_contrast(p_value=0.03)]
+        # p=0.045：未校正时显著、Bonferroni 与精确序贯边界下都不显著。
+        # （精确标定的末期边界比 union bound 更紧；p=0.03 在 OBF K=5
+        # 的精确边界下仍显著，因此用更贴近边界的 p 值检验翻转。）
+        contrasts = [_contrast(p_value=0.045)]
         report = run_sequential_analysis(contrasts, n_looks=5)
         self.assertEqual(report["n_looks"], 5)
         entry = report["entries"][0]
         self.assertTrue(entry["significant_unchanged"])
         self.assertFalse(entry["significant_bonferroni"])
+        self.assertFalse(entry["significant_boundary"])
         self.assertEqual(entry["verdict"], "significant_only_without_correction")
         self.assertEqual(report["n_significance_changed"], 1)
 

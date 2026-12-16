@@ -208,19 +208,19 @@ def _holm_bonferroni(p_values: List[Optional[float]]) -> List[Optional[float]]:
 
 ```python
 def run_meta_analysis(contrasts) -> Dict[str, object]:
-    """跨对比随机效应元分析（DerSimonian-Laird，τ²/I²/预测区间）。"""
+    """跨对比随机效应元分析（DL headline + REML 敏感性并列，τ²/I²/预测区间）。"""
     ...
 
 def run_sequential_analysis(
     contrasts, *, n_looks=None, alpha=0.05, shape="obrien_fleming"
 ) -> Dict[str, object]:
-    """重复查看结果后的 α 花费校正（union bound 群体序贯边界）。"""
+    """重复查看结果后的 α 花费校正（精确群体序贯边界，FWER 恰好 = alpha）。"""
     ...
 
 def run_negative_controls(
     rows, contrasts, *, metric, n_permutations=1000, seed=20261129
 ) -> Dict[str, object]:
-    """标签置换零分布 + 参数/置换检验一致性核对。"""
+    """标签置换零分布 + 种子区组受限置换 + 参数/置换检验一致性核对。"""
     ...
 
 def run_multiverse_analysis(
@@ -247,6 +247,26 @@ def run_type_sm_analysis(
 ) -> Dict[str, object]:
     """Type S（符号）/ Type M（量级）错误分析（Gelman & Carlin 2014）。"""
     ...
+```
+
+方法学子模块（2026-12 方法学升级新增，均无随机数、逐位可复现）：
+
+```python
+from exp.analysis.sequential import (
+    exact_shape_boundaries, alpha_spending_boundaries, crossing_probability,
+)
+"""精确群体序贯边界：Armitage–McPherson–Rowe 递归数值积分 +
+Lan–DeMets α 花费（OBF/Pocock），支持任意严格递增、末次为 1 的
+信息分数；Pocock 等分设计复现教科书值（K=5 → 2.413）。"""
+
+from exp.analysis.reml_meta import meta_analyze_reml, reml_tau_squared
+"""REML 随机效应元分析：迭代最大化约束似然估计 τ²（得分二分求解）；
+等方差（平衡）设计下与 DL 解析相等，小 k 时通常更保守。"""
+
+from exp.analysis.restricted_permutation import paired_sign_flip_null
+"""种子区组内受限置换零分布（配对符号翻转）：n ≤ 16 精确枚举
+2^n 个翻转模式，n > 16 种子化蒙特卡洛；修复全局标签置换在随机化
+区组设计下的可交换性违反。"""
 ```
 
 配套入口与渲染：

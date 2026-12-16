@@ -851,9 +851,9 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
    - `--sweep-stop-on-failure` 与 `stopping_rules.max_total_runs` 均在预注册前冻结，跨研究阶段新增种子或调整上限必须提交新的预注册，不能在同一研究内循环修改。
 
 6. **盲分析与结论留痕**：
-   - 若使用 `--blind-analysis`，分析阶段的所有统计输出、图表与裁决必须在 blinding mapping 生效状态下完成。解盲后，使用 `--unblind-with` 生成一条不可逆的操作记录，记录在 `design_plan.json` 的 `blinding_log` 字段，确保结论不因后验数据筛选而畸变。
+   - 若使用 `--blind-analysis`，分析阶段的所有统计输出、图表与裁决必须在 blinding mapping 生效状态下完成。解盲后，使用 `--unblind-with` 生成一条不可逆的操作记录，追加写入盲分析映射文件的 `unblindings` 列表（只追加、不覆盖），确保结论不因后验数据筛选而畸变。
 
 7. **跨研究元分析前置**：
-   - 若计划进行跨研究元分析，在预注册阶段即声明 `meta_analysis` 块，注明将使用的效应量标准（Cohen's g, Hedges g）与随机效应模型（DerSimonian-Laird 或 REML）。在每个子研究的 `config.json` 中落盘 `meta_analyze_eligible: true`，便于事后自动汇总而非事后才补齐必要字段。
+   - 若计划进行跨研究元分析，在预注册阶段即声明 `meta_analysis` 块，注明将使用的效应量标准（Cohen's g, Hedges g）与随机效应模型（`random_effects_model` 目前仅接受 `der_simonian_laird`——headline 口径必须是预注册可声明的估计器；`--meta-analysis` 的汇总报告会并列给出 REML 敏感性块 `reml_sensitivity`，用于核对 DL 矩估计在小 k 时是否偏乐观，声明 REML 为 headline 会被 schema 拒绝）。在每个子研究的 `config.json` 中落盘 `meta_analyze_eligible: true`，便于事后自动汇总而非事后才补齐必要字段。
 
 这些最佳实践均为**可选**但强烈推荐；实施时请按优先级逐项引入，每一项新增均在 `tests/` 中增加回归测试，确保现有 CLI 行为不受影响。

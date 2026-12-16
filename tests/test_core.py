@@ -127,6 +127,11 @@ from _core_TimeToQualityTests import (
     TimeToQualityRunAnalysisTests,
     TimeToQualityUnigramRelativeTests,
 )
+from _core_MethodologyUpgradeTests import (
+    ExactSequentialBoundaryTests,
+    RestrictedPermutationTests,
+    RemlMetaAnalysisTests,
+)
 from _core_NegativeControlTests import (
     InputShufflingControlTests,
     NegativeControlsIntegrationTests,

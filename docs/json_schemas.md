@@ -97,9 +97,9 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `mde_80_bonferroni` | float | 保守 MDE |
 | `seeds_to_detect_bonferroni` | int | 保守所需种子数 |
 | `null_results` | 列表 | 零结果显性登记条目 |
-| `sequential_verdict` | 对象 | 序贯检验裁决（如启用 `--sequential-testing`） |
-| `meta_analysis` | 对象 | 跨对比随机效应汇总（如启用 `--meta-analysis`） |
-| `negative_controls` | 对象 | 置换零分布 p 与一致性（如启用 `--negative-controls`） |
+| `sequential_verdict` | 对象 | 序贯检验裁决（如启用 `--sequential-testing`）：`boundaries` 逐次查看含 `critical_z`/`critical_p`/`calibration`（精确群体序贯标定）/`cumulative_alpha`/`incremental_alpha` |
+| `meta_analysis` | 对象 | 跨对比随机效应汇总（如启用 `--meta-analysis`）：DL headline 字段 + `result.reml_sensitivity`（REML 敏感性并列块：`tau_squared`/`estimate`/`ci95_*`/`tau_squared_dl`） |
+| `negative_controls` | 对象 | 置换零分布 p 与一致性（如启用 `--negative-controls`）：含 `paired_permutation`（种子区组受限置换：逐对比精确/蒙特卡洛符号翻转 p 值、`unresolved` 降级原因） |
 
 单对比记录核心字段：
 

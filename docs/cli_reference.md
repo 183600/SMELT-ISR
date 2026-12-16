@@ -306,7 +306,7 @@ python experiment.py --audit-run runs/final/A --audit-strict \
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--blind-analysis` | 路径 | 无 | 分析期匿名化映射文件，与 `--compare` 互斥使用（要求 `--compare`） |
-| `--unblind-with` | 路径 | 无 | 解盲留痕，记录解析分析师与结论，写入 `design_plan.json` 的 `blinding_log` |
+| `--unblind-with` | 路径 | 无 | 解盲留痕，记录解析分析师与结论，追加写入盲分析映射文件的 `unblindings` 列表（只追加、不覆盖，映射完整性摘要不受影响） |
 | `--unblind-analyst` | 字符串 | 无 | 解盲分析师姓名 |
 | `--unblind-conclusion` | 字符串 | 无 | 解盲结论描述 |
 
@@ -324,14 +324,14 @@ python experiment.py --unblind-with blinding/mapping.json \
 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
-| `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析（DerSimonian-Laird/REML，输出 τ²/I²/预测区间） |
-| `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出 union bound 标定边界与机器可读裁决 |
+| `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析：headline 为 DerSimonian-Laird（预注册唯一可声明的估计器），并列输出 REML 敏感性块（`reml_sensitivity`，迭代极大化约束似然的 τ²/汇总/CI，用于核对 DL 在小 k 时是否偏乐观）；另有 τ²/I²/预测区间 |
+| `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出**精确群体序贯边界**（递归数值积分标定，FWER 恰好 = α，比 union bound 更紧）与机器可读裁决 |
 | `--sequential-looks` | int | 对比中出现过的不同种子数 | 配合 `--sequential-testing`：最终分析前查看过中间结果的次数 K（K 越大校正越严） |
-| `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`：边界形状；两种形状都经 union bound 标定，保证 K 次查看下 FWER ≤ α |
+| `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`：边界形状；两种形状都经精确群体序贯标定（Armitage–McPherson–Rowe 递归积分），K 次查看下 FWER 恰好 = α |
 | `--record-peek` | 路径 | 无 | 不训练：向查看账本（只追加 JSONL，SHA-256 哈希链）追加一条「查看过中间结果」的记录，需配合 `--peek-note` |
 | `--peek-note` | 字符串 | 无 | 配合 `--record-peek`：本次查看了什么（如「seed 45 完成后看了 A vs smelt 对比」） |
 | `--peek-ledger` | 路径 | 无 | 配合 `--sequential-testing`：从查看账本读取实际查看次数 K（账本缺失/为空/断链即报错），替代 `--sequential-looks` 的自报数字；两者互斥 |
-| `--negative-controls` | 标志 | 否 | 全局零分布 p 与逐对比参数/置换一致性 |
+| `--negative-controls` | 标志 | 否 | 全局零分布 p、种子区组受限置换（配对符号翻转，`paired_permutation` 块）与逐对比参数/置换一致性；全局重排在随机化区组设计下可交换性受限，判定分歧时以受限置换为准（自动给 advisory） |
 | `--negative-control-permutations` | int | 1000 | 配合 `--negative-controls`：标签置换的重分次数 B（p 值分辨率 1/(B+1)） |
 | `--multiverse-analysis` | 标志 | 否 | 多重宇宙分析（specification curve）：枚举「同样可辩护、未被预注册锁定」的分析口径（判定指标轴 × 稳健估计量轴），报告效应/显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值 |
 | `--multiverse-trim` | float (0, 0.475] | 0.2 | 估计量轴对称截尾均值的截尾比例；小种子数（n=3~4）下截尾数为 0，会退化为主均值 |
