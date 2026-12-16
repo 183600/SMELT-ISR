@@ -279,7 +279,7 @@ class RunAuditTests(unittest.TestCase):
                 json.loads(line) for line in metrics_path.read_text(encoding="utf-8").splitlines()
             ]
             metrics_path.write_text(
-                "".join(json.dumps(record) + "\n" for record in records + [records[0]]),
+                "".join(json.dumps(record) + "\n" for record in [*records, records[0]]),
                 encoding="utf-8",
             )
             report = experiment.audit_run_directory(root)
@@ -496,8 +496,7 @@ class RunAuditTests(unittest.TestCase):
                 "wrong_tokens": 1,
             },
         ):
-            with self.subTest(step=step_record["step"]):
-                with tempfile.TemporaryDirectory() as tmp:
+            with self.subTest(step=step_record["step"]), tempfile.TemporaryDirectory() as tmp:
                     root = Path(tmp) / "run"
                     self._build_run(root)
                     metrics_path = root / "metrics.jsonl"
@@ -534,26 +533,25 @@ class RunAuditTests(unittest.TestCase):
                 "multiple_test_bad_cases",
             ),
         ):
-            with self.subTest(step=step_record["step"]):
-                with tempfile.TemporaryDirectory() as tmp:
-                    root = Path(tmp) / "run"
-                    self._build_run(root)
-                    metrics_path = root / "metrics.jsonl"
-                    records = [
-                        json.loads(line)
-                        for line in metrics_path.read_text(encoding="utf-8").splitlines()
-                    ]
-                    records.extend([step_record, step_record])
-                    metrics_path.write_text(
-                        "".join(json.dumps(record) + "\n" for record in records),
-                        encoding="utf-8",
-                    )
-                    report = experiment.audit_run_directory(root)
-                    self.assertFalse(report["ok"])
-                    self.assertIn(
-                        expected_code,
-                        self._codes(report, "errors"),
-                    )
+            with self.subTest(step=step_record["step"]), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "run"
+                self._build_run(root)
+                metrics_path = root / "metrics.jsonl"
+                records = [
+                    json.loads(line)
+                    for line in metrics_path.read_text(encoding="utf-8").splitlines()
+                ]
+                records.extend([step_record, step_record])
+                metrics_path.write_text(
+                    "".join(json.dumps(record) + "\n" for record in records),
+                    encoding="utf-8",
+                )
+                report = experiment.audit_run_directory(root)
+                self.assertFalse(report["ok"])
+                self.assertIn(
+                    expected_code,
+                    self._codes(report, "errors"),
+                )
 
     def test_audit_detects_duplicate_test_ledger_entries(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -568,7 +566,7 @@ class RunAuditTests(unittest.TestCase):
                 self._codes(report, "errors"),
             )
 
-            config, _, _ = self._build_run(
+            _config, _, _ = self._build_run(
                 Path(tmp) / "allowed",
                 config_overrides={
                     "args": {

@@ -35,7 +35,7 @@ try:
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(SEED)
 except ImportError as error:  # pragma: no cover
-    raise unittest.SkipTest(f"torch is required for these tests: {error}")
+    raise unittest.SkipTest(f"torch is required for these tests: {error}") from error
 
 
 def _load_experiment():

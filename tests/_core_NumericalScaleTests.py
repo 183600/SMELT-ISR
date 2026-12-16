@@ -1194,13 +1194,15 @@ class NumericalScaleTests(unittest.TestCase):
             seq_len = 8
             group_separator = b"|"
             train_excluded_spans = ()
-            _raw = memoryview(raw)
-            _raw_buffer = raw
-            split_bounds = {
-                "train": (0, boundary),
-                "val": (boundary, len(raw)),
-                "test": (len(raw), len(raw)),
-            }
+
+            def __init__(self):
+                self._raw = memoryview(raw)
+                self._raw_buffer = raw
+                self.split_bounds = {
+                    "train": (0, boundary),
+                    "val": (boundary, len(raw)),
+                    "test": (len(raw), len(raw)),
+                }
 
         report = experiment._content_chunk_duplicate_audit(_FakeDataset(), ["train", "val"])
         examples = report["cross_split"]["train_val"]["examples"]

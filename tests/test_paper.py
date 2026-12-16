@@ -19,7 +19,7 @@ from pathlib import Path
 try:
     import torch
 except ImportError as error:  # pragma: no cover
-    raise unittest.SkipTest(f"torch is required for these tests: {error}")
+    raise unittest.SkipTest(f"torch is required for these tests: {error}") from error
 
 
 def _load_experiment():
@@ -78,7 +78,7 @@ class PaperGridTests(unittest.TestCase):
             self.assertEqual(cell.active_experts, 8, key)
 
     def test_smelt_ratios_present(self):
-        for (arch, scale, sparsity), cell in experiment.PAPER_CELLS.items():
+        for (arch, _scale, _sparsity), cell in experiment.PAPER_CELLS.items():
             if arch != "smelt":
                 self.assertIsNone(cell.flops_ratio)
                 self.assertIsNone(cell.kv_ratio)
@@ -450,7 +450,7 @@ class ScheduleTests(unittest.TestCase):
             **kwargs,
         )
         values = []
-        for step in range(record_steps):
+        for _step in range(record_steps):
             values.append(scheduler.get_last_lr()[0])
             optimizer.step()
             scheduler.step()

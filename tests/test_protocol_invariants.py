@@ -42,7 +42,7 @@ except ImportError:
 try:
     import torch
 except ImportError as error:  # pragma: no cover
-    raise unittest.SkipTest(f"torch is required for these tests: {error}")
+    raise unittest.SkipTest(f"torch is required for these tests: {error}") from error
 
 
 def _load_experiment():

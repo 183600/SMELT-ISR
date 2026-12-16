@@ -125,7 +125,7 @@ class PreregistrationTests(unittest.TestCase):
 
     def test_apply_rejects_explicit_conflict(self):
         args = self._args(primary_metric="val_macro_f1")
-        applied, error = experiment.preregistration_apply(
+        _applied, error = experiment.preregistration_apply(
             args,
             self._payload(),
             current_commit="a" * 40,
@@ -392,7 +392,7 @@ class PreregistrationTests(unittest.TestCase):
         previous = sys.argv
         try:
             sys.argv = ["experiment.py", "--resume", "checkpoint.pt"]
-            applied, error = experiment.preregistration_apply(
+            _applied, error = experiment.preregistration_apply(
                 args,
                 payload,
                 current_commit="a" * 40,
@@ -949,7 +949,7 @@ class PreregistrationCoverageTests(unittest.TestCase):
         )
 
     def test_rejects_post_hoc_extra_seed(self):
-        rows = self._rows() + [self._row("smelt", 99)]
+        rows = [*self._rows(), self._row("smelt", 99)]
         coverage = self._coverage(rows)
         self.assertFalse(coverage["ok"])
         self.assertEqual(

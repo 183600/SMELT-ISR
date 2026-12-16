@@ -43,7 +43,7 @@ MAX_SEED = 2**32 - 1
 
 
 def _load_json(path):
-    with open(path, encoding="utf-8") as handle:
+    with Path(path).open(encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -158,7 +158,7 @@ class ExampleConsistencyTests(unittest.TestCase):
                 continue
             # 联合类型如 ["string", "null"]：取第一个非 null 子类型做类型断言。
             if isinstance(expected, list):
-                expected = [t for t in expected if t != "null"][0]
+                expected = next(t for t in expected if t != "null")
             python_types = (
                 type_map[expected]
                 if isinstance(type_map[expected], tuple)
@@ -179,7 +179,7 @@ class ExampleConsistencyTests(unittest.TestCase):
                 self.fail(f"{field}: 期望 {expected}，实际 {type(value).__name__}")
 
     def test_example_enums_in_range(self):
-        schema = _load_json(SCHEMA_PATH)
+        _load_json(SCHEMA_PATH)
         example = _load_json(EXAMPLE_PATH)
         enum_checks = {
             "direction": {"decrease", "increase"},

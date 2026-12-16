@@ -295,7 +295,7 @@ class ProcessTests(unittest.TestCase):
             )
         coverage = report["label_coverage"]
         self.assertEqual(coverage["train"]["observed_byte_classes"], 1)
-        for split, byte in (("val", ord("B")), ("test", ord("C"))):
+        for split, _byte in (("val", ord("B")), ("test", ord("C"))):
             self.assertEqual(coverage[split]["unseen_label_classes"], 1)
             self.assertEqual(coverage[split]["unseen_label_token_share"], 1.0)
             self.assertEqual(
