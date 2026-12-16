@@ -33,7 +33,8 @@
 | 文件 | 用途 |
 |---|---|
 | `pyproject.toml` | 运行依赖声明（`pip install -e .` 安装 numpy/torch） |
-| `requirements-ci.txt` | CI 质量门工具的精确版本锁定 |
+| `requirements-lock.txt` | 完整环境锁文件（直接依赖 + 全部传递依赖 + 质量门工具链，`make freeze` 重新生成）；**复跑实验产出请用它重建环境** |
+| `requirements-ci.txt` | CI 预热的直接依赖 pin（仅 numpy/torch 精确版本，不是完整锁） |
 | `Dockerfile` | 容器化构建模板 |
 
 ### 2.1 容器构建
@@ -47,11 +48,13 @@ docker run --gpus all -v $(pwd):/workspace smelt-isr:repro-2026-11-29
 
 ```bash
 # 建议使用 uv 或 conda 环境
-uv venv --python 3.10
+uv venv --python 3.12
 source .venv/bin/activate
 uv pip install -e .
-# CI 同款质量门工具（精确版本）
-uv pip install -r requirements-ci.txt
+# 逐位复现实验产出：用完整锁文件重建环境（torch 的 +cpu 本地版本号
+# 需要带 CPU wheel 源，见 requirements-lock.txt 头注释）
+uv pip install -r requirements-lock.txt \
+  --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
 ## 3. 硬件因素的可选纳录

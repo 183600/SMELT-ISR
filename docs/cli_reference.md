@@ -13,11 +13,23 @@
 | `--top-k` | int | 2 | 基线路由宽度（MoE 单次前向 Top-k） |
 | `--k1` | int | 2 | 第一轮路由专家数（A/B/局部延迟合并） |
 | `--k2` | int | 2 | 第二轮路由专家数 |
+| `--seq-len` | int | 128 | 上下文长度 |
+| `--d-model` | int | 128 | 隐藏维度 |
+| `--n-heads` | int | 4 | 注意力头数 |
+| `--n-kv-heads` | int | `n_heads`（MHA） | GQA 的 KV 头数（见第 9 节） |
+| `--n-layers` | int | 8 | Transformer 层数 |
+| `--n-experts` | int | 8 | MoE 专家数 |
+| `--expert-hidden` | int | 256 | 专家中间维度 |
+| `--dense-fnn-hidden` | int | `top_k × expert_hidden` | dense 基线的 FFN 隐藏宽度：默认与 MoE 单次前向激活参数量对齐（等计算口径），设为 `n_experts × expert_hidden` 给出等参数量对照 |
+| `--init-scheme` | `name_hash\|module_order` | `name_hash` | 参数初始化方案：`name_hash` 按运行种子与参数名派生独立随机流，使同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异；`module_order` 是历史行为（按模块构造顺序消耗全局 RNG），跨 mode 对比时共享层初始化不同，不建议用于方法比较 |
 | `--steps` | int | 2000 | 总训练步数 |
 | `--seed` | int | 42 | 单随机种子（单次运行） |
 | `--seeds` | int 列表 | `[42]` | 多随机种子（套件/对比运行，≥2 个时强制 `--hypothesis`） |
 | `--out` | 路径 | `runs/<name>` | 输出目录，生成 `config.json`/`metrics.jsonl`/`best.pt`/`last.pt`/`routing.json` |
 | `--resume` | 路径 | 无 | 从检查点恢复训练（`last.pt`），需保证数据与总步数一致 |
+| `--device` | 字符串 | CUDA 可用时 `cuda`，否则 `cpu` | 训练/评估设备（如 `cuda`、`cpu`） |
+| `--note` | 字符串 | 空 | 本轮实验备注，随 `config.json` 一起存档 |
+| `--allow-overwrite-out` | 标志 | 否 | 显式允许全新训练复用非空 `--out` 目录：默认拒绝，因为训练会截断 `metrics.jsonl` 并覆盖 `config.json`，使上一轮实验的训练曲线与最终结果不可追溯 |
 
 **示例：**
 ```bash
@@ -31,6 +43,7 @@ python experiment.py --data corpus.txt --mode B --top-k 2 --k1 2 --k2 2 \
 |------|------|------|------|
 | `--balance-coef` | float | 0.01 | 负载均衡辅助损失系数；跨 `k1/k2/top-k` 比较时应按 `balance_coef × 有效路由宽度` 不变折算 |
 | `--residual-scaling` | `paper\|global` | `paper` | `paper`：循环区域子层残差按 1/r 缩放；`global`：全局作用于所有区域 |
+| `--residual-scale` | float | 1.0 | 残差缩放系数（与 `--residual-scaling` 口径配合使用） |
 | `--lr` | float | 1e-4 | 学习率（基线调参选出 winner 后填入） |
 | `--lr-schedule` | 字符串 | cosine | 学习率调度策略（论文复现用 `--paper-protocol` 时为 wsd） |
 | `--batch-size` | int | 8 | 批大小 |
@@ -39,12 +52,22 @@ python experiment.py --data corpus.txt --mode B --top-k 2 --k1 2 --k2 2 \
 | `--warmup-steps` | int | 100 | warmup 步数 |
 | `--early-stop-patience` | int | 5 | 早停容忍度 |
 | `--early-stop-min-delta` | float | 1e-4 | 早停最小改善量 |
-| `--amp-dtype` | `float16\|bfloat16` | 硬件自动 | 混合精度 dtype（受控变量，跨设备比较应固定） |
+| `--save-interval` | int | 500 | 检查点保存间隔（步数）；`last.pt`/`best.pt` 的常规落盘节奏 |
 | `--sanity-batch-size` | int | 4 | 训练前过拟合检查批次数 |
-| `--sanity-loss-threshold` | float | - | 训练损失阈值 |
-| `--sanity-acc-threshold` | float | - | 下一 token 准确率阈值 |
+| `--sanity-loss-threshold` | float | 0.1 | 训练损失阈值 |
+| `--sanity-acc-threshold` | float | 0.99 | 下一 token 准确率阈值 |
+| `--sanity-steps` | int | 300 | sanity check 的训练步数 |
+| `--sanity-lr` | float | 0.003 | sanity check 使用的学习率（与主训练 `--lr` 相互独立） |
+| `--sanity-repeats` | int | 2 | sanity check 重复运行次数：第一次通过后再用完全相同的模型/批次/种子训练一次，要求初始与最终损失、准确率和梯度范数逐位一致，作为「同一台机器上同种子可复现」的运行时证据；不一致会拒绝开始全量训练。设为 1 可关闭重复校验 |
+| `--sanity-min-loss-reduction` | float | 0.5 | sanity check 要求最终 loss 相对第一次前向至少下降的比例（0.5 = 50%）：只满足绝对阈值或准确率阈值还不够，必须观察到真实的学习信号 |
 | `--sanity-only` | 标志 | 否 | 只跑 sanity check，不开始训练 |
 | `--skip-sanity-check` | 标志 | 否 | 显式跳过检查（已充分验证的前提下） |
+| `--allow-tf32` | 标志 | 否 | 允许 CUDA fp32 矩阵乘使用 TF32（默认关闭）。TF32 只保留 10 位尾数，会改变数值结果，且不同 GPU 架构上的实现不完全一致；开启状态会写入 run_metadata 并参与 `--compare` 的复现性核对 |
+| `--torch-threads` | int | 环境设置 | 固定 PyTorch CPU 线程数：CPU 归约顺序可能随线程数变化，严格复现时显式固定；实际生效值写入 `run_metadata` |
+| `--compile` | 标志 | 否 | 使用 `torch.compile` 编译模型前向 |
+| `--grad-checkpoint` | 标志 | 否 | 对 Block 前向启用 activation checkpointing（省显存、换算力） |
+
+> **AMP 精度（受控变量）**：混合精度 dtype 没有独立 CLI 开关，由硬件能力自动选择（支持 bf16 时用 `bfloat16`，否则 `float16`）；实际取值记录在 `comparison_protocol` 的 `amp_dtype`，跨设备比较时应固定。
 
 **示例：**
 ```bash
@@ -65,11 +88,31 @@ python experiment.py --data corpus.txt --mode smelt --top-k 2 --steps 2000 \
 | `--deduplicate-train-groups` | 标志 | 否 | 从 train 剔除与 val 内容完全相同的群组（默认只用 val 决定删除，test 不参与） |
 | `--drop-train-shared-chunks` | 标志 | 否 | 剔除与 val 共享连续字节块的整个训练群组 |
 | `--drop-train-near-duplicate-groups` | 标志 | 否 | 按字节 k-shingle Jaccard 相似度剔除与 val 近重复的训练群组 |
-| `--drop-train-corrupt-bytes` | 标志 | 否 | 只从 train 剔除无法 UTF-8 解码的字节与 NUL 字节（不修补） |
-| `--drop-train-degenerate-runs` | 标志 | 否 | 只从 train 剔除 ≥64B 单一字节连续段 |
+| `--drop-train-corrupt-bytes` | 标志 | 否 | 只从 train 剔除无法 UTF-8 解码的字节与 NUL 字节（不修补）；有 `--group-separator` 时改用 `--drop-train-corrupt-groups` |
+| `--drop-train-corrupt-groups` | 标志 | 否 | 群组版标签噪声清洗（需 `--group-separator`）：整组剔除包含非法 UTF-8 或 NUL 字节的训练群组；val/test 字节与切分位置完全不变 |
+| `--drop-train-degenerate-runs` | 标志 | 否 | 只从 train 剔除 ≥64B 单一字节连续段；有 `--group-separator` 时改用 `--drop-train-degenerate-groups` |
+| `--drop-train-degenerate-groups` | 标志 | 否 | 群组版异常值清洗（需 `--group-separator`）：整组剔除低信息/退化训练群组（长且单一字节占比高，如填充/重复字符污染）；val/test 字节与切分位置完全不变 |
+| `--near-duplicate-audit` | 标志 | 否 | 只读近重复审计（需 `--group-separator`）：不删除任何数据，报告 train↔val(/test) 及评估集内部的近重复群组、独立簇数与有效群组数，用于先看清重复程度再决定是否启用清洗 |
+| `--near-duplicate-threshold` | float (0,1] | 0.8 | 近重复判定的 Jaccard 阈值；相似度按完整 shingle 集合精确复核。阈值决定删除比例，必须与清洗开关一起写入预注册 |
+| `--near-duplicate-shingle-bytes` | int | 8 | 近重复相似度的字节 shingle 长度（1..64）：越短越敏感于局部改写、候选越多，越长越接近整段复制检测 |
+| `--near-dup-threshold-sensitivity` | 标志 | 否 | 阈值敏感性披露（只读）：报告阈值附近的近失带与翻转表，回应「换一个同样合理的阈值结论是否翻转」 |
+| `--near-dup-sensitivity-margin` | float (0,1) | 0.1 | 近失带宽度：Jaccard 落在 `[threshold-margin, threshold)` 的配对视为「换一个阈值就可能翻转」 |
+| `--near-dup-containment-audit` | 标志 | 否 | 包含度审计（只读）：`containment=|A∩B|/min(|A|,|B|)`，找出「短内容整体嵌入长文档、Jaccard 被并集稀释」的转载/摘录型泄露候选 |
+| `--data-methodology-audit` | 标志 | 否 | 数据处理方法论审计（只读）：train 内部 K 块漂移扫描、群组长度分布诊断、近重复阈值敏感性与包含度审计、时间清单交叉核对；全部证据只进 `data_audit` 与 warnings，不改变任何硬门 |
+| `--shift-null-permutations` | int | 0（关闭） | 分布偏移零假设标定的重分次数（上限 512）：把观测混合后随机重分，给出语料特异的 JS 零分布与 p 值，与固定阈值互为补充 |
+| `--shift-null-seed` | int | 20261129 | 零假设标定的置换种子；每个配对×统计量用 sha256 派生确定性子种子 |
+| `--train-drift-blocks` | int | 0（`--data-methodology-audit` 时 8） | train 内部漂移扫描的等分块数（2..64 或 0 关闭）：对有效训练内容做块间字节 JS，检测不跨 split 边界的内部非平稳 |
+| `--group-length-diagnostics` | 标志 | 否 | 群组长度分布诊断（只读）：每 split 长度分位数、max/median 不均衡比与前 10% 字节占比 |
+| `--subpopulation-shift-audit` | 标志 | 否 | 子群体偏移审计（只读，需 `--domain-manifest`）：按领域分层报告逐 split 占比、域内 train↔val JS、长度构成差与域内未见字节；补全局指标对「子群体间偏移」的盲区 |
+| `--resplit-sensitivity-audit` | 标志 | 否 | 种子化重切分敏感性审计（只读，较重）：在标称 val/test 比例 ±50% 内抖动切分点重切语料（群组不跨界），报告 train↔val JS 的跨重切分分布与观测切分点的 z 分数 |
+| `--resplit-count` | int | 12（启用审计时） | 重切分次数（2..64 或 0 关闭） |
+| `--resplit-seed` | int | 20261203 | 重切分基础种子；每个重切分用 sha256 派生确定性子种子 |
+| `--domain-manifest` | 路径 | 无 | 领域清单（JSONL，每行 `{"group_id": i, "domain": "..."}`）：供 `--subpopulation-shift-audit` 分层；清单 SHA-256 写入数据卡 provenance |
 | `--domain-justification` | 字符串 | 无 | 启用任何清洗开关必须提供领域依据，否则拒绝启动 |
 | `--allow-eval-content-for-cleaning` | 标志 | 否 | 允许 test 内容参与训练集删除决策，`config.data.eval_content_access.test_content_used=true` |
 | `--clean-train-against-test` | 标志 | 否 | 近重复清洗时同时含 test |
+| `--allow-entity-overlap` | 标志 | 否 | 显式允许实体跨 split（默认拒绝训练/拒绝解封）：跨 split 实体是群组级泄露，豁免会写入配置 |
+| `--allow-eval-duplicates` | 标志 | 否 | 显式允许 val/test 内部含完全重复群组时继续运行：重复评估样本会虚增有效样本量、让固定窗口 bootstrap 区间偏窄；默认拒绝训练/拒绝解封，豁免记录进 `config.json` |
 | `--max-byte-shift` / `--max-bigram-shift` / `--max-conditional-shift` | float (0~1) | 未设置 | train/val 分布 JS 距离硬门，超过即拒绝训练/解封 |
 | `--strict-data-audit` | 标志 | 否 | 越界 token/非法 UTF-8/NUL 时拒绝训练/解封，默认仅警告 |
 | `--allow-data-leakage` | 标志 | 否 | 审计发现跨 split 重复时放行，豁免写入 `config.json`，不能当无泄露证据 |
@@ -86,8 +129,14 @@ python experiment.py --data corpus.txt --mode B --group-separator '\n\n' \
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--evaluate-test` | 标志 | 否 | 训练结束后唯一一次测试集评估；重复传参被拒绝，避免测试集变隐式验证集 |
+| `--eval-interval` | int | 200 | 周期验证间隔（步数） |
+| `--eval-batches` | int | 20 | 每次周期验证使用的评估批数 |
 | `--eval-bootstrap` | int | 500 | 基于固定评估窗口的 bootstrap 95% CI 重采样次数，0 关闭 |
-| `--eval-bootstrap-block` | int | 1 | N>1 时用循环移动块 bootstrap 重采样连续窗口 |
+| `--eval-bootstrap-block` | int | 1 | 重采样单位：1=逐窗口 i.i.d.；N>1 时使用长度为 N 的循环移动块 bootstrap（连续窗口成块重采样，部分吸收局部自相关） |
+| `--periodic-auc` | 标志 | 否 | 在每个周期验证点计算与 final/test 同口径的 PR-AUC / lift / ROC-AUC（额外前向开销）；已被选为 `--selection-metric` 时自动启用 |
+| `--selection-metric` | 指标名 | `val_loss`（预注册主指标可计算时跟随） | 验证集 checkpoint 选型与早停依据的指标：按宏观 F1 判定成败时若仍按 val_loss 选型，最终模型并不是按假设口径选出来的 |
+| `--bad-cases` | int | 10 | 训练结束后在验证集上输出损失最高的 N 个坏案例（0=关闭）；`--evaluate-test` 时同一次解封中也输出测试集坏案例 |
+| `--skip-efficiency` | 标志 | 否 | 跳过训练结束后的效率测量（参数量/FLOPs/延迟/显存） |
 | `--common-step` | int | 无 | 训练前固定共同步数，派生 `*_at_common_step` 选型无关派生口径；未指定时取各运行最后验证步最小值（数据依赖，非无偏） |
 
 **示例：**
@@ -113,6 +162,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 | `--hypothesis` | 字符串 | 无 | 科学假设（`--seeds` ≥2 或套件运行时强制声明） |
 | `--rq` | 字符串 | 无 | 研究问题编号（如 RQ1/RQ2/RQ3/RQ4） |
 | `--skip-hypothesis-check` | 标志 | 否 | 显式豁免假设检查，记录为 `hypothesis_check_skipped=true` |
+| `--conclusion-cards` | 目录（可选，默认 `conclusions`） | 无 | 把每个单因子/基线对比的既有判定（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 `<DIR>/<rq>_<baseline>__to__<variant>.json` 与同名 `.md`，外加 `index.json` 汇总裁决分布；只重组已算好的字段，不替代人工审阅 |
 
 **示例：**
 ```bash
@@ -127,9 +177,20 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--suite-modes` | 模式列表 | 无 | 严格控变量的跨模式对比（如 `smelt local_base A B`），套件结束后汇总 `comparison_analysis.json` |
+| `--budget-match` | 模式名 | 无 | 按完整计算图（Attention 执行次数 + MoE 专家 assignment + 路由）核对与参考模式的每 token FLOPs 是否匹配，不匹配时拒绝启动并给出建议 k2（如 `--mode A --budget-match smelt`）。注意仅令 k1·k2≈2·top_k 会漏掉第一阶段成本，不是充分的预算匹配 |
+| `--budget-tolerance` | float | 0.1 | `--budget-match` 的允许相对误差（默认 10%）；仍会报告实测比例 |
 | `--suite-ablation` | 标志 | 否 | 全因子消融（延迟合并 × 均衡损失），默认覆盖全部已提出方案 |
 | `--ablation-modes` | 模式列表 | `A B` | 声明本轮必须覆盖哪些方案，缺失组合会被列出 |
+| `--allow-partial-ablation` | 标志 | 否 | 显式允许 `--suite-ablation` 只覆盖 `--ablation-modes` 声明的部分延迟合并方案（阶段性调试用）；报告会记录 partial 与未覆盖的项目方案，正式结论仍须覆盖 A 与 B 全部方案 |
+| `--ablation-mechanism-controls` | 标志 | 否 | 配合 `--suite-ablation`：额外运行每个延迟合并方案的单因素机制对照臂（A→`local_base_k2`、B→`B_early`），同样跑 balance_coef=0/当前值两档；延迟合并的机制归因必须由这些单因素对比支撑 |
+| `--statistical-baseline` | 标志 | 否 | 不训练神经模型：在 train 上计数、在 val 上网格调优（阶数 × 平滑系数）字节级插值 n-gram 统计基线，并用与神经模型完全相同的固定窗口协议评估；输出与训练运行同构的 `config.json` / `metrics.jsonl` |
+| `--ngram-max-order` | int | 5 | n-gram 统计基线的最大阶数 |
+| `--ngram-alpha-grid` | float 列表 | `0.25 0.5 1 2 4 8 16 32` | n-gram 插值平滑系数的候选网格，全部在 val 上调优后取最优（简单基线也必须充分调优） |
+| `--ngram-tuning-metric` | 指标名 | 跟随 `--primary-metric`，否则 `val_loss` | n-gram 基线选择 (order, alpha) 的 val 指标：在 val_loss 上调好的统计基线不能证明它在 macro F1 / PR-AUC 上也已调强 |
 | `--suite-baseline-tuning` | 标志 | 否 | 对简单基线做预注册学习率网格搜索 |
+| `--baseline-tuning-metric` | 指标名 | 跟随 `--primary-metric`，否则 `--compare-metric` | 基线调参的 val 选择指标：在 val_loss 上调强的基线不能证明它在 macro F1 / PR-AUC 上也已调强 |
+| `--baseline-tuning-weight-decays` | float 列表 | 空 | 基线调参的正则轴候选（权重衰减）：与学习率/容量轴构成坐标式多轴调参，每个候选相对基线配置只改一个轴 |
+| `--baseline-tuning-dense-hiddens` | int 列表 | 空 | 基线调参的容量轴候选（dense 模式的 FFN 隐藏宽度），只对 dense 模式生效 |
 | `--suite-cleaning-ablation` | 标志 | 否 | 清洗消融套件：对当前命令行启用的训练集清洗运行坐标式单因子消融（noclean 参照 / full 处理 / 每种清洗的 `*_only` 单因子臂），报告写 `<out>/cleaning_ablation.json`。处理即清洗开关，不适用 `--preregistration`（设计冻结由 `design_plan.json` 承担）；需要 `--seeds` ≥3、至少启用一种清洗，与其它套件互斥 |
 | `--cleaning-ablation-kinds` | kind 列表 | 全部已启用 | 配合 `--suite-cleaning-ablation`：声明本轮必须覆盖的清洗类型（`dedup` / `shared_chunks` / `near_dup` / `corrupt_groups` / `corrupt_bytes` / `degenerate_groups` / `degenerate_runs`）；声明集未覆盖实际启用的清洗时报错 |
 | `--baseline-tuning-mode` | 模式名 | 无 | 基线调参的目标模式，必须与后续基线训练一致 |
@@ -139,8 +200,13 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
 | `--budget-planning-overhead` | float | 1.5 | 预算协商的规划余量系数（[1.0, 20.0]）：墙钟估计只含前向+反向，规划按申报小时 / FACTOR 折算有效预算（余量覆盖评估、优化器更新、checkpoint I/O 与排队）。进入 `budget_design` 块并被 `plan_id` 冻结 |
 | `--run-order` | `grouped\|blocked\|randomized\|counterbalanced\|williams` | `randomized` | 运行顺序方案，`randomized` 默认完整区组随机化 |
 | `--run-order-seed` | int | 0 | 确定性洗牌种子，同一计划必须同种子复现顺序 |
-| `--sweep-stop-on-failure` | 标志 | 否 | 训练期失败后立即停止（fail-fast），默认 `continue` 保留完整区组 |
-| `--failure-policy` | `continue\|stop` | `continue` | 失败策略，写入 `design_plan.json` 并随 `plan_id` 冻结 |
+| `--sweep-stop-on-failure` | 标志 | 否 | 训练期失败后立即停止（fail-fast）。默认 `continue` 保留完整区组（首个数值失败就停止会让后续区组整体缺失，失败率与脱落界无法按计划分母计算）；该策略写入 `design_plan.json` 的 `failure_policy` 并随 `plan_id` 冻结。注意基线调参必须跑完整网格，固定为 `stop` |
+| `--allow-underpowered` | 标志 | 否 | 显式允许套件在少于 3 个随机种子下运行（低统计功效，仅用于冒烟/调试；关键结论不得据此做显著性主张，豁免会记录进报告） |
+| `--allow-over-compute-budget` | 标志 | 否 | 显式允许套件在训练墙钟估计超出预注册 `compute_budget.max_total_training_hours` 时运行（豁免随报告落盘；正确做法是调整设计或更新预注册后重新冻结） |
+| `--device-memory-gb` | float (GiB) | 预注册或 CUDA 探测 | 训练设备的可用显存声明：设计计划的显存可行性预检与启动门按它判定「该配置放不放得下」；计划机器 ≠ 训练机器时必须显式声明 |
+| `--allow-over-memory-budget` | 标志 | 否 | 显式允许套件在显存峰值估计超出可用显存时运行（豁免随报告落盘；OOM 是配置 × 设备的确定性失败，正确做法是减 batch/seq、开启 `--grad-checkpoint` 或更新预注册后重新冻结） |
+| `--check-seed-set` | 运行目录列表 | 无 | 不训练：把运行目录里实际出现的 (mode, seed) 与 `--preregistration` 的种子集合逐单元核对；预注册之外新出现的种子单元即失败（「加种子必须换新预注册」的机械执行），同时报告未跑单元、伪重复与无法解析的目录 |
+| `--allow-seed-addition` | 标志 | 否 | 配合 `--check-seed-set`：显式承认存在预注册之外的种子单元，仍输出报告并把豁免写进报告（探索性分析用；确证结论必须换新预注册重新冻结） |
 
 **示例：**
 ```bash
@@ -155,7 +221,9 @@ python experiment.py --data corpus.txt --out runs/rq1 --seeds 42 43 44 45 46 47 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--preregistration` | 路径 | 无 | 预注册 JSON 文件（结构校验、冻结提交核对、脏工作区拒绝、数据指纹核对） |
-| `--preregistration-coverage-deviation` | 标志 | 否 | `--compare` 时允许预注册覆盖偏离，标记为探索性 |
+| `--hypothesis-baseline` | 模式名 | 无 | 预注册的对照基线（训练前声明本轮与哪个臂比较）：对比阶段若 `--compare-baseline` 指定了别的模式会提示 baseline shopping；缺少它时事后换一个更弱的臂当基线，结论可被操纵 |
+| `--hypothesis-direction` | `decrease\|increase` | 无 | 预注册的预期方向：实验臂相对对照臂，主指标应当下降还是上升；必须与 `--primary-metric` 一起使用，对比阶段核对观测方向是否与预注册一致 |
+| `--hypothesis-min-effect` | float | 无 | 预注册的最小有意义相对效应（如 0.02 = 2%，相对对照臂均值）；必须与 `--primary-metric` 和 `--hypothesis-direction` 一起使用 |
 
 **示例：**
 ```bash
@@ -169,8 +237,9 @@ python experiment.py --data corpus.txt --out runs/confirm \
 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
-| `--routing-interventions` | 标志 | 否 | 路由打乱与逐专家屏蔽干预，验证专家专门化（功能干预证据，非仅利用率） |
-| `--routing-intervention-modes` | 列表 | `routing_shuffle expert_drop` | 干预模式：`routing_shuffle` 随机化专家身份；`expert_drop` 逐专家置零输出 |
+| `--routing-interventions` | 标志 | 否 | 路由打乱与逐专家屏蔽干预，验证专家专门化（功能干预证据，非仅利用率）；两类干预固定同时运行 |
+| `--routing-intervention-batches` | int | `min(--eval-batches, 5)` | 干预实验使用的验证窗口批数；设为 0 表示与 `--eval-batches` 相同 |
+| `--skip-routing-analysis` | 标志 | 否 | 跳过训练结束后的 RQ3/RQ4 路由诊断（第二轮与第一轮的专家重合度 / Jaccard、专家负载分布与路由熵、A/B 分支表示相似度） |
 
 **示例：**
 ```bash
@@ -187,6 +256,8 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --routing-in
 | `--n-kv-heads` | int | `n_heads` (MHA) | GQA KV 头数，非整除时按 floor(i·n_kv/n_heads) 均匀映射 |
 | `--document-masks` | 标志 | 否 | 4096 packed context 的文档级 segment attention mask（由 `--group-separator` 标注文档边界） |
 | `--wsd-stable-steps` | int | 无 | WSD 稳定期步数（分支点续跑） |
+| `--wsd-final-lr-ratio` | float | 0.1 | WSD 衰减终点相对峰值学习率的比例（与历史 cosine 调度的 10% 终点一致；论文未披露衰减终点，属于 undisclosed 量） |
+| `--save-at-steps` | 步数列表 | 无 | 在这些绝对步数额外保存 `step_<STEP>.pt` 检查点，供 WSD 的余弦衰减分支从同一条稳定期轨迹分叉；`--paper-protocol` 默认使用论文的 10k/20k/50k/100k/150k/196075 |
 
 **示例：**
 ```bash
@@ -212,8 +283,12 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
 | `--audit-preregistration` | 路径 | 无 | 审计时核对的预注册文件 |
 | `--audit-report` | 路径 | 无 | 审计报告输出路径 |
 | `--check-source` | 路径 | 无 | 单独检查当前源码树是否仍是产出该运行的那一份 |
+| `--print-source-fingerprint` | 标志 | 否 | 不训练：打印当前完整运行时代码指纹（`experiment.py + exp/ + selfcheck/` 的逐文件 SHA-256 与规范化 `source_tree_sha256`），用于冻结/预注册前记录代码身份 |
 | `--export-repro-package` | 路径 | 无 | 导出自包含复现包（依赖快照 + git archive + 所有种子记录 + reproduce_analysis.py） |
-| `--reproducibility-check` | 标志 | 否 | 训练前双跑检查，同配置同数据同种子要求两次 `best.pt` SHA-256 完全一致 |
+| `--repro-package-format` | `zip\|tar.gz` | `zip` | `--export-repro-package` 的归档格式 |
+| `--repro-package-out` | 目录 | `reproducibility_package` | `--export-repro-package` 的输出目录（归档文件写在其中） |
+| `--strict-determinism` | 标志 | 否 | 遇到没有确定性实现的 PyTorch 算子时直接报错（默认仅告警并继续）；正式复现实验建议开启 |
+| `--require-pythonhashseed` | 标志 | 否 | 要求进程启动前显式设置 `PYTHONHASHSEED`（`set_seed` 的 setdefault 无法追溯地固定当前解释器的哈希随机化）；未设置时直接报错退出，用于严格逐位复现的正式运行 |
 
 **示例：**
 ```bash
@@ -242,16 +317,48 @@ python experiment.py --unblind-with blinding/mapping.json \
   --unblind-analyst alice --unblind-conclusion "RQ1 定稿"
 ```
 
-## 12. 元分析 / 序贯检验 / 负对照 / 多重宇宙参数
+## 12. 分析扩展参数（元分析 / 序贯检验 / 负对照 / 多重宇宙 / 其它扩展）
+
+以下扩展全部只读复用 `--compare` 已算出的证据（描述性稳健性展示），
+不进入 Holm 家族、不改变任何显著性/等价性判定。
 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析（DerSimonian-Laird/REML，输出 τ²/I²/预测区间） |
 | `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出 union bound 标定边界与机器可读裁决 |
+| `--sequential-looks` | int | 对比中出现过的不同种子数 | 配合 `--sequential-testing`：最终分析前查看过中间结果的次数 K（K 越大校正越严） |
+| `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`：边界形状；两种形状都经 union bound 标定，保证 K 次查看下 FWER ≤ α |
+| `--record-peek` | 路径 | 无 | 不训练：向查看账本（只追加 JSONL，SHA-256 哈希链）追加一条「查看过中间结果」的记录，需配合 `--peek-note` |
+| `--peek-note` | 字符串 | 无 | 配合 `--record-peek`：本次查看了什么（如「seed 45 完成后看了 A vs smelt 对比」） |
+| `--peek-ledger` | 路径 | 无 | 配合 `--sequential-testing`：从查看账本读取实际查看次数 K（账本缺失/为空/断链即报错），替代 `--sequential-looks` 的自报数字；两者互斥 |
 | `--negative-controls` | 标志 | 否 | 全局零分布 p 与逐对比参数/置换一致性 |
-| `--multiverse-analysis` | 标志 | 否 | 多重宇宙分析（specification curve）：枚举「同样可辩护、未被预注册锁定」的分析口径（判定指标轴 × 稳健估计量轴），报告效应/显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值。描述性稳健性展示，不改变显著性/等价性判定 |
+| `--negative-control-permutations` | int | 1000 | 配合 `--negative-controls`：标签置换的重分次数 B（p 值分辨率 1/(B+1)） |
+| `--multiverse-analysis` | 标志 | 否 | 多重宇宙分析（specification curve）：枚举「同样可辩护、未被预注册锁定」的分析口径（判定指标轴 × 稳健估计量轴），报告效应/显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值 |
 | `--multiverse-trim` | float (0, 0.475] | 0.2 | 估计量轴对称截尾均值的截尾比例；小种子数（n=3~4）下截尾数为 0，会退化为主均值 |
 | `--multiverse-bootstrap` | int ≥0 | 2000 | 估计量轴配对 bootstrap 区间的重分次数（重采样单位是种子对，随机种子由对比标签确定性派生）；0 = 关闭区间 |
+| `--bayesian` | 标志 | 否 | 在频率派判定之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1\|D)、P(δ>0\|D)、后验均值与 95% HDI）；先验尺度必须随结果一起声明 |
+| `--bayesian-prior-scale` | float | 0.7071 | `--bayesian` 的 Cauchy 先验尺度 r（「中等」先验 Cauchy(0, 1/√2)）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。正式分析应在训练前把尺度写进预注册 |
+| `--pcurve` | 标志 | 否 | 对可见的显著结果（p < 0.05）做 p-curve 分析（右偏/平坦/30%/90% 检验），评估证据价值并检测选择性汇报；显著结果不足 4 个时不可判读 |
+| `--pcurve-holm` | 标志 | 否 | `--pcurve` 时优先使用 Holm 校正后的 p 值（而非名义 p 值）构建曲线；默认关闭（与大多数 p-curve 实践一致） |
+| `--trajectory` | 标志 | 否 | 轨迹效应量分析：按验证点逐步重估各对比的效应量与显著性区间，检查效应方向是否随训练进程漂移 |
+| `--trajectory-alpha` | float | 0.05 | 配合 `--trajectory`：轨迹分析的显著性阈值 |
+| `--seed-stability` | 标志 | 否 | 种子抽样稳定性诊断：对每个对比的逐种子配对差值做全部平衡对半切分，统计两个半研究在方向与显著性上互相矛盾的比例，并给出下一个种子的 t 预测区间与方向翻转概率；回答「换一批同样大小的种子，结论还会一样吗」 |
+| `--seed-stability-min-seeds` | int | 4 | 配合 `--seed-stability`：参与对半切分的最少配对差值数 |
+| `--seed-stability-max-splits` | int | 100000 | 配合 `--seed-stability`：切分份数上限；种子数 ≤16 时穷举全部切分，超出上限退化为确定性随机抽样并披露 |
+| `--bootstrap-diagnostics` | 标志 | 否 | 重分充分性诊断：对每个对比的配对差值均值做 R 次独立重分的百分位 bootstrap，量化区间边界的蒙特卡洛误差，超过目标（5%）时给出建议的 B |
+| `--bootstrap-diagnostics-b` | int | 2000 | 配合 `--bootstrap-diagnostics`：诊断所用重分次数 B（0 = 关闭诊断） |
+| `--bootstrap-diagnostics-replicates` | int | 4 | 配合 `--bootstrap-diagnostics`：独立重分复制次数 R（至少 2 才能估计 MC 标准误，最多 64） |
+| `--time-to-quality` | float | 无 | 配合 `--compare`：收敛里程碑（首达步）分析的质量目标（`--compare-metric` 的绝对目标值）；逐运行记录首次达到目标的训练步数（验证点之间线性插值），预算内未达标是删失。目标必须事先声明，看到曲线后再挑目标属于 post-hoc target shopping |
+| `--time-to-quality-metric` | 指标名 | 跟随 `--compare-metric` | 时间-质量目标声明在哪个指标上（目标指标与判定指标可以不同） |
+| `--time-to-quality-rel-unigram` | float (0,1) | 无 | 以各运行存档的 unigram 参考为锚的相对目标（如 0.2 = 改进掉参考的 20%）；与 `--time-to-quality` 互斥 |
+| `--type-sm-error` | 标志 | 否 | Type S/M 错误分析（Gelman & Carlin 2014）：Type S = 显著结果方向出错的概率，Type M（夸大因子）= 显著结果幅度平均被推高的倍数；设计效应优先取预注册最小效应 |
+| `--type-sm-effect` | float | 无 | 配合 `--type-sm-error`：设计状态的「真实效应」按基线均值的该相对比例给定；用于在缺预注册声明时显式声明一个可辩护的效应尺度 |
+| `--effect-size-calibration` | 标志 | 否 | 效应量解释阈值的领域校准：把 Cohen 的 small/medium/large 通用阈值与本领域（当前 + 可选历史对比报告的 Hedges g 分布）并排对照；没有历史报告时退回样本内校准并显式声明 |
+| `--effect-size-calibration-from` | 路径列表 | 无 | 配合 `--effect-size-calibration`：历史 `comparison_analysis.json` 路径列表，其 hedges_g 条目构成领域基准（推荐提供）；文件损坏会记录并跳过 |
+| `--curve-phenotype` | 标志 | 否 | 收敛表型聚类：把各运行逐周期验证的损失曲线重采样到公共进度网格，按形状（逐曲线 z 归一化）计算 DTW 距离并做平均连接层次聚类，报告典型收敛模式与逐臂构成；同臂种子散落在不同表型时提示 final/共同步数差异可能混入收敛时机差异 |
+| `--curve-phenotype-grid` | int [8, 512] | 64 | 配合 `--curve-phenotype`：公共进度网格的点数 |
+| `--curve-phenotype-threshold` | float (0, 1] | 0.5 | 配合 `--curve-phenotype`：层次聚类切割高度占最大合并高度的比例；调大得到更少更大的簇，调小得到更细的划分 |
+| `--curve-phenotype-band` | float (0, 0.5] | 0.1 | 配合 `--curve-phenotype`：DTW 的 Sakoe-Chiba 带宽占网格比例，防止过早在噪声上强行对齐 |
 
 **示例：**
 ```bash
@@ -268,6 +375,20 @@ python experiment.py --compare runs/rq1/* \
 | `--design-pilot-runs` | 运行目录列表 | 无 | 试点运行目录，按共同 seed 估计配对差值 sd 与脱落率，观测值更大时单向上调功效输入 |
 | `--design-simulate` | int (100~200000) | 无 | 蒙特卡洛模拟 N 次伪实验，交叉验证解析功效（经验 FWER、经验功效、经验 MDE） |
 | `--design-simulation-seed` | int | 13 | 模拟确定性种子 |
+| `--design-readiness` | 标志 | 否 | 不训练：只读聚合设计就绪度预检（hypothesis/preregistration/data/statistical_design/compute_budget/pilot_calibration/source_and_environment 七道门），每道门复用训练入口的同一批检查函数；fail 表示按当前参数启动会被既有硬门拒绝，以非零状态码退出 |
+| `--readiness-report` | 路径 | 无 | 配合 `--design-readiness`：把完整就绪度报告写入指定 JSON 文件（默认只打印），可作为「开跑前已就绪」的证据随设计材料归档 |
+| `--plan-evaluation-windows` | 标志 | 否 | 不训练：只读评估窗口功效规划——按 AR(1) 有效样本量模型由目标 CI 半宽反解达标所需的最少评估窗口数并换算 `--eval-batches`；输出可直接粘进预注册 `data.evaluation_design` 块。需配合 `--data` 与 `--eval-design-*` 声明输入 |
+| `--eval-design-target-ci-width` | float | 无 | 配合 `--plan-evaluation-windows`：目标 CI 半宽（相对口径，如 0.01 = 相对窗口统计量均值的 1%），与 `--hypothesis-min-effect` / `--equivalence-margin` 同一单位 |
+| `--eval-design-confidence` | float | 0.95 | 配合 `--plan-evaluation-windows`：设计承诺的置信水平；必须与分析阶段使用的置信水平一致 |
+| `--eval-design-min-effective-windows` | float | 3 | 配合 `--plan-evaluation-windows`：设计允许的最小有效窗口数（与分析层「有效窗口 < 3 不给 p 值」的纪律一致） |
+| `--eval-design-pilot-lag1` | float [-1,1] | 无 | 配合 `--plan-evaluation-windows`：试点估计的窗口序列 lag-1 自相关 ρ̂1；低于 0.3 时按无调整规划 |
+| `--eval-design-pilot-sd-relative` | float | 无 | 配合 `--plan-evaluation-windows`：试点估计的逐窗口统计量相对 sd（相对同一均值，与目标宽度同口径） |
+| `--eval-design-pilot-source` | 字符串 | 无 | 配合 `--plan-evaluation-windows`：试点统计量的来源说明，随设计块冻结进预注册 |
+| `--design-history-append` | 路径 | 无 | 不训练：向设计沿革账本（只追加 JSONL，SHA-256 哈希链）追加一条设计事件记录，需配合 `--design-history-event`；每次追加前先核对已有链条，断链即拒绝追加 |
+| `--design-history-event` | 事件类型 | 无 | 配合 `--design-history-append`：`plan_frozen` / `pilot_evidence` / `preregistration_frozen` / `design_revised`（note 必须写明原因）/ `analysis_locked` / `note`；被引用文件的 SHA-256 写进记录 |
+| `--design-history-note` | 字符串 | 无 | 配合 `--design-history-append`：本次事件的说明（如修订原因、依据的证据） |
+| `--design-history-ref` | 路径列表 | 无 | 配合 `--design-history-append`：参与本次事件的文件（设计计划、预注册、试点证据等），逐个记录 SHA-256 |
+| `--check-design-history` | 路径 | 无 | 不训练：核对设计沿革账本（哈希链 + 引用文件指纹），发现记录被删改/插入/重排或冻结文件被原地改写时以非零状态码退出 |
 | `--write-data-manifest` | 路径 | 无 | 生成数据清单（`smelt-isr/data-manifest/v1`），含语料 SHA-256、split 边界、清洗规则指纹 |
 | `--data-manifest` | 路径 | 无 | 正式运行时核对数据清单，确保数据处理流程可追溯 |
 | `--doc-weights` | 路径 | 无 | 文档级加权采样清单（需配合 `--group-separator`），生效权重向量随协议落盘 |
@@ -300,6 +421,29 @@ python experiment.py --data corpus.txt --mode A --out runs/final/A --evaluate-te
 python experiment.py --final-test-comparison \
   runs/final/smelt_seed42 runs/final/A_seed42 \
   --test-ledger runs/final/test_access_ledger.jsonl
+```
+
+## 15. 数据计划、数据卡与数据血缘参数
+
+| 参数 | 类型 | 默认 | 说明 |
+|------|------|------|------|
+| `--write-data-plan` | 路径 | 无 | 不训练：用与训练入口完全相同的数据管线从当前语料生成 `data_plan.json`（语料/切分/清洗指纹、split 边界与隔离记录），并打印可直接粘进预注册的 `data` 块与 `metadata.data_plan_id`；用于冻结预注册前固定数据协议，同一冻结路径拒绝被不同内容的计划覆盖 |
+| `--data-plan` | 路径 | 无 | 训练时的数据计划核对伴侣（需配合 `--preregistration`）：开跑前核对冻结的 `data_plan.json` 完整性、预注册 `metadata.data_plan_id` 声明与 `data` 块是否与计划一致；预注册声明了 `data_plan_id` 而未提供该参数时拒绝训练 |
+| `--check-data-plan` | 路径 | 无 | 不训练：把冻结的 `data_plan.json` 与 `--preregistration` 声明的 `data` 块、以及当前语料/命令行口径三方逐项核对；不一致时以非零状态码退出。需配合 `--preregistration` 与 `--data` |
+| `--data-card` | 标志 | 否 | 生成数据卡（`smelt-isr/data-card/v1`，Datasheets for Datasets 口径）：从 CLI 口径、切分状态与 `data_audit` 证据自动生成 provenance/composition/preprocessing 与 limitations.auto_hints，写入 `<out>/data_card.json` 并打印摘要；人为叙述字段（来源 URL/许可）应在预注册 `data.metadata` 声明 |
+| `--export-data-lineage` | 路径 | 无 | 导出数据处理血缘 JSON（`smelt-isr/data-lineage/v1`：raw→split→清洗→有效训练集→统计基线/模型训练的节点与边） |
+| `--export-data-lineage-dot` | 路径 | 无 | 血缘 GraphViz DOT 导出（配合 `dot -Tpng` 渲染） |
+| `--export-data-lineage-mermaid` | 路径 | 无 | 血缘 Mermaid 导出（Markdown/GitHub 可直接渲染） |
+
+**示例：**
+```bash
+# 冻结预注册前固定数据协议，并把血缘/数据卡随运行归档
+python experiment.py --data corpus.txt --out runs/B_grouped \
+  --group-separator '\n\n' --write-data-plan plans/B_grouped_data_plan.json
+python experiment.py --data corpus.txt --out runs/B_grouped \
+  --preregistration preregistration.json --data-plan plans/B_grouped_data_plan.json \
+  --data-card --export-data-lineage runs/B_grouped/data_lineage.json \
+  --export-data-lineage-mermaid runs/B_grouped/data_lineage.mmd
 ```
 
 ## 使用原则

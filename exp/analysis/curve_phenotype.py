@@ -29,7 +29,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence, count_labels
 from exp.analysis._format import format_finite as _format
 from exp.part_020_curve_metrics import _val_step_curve_points
 
@@ -411,9 +411,9 @@ def run_curve_phenotype_analysis(  # noqa: PLR0915
         counts: dict[str, int] = {}
         for curve in member_rows:
             mode = str(curve.get("mode"))
-            counts[mode] = counts.get(mode, 0) + 1
+            count_labels(counts, mode)
             bucket = mode_composition.setdefault(mode, {})
-            bucket[label] = bucket.get(label, 0) + 1
+            count_labels(bucket, label)
         clusters.append(
             {
                 "label": label,
@@ -477,7 +477,9 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
         share = as_finite_float(shape.get("early_drop_share"))
         early_category = shape.get("early_category")
         share_text = f"，总降幅前半程完成 {_format(share, '.0%', 1.0)}" if share is not None else ""
-        early_category_text = f"（{early_category}相降）" if early_category != "unknown" and early_category else ""
+        early_category_text = (
+            f"（{early_category}相降）" if early_category != "unknown" and early_category else ""
+        )
         members = ", ".join(
             str(member.get("run")) for member in as_sequence(cluster.get("members"))
         )

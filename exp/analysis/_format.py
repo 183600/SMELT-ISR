@@ -9,7 +9,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from exp.analysis._coerce import as_finite_float
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 def format_finite(value: object, spec: str = ".4g", scale: float = 1.0) -> str:
@@ -22,3 +27,11 @@ def format_finite(value: object, spec: str = ".4g", scale: float = 1.0) -> str:
     if number is None:
         return "NA"
     return format(number * scale, spec)
+
+
+def format_count_pairs(counts: Mapping[str, int]) -> str:
+    """把 ``{标签: 计数}`` 映射渲染成按键排序的 ``"k=v, k=v"`` 文本。
+
+    各分析维度的裁决分布、证据分布等计数汇总共用这一排版口径。
+    """
+    return ", ".join(f"{key}={value}" for key, value in sorted(counts.items()))

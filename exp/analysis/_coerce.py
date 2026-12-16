@@ -29,3 +29,14 @@ def as_finite_float(value: object) -> float | None:
         return None
     number = float(value)
     return number if math.isfinite(number) else None
+
+
+def count_labels(counts: dict[str, int], label: object) -> None:
+    """把一个标签的计数加一：标签统一转 ``str``，首次出现从 0 起算。
+
+    各分析维度的 ``verdict_counts`` 与分布计数共用这一口径
+    （键统一字符串化、缺键按 0 起算）；集中定义一次，避免每个
+    模块各写一份行为相同、写法各异的计数循环。
+    """
+    key = str(label)
+    counts[key] = counts.get(key, 0) + 1

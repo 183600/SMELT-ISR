@@ -37,7 +37,8 @@ import random
 import statistics
 from typing import Any
 
-from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence, count_labels
+from exp.analysis._format import format_count_pairs as _count_text
 from exp.analysis._format import format_finite as _format_number
 
 MULTIVERSE_SCHEMA = "smelt-isr/multiverse-analysis/v1"
@@ -443,8 +444,7 @@ def run_multiverse_analysis(
     payload["entries"] = entries
     verdict_counts: dict[str, int] = {}
     for entry in entries:
-        verdict = str(entry.get("verdict"))
-        verdict_counts[verdict] = verdict_counts.get(verdict, 0) + 1
+        count_labels(verdict_counts, entry.get("verdict"))
     payload["verdict_counts"] = verdict_counts
     evaluable = [
         entry
@@ -483,8 +483,7 @@ def format_multiverse_summary(report: Mapping[str, Any]) -> list[str]:
         lines.append(f"  不可用：{report.get('reason')}")
         return lines
     counts = as_mapping(report.get("verdict_counts"))
-    count_text = ", ".join(f"{key}={value}" for key, value in sorted(counts.items()))
-    lines.append(f"  裁决分布: {count_text}")
+    lines.append(f"  裁决分布: {_count_text(counts)}")
     for entry in as_sequence(report.get("entries")):
         if not isinstance(entry, Mapping):
             continue

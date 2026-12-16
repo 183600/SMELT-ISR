@@ -4,6 +4,8 @@
 
 **English** | [中文说明](README.md)
 
+Current version: 0.1.0 (kept in sync with `pyproject.toml`, `CITATION.cff` and `codemeta.json`).
+
 ## 📖 Power Allocation Application
 
 See `算力申请.md` for the power allocation application materials. The document lists GPU/CPU/memory/storage specifications and time estimates for the experiment, and is a formal material for approval review. It is independent of the code implementation and experimental results in this repository. When reading, follow the resource specifications and time plan therein; before running experiments, ensure the resources used do not exceed the limits specified in the application.
@@ -48,6 +50,8 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 ```
 
 > For the full CLI parameter list, defaults, and controlled-comparison conventions, see [docs/cli_reference.md](docs/cli_reference.md); you can also run `python experiment.py --help` to view the options of the locally installed version.
+>
+> **Interface stability**: existing CLI flags, `Config` fields and output JSON fields stay backward compatible (fields are append-only), and results are bit-for-bit reproducible for the same version, seed and environment.
 
 ## 📖 Table of contents
 
@@ -131,7 +135,8 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   `paper_fidelity.budget_audit` in `config.json`.
 - `--paper-protocol` applies §3.1: WSD schedule (`--lr-schedule wsd`), global
   batch 256, 196,075 stable steps, 4096-token packed contexts with
-  document-level segment attention masks (via `--group-separator`), and branch
+  document-level segment attention masks (`--document-masks`, with document
+  boundaries marked by `--group-separator`), and branch
   checkpoints at 10k/20k/50k/100k/150k/196075. A decay branch resumes from
   `step_<N>.pt` with `--wsd-stable-steps <N> --steps <N+9537>`.
 - `paper_fidelity` separates `architecture_faithful` (Appendix A structure +
@@ -145,6 +150,11 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
 - Not implemented: incremental KV decoding and the DCLM Core / DCLM Completion /
   MMLU evaluation pipelines. Downstream claims beyond validation loss therefore
   cannot be reproduced inside this repository.
+- The repository also keeps the generic knobs: `--n-kv-heads` (arbitrary GQA
+  ratio; when it does not divide `n_heads`, KV heads are mapped uniformly via
+  floor(i·n_kv/n_heads)), `--residual-scaling paper` (default, 1/r inside the
+  looped span), `--budget-match smelt` (full compute-graph audit) and
+  `measure_efficiency`'s `kv_cache_bytes_per_token` (capacity estimate).
 
 ## Mechanism controls and the confirmatory workflow
 
@@ -822,7 +832,3 @@ Other:
 - Worked ablation script: `examples/rq1_comparative_ablation.sh`.
 - Preregistration JSON template: `preregistration.example.json`.
 - Power allocation materials: `算力申请.md`.
-
-## 📖 Documentation index
-
-Full index of all documentation: [docs/INDEX.md](docs/INDEX.md)

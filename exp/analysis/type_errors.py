@@ -38,7 +38,7 @@ from collections.abc import Mapping, Sequence
 import math
 from typing import Any, cast
 
-from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence, count_labels
 from exp.analysis._format import format_finite as _format_number
 
 TYPE_SM_SCHEMA = "smelt-isr/type-sm-error/v1"
@@ -380,7 +380,7 @@ def run_type_sm_analysis(  # noqa: PLR0915
     payload["n_evaluable"] = len(entries)
     verdict_counts: dict[str, int] = {}
     for entry in entries:
-        verdict_counts[entry["verdict"]] = verdict_counts.get(entry["verdict"], 0) + 1
+        count_labels(verdict_counts, entry["verdict"])
     payload["verdict_counts"] = dict(sorted(verdict_counts.items()))
     exaggerations = [
         as_finite_float(entry["nominal"].get("exaggeration_factor")) for entry in entries

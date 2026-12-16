@@ -28,6 +28,8 @@ import math
 from typing import Any
 
 from exp._helpers import _finite_float
+from exp.analysis._coerce import count_labels
+from exp.analysis._format import format_count_pairs as _count_text
 from exp.part_025_statistics import (
     _JZS_DEFAULT_PRIOR_SCALE,
     _bayesian_contrast,
@@ -252,10 +254,8 @@ def run_bayesian_analysis(
     bf_values: list[float] = []
     prob_values: list[float] = []
     for entry in entries:
-        verdict = str(entry.get("verdict"))
-        verdict_counts[verdict] = verdict_counts.get(verdict, 0) + 1
-        cat = str(entry.get("evidence_category") or "unavailable")
-        evidence_distribution[cat] = evidence_distribution.get(cat, 0) + 1
+        count_labels(verdict_counts, entry.get("verdict"))
+        count_labels(evidence_distribution, entry.get("evidence_category") or "unavailable")
         prob_alt = entry.get("posterior_prob_alternative")
         if isinstance(prob_alt, (int, float)):
             prob_values.append(float(prob_alt))
@@ -264,9 +264,9 @@ def run_bayesian_analysis(
         # posterior_prob_alternative_label 覆盖。
         prob_sup = entry.get("posterior_prob_superior")
         if isinstance(prob_sup, (int, float)):
-            band = _posterior_prob_label(float(prob_sup))
-            posterior_direction_distribution[band] = (
-                posterior_direction_distribution.get(band, 0) + 1
+            count_labels(
+                posterior_direction_distribution,
+                _posterior_prob_label(float(prob_sup)),
             )
         log_bf = entry.get("log_bayes_factor_10")
         if isinstance(log_bf, (int, float)):
@@ -281,9 +281,7 @@ def run_bayesian_analysis(
         # 不是 log BF10）；log 域取最大值后需指数化还原。log 值超过
         # exp 溢出界时记为 inf，避免 OverflowError。
         max_log_bf = max(bf_values)
-        payload["max_bf10"] = (
-            math.exp(max_log_bf) if max_log_bf < _MAX_SAFE_EXP else float("inf")
-        )
+        payload["max_bf10"] = math.exp(max_log_bf) if max_log_bf < _MAX_SAFE_EXP else float("inf")
     if prob_values:
         payload["max_posterior_prob_alternative"] = max(prob_values)
     payload["available"] = bool(entries)
@@ -303,16 +301,13 @@ def format_bayesian_summary(report: Mapping[str, Any]) -> list[str]:
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
         return lines
     verdict_counts = report.get("verdict_counts") or {}
-    count_text = ", ".join(f"{key}={value}" for key, value in sorted(verdict_counts.items()))
-    lines.append(f"  裁决分布: {count_text}")
+    lines.append(f"  裁决分布: {_count_text(verdict_counts)}")
     evidence = report.get("evidence_distribution") or {}
     if evidence:
-        ev_text = ", ".join(f"{key}={value}" for key, value in sorted(evidence.items()))
-        lines.append(f"  BF10 证据强度分布: {ev_text}")
+        lines.append(f"  BF10 证据强度分布: {_count_text(evidence)}")
     post = report.get("posterior_direction_distribution") or {}
     if post:
-        post_text = ", ".join(f"{key}={value}" for key, value in sorted(post.items()))
-        lines.append(f"  P(δ>0|D) 概率带分布: {post_text}")
+        lines.append(f"  P(δ>0|D) 概率带分布: {_count_text(post)}")
     max_bf = report.get("max_bf10")
     max_post = report.get("max_posterior_prob_alternative")
     if max_bf is not None:

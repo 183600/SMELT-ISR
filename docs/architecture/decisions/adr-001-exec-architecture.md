@@ -39,7 +39,7 @@
 - `pyproject.toml` 的注释已明确：“新代码请写到这些文件之外（或 tests/），不要往拆分文件里追加。”
 - CI 运行时门（`py_compile` + 全量 unittest + `--self-test`）在每次 push 时执行，拦截拆分文件的语法与运行时错误。
 
-## 相记录
+## 相关记录
 
 - `exp/__init__.py`：exec 组合入口，合并 `CORE_PARTS` 与 `ALIASED_PARTS`。
 - `exp/_manifest.py`：维护 `CORE_PARTS` / `ALIASED_PARTS` / `MAIN_PARTS` / `PA_PARTS` 清单。

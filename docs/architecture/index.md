@@ -28,7 +28,7 @@ SMELT-ISR 是研究 SMELT（middle 层循环两次的稀疏 MoE Transformer）�
 | `exp/__init__.py` | 按 `_manifest.CORE_PARTS` 顺序 exec 组合全部核心 part | ruff + mypy |
 | `exp/_manifest.py` | 拆分器生成的清单（核心 part / 别名 / 入口流） | 生成文件，豁免 |
 | `exp/_runner.py` | `run_isolated`：在受控命名空间里执行入口流（训练/分析/自测共用） | ruff + mypy |
-| `exp/part_000`–`part_073` | 核心实现（配置 → 模型 → 数据 → 训练 → 对比统计） | 运行时门 |
+| `exp/part_000`–`part_078` | 核心实现（配置 → 模型 → 数据 → 训练 → 对比统计） | 运行时门 |
 | `exp/mainflow/part_000`–`001` | 训练入口流（每次调用在隔离命名空间执行） | 运行时门 |
 | `exp/analysisflow/part_000` | `--compare` 对比分析入口流 | 运行时门 |
 | `exp/_helpers.py` | 跨 part 复用的纯函数助手（统计口径、JSON 序列化、指纹、CLI 互斥） | ruff + mypy |

@@ -30,10 +30,28 @@ def read_text(path: Path) -> str:
 
 
 def extract_headings(text: str) -> list[tuple[int, str]]:
-    """提取 Markdown 标题，返回 (level, 标题文本) 列表。"""
+    """提取 Markdown 标题，返回 (level, 标题文本) 列表。
+
+    围栏代码块（``` / ~~~，含缩进形式）内的行不参与提取：示例
+    命令的 ``#`` 注释与 shell/Python 注释不是章节标题，此前被
+    误计为 H1，导致中英文代码示例注释行数不同时报告虚假的
+    「章节数量不一致」。
+    """
     headings: list[tuple[int, str]] = []
+    fence_marker: str | None = None
     for line in text.splitlines():
-        m = re.match(r"^(#{1,6})\s+(.+)$", line.strip())
+        stripped = line.strip()
+        fence_match = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+        if fence_match:
+            marker = fence_match.group(1)[:3]
+            if fence_marker is None:
+                fence_marker = marker
+            elif marker == fence_marker:
+                fence_marker = None
+            continue
+        if fence_marker is not None:
+            continue
+        m = re.match(r"^(#{1,6})\s+(.+)$", stripped)
         if m:
             level = len(m.group(1))
             title = m.group(2).strip()
