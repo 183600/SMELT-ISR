@@ -140,7 +140,7 @@ def evaluate(
     # 评估窗口级 bootstrap 的逐窗口充分统计量：窗口损失和、
     # token 数，以及每类 TP / 预测数 / support。只在最终与
     # 测试评估时收集，周期验证保持轻量。
-    bootstrap_enabled = int(bootstrap_replicates) > 1
+    bootstrap_enabled = int(bootstrap_replicates) > 0
     window_loss_sums: List[torch.Tensor] = []
     window_tokens: List[torch.Tensor] = []
     window_true_positive: List[torch.Tensor] = []
