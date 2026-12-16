@@ -32,6 +32,12 @@ for _part_name in _manifest.CORE_PARTS:
 
 del _part_name, _part_path, _part_handle, _part_source
 
+# exec 循环会把全局 __file__ 覆盖为最后一个 part 路径，恢复为
+# 入口脚本，使 _script_sha256() / _source_tree_root() 等运行时代码
+# 身份函数继续指向 experiment.py（见 part_000_config 第 16-19 行注释
+# 与 part_037_environment_probe _script_sha256 文档）。
+__file__ = str(_HERE.parent / "experiment.py")
+
 
 def main():
     """CLI 入口：按 MAIN_ENTRY 顺序组合执行拆分的 mainflow 部分（原 main 函数）。"""

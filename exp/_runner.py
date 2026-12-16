@@ -89,6 +89,14 @@ def run_isolated(part_paths, base_globals, owned_names, entry_calls, initial=Non
         except Exception as exc:
             raise _ExecuteError(absolute) from exc
     namespace.finish_loading()
+
+    # exec 循环会把 __file__ 留在最后一个 part 路径，恢复为 base
+    # 入口脚本路径，使 selfcheck / mainflow 的入口身份断言（如
+    # script_sha256 与 experiment.py 逐位核对）使用正确的文件。
+    base_file = namespace._base.get("__file__")
+    if base_file is not None:
+        namespace["__file__"] = base_file
+
     if initial:
         for key, value in initial.items():
             namespace[key] = value
