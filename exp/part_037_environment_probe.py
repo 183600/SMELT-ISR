@@ -12,6 +12,10 @@ import torch
 from .part_000_config import _PYTHONHASHSEED_AT_START
 from ._helpers import _git_output, _sha256_text
 
+# 顶层初始化，供 selfcheck/checks_000.py 使用
+sanity_cfg = None
+sanity_metrics = None
+
 
 
 def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
