@@ -1,6 +1,28 @@
 from __future__ import annotations
 import numpy as np
 
+from typing import Dict, List, Tuple
+
+from .part_019_diagnostics import _is_deterministic_run
+
+# 本 part 不再重复定义以下共享名字，统一复用共享命名空间里的
+# 权威实现（重复定义会在 exec 组合时静默覆盖权威版本）：
+#   * _COMMON_STEP_* / _CURVE_MEAN_METRIC —— part_019_diagnostics
+#   * _LOWER_IS_BETTER_METRICS           —— part_022_comparison_protocol
+#   * _stable_factor_key / _row_factor_value / _format_factor_value /
+#     _finite_float / _finite_values / _mean / _sample_std —— exp._helpers
+#   * _factor_sort_rank                  —— part_023_factorial_helpers
+#   * COMPARISON_METRIC_KEYS             —— part_021_comparison（含
+#     _ROUTING_ROW_FIELDS 路由诊断指标追加；过去在此处的重新定义
+#     会在 exec 组合时覆盖掉路由字段，导致 hypothesis_metric_
+#     unverifiable 把 jaccard 等误判为不可判定、aggregate_runs
+#     默认不再聚合路由指标）。
+
+_MIN_SEEDS_FOR_STATS = 3
+
+
+def metric_higher_is_better(metric: str) -> bool:
+    return metric not in _LOWER_IS_BETTER_METRICS
 
 
 def aggregate_runs(
