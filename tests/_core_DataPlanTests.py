@@ -53,29 +53,29 @@ class DataPlanTests(unittest.TestCase):
         seq_len: int = 16,
         **overrides,
     ) -> argparse.Namespace:
-        values = dict(
-            data=str(corpus),
-            seq_len=seq_len,
-            split_policy="contiguous",
-            val_fraction=0.2,
-            test_fraction=0.2,
-            group_separator="<|doc|>",
-            time_order_manifest=None,
-            entity_manifest=None,
-            deduplicate_train_groups=False,
-            drop_train_shared_chunks=False,
-            drop_train_near_duplicate_groups=False,
-            near_duplicate_audit=False,
-            near_duplicate_threshold=0.8,
-            near_duplicate_shingle_bytes=8,
-            drop_train_corrupt_groups=False,
-            drop_train_corrupt_bytes=False,
-            drop_train_degenerate_groups=False,
-            drop_train_degenerate_runs=False,
-            clean_train_against_test=False,
-            allow_eval_content_for_cleaning=False,
-            domain_justification=None,
-        )
+        values = {
+            "data": str(corpus),
+            "seq_len": seq_len,
+            "split_policy": "contiguous",
+            "val_fraction": 0.2,
+            "test_fraction": 0.2,
+            "group_separator": "<|doc|>",
+            "time_order_manifest": None,
+            "entity_manifest": None,
+            "deduplicate_train_groups": False,
+            "drop_train_shared_chunks": False,
+            "drop_train_near_duplicate_groups": False,
+            "near_duplicate_audit": False,
+            "near_duplicate_threshold": 0.8,
+            "near_duplicate_shingle_bytes": 8,
+            "drop_train_corrupt_groups": False,
+            "drop_train_corrupt_bytes": False,
+            "drop_train_degenerate_groups": False,
+            "drop_train_degenerate_runs": False,
+            "clean_train_against_test": False,
+            "allow_eval_content_for_cleaning": False,
+            "domain_justification": None,
+        }
         values.update(overrides)
         return argparse.Namespace(**values)
 
@@ -84,7 +84,7 @@ class DataPlanTests(unittest.TestCase):
         return experiment.build_byte_dataset(args, int(args.seq_len), separator, device=None)
 
     def _plan(self, args: argparse.Namespace):
-        separator, evidence = experiment.data_protocol_cli_setup(args)
+        _separator, evidence = experiment.data_protocol_cli_setup(args)
         dataset = self._dataset(args)
         return experiment.build_data_plan(args, dataset, time_order_evidence=evidence)
 

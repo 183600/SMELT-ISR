@@ -306,32 +306,32 @@ class PaperFidelityTests(unittest.TestCase):
 
 class PaperCliTests(unittest.TestCase):
     def _namespace(self, **overrides):
-        values = dict(
-            mode="B",
-            paper_cell=None,
-            paper_arch=None,
-            paper_protocol=False,
-            lr_schedule="cosine",
-            wsd_stable_steps=None,
-            wsd_final_lr_ratio=0.1,
-            save_at_steps=None,
-            document_masks=False,
-            group_separator=None,
-            seq_len=128,
-            d_model=128,
-            n_heads=4,
-            n_kv_heads=None,
-            n_layers=8,
-            n_experts=8,
-            expert_hidden=256,
-            top_k=2,
-            k1=2,
-            k2=2,
-            steps=2000,
-            batch_size=32,
-            warmup_steps=100,
-            eval_interval=200,
-        )
+        values = {
+            "mode": "B",
+            "paper_cell": None,
+            "paper_arch": None,
+            "paper_protocol": False,
+            "lr_schedule": "cosine",
+            "wsd_stable_steps": None,
+            "wsd_final_lr_ratio": 0.1,
+            "save_at_steps": None,
+            "document_masks": False,
+            "group_separator": None,
+            "seq_len": 128,
+            "d_model": 128,
+            "n_heads": 4,
+            "n_kv_heads": None,
+            "n_layers": 8,
+            "n_experts": 8,
+            "expert_hidden": 256,
+            "top_k": 2,
+            "k1": 2,
+            "k2": 2,
+            "steps": 2000,
+            "batch_size": 32,
+            "warmup_steps": 100,
+            "eval_interval": 200,
+        }
         values.update(overrides)
         return argparse.Namespace(**values)
 

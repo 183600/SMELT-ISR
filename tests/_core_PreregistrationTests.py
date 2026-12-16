@@ -30,20 +30,20 @@ class PreregistrationTests(unittest.TestCase):
         }
 
     def _args(self, **overrides):
-        values = dict(
-            primary_metric=None,
-            hypothesis_direction=None,
-            hypothesis_min_effect=None,
-            hypothesis_baseline=None,
-            common_step=None,
-            budget_match=None,
-            equivalence_margin=0.01,
-            steps=200,
-            seeds=None,
-            seed=42,
-            mode="A",
-            statistical_baseline=False,
-        )
+        values = {
+            "primary_metric": None,
+            "hypothesis_direction": None,
+            "hypothesis_min_effect": None,
+            "hypothesis_baseline": None,
+            "common_step": None,
+            "budget_match": None,
+            "equivalence_margin": 0.01,
+            "steps": 200,
+            "seeds": None,
+            "seed": 42,
+            "mode": "A",
+            "statistical_baseline": False,
+        }
         values.update(overrides)
         return experiment.argparse.Namespace(**values)
 
@@ -906,13 +906,13 @@ class PreregistrationCoverageTests(unittest.TestCase):
         return [self._row(mode, seed) for mode in ("smelt", "A", "B") for seed in (42, 43, 44)]
 
     def _coverage(self, rows, payload=None, **overrides):
-        values = dict(
-            file_sha256="e" * 64,
-            metric="val_loss",
-            baseline_mode="smelt",
-            common_step=100,
-            equivalence_margin=0.01,
-        )
+        values = {
+            "file_sha256": "e" * 64,
+            "metric": "val_loss",
+            "baseline_mode": "smelt",
+            "common_step": 100,
+            "equivalence_margin": 0.01,
+        }
         values.update(overrides)
         return experiment.preregistration_analysis_coverage(
             rows,
@@ -1052,9 +1052,8 @@ class PreregistrationCoverageTests(unittest.TestCase):
                 "--compare-preregistration",
                 "prereg.json",
             ]
-            with contextlib.redirect_stderr(io.StringIO()):
-                with self.assertRaises(SystemExit) as raised:
-                    experiment.main()
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                experiment.main()
             self.assertEqual(raised.exception.code, 2)
         finally:
             sys.argv = old_argv
@@ -1066,8 +1065,7 @@ class PreregistrationCoverageTests(unittest.TestCase):
                 "experiment.py",
                 "--allow-preregistration-coverage-deviation",
             ]
-            with contextlib.redirect_stderr(io.StringIO()):
-                with self.assertRaises(SystemExit) as raised:
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
                     experiment.main()
             self.assertEqual(raised.exception.code, 2)
         finally:

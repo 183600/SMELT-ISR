@@ -62,19 +62,19 @@ class CoreModelTests(unittest.TestCase):
         self.assertGreater(float(grad.abs().sum()), 0.0)
 
     def test_k1_one_equivalences(self):
-        common = dict(
-            seq_len=16,
-            d_model=32,
-            n_heads=4,
-            n_kv_heads=2,
-            n_layers=4,
-            n_experts=4,
-            expert_hidden=16,
-        )
+        common = {
+            "seq_len": 16,
+            "d_model": 32,
+            "n_heads": 4,
+            "n_kv_heads": 2,
+            "n_layers": 4,
+            "n_experts": 4,
+            "expert_hidden": 16,
+        }
         x = torch.randint(0, 256, (2, 16))
         for left, right, cfg in (
-            ("smelt", "B", dict(top_k=1, k1=1, k2=1)),
-            ("local_base", "A", dict(k1=1, k2=2, top_k=2)),
+            ("smelt", "B", {"top_k": 1, "k1": 1, "k2": 1}),
+            ("local_base", "A", {"k1": 1, "k2": 2, "top_k": 2}),
         ):
             first = experiment.LanguageModel(experiment.Config(**common, **cfg, mode=left)).eval()
             second = experiment.LanguageModel(experiment.Config(**common, **cfg, mode=right)).eval()

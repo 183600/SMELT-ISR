@@ -51,18 +51,18 @@ experiment = _load_experiment()
 
 
 def _tiny_config(**overrides):
-    values = dict(
-        seq_len=16,
-        d_model=32,
-        n_heads=4,
-        n_kv_heads=2,
-        n_layers=4,
-        n_experts=4,
-        expert_hidden=16,
-        top_k=2,
-        k1=2,
-        k2=2,
-        mode="smelt",
-    )
+    values = {
+        "seq_len": 16,
+        "d_model": 32,
+        "n_heads": 4,
+        "n_kv_heads": 2,
+        "n_layers": 4,
+        "n_experts": 4,
+        "expert_hidden": 16,
+        "top_k": 2,
+        "k1": 2,
+        "k2": 2,
+        "mode": "smelt",
+    }
     values.update(overrides)
     return experiment.Config(**values)

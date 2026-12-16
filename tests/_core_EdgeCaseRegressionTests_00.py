@@ -51,7 +51,7 @@ class EdgeCaseRegressionTests(unittest.TestCase):
                 encoding="utf-8",
             )
             experiment._truncate_metrics_after_step(path, 1)
-            with open(path, "a", encoding="utf-8") as handle:
+            with Path(path).open("a", encoding="utf-8") as handle:
                 handle.write('{"step":2,"val_loss":2.0}\n')
             records = experiment.read_metrics_records(path)
         self.assertEqual([row["step"] for row in records], [1, 2])

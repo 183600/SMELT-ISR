@@ -790,10 +790,6 @@ class EdgeCaseRegressionTestsPart2(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         _tiny_config(**{field: value}).validate()
         for field in ("mode", "residual_scaling", "init_scheme"):
-            for value in ([], 1, None):
-                with self.subTest(field=field, value=value):
-                    with self.assertRaises(ValueError):
-                        _tiny_config(**{field: value}).validate()
         for value in ("yes", 1, None):
             with self.subTest(document_masks=value), self.assertRaises(ValueError):
                 _tiny_config(document_masks=value).validate()

@@ -30,24 +30,24 @@ class _DesignPreparationTestsBase(unittest.TestCase):
         }
 
     def _args(self, **overrides):
-        values = dict(
-            primary_metric=None,
-            hypothesis_direction=None,
-            hypothesis_min_effect=None,
-            hypothesis_baseline=None,
-            common_step=None,
-            budget_match=None,
-            equivalence_margin=0.01,
-            steps=200,
-            seeds=None,
-            seed=42,
-            mode="A",
-            statistical_baseline=False,
-            resume=None,
-            evaluate_test=False,
-            run_order=None,
-            run_order_seed=None,
-        )
+        values = {
+            "primary_metric": None,
+            "hypothesis_direction": None,
+            "hypothesis_min_effect": None,
+            "hypothesis_baseline": None,
+            "common_step": None,
+            "budget_match": None,
+            "equivalence_margin": 0.01,
+            "steps": 200,
+            "seeds": None,
+            "seed": 42,
+            "mode": "A",
+            "statistical_baseline": False,
+            "resume": None,
+            "evaluate_test": False,
+            "run_order": None,
+            "run_order_seed": None,
+        }
         values.update(overrides)
         return argparse.Namespace(**values)
 

@@ -15,7 +15,7 @@ class DesignPreflightTests(unittest.TestCase):
         self,
         corpus_sha: str,
         *,
-        compute_budget: dict = None,
+        compute_budget: dict | None = None,
     ) -> dict:
         data = {
             "sha256": corpus_sha,
@@ -32,11 +32,11 @@ class DesignPreflightTests(unittest.TestCase):
 
     def _plan_args(
         self,
-        corpus: Path = None,
-        prereg: dict = None,
+        corpus: Path | None = None,
+        prereg: dict | None = None,
         *,
         steps: int = 10,
-        pilot_runs: list = None,
+        pilot_runs: list | None = None,
     ) -> argparse.Namespace:
         return argparse.Namespace(
             seeds=[1, 2, 3],

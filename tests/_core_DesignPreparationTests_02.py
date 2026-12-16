@@ -226,19 +226,19 @@ class DesignPreparationTestsPart3(_DesignPreparationTestsBase):
     def test_design_plan_enforces_stopping_rules_max_total_runs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            base = dict(
-                seeds=[1, 2, 3],
-                allow_underpowered=False,
-                steps=10,
-                batch_size=2,
-                seq_len=8,
-                preregistration_record={
+            base = {
+                "seeds": [1, 2, 3],
+                "allow_underpowered": False,
+                "steps": 10,
+                "batch_size": 2,
+                "seq_len": 8,
+                "preregistration_record": {
                     "study_id": "smelt-isr-design-test",
                     "stopping_rules": {"max_total_runs": 5},
                 },
-                run_order="randomized",
-                run_order_seed=5,
-            )
+                "run_order": "randomized",
+                "run_order_seed": 5,
+            }
             plan = experiment.build_sweep_plan(
                 seeds=[1, 2, 3],
                 modes=["A", "B"],

@@ -1,6 +1,7 @@
 from _core_support import *
 from _core_support import _load_experiment, _tiny_config
 from _core_DesignPreparationTests_base import _DesignPreparationTestsBase
+import itertools
 
 
 class DesignPreparationTests(_DesignPreparationTestsBase):
@@ -879,7 +880,7 @@ class DesignPreparationTests(_DesignPreparationTestsBase):
                 key=lambda item: item["position_in_block"],
             )
             modes = [item["mode"] for item in block]
-            for left, right in zip(modes, modes[1:]):
+            for left, right in itertools.pairwise(modes):
                 pair_counts[(left, right)] = pair_counts.get((left, right), 0) + 1
         self.assertEqual(len(pair_counts), 30)
         self.assertEqual(set(pair_counts.values()), {1})
@@ -1045,7 +1046,7 @@ class DesignPreparationTests(_DesignPreparationTestsBase):
             for item in ordered:
                 blocks.setdefault(item["block"], []).append(item)
             for block in blocks.values():
-                for item, position in zip(block, positions):
+                for item, position in zip(block, positions, strict=False):
                     item["position_in_block"] = position
             report = experiment.run_order_balance_report(ordered)
             self.assertTrue(report["available"])
