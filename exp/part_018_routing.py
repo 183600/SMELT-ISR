@@ -143,11 +143,18 @@ class RoutingProbe:
                 return
 
             n_experts = int(module.n_experts)
-            flat_indices = indices.to(torch.int64).clamp(
+            indices_int = indices.to(torch.int64)
+            # Filter out negative sentinel values (-1 = no expert selected)
+            # before counting, to avoid incorrectly incrementing expert 0.
+            valid_mask = indices_int.ge(0)
+            flat_indices = indices_int.clamp(
                 min=0,
                 max=n_experts - 1,
             ).reshape(-1)
-            weights = top_weights.detach().float().reshape(-1)
+            flat_weights = top_weights.detach().float().reshape(-1)
+            # Only count valid (non-negative) assignments
+            flat_indices = flat_indices[valid_mask.reshape(-1)]
+            flat_weights = flat_weights[valid_mask.reshape(-1)]
 
             usage = torch.bincount(
                 flat_indices,
@@ -158,9 +165,10 @@ class RoutingProbe:
             gate_mass = torch.zeros(
                 n_experts,
                 dtype=torch.float32,
-                device=flat_indices.device,
+                device=flat_indices.device if flat_indices.numel() > 0 else top_weights.device,
             )
-            gate_mass.scatter_add_(0, flat_indices, weights)
+            if flat_indices.numel() > 0:
+                gate_mass.scatter_add_(0, flat_indices, flat_weights)
 
             probs = router_logits.detach().float().softmax(dim=-1)
             log_e = (
