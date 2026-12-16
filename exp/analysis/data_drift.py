@@ -113,10 +113,17 @@ def _sample_checkpoint_batches(
     直接复用 ``dataset.batch`` 口径，保证与训练实际数据一致；
     不再对 start 做跨 split 交叉验证（start 来自 train，而
     batch 来自指定 split，直接比较会越界）。
+
+    每个批次使用独立的随机状态（通过连续调用同一个 generator），
+    确保多次采样获得不同的数据片段，从而使漂移检测能真正反映
+    训练批与完整 split 之间的分布差异。
     """
     generator = torch.Generator().manual_seed(seed)
-    x, y = dataset.batch(split, batch_size, generator, device)
-    return [(x, y)] * batches
+    result: list[tuple[torch.Tensor, torch.Tensor]] = []
+    for _ in range(batches):
+        x, y = dataset.batch(split, batch_size, generator, device)
+        result.append((x, y))
+    return result
 
 
 def monitor_data_drift(
