@@ -139,6 +139,25 @@ python experiment.py --data corpus.txt --out runs/cleaning_ablation \
 - 报告符号翻转所需种子数、leave-one-out 稳定性、失败率/脱落率。
 - 失败运行不进入均值，但计入 `planned_runs/failed_runs/failure_rate`；失败率必须与成功条件一起解读。
 
+### 3.4 跨臂择优的选择膨胀（winner's curse 审计）
+「跑 K 个变体、报告与基线相比最好的那一个」是常见报告方式，
+但 Holm 家族校正只保护**预注册的固定检验家族**，不量化「臂间
+择优」本身对报告效应的抬高。凡报告中出现「最优变体」而 K ≥ 2
+（尤其 K 是看完结果后确定的），必须补做择优膨胀审计
+（`scripts/analyze_selection.py --from-json <comparison_analysis.json>`，
+详见 [cli_reference.md](cli_reference.md) §12.1）：
+
+- `p_select`（选择校正 p）：在「K 个臂均为纯噪声」的整行符号翻转
+  零分布下，观测最优效应的罕见程度。`p_select > 0.05` 时
+  （verdict = `explained_by_selection`），最优臂的差距可能只是挑
+  出来的，不能按真实效应报告；
+- 膨胀因子：观测最优 / 纯择优期望。≥1.5× 时点估计应按 Type M
+  口径折扣解读；
+- 赢家稳定性：种子 bootstrap 下最优臂出现频率。verdict =
+  `winner_unstable` 时应报告全体臂而不是单点冠军；
+- 预注册了固定检验家族的确证结论不受影响——本审计针对的是
+  **探索性择优**（先看结果再决定报告哪个臂）的情形。
+
 ## 4. 路由诊断与功能干预
 
 RQ3/RQ4 不能仅凭利用率：

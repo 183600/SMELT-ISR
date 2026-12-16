@@ -780,6 +780,63 @@ def _null_results_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
     )
 
 
+def _selection_inflation_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
+    """跨臂择优的选择膨胀审计：多个变体共享同一基线时的 winner's curse。
+
+    Holm 家族校正保护的是预注册的固定检验家族；当报告方式是
+    「跑 K 个变体挑最好的那个」时，报告的效应会被臂间择优系统性
+    抬高。该维度检查这种结构是否存在、以及是否补做了
+    ``selection_inflation`` 审计（由 ``scripts/analyze_selection.py``
+    或库入口 ``run_selection_inflation_analysis`` 产出并注入报告）。
+    """
+    report = as_mapping(analysis.get("selection_inflation"))
+    variants_by_baseline: dict[str, set[str]] = {}
+    for contrast in _all_contrasts(analysis):
+        if not isinstance(contrast, Mapping) or contrast.get("confounded"):
+            continue
+        baseline = contrast.get("baseline")
+        variant = contrast.get("variant")
+        if baseline is None or variant is None:
+            continue
+        variants_by_baseline.setdefault(str(baseline), set()).add(str(variant))
+    multi = {baseline: arms for baseline, arms in variants_by_baseline.items() if len(arms) >= 2}
+    if report:
+        return _dimension(
+            "selection_inflation",
+            "跨臂择优选择膨胀审计",
+            STATUS_APPLIED,
+            SEVERITY_INFO,
+            "已对「变体 vs 同一基线」的对比补做择优膨胀审计（maxT 选择校正 p、"
+            "膨胀因子与赢家稳定性），可核对报告的最优臂是否只是挑出来的",
+            evidence={
+                "n_evaluable_groups": report.get("n_evaluable_groups"),
+                "verdict_counts": report.get("verdict_counts"),
+            },
+        )
+    if multi:
+        baselines = sorted(multi)
+        return _dimension(
+            "selection_inflation",
+            "跨臂择优选择膨胀审计",
+            STATUS_MISSING,
+            SEVERITY_MINOR,
+            f"{len(baselines)} 个基线各有 ≥2 个变体参与对比"
+            f"（如 {baselines[0]}），但没有择优膨胀审计：报告的最优臂"
+            "效应可能被「挑最好」这一动作抬高，无法与纯择优噪声区分",
+            evidence={"baselines_with_multiple_variants": baselines},
+            remedy="用 scripts/analyze_selection.py 对已落盘的 "
+            "comparison_analysis.json 补做择优膨胀审计，并把产出的 "
+            "selection_inflation 块并回报告",
+        )
+    return _dimension(
+        "selection_inflation",
+        "跨臂择优选择膨胀审计",
+        STATUS_UNEVALUABLE,
+        SEVERITY_INFO,
+        "没有多个变体共享同一基线的对比结构，臂间择优不适用",
+    )
+
+
 def _run_integrity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
     failure_rates = as_mapping(analysis.get("failure_rates"))
     numerical = as_mapping(analysis.get("numerical_failures"))
@@ -1262,6 +1319,7 @@ def analysis_plan_coverage(
         _sequential_dimension(analysis, extensions),
         _multiverse_dimension(analysis, extensions),
         _meta_analysis_dimension(analysis, extensions),
+        _selection_inflation_dimension(analysis),
         _null_results_dimension(analysis),
         _run_integrity_dimension(analysis),
         _effect_calibration_dimension(analysis, extensions),

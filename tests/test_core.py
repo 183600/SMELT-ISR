@@ -138,6 +138,14 @@ from _core_NegativeControlTests import (
     ZeroWeightControlTests,
 )
 from _core_ParetoTests import ParetoFrontierTests
+from _core_SelectionInflationTests import (
+    SelectionInflationCoverageDimensionTests,
+    SelectionInflationOptionTests,
+    SelectionInflationStatisticsTests,
+    SelectionInflationSummaryTests,
+    SelectionPlotScriptTests,
+    SelectionPosthocScriptTests,
+)
 from _core_ReproPackageTests import ReproPackageTests
 from _core_ResearchLedgerTests import (
     DesignHistoryLedgerTests,
@@ -258,6 +266,12 @@ __all__ = [
     "RunAuditTests",
     "SchemaStructureTests",
     "SeedSetGuardTests",
+    "SelectionInflationCoverageDimensionTests",
+    "SelectionInflationOptionTests",
+    "SelectionInflationStatisticsTests",
+    "SelectionInflationSummaryTests",
+    "SelectionPlotScriptTests",
+    "SelectionPosthocScriptTests",
     "SequentialAnalysisTests",
     "StatisticsTests",
     "StripSweepArgsExtraFlagsTests",

@@ -42,6 +42,11 @@ pytest + unittest + ``--self-test`` 的运行时门兜底），新增结果的
 - ``mechanism_factorial``：机制对照的因子效应与保守判定——估计
   「延迟合并方案 vs 单因素机制对照」自身的 2×2 主效应/交互，并
   按档位一致性与实质等价（TOST）给出不夸大的机制归因 verdict。
+- ``selection_inflation``：跨臂择优的选择膨胀审计——用 Westfall–
+  Young maxT 整行符号翻转给出「在 K 个变体里挑最优报告」这一
+  操作本身的选择校正 p 值、膨胀因子与赢家稳定性；与 Holm（固定
+  家族的 FWER）、Type S/M（显著性过滤）、多宇宙（口径选择）互补，
+  量化「臂间择优」这一最常见报告方式的 winner's curse。
 """
 
 from .bayesian import (
@@ -129,6 +134,13 @@ from .seed_stability import (
     validate_bootstrap_adequacy_options,
     validate_seed_stability_options,
 )
+from .selection_inflation import (
+    MAX_EXACT_SEEDS,
+    SELECTION_INFLATION_SCHEMA,
+    format_selection_inflation_summary,
+    run_selection_inflation_analysis,
+    validate_selection_inflation_options,
+)
 from .time_to_quality import DERIVED_METRIC as TIME_TO_QUALITY_DERIVED_METRIC
 from .time_to_quality import (
     TIME_TO_QUALITY_SCHEMA,
@@ -158,6 +170,7 @@ __all__ = [
     "BOOTSTRAP_ADEQUACY_SCHEMA",
     "CURVE_PHENOTYPE_SCHEMA",
     "EFFECT_CALIBRATION_SCHEMA",
+    "MAX_EXACT_SEEDS",
     "MECHANISM_FACTORIAL_SCHEMA",
     "MULTIVERSE_SCHEMA",
     "NEGATIVE_CONTROLS_SCHEMA",
@@ -166,6 +179,7 @@ __all__ = [
     "REML_MIN_STUDIES",
     "RESTRICTED_PERMUTATION_SCHEMA",
     "SEED_STABILITY_SCHEMA",
+    "SELECTION_INFLATION_SCHEMA",
     "SEQUENTIAL_BOUNDARY_SCHEMA",
     "SEQUENTIAL_SCHEMA",
     "TIME_TO_QUALITY_DERIVED_METRIC",
@@ -193,6 +207,7 @@ __all__ = [
     "format_paired_permutation_summary",
     "format_pcurve_summary",
     "format_seed_stability_summary",
+    "format_selection_inflation_summary",
     "format_sequential_summary",
     "format_time_to_quality_summary",
     "format_trajectory_summary",
@@ -216,6 +231,7 @@ __all__ = [
     "run_negative_controls",
     "run_pcurve_analysis",
     "run_seed_stability_analysis",
+    "run_selection_inflation_analysis",
     "run_sequential_analysis",
     "run_time_to_quality_analysis",
     "run_trajectory_analysis",
@@ -229,6 +245,7 @@ __all__ = [
     "validate_multiverse_options",
     "validate_pcurve_options",
     "validate_seed_stability_options",
+    "validate_selection_inflation_options",
     "validate_time_to_quality_options",
     "validate_trajectory_options",
 ]

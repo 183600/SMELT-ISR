@@ -324,7 +324,7 @@ python experiment.py --unblind-with blinding/mapping.json \
 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
-| `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析：headline 为 DerSimonian-Laird（预注册唯一可声明的估计器），并列输出 REML 敏感性块（`reml_sensitivity`，迭代极大化约束似然的 τ²/汇总/CI，用于核对 DL 在小 k 时是否偏乐观）；另有 τ²/I²/预测区间 |
+| `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析：headline 为 DerSimonian-Laird（预注册唯一可声明的估计器），输出 τ²/I²/Cochran's Q、预测区间与 Egger 漏斗不对称检验（k≥3）。**REML 敏感性块不在本 CLI 输出内**：用 `scripts/meta_sensitivity.py` 对已落盘的 `comparison_analysis.json` 事后补算（DL + Egger + `reml_sensitivity`），或直接调用库入口 `exp.analysis.extensions.run_meta_analysis` |
 | `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出**精确群体序贯边界**（递归数值积分标定，FWER 恰好 = α，比 union bound 更紧）与机器可读裁决 |
 | `--sequential-looks` | int | 对比中出现过的不同种子数 | 配合 `--sequential-testing`：最终分析前查看过中间结果的次数 K（K 越大校正越严） |
 | `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`：边界形状；两种形状都经精确群体序贯标定（Armitage–McPherson–Rowe 递归积分），K 次查看下 FWER 恰好 = α |
@@ -366,6 +366,36 @@ python experiment.py --compare runs/rq1/* \
   --meta-analysis --sequential-testing --negative-controls \
   --multiverse-analysis --multiverse-trim 0.2 --multiverse-bootstrap 2000 \
   --compare-report out/comparison_analysis.json --compare-csv out/contrasts.csv
+```
+
+### 12.1 事后分析工具（只读脚本，不训练、不改判定）
+
+以下脚本操作 `--compare --compare-report` 已落盘的
+`comparison_analysis.json` / CSV 产物，全部只读：不重新训练、
+不修改任何已有统计量，结果写到独立文件。
+
+| 脚本 | 作用 | 关键参数 |
+|------|------|----------|
+| `scripts/analyze_selection.py` | **跨臂择优选择膨胀审计**：「跑 K 个变体挑最好的报告」会把效应系统性抬高（selection-induced winner's curse）；本脚本用 Westfall–Young maxT 整行符号翻转（种子区组内，与 `--negative-controls` 的受限置换同一假设家族）给出选择校正 p（`p_select`，回答「最优臂是否超出纯择优能制造的范围」）、膨胀因子（观测最优 / 纯择优期望）与赢家稳定性（种子 bootstrap 下最优臂频率）。按基线分组，需要 ≥2 个变体共享同一基线、每臂 ≥2 个共同种子。产出可注入分析副本（`--augmented-analysis`）供 `analysis_plan_coverage` 的 `selection_inflation` 维度复核 | `--from-json`（必填）、`--out`、`--metric`、`--higher-is-better auto\|true\|false`、`--alpha`、`--n-permutations`、`--n-bootstrap`、`--seed` |
+| `scripts/meta_sensitivity.py` | **REML 敏感性事后补算**：对全部可用对比重算 DL + Egger + REML（`reml_sensitivity` 块），核对 `--meta-analysis` 的 DL 矩估计 τ² 在小 k 时是否偏乐观；headline 口径仍是 DL。对比不足（<2 个非混杂、带效应量与标准误）时写出带原因的报告并以退出码 1 结束 | `--from-json`（必填）、`--out` |
+| `scripts/plot_compare.py` | **结果图渲染**（需 `pip install matplotlib`）：对比森林图（点估计 + 95% CI，按 family 着色，显著实心）、聚合图（单元均值 + CI 误差条）、择优零分布图（直方图 + 观测最优标线 + 赢家频率条形图）。标签用英文避免字体缺字 | `--contrasts`、`--aggregates`、`--selection`（至少一个）、`--out-dir`、`--metric`、`--format png\|pdf` |
+
+示例：
+
+```bash
+# 1) 择优膨胀审计（多个变体共享同一基线时必做），
+#    并产出注入 selection_inflation 块的分析副本供覆盖审计复核
+python scripts/analyze_selection.py --from-json out/comparison_analysis.json \
+  --out out/selection_inflation.json --augmented-analysis out/comparison_selection_augmented.json
+
+# 2) REML 敏感性（--meta-analysis 之外的第二估计器）
+python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json
+
+# 3) 论文出图（森林图 + 聚合图 + 择优零分布）
+python scripts/plot_compare.py --contrasts out/contrasts.csv \
+  --aggregates out/contrasts.aggregates.csv \
+  --selection out/comparison_analysis.selection_inflation.json \
+  --out-dir out/figures --metric val_loss
 ```
 
 ## 13. 设计准备参数
