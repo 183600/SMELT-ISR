@@ -1399,7 +1399,7 @@ def _selfcheck_top_55379_0037():
     assert random.random() == expected_rng_draw[0]
 
 def _selfcheck_top_55519_0038():
-    global _DuplicateGroupOptimizer, common, coverage, duplicate_coverage, eval_dataset, eval_device, expected_rng_draw, grad_probe, partial_coverage, partial_optimizer, python_rng_before, rng_before, sanity_cfg, sanity_metrics, saved_matmul_precision, saved_tf32_cudnn, saved_tf32_matmul, tiny_probe_model
+    global _DuplicateGroupOptimizer, common, coverage, duplicate_coverage, eval_dataset, eval_device, expected_rng_draw, grad_probe, partial_coverage, partial_optimizer, python_rng_before, rng_before, saved_matmul_precision, saved_tf32_cudnn, saved_tf32_matmul, tiny_probe_model
     assert torch.equal(torch.rand(3), expected_rng_draw[1])
     if np is not None:
         # NOTE: No random seed set in this function - results may not be reproducible
@@ -1429,30 +1429,30 @@ def _selfcheck_top_55519_0038():
         torch.backends.cudnn.allow_tf32 = saved_tf32_cudnn
         if saved_matmul_precision is not None:
             torch.set_float32_matmul_precision(saved_matmul_precision)
-    sanity_cfg = Config(**common, mode='B')
+    exp.sanity_cfg = Config(**common, mode='B')
     rng_before = torch.get_rng_state()
     python_rng_before = random.getstate()
-    sanity_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=200, lr=0.01, loss_threshold=0.5, acc_threshold=0.9, seed=321, grad_checkpoint=True)
-    assert sanity_metrics['passed'], sanity_metrics
-    assert sanity_metrics['grad_checkpoint'] is True
-    assert 'amp_dtype' in sanity_metrics
-    assert sanity_metrics['data_sampling_uses_explicit_generator'] is True, sanity_metrics
-    assert sanity_metrics['learned'] is True, sanity_metrics
-    assert sanity_metrics['loss_reduction'] >= sanity_metrics['min_relative_improvement'], sanity_metrics
+    exp.sanity_metrics = run_sanity_overfit(exp.sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=200, lr=0.01, loss_threshold=0.5, acc_threshold=0.9, seed=321, grad_checkpoint=True)
+    assert exp.sanity_metrics['passed'], exp.sanity_metrics
+    assert exp.sanity_metrics['grad_checkpoint'] is True
+    assert 'amp_dtype' in exp.sanity_metrics
+    assert exp.sanity_metrics['data_sampling_uses_explicit_generator'] is True, exp.sanity_metrics
+    assert exp.sanity_metrics['learned'] is True, exp.sanity_metrics
+    assert exp.sanity_metrics['loss_reduction'] >= exp.sanity_metrics['min_relative_improvement'], exp.sanity_metrics
     assert torch.equal(torch.get_rng_state(), rng_before)
     assert random.getstate() == python_rng_before
-    assert sanity_metrics['gradient_flow_ok'] is True
-    grad_probe = sanity_metrics['grad_probe']
+    assert exp.sanity_metrics['gradient_flow_ok'] is True
+    grad_probe = exp.sanity_metrics['grad_probe']
     assert not grad_probe['failures'], grad_probe
     assert grad_probe['grad_norm'] > 0.0
     assert grad_probe['n_with_grad'] > 0
-    assert sanity_metrics['optimizer_coverage_ok'] is True
-    coverage = sanity_metrics['optimizer_coverage']
+    assert exp.sanity_metrics['optimizer_coverage_ok'] is True
+    coverage = exp.sanity_metrics['optimizer_coverage']
     assert coverage['missing_params'] == [], coverage
     assert coverage['duplicate_params'] == [], coverage
     assert coverage['foreign_param_count'] == 0, coverage
-    assert sanity_metrics['parameter_update_ok'] is True
-    assert sanity_metrics['pre_step_parameter_sha256'] != sanity_metrics['post_step_parameter_sha256']
+    assert exp.sanity_metrics['parameter_update_ok'] is True
+    assert exp.sanity_metrics['pre_step_parameter_sha256'] != exp.sanity_metrics['post_step_parameter_sha256']
     tiny_probe_model = LanguageModel(Config(**common, mode='B'))
     partial_optimizer = torch.optim.AdamW(tiny_probe_model.token_embedding.parameters(), lr=0.001)
     partial_coverage = _probe_optimizer_coverage(tiny_probe_model, partial_optimizer)
@@ -1464,4 +1464,3 @@ def _selfcheck_top_55519_0038():
     duplicate_coverage = _probe_optimizer_coverage(tiny_probe_model, _DuplicateGroupOptimizer())
     assert duplicate_coverage['ok'] is False
     assert duplicate_coverage['duplicate_params']
-
