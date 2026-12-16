@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import numpy as np
+
+from ._helpers import inference_p_value as _inference_p_value
+
 
 
 def factorial_effects(
@@ -169,6 +173,16 @@ def factorial_effects(
             level = "off" if balance == 0.0 else "on"
             cells_by_key[(mode, level)] = aggregate
 
+        present_modes = {
+            mode
+            for mode, _ in cells_by_key
+        }
+        mechanism_control_modes = {
+            mode: control
+            for mode, control in _DELAYED_MERGE_MECHANISM_CONTROLS.items()
+            if mode in present_modes
+        }
+
         # 「开启臂」必须只有一个明确的均衡强度。若同一上下文里
         # 同时出现多个正 balance_coef，把它们的均值折叠成一个
         # "on" 档会让主效应混入均衡强度差异，而且 cells_by_key
@@ -207,6 +221,22 @@ def factorial_effects(
                 "请统一均衡强度后重跑"
             )
             continue
+
+        # 机制控制单因素假设验证：
+        # 当声明使用机制对照（A↔local_base_k2 或 B↔B_early）时，
+        # 对照臂必须与方案臂落在同一上下文（同一 k1/k2 等设置），
+        # 否则两者的差异是多因素的。协议逐项核对需要运行记录
+        # （comparison_protocol），聚合单元里没有协议信息，因此
+        # 那一步由 ``mechanism_control_report`` 依据 rows 完成；
+        # 这里负责点名「对照臂不在本上下文」的情况。
+        if mechanism_control_modes:
+            for mode, control in mechanism_control_modes.items():
+                if control not in present_modes:
+                    report["advisories"].append(
+                        f"{mode} 的机制对照 {control} 不在本上下文："
+                        "本上下文的延迟合并效应仍是多因素对比，"
+                        "机制归因未就绪"
+                    )
 
         present_modes = {
             mode
@@ -315,6 +345,7 @@ def factorial_effects(
                 # 有限参考均值直接求和仍可能溢出（如 +1e308
                 # 与 -(-1e308)）；用带缩放的均值保留真实相消。
                 reference_mean = _mean(reference_values)
+                inference_p, inference_source = _inference_p_value(result)
 
                 effect_record = {
                     "design": design_label,
@@ -354,6 +385,8 @@ def factorial_effects(
                     "df": result.get("df"),
                     "se": result.get("se"),
                     "p_value": result.get("p_value"),
+                    "p_value_inference": inference_p,
+                    "p_value_source": inference_source,
                     "randomization_p_value": result.get(
                         "randomization_p_value"
                     ),
@@ -562,12 +595,12 @@ def factorial_effects(
     eligible = [
         effect
         for effect in report["effects"]
-        if effect.get("p_value") is not None
+        if effect.get("p_value_inference") is not None
     ]
     # 主效应/交互家族的功效口径同步按家族规模校正（与下方
     # Holm 判定同口径），见 _attach_family_power。
     effect_p_values = [
-        float(effect["p_value"]) for effect in eligible
+        float(effect["p_value_inference"]) for effect in eligible
     ]
     effect_thresholds = _holm_rank_thresholds(effect_p_values)
     for effect, holm_threshold in zip(
@@ -579,7 +612,7 @@ def factorial_effects(
     for effect, adjusted in zip(eligible, holm):
         effect["p_value_holm"] = adjusted
         effect["significant_raw"] = bool(
-            float(effect["p_value"]) <= _SIGNIFICANCE_LEVEL
+            float(effect["p_value_inference"]) <= _SIGNIFICANCE_LEVEL
         )
         corrected = bool(
             adjusted is not None
@@ -735,6 +768,33 @@ def factorial_effects(
                 "只覆盖有种子且共同的子集，效应不能外推到该"
                 "单元的全部运行"
             )
+        # 功效分析提示：不同对比类型对种子数的要求不同。
+        # 主效应/简单效应：配对 t 检验需要 n≥3（df≥2）；
+        # 精确符号翻转需要 n≥6（2/2^n ≤ 0.05 在 n=6 时为 0.03125）。
+        # 交互效应的方差是主效应的 2×，因此需要约 2× 的种子数。
+        n_pairs = effect.get("n_pairs", 0)
+        effect_kind = effect.get("contrast_type", "pairwise")
+        if effect_kind == "interaction" and n_pairs < 6:
+            report["advisories"].append(
+                f"{effect['design']} 的 {effect['description']}"
+                f"为交互效应，仅有 {n_pairs} 对种子（< 6）："
+                "交互的标准误是主效应的 √2 倍，功效严重不足，"
+                "不能据此声称交互效应显著"
+            )
+        elif effect_kind in ("main", "simple") and n_pairs < 3:
+            report["advisories"].append(
+                f"{effect['design']} 的 {effect['description']}"
+                f"为 {effect_kind} 效应，仅有 {n_pairs} 对种子（< 3）："
+                "配对 t 检验自由度不足（df<2），同样的差值既能给"
+                "出 p≈0.5 也能给出 p≈0.05，显著性判定易被噪声主导"
+            )
+        elif n_pairs < 6 and effect_kind != "interaction":
+            report["advisories"].append(
+                f"{effect['design']} 的 {effect['description']}"
+                f"仅有 {n_pairs} 对种子（< 6）：精确符号翻转在"
+                "家族校正下最小双侧 p=0.03125（n=6 时达到），"
+                "n<6 时无法得到稳健的 sign-flip 结论"
+            )
 
     # 缺失敏感性：某个消融格更容易数值失败时，完整案例的
     # 主效应/交互可能由「哪些格留下了」驱动。这里把每个效应
@@ -752,6 +812,7 @@ def factorial_effects(
             "方案的主效应或交互"
         )
 
+    # 机制控制单因素假设警告
     return report
 
 
@@ -1170,6 +1231,49 @@ def _mechanism_contrast_direction(
 
 
 
+def _mechanism_factorial_designs(
+    comparable: List[
+        Tuple[Dict[str, object], Dict[str, object]]
+    ],
+    group_keys: List[str],
+    metric: str,
+    equivalence_margin: Optional[float] = None,
+) -> Dict[str, object]:
+    """机制对照自身的 2×2 因子效应（薄封装）。
+
+    实现在 ``exp/analysis/mechanism_factorial.py``（独立可导入、
+    受 ruff/mypy 检查）；这里只做命名空间桥接，避免拆分文件里
+    再写一份统计实现。
+    """
+    from exp.analysis.mechanism_factorial import (
+        mechanism_factorial_designs,
+    )
+
+    return mechanism_factorial_designs(
+        comparable,
+        group_keys,
+        metric,
+        equivalence_margin,
+    )
+
+
+def _mechanism_evidence_verdict(
+    contrasts: List[Dict[str, object]],
+    delayed_mode: str,
+    control_mode: str,
+) -> Dict[str, object]:
+    """机制对照的保守判定（薄封装，见 exp/analysis）。"""
+    from exp.analysis.mechanism_factorial import (
+        mechanism_evidence_verdict,
+    )
+
+    return mechanism_evidence_verdict(
+        contrasts,
+        delayed_mode,
+        control_mode,
+    )
+
+
 def mechanism_control_report(
     aggregates: List[Dict[str, object]],
     group_keys: List[str],
@@ -1210,10 +1314,18 @@ def mechanism_control_report(
       因子；
     - ``insufficient_data``：两臂没有可比的实验单元；
     - ``insufficient_seeds``：共同种子不足，做不了配对检验；
-    - ``supported``：校正后显著且延迟合并方案更好；
+    - ``supported``：**所有可检验档位**都校正后显著且延迟合并
+      方案更好；
     - ``contradicted``：校正后显著且延迟合并方案更差；
-    - ``partial``：部分水平支持、部分水平变差；
-    - ``not_supported``：对比存在但没有支持证据。
+    - ``partial``：档位之间不一致（部分支持、部分不显著或变差），
+      或有档位落在预注册等价界内、或有档位种子不足；
+    - ``not_supported``：对比存在但没有支持证据（含「全部落在
+      等价界内」这一情形：统计显著不等于有实质改善）。
+
+    另有 ``factorial`` 字段给出机制对照自身的 2×2 因子效应
+    （跨均衡档平均的机制主效应、两个简单效应与机制 × 均衡开关
+    交互，家族内单独做 Holm 校正），用来区分「机制普遍有效」与
+    「机制只在某一档有效」。
     """
     report: Dict[str, object] = {
         "metric": metric,
@@ -1300,27 +1412,14 @@ def mechanism_control_report(
         entry["comparable_cells"] = len(comparable)
         entry["unmatched_levels"] = unmatched
         entry["partial_levels"] = partial
-        # 单因素核对：核对两臂是否除 mode 外其余协议项一致
-        single_factor = _mechanism_single_factor_check(
-            [
-                row for row in control_cells
-                if str(row.get("mode")) == control
-            ],
-            [
-                row for row in delayed_cells
-                if str(row.get("mode")) == mode
-            ],
+        # 机制自身的 2×2 因子效应：跨均衡档平均的机制主效应、
+        # 两个简单效应与「机制 × 均衡开关」交互。逐档对比回答
+        # 「这一档有没有用」，主效应回答「平均起来机制有多大
+        # 作用」，交互回答「机制是否只在某一档成立」——后者是
+        # 把条件性结论包装成普遍结论的常见来源。
+        entry["factorial"] = _mechanism_factorial_designs(
+            comparable, group_keys, metric, equivalence_margin
         )
-        entry["single_factor_check"] = {
-            "performed": single_factor.get("performed", False),
-            "ok": single_factor.get("ok"),
-            "checked_keys": single_factor.get("checked_keys", []),
-            "differences": single_factor.get("differences", []),
-            "unverifiable": single_factor.get("unverifiable", []),
-            "unchecked_keys": single_factor.get("unchecked_keys", []),
-        }
-        if single_factor.get("performed") and single_factor.get("ok"):
-            entry["single_factor_verified"] = True
         if not comparable:
             if unmatched:
                 entry["status"] = "confounded"
@@ -1471,60 +1570,8 @@ def mechanism_control_report(
                 "之间没有可用的单因素对比"
             )
             continue
-        usable = [
-            contrast
-            for contrast in contrasts
-            if isinstance(contrast.get("n_pairs"), int)
-            and not isinstance(contrast.get("n_pairs"), bool)
-            and int(contrast["n_pairs"]) >= _MIN_SEEDS_FOR_STATS
-        ]
-        if not usable:
-            entry["status"] = "insufficient_seeds"
-            entry["reason"] = (
-                f"{mode} 与机制对照 {entry.get('control_mode')} "
-                "的共同种子不足 "
-                f"（< {_MIN_SEEDS_FOR_STATS}）：做不了配对检验"
-            )
-            continue
-        supports: List[Dict[str, object]] = []
-        harms: List[Dict[str, object]] = []
-        for contrast in usable:
-            direction = _mechanism_contrast_direction(
-                contrast, mode
-            )
-            if direction is None:
-                continue
-            if not contrast.get("significant"):
-                continue
-            if direction:
-                supports.append(contrast)
-            else:
-                harms.append(contrast)
-        if supports and harms:
-            entry["status"] = "partial"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "在不同水平上方向不一致：不能宣称延迟合并机制"
-                "在所有设置下有用"
-            )
-        elif harms:
-            entry["status"] = "contradicted"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "校正后显著更差：延迟合并机制本身没有带来收益"
-            )
-        elif supports:
-            entry["status"] = "supported"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "的单因素对比校正后显著且方向改善"
-            )
-        else:
-            entry["status"] = "not_supported"
-            entry["reason"] = (
-                f"{mode} 相对机制对照 {entry.get('control_mode')} "
-                "的单因素对比没有支持证据（未达校正后显著）"
-            )
+        # 先给每条对比标上「延迟合并方案是否更好」，再按档位
+        # 一致性与实质等价给出保守判定。
         for contrast in entry["contrasts"]:
             direction = _mechanism_contrast_direction(
                 contrast, mode
@@ -1546,6 +1593,41 @@ def mechanism_control_report(
                     else None
                 )
             )
+        verdict = _mechanism_evidence_verdict(
+            entry["contrasts"],
+            mode,
+            str(entry.get("control_mode")),
+        )
+        entry["status"] = verdict.get("status")
+        entry["reason"] = verdict.get("reason")
+        entry["evidence"] = {
+            "counts": verdict.get("counts"),
+            "levels": verdict.get("levels"),
+        }
+        # 机制因子效应与逐档判定的交叉检查：主效应不显著说明
+        # 逐档支持可能只来自单一档位；交互显著说明机制只在部分
+        # 档位成立，结论必须附带适用档位。
+        factorial = entry.get("factorial")
+        if isinstance(factorial, dict) and factorial.get("applicable"):
+            main_effect = factorial.get("main_effect")
+            interaction = factorial.get("interaction")
+            if (
+                isinstance(main_effect, dict)
+                and not main_effect.get("significant")
+            ):
+                report["advisories"].append(
+                    f"{mode} 的机制主效应（跨均衡档平均）未达家族校正后"
+                    "显著：逐档支持可能只来自单一档位，不能宣称机制"
+                    "在所有设置下有效"
+                )
+            if (
+                isinstance(interaction, dict)
+                and interaction.get("significant")
+            ):
+                report["advisories"].append(
+                    f"{mode} 的机制效应与均衡开关存在显著交互：机制只在"
+                    "部分档位成立，结论必须附带适用档位"
+                )
     for mode, entry in report["schemes"].items():
         if not isinstance(entry, dict):
             continue

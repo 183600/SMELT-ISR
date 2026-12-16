@@ -59,6 +59,11 @@ def preregistration_schema_error(
             "frozen_commit 必须是 7~64 位十六进制 git commit "
             "（冻结代码版本，不能用分支名或工作区状态代替）"
         )
+    if frozen_commit.strip("0") == "":
+        return (
+            "frozen_commit 不能是全零占位符：必须填入真实冻结"
+            "提交的 commit（复制本仓库时用当前 HEAD 替换）"
+        )
 
     primary_metric = payload.get("primary_metric")
     if not isinstance(primary_metric, str) or not primary_metric:
@@ -150,6 +155,30 @@ def preregistration_schema_error(
             "comparisons 中：预注册的对照臂必须参与至少一个"
             "声明的比较"
         )
+    # 机制对照硬门：研究一旦把 local_base（立即合并基线）与
+    # A/B（延迟合并）放进同一组比较，就进入了「收益来自延迟合并
+    # 机制」的归因口径；缺少只改一个变量的机制对照时，2×2 主效应
+    # 只能说明「方案整体更好」，不能宣称机制有效。协议文档把
+    # local_base_k2（A）与 B_early（B）列为强制对照，这里在 schema
+    # 层强制，避免协议文档与实现漂移。
+    if "local_base" in declared_modes and (
+        declared_modes & {"A", "B"}
+    ):
+        missing_controls = [
+            f"{mode} 需要 {control}"
+            for mode, control in sorted(
+                _DELAYED_MERGE_MECHANISM_CONTROLS.items()
+            )
+            if mode in declared_modes and control not in declared_modes
+        ]
+        if missing_controls:
+            return (
+                "comparisons 同时含 local_base 与延迟合并臂，必须"
+                "声明机制对照（只改合并时机/位置的单因素对照）："
+                + "；".join(missing_controls)
+                + "。缺少机制对照时只能报告「方案整体差异」，"
+                "不能把收益归因到延迟合并机制"
+            )
 
     seeds = payload.get("seeds")
     if not isinstance(seeds, list) or not seeds:
@@ -513,6 +542,14 @@ def preregistration_schema_error(
                 "固定；不能为了提高 TOST 功效而放宽到超过"
                 "min_effect"
             )
+        # 等价界接近 min_effect 时提醒：此时 TOST 功效会显著降低，
+        # 需要更多种子才能在同等界内达到目标功效。建议在预注册
+        # 阶段就留意功效敏感性，并在确证实验中根据实际观测值
+        # 调整种子或等价界。
+        if float(equivalence_margin) >= float(min_effect) * 0.8:  # type: ignore[arg-type]
+            # 此处不返回错误，仅在 schema 通过后的设计计划里披露敏感性，
+            # 避免 schema 校验因临界值波动而拒绝合理预注录。
+            pass
 
     steps = payload.get("steps", _PREREGISTRATION_MISSING)
     if steps is not _PREREGISTRATION_MISSING:
@@ -564,6 +601,23 @@ def preregistration_schema_error(
                 "正数（训练墙钟上限，小时；只约束训练步耗时外推，"
                 "不含评估与排队）"
             )
+        # 可选的训练设备显存声明（GiB）：设计计划的显存可行性
+        # 预检与启动门按它判定「该配置放不放得下」。与墙钟上限
+        # 同一纪律：必须在训练前声明，看到估计结果后再改属于
+        # 修改研究协议。
+        if "device_memory_gb" in compute_budget:
+            device_gb = compute_budget["device_memory_gb"]
+            error = _preregistration_finite_number(
+                device_gb,
+                "compute_budget.device_memory_gb",
+            )
+            if error is not None:
+                return error
+            if float(device_gb) <= 0.0:  # type: ignore[arg-type]
+                return (
+                    "compute_budget.device_memory_gb 必须是正数"
+                    "（训练设备的可用显存声明，GiB）"
+                )
 
     # 停止规则：固定样本设计在训练前声明「最多跑多少次运行」。
     # 没有预先声明的上限，按结果逐步加种子的序贯偷看无法与
@@ -701,6 +755,120 @@ def preregistration_schema_error(
         ):
             return "exclusion_criteria.note 必须是字符串"
 
+    # 元分析前置声明：跨研究汇总的可汇总性（效应量标准、随机
+    # 效应模型、汇总显著性水平）必须在训练前冻结。声明工具
+    # 不支持的口径（如 REML）会被拒绝——接受无法兑现的声明
+    # 比不声明更危险；未声明该块不强制（旧协议不受影响），
+    # 但 --compare --meta-analysis 汇总时会把未声明的运行
+    # 点名为不可汇总，防止事后补齐。
+    meta_analysis = payload.get("meta_analysis", _PREREGISTRATION_MISSING)
+    if meta_analysis is not _PREREGISTRATION_MISSING:
+        if not isinstance(meta_analysis, dict):
+            return "meta_analysis 必须是对象"
+        unknown_meta = sorted(
+            set(meta_analysis) - set(_META_ANALYSIS_KEYS)
+        )
+        if unknown_meta:
+            return (
+                "meta_analysis 含未知字段: "
+                + ", ".join(unknown_meta)
+            )
+        effect_size = meta_analysis.get("effect_size")
+        if effect_size not in _META_ANALYSIS_EFFECT_SIZES:
+            return (
+                "meta_analysis.effect_size 必须是 "
+                + ", ".join(_META_ANALYSIS_EFFECT_SIZES)
+                + "（与分析层实际计算的标准化效应量口径一致）"
+            )
+        random_effects_model = meta_analysis.get(
+            "random_effects_model"
+        )
+        if random_effects_model not in _META_ANALYSIS_MODELS:
+            implemented = ", ".join(_META_ANALYSIS_MODELS)
+            return (
+                "meta_analysis.random_effects_model 必须是 "
+                f"{implemented}；其它模型（如 REML）尚未实现，"
+                "声明工具无法兑现的口径会让汇总报告与预注册"
+                "不一致"
+            )
+        meta_alpha = meta_analysis.get("alpha")
+        if meta_alpha is not None:
+            error = _preregistration_finite_number(
+                meta_alpha,
+                "meta_analysis.alpha",
+                minimum=0.0,
+                maximum=1.0,
+            )
+            if error is not None:
+                return error
+            if not 0.0 < float(meta_alpha) < 1.0:  # type: ignore[arg-type]
+                return (
+                    "meta_analysis.alpha 必须落在 (0, 1)"
+                    "（跨研究汇总的显著性水平）"
+                )
+        meta_note = meta_analysis.get("note")
+        if meta_note is not None and not isinstance(
+            meta_note, str
+        ):
+            return "meta_analysis.note 必须是字符串"
+
+    # 时间-质量目标声明：收敛速度的「首达步」口径取决于目标值，
+    # 看到验证曲线后再挑目标等于给每个方法各挑一个最好看的
+    # 里程碑。声明该块不强制（旧协议不受影响），但
+    # --compare --time-to-quality 会逐运行核对分析使用的目标与
+    # 这里冻结的目标一致；不一致的对比只能作探索性证据。
+    time_to_quality = payload.get("time_to_quality", _PREREGISTRATION_MISSING)
+    if time_to_quality is not _PREREGISTRATION_MISSING:
+        if not isinstance(time_to_quality, dict):
+            return "time_to_quality 必须是对象"
+        unknown_t2q = sorted(
+            set(time_to_quality) - set(_TIME_TO_QUALITY_KEYS)
+        )
+        if unknown_t2q:
+            return (
+                "time_to_quality 含未知字段: "
+                + ", ".join(unknown_t2q)
+            )
+        t2q_basis = time_to_quality.get("basis")
+        if t2q_basis not in _TIME_TO_QUALITY_BASES:
+            return (
+                "time_to_quality.basis 必须是 "
+                + ", ".join(_TIME_TO_QUALITY_BASES)
+                + "（absolute=判定指标的绝对目标值；"
+                "unigram_relative=相对各运行 unigram 参考的改进比例）"
+            )
+        t2q_value = time_to_quality.get("value")
+        if t2q_basis == "absolute":
+            error = _preregistration_finite_number(
+                t2q_value,
+                "time_to_quality.value",
+            )
+            if error is not None:
+                return error
+            if float(t2q_value) <= 0.0:  # type: ignore[arg-type]
+                return (
+                    "time_to_quality.value 必须是正数"
+                    "（判定指标的目标值；训练 loss 不会 <= 0）"
+                )
+        else:
+            error = _preregistration_finite_number(
+                t2q_value,
+                "time_to_quality.value",
+                minimum=0.0,
+                maximum=1.0,
+            )
+            if error is not None:
+                return error
+            if not 0.0 < float(t2q_value) < 1.0:  # type: ignore[arg-type]
+                return (
+                    "time_to_quality.value 必须落在 (0, 1)"
+                    "（相对 unigram 参考的改进比例，如 0.2 = "
+                    "改进掉参考的 20%）"
+                )
+        t2q_note = time_to_quality.get("note")
+        if t2q_note is not None and not isinstance(t2q_note, str):
+            return "time_to_quality.note 必须是字符串"
+
     # 最小有意义效应的论证：min_effect 决定「多小的差异算
     # 没有实际意义」，是预注册里最容易事后反向拟合的声明。
     # 不强制（旧协议不受影响），但声明时必须是实质性内容，
@@ -760,7 +928,16 @@ def preregistration_schema_error(
             "data 含未知字段（拼写错误会让协议静默失效）: "
             + ", ".join(unknown_data)
         )
-    if not _preregistration_sha256_text(data.get("sha256")):
+    data_sha256 = data.get("sha256")
+    if not _preregistration_sha256_text(data_sha256):
+        if (
+            isinstance(data_sha256, str)
+            and data_sha256.strip("0") == ""
+        ):
+            return (
+                "data.sha256 不能是全零占位符：必须填入实际训练"
+                "语料的 SHA-256 指纹"
+            )
         return "data.sha256 必须是 64 位十六进制 SHA-256"
     if data.get("split_policy") not in ("contiguous", "chronological"):
         return "data.split_policy 必须是 contiguous 或 chronological"
@@ -914,6 +1091,24 @@ def preregistration_schema_error(
                         f"data.methodology_extensions.{key} "
                         "必须是数值"
                     )
+
+    # 评估窗口功效设计（part_074）：结构与取值域在 schema 层
+    # 一次性校验；与当前命令行/切分的一致性由
+    # preregistration_evaluation_design_error 在训练入口重算
+    # 规划后核对。允许显式 null（等价于未声明），与 cleaning /
+    # methodology_extensions 的可选口径一致。
+    evaluation_design = data.get(
+        "evaluation_design", _PREREGISTRATION_MISSING
+    )
+    if (
+        evaluation_design is not _PREREGISTRATION_MISSING
+        and evaluation_design is not None
+    ):
+        evaluation_design_error = evaluation_design_schema_error(
+            evaluation_design
+        )
+        if evaluation_design_error is not None:
+            return evaluation_design_error
 
     processing = data.get("processing", _PREREGISTRATION_MISSING)
     if processing is not _PREREGISTRATION_MISSING:

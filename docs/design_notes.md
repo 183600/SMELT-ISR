@@ -1,7 +1,6 @@
 # SMELT-ISR 设计说明
 
-> 逐项方法学审计与修正记录见
-> [methodology_audit.md](methodology_audit.md)；冻结/预注册/统一解封
+> 冻结/预注册/统一解封
 > 测试集的流程见 [experiment_protocol.md](experiment_protocol.md)。
 > 本文件描述当前实现；论文级复现的偏离项以 `config.json` 的
 > `paper_fidelity` 为准。
@@ -49,7 +48,7 @@ SMELT-ISR 基于 SMELT（中间层循环两次的稀疏 MoE Transformer）架构
 - `top_k`：普通 Block 的 MoE 路由宽度。
 - `k1` / `k2`：第一轮分支数与第二轮路由宽度。
 - `balance_coef`：负载均衡损失的系数。辅助损失按 token 数归一化，
-  均匀路由时约为 `top_k`，均衡强度随路由宽度线性增大；跨
+  均衡强度随**路由宽度**线性增大；跨
   `k1`/`k2`/`top_k` 比较实验时应按比例折算系数（保持
   `balance_coef × k` 不变），否则路由宽度会与均衡强度混杂。
   `local_base` 第二轮为对齐计算量使用宽度

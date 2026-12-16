@@ -1,5 +1,32 @@
 from __future__ import annotations
 
+import numpy as np
+
+from typing import Dict, List, Optional, Tuple
+
+# 本 part 不再重复定义以下共享名字，统一复用共享命名空间里的
+# 权威实现（重复定义会在 exec 组合时静默覆盖权威版本）：
+#   * _COMMON_STEP_* / _CURVE_MEAN_METRIC —— part_019_diagnostics
+#   * _common_step_metric_name / _common_step_metric_base —— part_019_diagnostics
+#   * _factor_sort_rank                  —— part_023_factorial_helpers
+#   * _stable_factor_key / _row_factor_value / _finite_float /
+#     _finite_values / _mean / _sample_std —— exp._helpers
+
+_DELAYED_MERGE_MODES: Tuple[str, ...] = ("A", "B")
+
+_DELAYED_MERGE_MECHANISM_CONTROLS: Dict[str, str] = {
+    "A": "local_base_k2",
+    "B": "B_early",
+}
+
+_ABLATION_STRUCTURAL_KEYS: Tuple[str, ...] = (
+    "k1",
+    "k2",
+    "top_k",
+    "residual_scale",
+)
+
+_COST_RATIO_MATERIAL = 1.5
 
 
 def ablation_coverage(
@@ -285,6 +312,33 @@ def ablation_coverage(
             }
         )
 
+    ablation_rows = [
+        row
+        for row in rows
+        if str(_row_factor_value(row, "mode")) in (
+            ablation_related | mechanism_related
+        )
+    ]
+
+    # 额外结构混杂诊断：检查各结构键的具体取值范围
+    for structural_key in _ABLATION_STRUCTURAL_KEYS:
+        values = {
+            _stable_factor_key(
+                _row_factor_value(row, structural_key)
+            )
+            for row in ablation_rows
+        }
+        if len(values) > 1:
+            # 记录具体的取值范围，帮助用户理解混杂的本质
+            sorted_values = sorted(values, key=_factor_sort_rank)
+            report["structural_confounds"].append(
+                f"结构因子 {structural_key} 在消融单元间变化"
+                f"（{len(values)} 个取值: {', '.join(str(v) for v in sorted_values)}）："
+                "当该结构参数在单元间变化时，延迟合并/均衡损失的"
+                "主效应与交互会与该参数的差异混杂，不能单纯归因"
+                "于延迟合并机制"
+            )
+
     # 全因子设计只允许 mode × balance_coef 两轴变化。调用方若
     # 把其它键显式声明为实验因子（如 n_kv_heads、split_policy），
     # 受控变量检查会因「已声明因子」跳过它们；这些键在消融
@@ -356,11 +410,13 @@ def ablation_coverage(
             continue
         raw_by_key: Dict[object, object] = {}
         seed_sets = []
+        per_cell_seed_counts: Dict[str, int] = {}
         for key in cell_keys:
             seeds = merge_pair_seeds.get(key, [])
             seed_sets.append({
                 _stable_factor_key(seed) for seed in seeds
             })
+            per_cell_seed_counts[key] = len(seeds)
             for seed in seeds:
                 raw_by_key.setdefault(
                     _stable_factor_key(seed), seed
@@ -371,7 +427,7 @@ def ablation_coverage(
             (raw_by_key[key] for key in common),
             key=_factor_sort_rank,
         )
-        report["seed_alignment"].append({
+        seed_alignment_entry = {
             "delayed_mode": mode,
             "cells": [
                 f"{cell_mode}/b={level}"
@@ -380,20 +436,27 @@ def ablation_coverage(
             "common_seeds": common_raw,
             "n_common_seeds": len(common),
             "aligned": aligned,
-        })
+            "per_cell_seed_counts": per_cell_seed_counts,
+        }
+        # 记录种子对齐质量诊断
         if len(common) < _MIN_SEEDS_FOR_STATS:
+            seed_alignment_entry["quality"] = "insufficient_seeds"
             report["low_replicate_cells"].append(
                 f"{mode} 的 2×2 消融共同随机种子只有 {len(common)} 个种子"
                 f"（< {_MIN_SEEDS_FOR_STATS}）：主效应/交互"
                 "无法做配对检验，不能据此声称各组件有效"
             )
         elif not aligned:
+            seed_alignment_entry["quality"] = "misaligned"
             report["advisories"].append(
                 f"{mode} 的 2×2 消融各单元格种子集合不一致"
                 f"（共同种子 {len(common)} 个）：主效应/交互"
                 "只在该共同子集上可配对，未对齐的种子不能"
                 "当作额外重复"
             )
+        else:
+            seed_alignment_entry["quality"] = "aligned"
+        report["seed_alignment"].append(seed_alignment_entry)
 
     # 机制对照臂（local_base_k2 / B_early）是延迟合并的单因素
     # 归因证据：它们与对应的延迟合并方案必须共用同一组随机
@@ -567,7 +630,8 @@ def ablation_coverage(
             )
             continue
         matched = ratio < _COST_RATIO_MATERIAL
-        report["compute_parity"].append({
+        # 记录详细的成本比分析
+        cost_analysis = {
             "delayed_mode": mode,
             "field": field,
             "baseline_value": baseline_cost,
@@ -579,7 +643,9 @@ def ablation_coverage(
                 if ratio != ratio  # NaN guard
                 else f"{ratio:.4f}"
             ),
-        })
+            "materiality_threshold": _COST_RATIO_MATERIAL,
+        }
+        report["compute_parity"].append(cost_analysis)
         if not matched:
             report["advisories"].append(
                 f"{mode} 的 {field} 是 local_base 的 "
@@ -609,7 +675,7 @@ def ablation_coverage(
             or baseline_params <= 0.0
         ):
             continue
-        parameter_ratio = variant_params / baseline_params
+        parameter_ratio = variant_params / max(baseline_params, 1e-8)
         if not math.isfinite(parameter_ratio):
             report["capacity_parity"].append({
                 "delayed_mode": mode,
@@ -628,7 +694,8 @@ def ablation_coverage(
         parameter_matched = (
             parameter_ratio < _COST_RATIO_MATERIAL
         )
-        report["capacity_parity"].append({
+        # 记录详细的容量比分析
+        capacity_analysis = {
             "delayed_mode": mode,
             "field": "n_params",
             "baseline_value": baseline_params,
@@ -640,7 +707,9 @@ def ablation_coverage(
                 if parameter_ratio != parameter_ratio  # NaN guard
                 else f"{parameter_ratio:.4f}×"
             ),
-        })
+            "materiality_threshold": _COST_RATIO_MATERIAL,
+        }
+        report["capacity_parity"].append(capacity_analysis)
         if not parameter_matched:
             report["advisories"].append(
                 f"{mode} 的 n_params 是 local_base 的 "
@@ -1098,7 +1167,11 @@ _TRIVIAL_REFERENCE_FIELDS: Dict[str, str] = {
     "val_loss_at_common_step": "unigram_loss",
     # 时均验证损失与 val_loss 同单位：unigram 的验证曲线是
     # 常数，因此其窗口均值仍是同一个 unigram_loss 稻草人。
-    _CURVE_MEAN_METRIC: "unigram_loss",
+    # 注意：此处必须使用字符串字面量而非变量引用，因为本文件可能被
+    # ``from .part_031_ablation_coverage import ...`` 方式直接导入，
+    # 此时 _CURVE_MEAN_METRIC（定义在 part_019_diagnostics.py 中）
+    # 不在本模块命名空间内。
+    "val_loss_curve_mean_to_common_step": "unigram_loss",
     "val_ppl": "unigram_loss",
     "val_bits_per_byte": "unigram_loss",
     # 类平衡似然：稻草人参考是同口径的 unigram macro NLL
@@ -1129,8 +1202,29 @@ _TRIVIAL_REFERENCE_FIELDS: Dict[str, str] = {
 # 共同步数派生指标与原始周期指标同单位，稻草人参考沿用同一
 # unigram 字段（例如 val_macro_f1_at_common_step 对应
 # unigram_macro_f1）；否则基线守卫会在派生指标上静默失效。
-for _base_metric in _COMMON_STEP_BASE_METRICS:
-    _derived_metric = _common_step_metric_name(_base_metric)
+# 注意：此处必须使用本地定义而非跨 part 变量引用，因为本文件可能被
+# ``from .part_031_ablation_coverage import ...`` 方式直接导入，
+# 此时 _COMMON_STEP_BASE_METRICS / _common_step_metric_name
+# （定义在 part_019_diagnostics.py 中）不在本模块命名空间内。
+_LOCAL_COMMON_STEP_BASE_METRICS: Tuple[str, ...] = (
+    "val_loss",
+    "val_ppl",
+    "val_bits_per_byte",
+    "val_macro_nll",
+    "val_token_accuracy",
+    "val_micro_f1",
+    "val_macro_f1",
+    "val_weighted_f1",
+    "val_precision_macro",
+    "val_precision_weighted",
+    "val_recall_macro",
+    "val_recall_weighted",
+    "val_pr_auc_macro",
+    "val_pr_auc_macro_lift",
+    "val_roc_auc_macro",
+)
+for _base_metric in _LOCAL_COMMON_STEP_BASE_METRICS:
+    _derived_metric = _base_metric + "_at_common_step"
     if (
         _derived_metric is not None
         and _derived_metric not in _TRIVIAL_REFERENCE_FIELDS
@@ -1191,7 +1285,7 @@ def _trivial_reference_value(
     if base_metric == "val_ppl":
         return math.exp(min(value, 80.0))
     if base_metric == "val_bits_per_byte":
-        return value / math.log(2.0)
+        return value / math.log(max(2.0, 1e-10))
     return value
 
 
@@ -1419,3 +1513,242 @@ def _baseline_tuning_axis_error(
             "该轴实际没有调参证据"
         )
     return None
+
+
+def ablation_gap_fill_plan(
+    coverage_report: Dict[str, object],
+    *,
+    base_command: Optional[str] = None,
+    target_seeds: int = 6,
+    min_seeds: int = 3,
+    balance_coef: Optional[float] = None,
+    ablation_modes: Optional[List[str]] = None,
+) -> Dict[str, object]:
+    """
+    从 ablation_coverage 报告生成可复现的消融缺格补跑计划。
+
+    消融覆盖只告诉「哪些单元格缺/哪些格种子不够」，不告诉「下一步
+    该跑什么命令」。本函数把缺失/低复制单元格合并成最小的 CLI 片段：
+    - 缺失的整体模式（local_base 或某延迟合并方案）→ 并入
+      ``--suite-ablation --ablation-modes``；
+    - 缺失的具体 ``mode/b=level`` 单元格 → 标注缺的是 balance=off（0）
+      还是 balance=on（当前 --balance-coef），与缺失模式一起给出补齐
+      建议；
+    - 低复制单元格（共同随机种子不足）→ 给出种子缺口
+      ``max(0, target_seeds - n_common_seeds)``，下限 min_seeds；
+    - 机制对照缺格（local_base_k2 / B_early）→ 建议开启
+      ``--ablation-mechanism-controls`` 并补齐缺层。
+
+    返回结构：
+    - ``plan``：按「缺单元格 / 低复制 / 机制对照缺格」分类的补跑条目；
+    - ``command_fragment``：可直接粘贴到训练命令里的最小 CLI 片段；
+    - ``suggested_command``：把 base_command 与 command_fragment 组装后的
+      完整建议命令（base_command 缺失时只输出 fragment）；
+    - ``seed_gaps``：每个低复制单元格当前共同种子数与建议补齐数；
+    - ``fillable``：全部缺格是否都能通过同一次 --suite-ablation 补齐。
+
+    示例（把 fragment 追加到已有训练命令）：:
+
+        python experiment.py --data corpus.txt --out runs/rq1 \
+          --seeds 42 43 44 45 46 47 \
+          --suite-ablation --ablation-modes A B \
+          --ablation-mechanism-controls \
+          --balance-coef 0.01 --common-step 2000 --budget-match smelt
+    """
+    if not isinstance(coverage_report, dict):
+        return {
+            "plan": [],
+            "command_fragment": "",
+            "suggested_command": "",
+            "seed_gaps": [],
+            "fillable": False,
+            "advisories": ["coverage_report 不是有效的 ablation_coverage 报告"],
+        }
+
+    target_seeds = int(target_seeds) if target_seeds is not None else 6
+    min_seeds = int(min_seeds) if min_seeds is not None else 3
+    if target_seeds < min_seeds:
+        target_seeds = min_seeds
+
+    missing_cells = coverage_report.get("missing_cells") or []
+    low_replicate = coverage_report.get("low_replicate_cells") or []
+    mechanism_missing = coverage_report.get("mechanism_missing_cells") or []
+    seed_alignment = coverage_report.get("seed_alignment") or []
+    expected_delayed = coverage_report.get("expected_delayed_modes") or []
+    declared = ablation_modes if ablation_modes is not None else expected_delayed
+
+    plan: List[Dict[str, object]] = []
+    seed_gaps: List[Dict[str, object]] = []
+    advisories: List[str] = []
+
+    # 1. 缺失的整体模式：把未出现的延迟合并方案 / local_base 并入 modes。
+    modes_present: List[str] = []
+    present_cells = coverage_report.get("present_cells") or []
+    for cell in present_cells:
+        if isinstance(cell, str) and "/" in cell:
+            mode = cell.split("/", 1)[0]
+            if mode not in modes_present:
+                modes_present.append(mode)
+
+    missing_modes: List[str] = []
+    for mode in ("local_base", *(declared or _DELAYED_MERGE_MODES)):
+        if mode not in modes_present and mode not in missing_modes:
+            missing_modes.append(mode)
+    if missing_modes:
+        plan.append({
+            "kind": "missing_mode",
+            "modes": missing_modes,
+            "action": (
+                "把以下模式加入 --suite-ablation --ablation-modes，使全因子"
+                " (mode × balance) 完整："
+                + ", ".join(missing_modes)
+            ),
+        })
+        advisories.append(
+            "缺失整体模式："
+            + ", ".join(missing_modes)
+            + "；未覆盖的方案不能声称「各自有效」。"
+        )
+
+    # 2. 缺失的具体单元格 mode/b=level：标注缺 balance off/on。
+    missing_cells_detail: List[str] = []
+    for entry in missing_cells:
+        if not isinstance(entry, str):
+            continue
+        if entry.startswith("缺少"):
+            # 文本式缺失提示（如「缺少延迟合并方案 A 的运行」），已被
+            # missing_mode 条目覆盖，这里不再重复，只记录。
+            continue
+        if "/" in entry and entry.endswith(("/b=off", "/b=on")):
+            missing_cells_detail.append(entry)
+    if missing_cells_detail:
+        plan.append({
+            "kind": "missing_cells",
+            "cells": missing_cells_detail,
+            "action": (
+                "以下消融单元格缺失，需补跑对应的 mode 与 balance 档："
+                + ", ".join(missing_cells_detail)
+                + "（off=balance_coef=0，on=当前 --balance-coef）"
+            ),
+        })
+        advisories.append(
+            "缺失具体消融单元格："
+            + ", ".join(missing_cells_detail)
+            + "；缺格的 2×2 不能估计主效应/交互。"
+        )
+
+    # 3. 低复制单元格：从 seed_alignment 读取 per_cell_seed_counts 与共同种子数。
+    for entry in seed_alignment:
+        if not isinstance(entry, dict):
+            continue
+        mode = str(entry.get("delayed_mode") or "")
+        per_cell = entry.get("per_cell_seed_counts") or {}
+        n_common = entry.get("n_common_seeds")
+        n_common = _finite_float(n_common)
+        if n_common is None:
+            continue
+        for cell_key, count in per_cell.items():
+            count = _finite_float(count)
+            if count is None:
+                continue
+            gap = max(0, target_seeds - int(count))
+            min_gap = max(0, min_seeds - int(count))
+            if gap > 0:
+                seed_gaps.append({
+                    "delayed_mode": mode,
+                    "cell": cell_key,
+                    "current_seeds": int(count),
+                    "target_seeds": target_seeds,
+                    "seed_gap": gap,
+                    "min_seed_gap": min_gap,
+                    "action": (
+                        f"在 {mode} 的 {cell_key} 单元格补跑 {gap} 个随机种子"
+                        f"（建议 {target_seeds} 个，下限 {min_seeds} 个；当前 {int(count)} 个）"
+                    ),
+                })
+        if n_common < _MIN_SEEDS_FOR_STATS:
+            advisories.append(
+                f"{mode} 的 2×2 消融共同种子只有 {int(n_common)} 个（"
+                f"< {_MIN_SEEDS_FOR_STATS}）：无法做配对检验。"
+            )
+
+    # 4. 机制对照缺格：建议开启 --ablation-mechanism-controls 并补齐缺层。
+    if mechanism_missing:
+        plan.append({
+            "kind": "mechanism_missing_cells",
+            "cells": list(mechanism_missing),
+            "action": (
+                "以下机制对照单元格缺失，请开启 --ablation-mechanism-controls "
+                "并补齐："
+                + ", ".join(mechanism_missing)
+                + "；没有单因素对照，延迟合并的机制归因未就绪。"
+            ),
+        })
+        advisories.append(
+            "机制对照缺格："
+            + ", ".join(mechanism_missing)
+            + "；补齐后再做单因素延迟合并归因。"
+        )
+
+    # 5. 组装最小 CLI 片段。
+    fragment_parts: List[str] = ["--suite-ablation"]
+    modes_to_add = []
+    for p in plan:
+        if p["kind"] == "missing_mode":
+            modes_to_add.extend(p["modes"])
+    if modes_to_add:
+        fragment_parts.append("--ablation-modes")
+        fragment_parts.extend(modes_to_add)
+    if any(p["kind"] == "mechanism_missing_cells" for p in plan):
+        fragment_parts.append("--ablation-mechanism-controls")
+    if balance_coef is not None:
+        fragment_parts.append("--balance-coef")
+        fragment_parts.append(str(balance_coef))
+    # 种子缺口：把最大 gap 所需的总种子数体现为 --seeds 的建议。
+    max_gap = max((g["seed_gap"] for g in seed_gaps), default=0)
+    if max_gap > 0:
+        fragment_parts.append("--seeds")
+        fragment_parts.append(
+            f"<当前已跑种子> + {max_gap} 个新种子（建议共 {target_seeds} 个）"
+        )
+    command_fragment = " ".join(fragment_parts)
+
+    suggested_command = ""
+    if base_command:
+        suggested_command = (
+            base_command.rstrip()
+            + " \\\n  "
+            + command_fragment.replace(" ", " \\\n  ")
+        )
+    else:
+        suggested_command = (
+            "python experiment.py --data <corpus> --out <out> \\\n  "
+            + command_fragment.replace(" ", " \\\n  ")
+        )
+
+    fillable = bool(
+        missing_modes or missing_cells_detail or mechanism_missing or seed_gaps
+    )
+
+    return _json_safe({
+        "plan": plan,
+        "seed_gaps": seed_gaps,
+        "command_fragment": command_fragment,
+        "suggested_command": suggested_command,
+        "fillable": fillable,
+        "target_seeds": target_seeds,
+        "min_seeds": min_seeds,
+        "advisories": advisories,
+        "n_missing_modes": len(missing_modes),
+        "n_missing_cells": len(missing_cells_detail),
+        "n_mechanism_missing": len(mechanism_missing),
+        "n_seed_gaps": len(seed_gaps),
+    })
+
+
+__all__ = [
+    "ablation_coverage",
+    "ablation_gap_fill_plan",
+    "tuning_seed_overlap_report",
+]
+

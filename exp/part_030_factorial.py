@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ._helpers import _safe_count
+
 
 
 def factorial_common_step_sensitivity(
@@ -244,10 +246,7 @@ def _format_seed_count(value: float) -> str:
 
 def _display_count(value: object) -> int:
     """展示用非负计数；损坏/超范围值按 0，避免 int(inf) 崩溃。"""
-    number = _finite_float(value)
-    if number is None or number < 0.0:
-        return 0
-    return int(number)
+    return _safe_count(value)
 
 
 
@@ -297,7 +296,7 @@ def _format_window_paired(
                 )
             )
         ar1_p_values = []
-        for entry in per_seed:
+        for entry in list(per_seed):
             if not isinstance(entry, dict):
                 continue
             if not entry.get("window_ar1_adjustment_applied"):
@@ -473,6 +472,13 @@ def _contrast_display(
     if noise is not None and hedges is not None:
         noise_text += (
             f"（Hedges g={_format_finite(hedges, '.2f')}）"
+        )
+    # 配对 Cliff's delta：非参数效应量，正值=变体更好，负值=基线更好，
+    # 0=无系统差异。不进入 Holm 家族、不改变 significant 判定。
+    paired_cliffs = contrast.get("paired_cliffs_delta")
+    if paired_cliffs is not None:
+        noise_text += (
+            f"；配对 Cliff's d={_format_finite(paired_cliffs, '.2f')}"
         )
     # 配对设计的标准化效应必须用差值标准差（dz），不能用
     # 合并标准差；共同种子难度会把合并标准差抬高、把效应
@@ -911,7 +917,7 @@ def compare_cells_to_baseline(
         keys = aggregate.get("keys") or {}
         if not isinstance(keys, dict):
             continue
-        for key in keys:
+        for key in list(keys):
             if key != "mode" and key not in context_keys:
                 context_keys.append(key)
 

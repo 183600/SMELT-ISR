@@ -1,0 +1,40 @@
+# 代码所有者与审查责任
+#
+# 按路径匹配，PR 触发相应路径的文件时，列出的 reviewers 会被自动请求审查。
+# 语法与 GitHub CODEOWNERS 一致。
+
+# 整个仓库的默认审查者
+* @sysml-org/maintainers
+
+# 核心实验代码（exp/）由核心维护者审查
+/exp/ @sysml-org/core-maintainers
+
+# 配置与统计口径（影响可复现性的关键路径）
+/exp/part_000_config.py @sysml-org/core-maintainers
+/exp/part_025_statistics.py @sysml-org/core-maintainers
+/exp/part_026_equivalence.py @sysml-org/core-maintainers
+
+# 预注册与 schema（确证实验协议的基石）
+/schemas/ @sysml-org/core-maintainers
+/preregistration.example.json @sysml-org/core-maintainers
+
+# 工程配置与质量门
+/Makefile @sysml-org/core-maintainers
+/pyproject.toml @sysml-org/core-maintainers
+/.pre-commit-config.yaml @sysml-org/core-maintainers
+/requirements-lock.txt @sysml-org/core-maintainers
+/requirements-ci.txt @sysml-org/core-maintainers
+
+# Docker 与容器环境
+/Dockerfile @sysml-org/devops
+/.dockerignore @sysml-org/devops
+
+# 脚本与工具
+/scripts/ @sysml-org/core-maintainers
+/selfcheck/ @sysml-org/core-maintainers
+
+# 测试套件
+/tests/ @sysml-org/core-maintainers
+
+# 文档（不含 README*.md，由维护者直接维护）
+/docs/ @sysml-org/docs-maintainers

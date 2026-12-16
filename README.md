@@ -2,8 +2,13 @@
 
 **中文** | [English](README_en.md)
 
-
 > **SMELT with Independent Second Round Routing (Delayed-Merge)**
+
+当前版本：0.1.0（与 `pyproject.toml`、`CITATION.cff`、`codemeta.json` 保持一致）。
+
+## 📖 算力申请材料
+
+本项目的算力申请材料见 `算力申请.md`。该文档列出实验所需的 GPU/CPU/显存/存储规格与时间预估，是申请审批的正式材料，与本仓库的代码实现、实验结果**互独立**。阅读时请遵循其中的资源规格与时间计划；运行实验前请确保所用资源不超过申请的限制。
 
 ## 🚀 快速开始
 
@@ -15,7 +20,8 @@ pip install -e .
 
 # 2. 准备语料（UTF-8 纯文本）
 # 示例：使用维基百科转储或其他语料
-# wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
+#   中文：wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
+#   English：wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
 
 # 3. 运行结构自测（推荐首次运行前执行）
 python experiment.py --self-test
@@ -44,19 +50,26 @@ python experiment.py \
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
 ```
 
+> 完整的 CLI 参数列表、默认值与受控变量约定，请参阅 [docs/cli_reference.md](docs/cli_reference.md)；也可直接运行 `python experiment.py --help` 查看本地安装版的选项。
+>
+> **接口稳定性**：既有 CLI 参数、`Config` 字段与产出 JSON 字段保持向后兼容（字段只增不改），同版本、同种子、同环境下的结果逐位可复现。
+
 ## 📖 目录
 
+- [算力申请材料](#-算力申请材料)
+- [快速开始](#-快速开始)
 - [项目简介](#-项目简介)
 - [核心特性](#-核心特性)
+- [论文口径与复现边界](#论文口径与复现边界)
+- [机制对照与确证流程](#机制对照与确证流程)
 - [环境依赖](#-环境依赖)
 - [代码使用说明](#-代码使用说明)
 - [实验设计与研究问题](#-实验设计与研究问题)
-- [对照口径与可复现性](#-对照口径与可复现性)
-- [多随机种子与消融套件示例](#-多随机种子与消融套件示例)
-- [论文口径与复现边界](#-论文口径与复现边界)
-- [机制对照与确证流程](#-机制对照与确证流程)
+- [对照口径与可复现性](#对照口径与可复现性)
+- [多随机种子与消融套件示例](#多随机种子与消融套件示例)
 - [输出结构](#-输出结构)
 - [注意事项与免责声明](#-注意事项与免责声明)
+- [文档与示例](#-文档与示例)
 
 ## 📖 项目简介
 
@@ -64,21 +77,21 @@ SMELT-ISR 基于 [SMELT](https://arxiv.org/html/2609.01343v1)（Sparse MoE Trans
 
 仓库提供以下基线与方案：
 
-- `base`：论文的未循环 MoE 基线（middle 只执行一次）。
-- `smelt`：原始 SMELT 架构（middle 循环两次；`--residual-scaling paper` 时循环区域子层残差按 1/r 缩放）。
+- `base`：论文的未循环 MoE 基线（middle 仅执行一次）。
+- `smelt`：原始 SMELT 架构（middle 层循环两次；`--residual-scaling paper` 时，循环区域子层残差按 1/r 缩放）。
 - `A` / `B`：延迟合并方案（局部 / 全局）。
 - 以及配套的机制对照 `local_base`、`local_base_k2`、`B_early` 与稠密基线 `dense`。
 
-**默认配置为小规模原型。** 复现论文附录 A 的网格单元，请使用
+**默认配置为小规模原型。** 若需复现论文附录 A 的网格单元，请使用
 `--paper-cell 200M:95 --paper-arch smelt --paper-protocol`
-（详见「论文口径与复现边界」）；`config.json` 的 `paper_fidelity` 会逐项报告
-`architecture_faithful` / `protocol_faithful` / `budget_audit`。
+（详见「论文口径与复现边界」）。`config.json` 的 `paper_fidelity` 会逐项报告
+`architecture_faithful`、`protocol_faithful` 与 `budget_audit`。
 
-原版 SMELT 在循环执行中间层时，每轮 MoE 的专家输出会立即合并。本项目提出了一种 **延迟合并** 机制，核心思想如下：
+原版 SMELT 在循环执行中间层时，每轮 MoE 的专家输出会立即合并。本项目提出了一种 **延迟合并** 机制，其核心思想如下：
 
 1. **第一轮路由后不合并**：Top-$k_1$ 专家的输出保留为独立分支，不进行求和或拼接。
 2. **第二轮独立路由**：针对每个第一轮分支的状态，分别独立进行第二轮 Top-$k_2$ 专家路由。
-3. **最终聚合**：只有在完整第二轮结束后，才跨第一轮分支进行结果合并。
+3. **最终聚合**：仅在完整第二轮结束后，才跨第一轮分支进行结果合并。
 
 该结构旨在探索延迟合并是否能提高专家组合的表达能力，并验证不同分支是否能形成完全独立的计算轨迹。
 
@@ -100,6 +113,79 @@ SMELT-ISR 基于 [SMELT](https://arxiv.org/html/2609.01343v1)（Sparse MoE Trans
   - `--seeds` 支持多随机种子运行并汇报 Mean ± Std 与显著性检验；报告同时给出 80% 功效的最小可检出效应（MDE）与 TOST 等价性判定（`--equivalence-margin`，默认相对基线均值 1%），「不显著」不会被误读成「等价」。
   - `--suite-ablation` 提供 (1+N)×2 全因子消融（默认覆盖 A/B 两个延迟合并方案），自动检查消融组合是否完整。
   - 结果分析阶段还附检验假设诊断（配对差值偏度/峰度、两臂方差比）、Wilcoxon 符号秩与 Cliff's δ 秩效应量、效应量自身 95% 置信区间与跨指标多重性披露；`--compare-csv` 把对比与聚合导出为 CSV 供绘图与二次分析。
+
+## 论文口径与复现边界
+
+本仓库现在提供论文 arXiv:2609.01343v1 的**显式复现入口**，默认的小规模
+实验（`B`/`A` 延迟合并）仍保持原型规模，两者不能混为一谈。
+
+**一条命令复现附录 A 的某个网格单元**（H、L、专家数、top-8、循环层位置、
+1/r 残差、4096 上下文、GQA/KV cache 匹配都由预设给出）：
+
+```bash
+python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
+  --paper-cell 200M:95 --paper-arch smelt \
+  --paper-protocol --group-separator '\n\n' \
+  --hypothesis "论文 SMELT 200M S≈95% 单元的验证损失" --rq RQ1
+```
+
+- `--paper-cell SCALE:SPARSITY`：从附录 A 的 Baseline/SMELT 两表取
+  H、L、专家总数与 top-8；共 4 规模 × 4 稀疏度 × 2 架构 = 32 个单元。
+  显式冲突的 `--d-model` 等参数会被拒绝，避免「看起来按论文配置、
+  实际被命令行改动」。
+- 论文未披露的 head 维度、KV 头数与专家中间维由固定规则推导（head_dim
+  接近 64、GQA 匹配 KV cache、总非 embedding 参数对齐），推导值与
+  「实测 vs 论文目标」写入 `config.json` 的 `paper_fidelity.budget_audit`。
+- `--paper-protocol` 套用 3.1 节协议：WSD 调度（`--lr-schedule wsd`）、
+  全局 batch 256、稳定期 196 075 步、4096 packed context 的文档级
+  segment attention mask（`--document-masks`，由 `--group-separator`
+  标注文档边界），并在 10k/20k/50k/100k/150k/196075 六个分支点保存
+  `step_<N>.pt`。分支实验从分支点 `--resume`，显式给出
+  `--wsd-stable-steps <分支点> --steps <分支点+9537>` 即按 3.1 节的
+  10B-token cosine decay 续跑。
+- `paper_fidelity` 分成两层：`architecture_faithful`（附录 A 的结构 +
+  top-8/GQA/4096/1-r/循环位置）与 `protocol_faithful`（3.1 节协议），
+  两者都通过才是 `is_full_reproduction=true`（recipe 复现）；
+  只有预算也落在论文容差内才是 `numerical_reproduction=true`。
+  `budget_audit` 单独报告
+  FLOPs / 总参数 / KV cache / S 的实测值与论文目标的偏差——附录 A 的
+  参数化来自未公开 family，公开实现不能保证逐位数值相同，存在预算
+  偏差时不能声称数值复现，只能声称 recipe 复现。
+- 学习率、warmup、weight decay、AdamW betas、均衡损失系数、初始化与
+  预训练语料论文未披露；它们沿用本仓库默认值并列入 `paper_fidelity.undisclosed`。
+- 仍未实现：增量 KV 解码、DCLM Core / DCLM Completion / MMLU 官方
+  评测管线（需要外部基准与 22 个任务的数据）。这些不影响
+  `architecture_faithful` / `protocol_faithful` 的判定，但意味着
+  **验证损失之外的论文下游结论不能在本仓库内直接复现**。
+- 仓库同时保留 `--n-kv-heads`（任意 GQA 比例，非整除时按
+  floor(i·n_kv/n_heads) 均匀映射）、`--residual-scaling paper`（默认，
+  循环区域 1/r）、`--budget-match smelt`（完整计算图核对）与
+  `measure_efficiency` 的 `kv_cache_bytes_per_token`（容量估计）。
+
+## 机制对照与确证流程
+
+- **合并时机机制对照**：`local_base_k2`（第二轮仍为 k2）回答「延迟合并
+  本身」；`local_base`（第二轮 min(E,k1·k2)）回答「等专家计算量下的
+  性能」；两者不能混为一个对照。
+- **B 专用对照**：`B_early` 的分支数与 Attention/MoE 执行次数与 B 完全
+  相同，只把合并位置提前，因此 B 的优势不能再归因于额外计算/多轨迹。
+- **完整预算**：`--budget-match smelt` + `budget_match_report` 同时报告
+  解析与实测 FLOPs，不只匹配 `k1·k2`。
+- **试点校准先验噪声**：若已有试点/先前运行目录，用
+  `--design-pilot-runs RUN...` 按共同 seed 估计配对差值 sd 与各臂
+  脱落率；观测值高于预注册 `power` 声明时，设计计划单向上调并强制
+  重算所需种子，证据写入 `design_plan.json` 的 `pilot_evidence`
+  （纳入 `plan_id`），仍不足则在第一个子进程前拒绝。失败目录必须
+  一并传入，不能只拿成功运行估计脱落率。详见
+  [docs/design_preparation.md](docs/design_preparation.md) 第 2.3 节。
+- **确证流程**：冻结代码（`EXPERIMENT_FREEZE`）→ 预注册主指标、方向、
+  最小效应与 `--common-step` → 至少 6 个种子 → 失败率与成功条件指标
+  一起报告 → 冻结候选后用共享 `--test-ledger` 统一解封 test →
+  `--final-test-comparison` 报告全部候选。完整步骤见
+  [docs/experiment_protocol.md](docs/experiment_protocol.md)。
+- **测试集访问**：`--test-ledger` 按数据/test split 指纹记录每次解封；
+  默认拒绝同一测试集被其它候选重复解封。`--final-test-comparison`
+  只读汇总全部候选的 test 记录，不重新评估。
 
 ## 🛠️ 环境依赖
 
@@ -510,80 +596,6 @@ python experiment.py --compare runs/rq1/*_seed42 --compare-factors mode \
   --compare-csv analysis/contrast.csv --compare-report analysis/comparison_analysis.json
 ```
 
-### 论文口径与复现边界
-
-本仓库现在提供论文 arXiv:2609.01343v1 的**显式复现入口**，默认的小规模
-实验（`B`/`A` 延迟合并）仍保持原型规模，两者不能混为一谈。
-
-**一条命令复现附录 A 的某个网格单元**（H、L、专家数、top-8、循环层位置、
-1/r 残差、4096 上下文、GQA/KV cache 匹配都由预设给出）：
-
-```bash
-python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
-  --paper-cell 200M:95 --paper-arch smelt \
-  --paper-protocol --group-separator '\n\n' \
-  --hypothesis "论文 SMELT 200M S≈95% 单元的验证损失" --rq RQ1
-```
-
-- `--paper-cell SCALE:SPARSITY`：从附录 A 的 Baseline/SMELT 两表取
-  H、L、专家总数与 top-8；共 4 规模 × 4 稀疏度 × 2 架构 = 32 个单元。
-  显式冲突的 `--d-model` 等参数会被拒绝，避免「看起来按论文配置、
-  实际被命令行改动」。
-- 论文未披露的 head 维度、KV 头数与专家中间维由固定规则推导（head_dim
-  接近 64、GQA 匹配 KV cache、总非 embedding 参数对齐），推导值与
-  「实测 vs 论文目标」写入 `config.json` 的 `paper_fidelity.budget_audit`。
-- `--paper-protocol` 套用 3.1 节协议：WSD 调度（`--lr-schedule wsd`）、
-  全局 batch 256、稳定期 196 075 步、4096 packed context 的文档级
-  segment attention mask（`--document-masks`，由 `--group-separator`
-  标注文档边界），并在 10k/20k/50k/100k/150k/196075 六个分支点保存
-  `step_<N>.pt`。分支实验从分支点 `--resume`，显式给出
-  `--wsd-stable-steps <分支点> --steps <分支点+9537>` 即按 3.1 节的
-  10B-token cosine decay 续跑。
-- `paper_fidelity` 分成两层：`architecture_faithful`（附录 A 的结构 +
-  top-8/GQA/4096/1-r/循环位置）与 `protocol_faithful`（3.1 节协议），
-  两者都通过才是 `is_full_reproduction=true`（recipe 复现）；
-  只有预算也落在论文容差内才是 `numerical_reproduction=true`。
-  `budget_audit` 单独报告
-  FLOPs / 总参数 / KV cache / S 的实测值与论文目标的偏差——附录 A 的
-  参数化来自未公开 family，公开实现不能保证逐位数值相同，存在预算
-  偏差时不能声称数值复现，只能声称 recipe 复现。
-- 学习率、warmup、weight decay、AdamW betas、均衡损失系数、初始化与
-  预训练语料论文未披露；它们沿用本仓库默认值并列入 `paper_fidelity.undisclosed`。
-- 仍未实现：增量 KV 解码、DCLM Core / DCLM Completion / MMLU 官方
-  评测管线（需要外部基准与 22 个任务的数据）。这些不影响
-  `architecture_faithful` / `protocol_faithful` 的判定，但意味着
-  **验证损失之外的论文下游结论不能在本仓库内直接复现**。
-- 仓库同时保留 `--n-kv-heads`（任意 GQA 比例，非整除时按
-  floor(i·n_kv/n_heads) 均匀映射）、`--residual-scaling paper`（默认，
-  循环区域 1/r）、`--budget-match smelt`（完整计算图核对）与
-  `measure_efficiency` 的 `kv_cache_bytes_per_token`（容量估计）。
-
-### 机制对照与确证流程
-
-- **合并时机机制对照**：`local_base_k2`（第二轮仍为 k2）回答「延迟合并
-  本身」；`local_base`（第二轮 min(E,k1·k2)）回答「等专家计算量下的
-  性能」；两者不能混为一个对照。
-- **B 专用对照**：`B_early` 的分支数与 Attention/MoE 执行次数与 B 完全
-  相同，只把合并位置提前，因此 B 的优势不能再归因于额外计算/多轨迹。
-- **完整预算**：`--budget-match smelt` + `budget_match_report` 同时报告
-  解析与实测 FLOPs，不只匹配 `k1·k2`。
-- **试点校准先验噪声**：若已有试点/先前运行目录，用
-  `--design-pilot-runs RUN...` 按共同 seed 估计配对差值 sd 与各臂
-  脱落率；观测值高于预注册 `power` 声明时，设计计划单向上调并强制
-  重算所需种子，证据写入 `design_plan.json` 的 `pilot_evidence`
-  （纳入 `plan_id`），仍不足则在第一个子进程前拒绝。失败目录必须
-  一并传入，不能只拿成功运行估计脱落率。详见
-  [docs/design_preparation.md](docs/design_preparation.md) 第 2.3 节。
-- **确证流程**：冻结代码（`EXPERIMENT_FREEZE`）→ 预注册主指标、方向、
-  最小效应与 `--common-step` → 至少 6 个种子 → 失败率与成功条件指标
-  一起报告 → 冻结候选后用共享 `--test-ledger` 统一解封 test →
-  `--final-test-comparison` 报告全部候选。完整步骤见
-  [docs/experiment_protocol.md](docs/experiment_protocol.md)，逐项审计见
-  [docs/methodology_audit.md](docs/methodology_audit.md)。
-- **测试集访问**：`--test-ledger` 按数据/test split 指纹记录每次解封；
-  默认拒绝同一测试集被其它候选重复解封。`--final-test-comparison`
-  只读汇总全部候选的 test 记录，不重新评估。
-
 ## 📂 输出结构
 
 每次实验运行会生成以下目录结构：
@@ -602,3 +614,37 @@ runs/<exp_name>/
 
 - 本项目提供的是 **研究实验基座**，默认使用 Python 专家循环实现的稀疏 dispatch，适合研究原型使用。
 - 方案 B 尚未实现增量解码 KV Cache，推理阶段需要重新设计缓存策略。
+
+## 📖 文档与示例
+
+`docs/` 下的文档为**方法学指南**（描述当前实现的使用方式）。
+全部文档的索引见
+[docs/INDEX.md](docs/INDEX.md)。
+
+方法学指南：
+
+- [实验确证协议](docs/experiment_protocol.md) — freeze → preregister → run →
+  统一解封 test → 归档的完整流程。
+- [实验设计与准备](docs/design_preparation.md) — 先验功效、随机化区组、
+  设计计划与试点校准。
+- [对比实验与消融指南](docs/comparative_ablation_guide.md) — 受控硬门、
+  全因子覆盖与单因素机制对照。
+- [论文复现口径](docs/paper_reproduction.md) — arXiv:2609.01343v1 网格单元预设、
+  推导规则与复现边界。
+- [架构文档](docs/architecture/index.md) / [API 参考](docs/api/index.md) /
+  [复现性](docs/reproducibility/index.md) / [实验设计](docs/experiment-design/index.md) —
+  模块导览、函数签名与三级复现口径。
+- [环境确定性指南](docs/environment_determinism.md) — 环境指纹、
+  可复现构建与常见问题。
+- [配置默认值参考](docs/config_defaults.md) — 常用 `Config` 字段默认值
+  与修改策略。
+- [实验决策树](docs/experiment_decision_tree.md) — 按研究阶段选择入口
+  与检查的快速导航。
+- [JSON Schema 参考](docs/json_schemas.md) — 预注册、数据清单等
+  机器可读产物的结构说明。
+
+其他：
+
+- 消融示例脚本见 `examples/rq1_comparative_ablation.sh`。
+- 预注册 JSON 模板见 `preregistration.example.json`。
+- 算力申请材料见 `算力申请.md`。

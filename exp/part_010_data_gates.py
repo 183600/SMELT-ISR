@@ -1,9 +1,10 @@
 from __future__ import annotations
-# NOTE: Module-level seed setting removed to prevent silent RNG state
-# reset on import. The centralized seed is set once by the experiment
-# entry point (set_seed(args.seed)); all stochastic paths use local
-# torch.Generator().manual_seed(...) and are unaffected.
 
+from .part_007_data_pipeline import (
+    verify_data_processing_reproducibility,
+    quantify_cleaning_statistical_impact,
+    verify_split_first_then_process,
+)
 
 
 def audit_data_splits(
@@ -11,6 +12,18 @@ def audit_data_splits(
     include_test: bool = False,
     max_windows: int = _AUDIT_MAX_WINDOWS,
     cache_scans: bool = False,
+    *,
+    shift_null_permutations: int = 0,
+    shift_null_seed: int = 20261129,
+    train_drift_blocks: int = 0,
+    group_length_diagnostics: bool = False,
+    near_dup_sensitivity: bool = False,
+    near_dup_containment: bool = False,
+    near_dup_sensitivity_margin: float = 0.1,
+    time_order_manifest: Optional[Dict[str, object]] = None,
+    domain_manifest: Optional[Dict[str, object]] = None,
+    resplit_count: int = 0,
+    resplit_seed: int = 20261203,
 ) -> Dict[str, object]:
     """
     数据审计：值域校验、文本完整性、分布偏移与重复窗口检测。
@@ -50,6 +63,40 @@ def audit_data_splits(
     test 只在 include_test=True（最终评估解封时）才参与统计，
     训练期间默认只审计 train/val。审计只做诊断，不参与任何
     特征计算或模型决策。
+
+    方法论扩展段（全部默认关闭、只读；见
+    docs/data_processing_methodology_improvements_20261129.md）：
+
+    - ``shift_null_permutations`` > 0 时对分布偏移 JS 做混合
+      重分零标定（``shift_null_calibration`` 段），给出语料
+      特异的 p 值与分位，与固定阈值互为补充；
+    - ``train_drift_blocks`` >= 2 时对有效 train 做 K 块两两
+      字节 JS 扫描（``train_drift`` 段），检测不跨 split
+      边界的内部非平稳；
+    - ``group_length_diagnostics`` 报告每 split 的群组长度
+      分位数与不均衡比（``group_length_diagnostics`` 段）；
+    - ``near_dup_sensitivity`` / ``near_dup_containment`` 基于
+      同一份精确分数报告近重复阈值的近失带/翻转表与包含度
+      盲区（``near_dup_threshold_sensitivity`` /
+      ``near_dup_containment`` 段）；需要群组分隔符，
+      默认只对照 val，解封（include_test=True）后含 test；
+    - ``time_order_manifest`` 传入已解析的时间清单时交叉核对
+      清单记录数与语料群组数（``time_manifest_crosscheck`` 段）；
+    - ``domain_manifest`` 传入已解析的领域清单时做按领域分层
+      的子群体偏移审计（``subpopulation_shift`` 段，2026-12-02
+      批次）：逐领域 × split 字节占比、域内 train↔val 字节
+      JS、长度分桶构成差与域内未见字节值。全局 JS 对「子群
+      体间偏移」盲视；本段补上子群视角。需要群组分隔符；
+      默认只对照 val，解封（include_test=True）后含 test。
+    - ``resplit_count`` >= 2 时做种子化重切分敏感性审计
+      （``resplit_sensitivity`` 段，2026-12-03 批次）：同协议
+      比例下抖动切分点，估计 train↔val 单字节/二元组 JS 的
+      跨切分波动与观测切分点的 z 分数，回应「单一切分点的
+      方差不可估计」（20261129 批次 §6 遗留项）。只读；
+      test 不参与重切分。
+
+    扩展段发现的证据只进入 ``warnings``（提示性）与各自段内
+    字段，不改变任何硬门行为；新段键只增不改。
     """
     split_names = ["train", "val"]
     if include_test and dataset.has_test:
@@ -123,7 +170,7 @@ def audit_data_splits(
             ).to(torch.float64)
 
         _hist_sum = hist.sum()
-        histograms[split] = hist / _hist_sum if _hist_sum > 0 else hist
+        histograms[split] = hist / max(_hist_sum, 1e-8) if _hist_sum > 0 else hist
 
         top_share, top_byte = torch.topk(
             histograms[split],
@@ -304,7 +351,7 @@ def audit_data_splits(
                 warnings.append(message)
             violations.append(message)
 
-        nul_share = integrity["nul_bytes"] / split_bytes
+        nul_share = integrity["nul_bytes"] / max(split_bytes, 1e-8)
         if integrity["nul_bytes"] > 0:
             message = (
                 f"{split}: 检测到 {integrity['nul_bytes']} 个"
@@ -942,6 +989,171 @@ def audit_data_splits(
                 "test 指标不再完全独立，需披露或重新划分"
             )
 
+    # 方法论扩展段（全部默认关闭）：证据只进 warnings 与各自
+    # 段字段，不改变硬门行为；段键只增不改，未启用的段完全不
+    # 出现在返回值里（与既有消费者的键集合兼容）。
+    methodology_sections: Dict[str, object] = {}
+
+    if shift_null_permutations and shift_null_permutations > 0:
+        calibration = build_shift_null_calibration(
+            dataset,
+            distribution_shift,
+            distribution_shift_bigram,
+            distribution_shift_conditional,
+            include_test=include_test,
+            permutations=shift_null_permutations,
+            seed=shift_null_seed,
+        )
+        warnings.extend(calibration.pop("warnings", []))
+        methodology_sections["shift_null_calibration"] = calibration
+
+    if train_drift_blocks and train_drift_blocks >= 2:
+        drift = build_train_drift_scan(
+            dataset,
+            n_blocks=train_drift_blocks,
+        )
+        warnings.extend(drift.pop("warnings", []))
+        methodology_sections["train_drift"] = drift
+
+    if group_length_diagnostics:
+        lengths = build_group_length_diagnostics(dataset)
+        warnings.extend(lengths.pop("warnings", []))
+        methodology_sections["group_length_diagnostics"] = lengths
+
+    if near_dup_sensitivity or near_dup_containment:
+        if dataset.group_separator is None:
+            reason = (
+                "未提供群组分隔符，近重复阈值敏感性与包含度"
+                "审计需要群组定义"
+            )
+            if near_dup_sensitivity:
+                methodology_sections[
+                    "near_dup_threshold_sensitivity"
+                ] = {
+                    "schema": "smelt-isr/near-dup-sensitivity/v1",
+                    "available": False,
+                    "reason": reason,
+                }
+            if near_dup_containment:
+                methodology_sections["near_dup_containment"] = {
+                    "schema": "smelt-isr/near-dup-containment/v1",
+                    "available": False,
+                    "reason": reason,
+                }
+        else:
+            # 操作点取数据集上冻结的预注册阈值（清洗与审计
+            # 同一口径），而不是审计参数：敏感性披露回答的是
+            # 「结论对这个被冻结的选择是否稳健」。
+            near_dup_threshold = float(
+                dataset.near_duplicate_threshold
+            )
+            # 与清洗同一口径：默认只对照 val；test 仅在解封
+            # （include_test=True）后参与，训练期间保持尘封。
+            near_dup_eval_ranges: Dict[str, Tuple[int, int]] = {
+                "val": dataset.split_bounds["val"]
+            }
+            if include_test and dataset.has_test:
+                near_dup_eval_ranges["test"] = (
+                    dataset.split_bounds["test"]
+                )
+            train_end = dataset.split_bounds["train"][1]
+            score_floor = min(
+                0.5,
+                max(
+                    0.01,
+                    float(near_dup_threshold)
+                    - float(near_dup_sensitivity_margin),
+                ),
+            )
+            pair_scores = collect_near_duplicate_pair_scores(
+                dataset._raw_buffer,
+                dataset.group_separator,
+                train_end,
+                near_dup_eval_ranges,
+                dataset.train_excluded_spans,
+                threshold=near_dup_threshold,
+                shingle_bytes=dataset.near_duplicate_shingle_bytes,
+                sketch_size=_NEAR_DUP_DEFAULT_SKETCH_SIZE,
+                score_floor=score_floor,
+            )
+            if near_dup_sensitivity:
+                sensitivity = (
+                    build_near_duplicate_threshold_sensitivity(
+                        pair_scores,
+                        near_dup_threshold,
+                        margin=near_dup_sensitivity_margin,
+                    )
+                )
+                warnings.extend(
+                    sensitivity.pop("warnings", [])
+                )
+                methodology_sections[
+                    "near_dup_threshold_sensitivity"
+                ] = sensitivity
+            if near_dup_containment:
+                containment = build_near_dup_containment_audit(
+                    pair_scores,
+                    near_dup_threshold,
+                )
+                warnings.extend(containment.pop("warnings", []))
+                methodology_sections[
+                    "near_dup_containment"
+                ] = containment
+
+    if time_order_manifest is not None:
+        manifest_group_count: Optional[int] = None
+        if dataset.group_separator is not None:
+            manifest_group_count = sum(
+                dataset.groups_per_split.values()
+            ) if dataset.groups_per_split else None
+        crosscheck = crosscheck_time_order_manifest(
+            time_order_manifest,
+            manifest_group_count,
+        )
+        violations.extend(crosscheck.get("violations", []))
+        methodology_sections["time_manifest_crosscheck"] = crosscheck
+
+    if domain_manifest is not None:
+        subpopulation = build_subpopulation_shift(
+            dataset,
+            domain_manifest,
+            include_test=include_test,
+        )
+        warnings.extend(subpopulation.pop("warnings", []))
+        methodology_sections["subpopulation_shift"] = subpopulation
+
+    if resplit_count and resplit_count >= 2:
+        resplit = build_resplit_sensitivity(
+            dataset,
+            count=int(resplit_count),
+            seed=int(resplit_seed),
+        )
+        warnings.extend(resplit.pop("warnings", []))
+        methodology_sections["resplit_sensitivity"] = resplit
+
+    # 数据处理科研方法改进段（2026-12-15 批次，默认启用，只读）：
+    # 位级复现性验证、清洗对统计功效的影响量化、先划分再处理原则验证。
+    # 这三个段不依赖任何 CLI 开关，每次 audit_data_splits 都会执行，
+    # 证据只进 data_audit 对应段与 warnings，不改变任何硬门行为。
+    _repro = verify_data_processing_reproducibility(dataset)
+    warnings.extend(_repro.pop("warnings", []))
+    methodology_sections["data_processing_reproducibility"] = _repro
+
+    _cleaning_impact = quantify_cleaning_statistical_impact(dataset)
+    warnings.extend(_cleaning_impact.pop("warnings", []))
+    methodology_sections["cleaning_statistical_impact"] = _cleaning_impact
+
+    _split_first = verify_split_first_then_process(
+        dataset,
+        allow_eval_content_for_cleaning=bool(
+            (
+                dataset.train_cleaning or {}
+            ).get("test_used_for_cleaning", False)
+        ),
+    )
+    warnings.extend(_split_first.pop("warnings", []))
+    methodology_sections["split_first_then_process"] = _split_first
+
     return {
         "max_windows": max_windows,
         "splits": splits_report,
@@ -979,6 +1191,7 @@ def audit_data_splits(
         "violations": violations,
         "leakage_violations": leakage_violations,
         "evaluation_violations": evaluation_violations,
+        **methodology_sections,
     }
 
 

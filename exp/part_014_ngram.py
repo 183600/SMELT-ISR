@@ -128,9 +128,7 @@ def _ngram_extended_metrics(
 
         token_nll = -target_probs.clamp_min(1e-300).log()
 
-        total_nll.add_(
-            token_nll.to(torch.float64).sum()
-        )
+        total_nll = total_nll + token_nll.to(torch.float64).sum()
         evaluated_tokens += targets.numel()
 
         class_loss_sums.index_add_(
@@ -272,7 +270,7 @@ def _ngram_extended_metrics(
     metrics: Dict[str, object] = {
         f"{split}_loss": loss,
         f"{split}_ppl": math.exp(min(loss, 80.0)),
-        f"{split}_bits_per_byte": loss / math.log(2.0 + 1e-8),
+        f"{split}_bits_per_byte": loss / math.log(2.0),
         f"{split}_loss_accumulation_dtype": "float64",
     }
 
@@ -334,7 +332,7 @@ def _ngram_extended_metrics(
             # 调用方未给种子时由窗口内容派生：同一批固定窗口
             # 在重复评估中得到同一区间，不受全局 RNG 影响。
             material = b"|".join(
-                window.detach().numpy().tobytes() for window in windows
+                window.detach().cpu().numpy().tobytes() for window in windows
             )
             seed_value = int.from_bytes(
                 hashlib.blake2b(
@@ -542,7 +540,7 @@ def _ngram_window_tuning_value(
     if tuning_metric == "val_ppl":
         return math.exp(min(loss, 80.0))
     if tuning_metric == "val_bits_per_byte":
-        return loss / math.log(2.0 + 1e-8)
+        return loss / math.log(2.0)
     return loss
 
 

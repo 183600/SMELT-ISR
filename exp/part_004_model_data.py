@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 
 
+from .part_000_config import Config
+
 
 class LanguageModel(nn.Module):
     def __init__(self, cfg: Config):
@@ -259,9 +261,7 @@ class LanguageModel(nn.Module):
 
         # token embedding 与按序列长度切片的位置 embedding 相加。
         x = F.embedding(input_ids, self.token_embedding.weight)
-        x.add_(
-            self.position_embedding_weight[:time]
-        )
+        x = x + self.position_embedding_weight[:time]
 
         # 文档级 segment attention mask（论文 3.1 节）。显式传入
         # segment_ids 时优先使用（测试/分析）；否则在启用
@@ -408,10 +408,7 @@ class LanguageModel(nn.Module):
                         branch_weights[0]
                     )
                     for index in range(1, len(branch_weights)):
-                        merged.addcmul_(
-                            branches[:, index],
-                            branch_weights[index],
-                        )
+                        merged = merged + branches[:, index] * branch_weights[index]
                 branches = merged.unsqueeze(1).expand(
                     -1,
                     cfg.k1,
@@ -457,10 +454,7 @@ class LanguageModel(nn.Module):
                 )
 
                 for index in range(1, len(branch_weights)):
-                    x.addcmul_(
-                        branches[:, index],
-                        branch_weights[index],
-                    )
+                    x = x + branches[:, index] * branch_weights[index]
 
         # ----------------------------------------------------
         # Local base / Scheme A / local_base_k2
@@ -880,6 +874,8 @@ def _effective_train_fingerprint(
     实际参与训练/计数的字节随之改变，resume 或跨运行对比却仍
     显示协议一致。这里把 train 的原始区间、清洗区间清单与保留
     内容的长度前缀一起哈希，任何一项变化都会得到不同指纹。
+    注意：清洗实现的微小变化可能导致 excluded_spans 内容不一致，
+    即使清洗开关相同，也会导致 fingerprint 不一致，影响 resume 与跨运行对比。
     """
     merged = _merge_byte_intervals(excluded_spans)
     manifest = json.dumps(

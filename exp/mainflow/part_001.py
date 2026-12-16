@@ -41,7 +41,7 @@ def _MAIN_part_005():
         _truncate_metrics_after_step(metrics_path, start_step)
     metrics_file = open(metrics_path, 'a' if args.resume is not None else 'w', encoding='utf-8')
     import atexit as _atexit
-    _atexit.register(lambda _f=metrics_file: _f.closed or _f.close())
+    _atexit.register(lambda _f=metrics_file: (_f.flush(), _f.close()) if not _f.closed else None)
     if args.resume is None:
         metrics_file.write(json.dumps(_json_safe({'step': 'reference_baselines', **tracking_header_fields(args, dataset, run_metadata, run_started_utc=tracking_provenance.get('run_started_utc'), comparison_protocol_sha256=tracking_provenance.get('comparison_protocol_sha256')), **reference_baselines}), ensure_ascii=False) + '\n')
         metrics_file.flush()
@@ -74,6 +74,7 @@ def _MAIN_part_005():
     last_completed_step = start_step
     prefetched_batch = None
     checkpoint_gen_state = None
+    recent_grad_norms = []
     for step in range(start_step, args.steps):
         current_lr = scheduler.get_last_lr()[0]
         optimizer.zero_grad(set_to_none=True)
@@ -126,7 +127,7 @@ def _MAIN_part_005():
         if finite_grad:
             recent_grad_norms.append((step + 1, grad_norm_value))
             if len(recent_grad_norms) > _NAN_GRAD_TREND_WINDOW:
-                del recent_grad_norms[:-_NAN_GRAD_TREND_WINDOW]
+                recent_grad_norms = recent_grad_norms[-_NAN_GRAD_TREND_WINDOW:]
         last_completed_step = step + 1
         pending_scalars.append(result['lm_loss'].detach())
         pending_scalars.append(result['aux_loss'].detach())
@@ -248,6 +249,29 @@ def _MAIN_part_005():
         eval_windows_payload = {'split': 'val', 'data_sha256': dataset.data_sha256, 'split_sha256': dataset.split_sha256.get('val'), 'seq_len': int(dataset.seq_len), 'batch_size': int(args.batch_size), 'batches': int(args.eval_batches), 'n_windows': len(val_window_records), 'overlap_fraction': overlap_fraction, 'windows': val_window_records, 'group_stats': val_group_stats_records[0] if val_group_stats_records else None}
         with open(out_dir / 'eval_windows.json', 'w', encoding='utf-8') as f:
             json.dump(_json_safe(eval_windows_payload), f, ensure_ascii=False)
+        # 评估设计实测审计（part_074）：预注册声明了
+        # data.evaluation_design 时，用最终评估的逐窗口损失对照
+        # 冻结的试点 ρ̂1 / 所需窗口数 / 目标 CI 半宽，只披露不
+        # 改写任何已计算指标。
+        eval_design_prereg = globals().get('preregistration_payload')
+        eval_design_block = None
+        if isinstance(eval_design_prereg, dict):
+            eval_design_data = eval_design_prereg.get('data')
+            if isinstance(eval_design_data, dict) and isinstance(eval_design_data.get('evaluation_design'), dict):
+                eval_design_block = eval_design_data['evaluation_design']
+        if eval_design_block is not None:
+            evaluation_design_audit = audit_evaluation_design_realized(
+                eval_design_block,
+                [window_record.get('loss_sum') for window_record in val_window_records],
+                available_starts=max(0, len(dataset.val) - int(dataset.seq_len)),
+            )
+            with open(out_dir / 'evaluation_design_audit.json', 'w', encoding='utf-8') as f:
+                json.dump(_json_safe(evaluation_design_audit), f, ensure_ascii=False, indent=2)
+            update_run_config(out_dir, 'evaluation_design_audit', evaluation_design_audit)
+            metrics_file.write(json.dumps(_json_safe({'step': 'evaluation_design_audit', **evaluation_design_audit}), ensure_ascii=False) + '\n')
+            metrics_file.flush()
+            for eval_audit_line in format_evaluation_design_audit_summary(evaluation_design_audit):
+                print(eval_audit_line)
     min_val_loss, min_val_loss_step, _ = early_stop_state_from_records(read_metrics_records(metrics_path), 0.0, metric='val_loss')
     final_record = {'step': 'final', **final_metrics, 'data_processing': build_data_processing_record(dataset), 'early_stopped': early_stopped, 'best_val_loss': min_val_loss, 'best_val_step': min_val_loss_step, 'selection_metric': args.selection_metric, 'best_selection_value': best_selection_value, 'best_selection_step': best_selection_step, 'selected_model': selection_policy, 'selected_step': best_selection_step if selection_policy == 'best_val' else end_step, 'selected_val_loss': selected_val_loss if selection_policy == 'best_val' else None, 'selection_note': selection_note, 'trained_steps': max(0, int(end_step)), 'optimizer_steps': optimizer_steps_completed, 'nonfinite_events': nonfinite_events, 'numerical_stop': numerical_stop, 'numerical_polluted': numerical_polluted, 'prior_numerical_stop': prior_numerical_stop, 'numerical_integrity_ok': bool(not numerical_stop and (not numerical_polluted) and (not prior_numerical_stop) and (nonfinite_events == 0)), 'seed': args.seed, 'data_sha256': dataset.data_sha256, 'data_split_sha256': dict(dataset.split_sha256), 'data_effective_train_sha256': dataset.effective_train_sha256, 'script_sha256': run_metadata.get('script_sha256'), 'source_tree_sha256': run_metadata.get('source_tree_sha256'), 'environment_id': run_metadata.get('environment_id'), 'git_commit': run_metadata.get('git_commit'), 'git_dirty': run_metadata.get('git_dirty'), 'run_started_utc': tracking_provenance.get('run_started_utc') or run_metadata.get('timestamp_utc'), 'run_segment_started_utc': run_metadata.get('timestamp_utc'), 'original_script_sha256': tracking_provenance.get('original_script_sha256') or run_metadata.get('script_sha256'), 'original_source_tree_sha256': tracking_provenance.get('original_source_tree_sha256') or run_metadata.get('source_tree_sha256'), 'original_environment_id': tracking_provenance.get('original_environment_id') or run_metadata.get('environment_id'), 'original_git_commit': tracking_provenance.get('original_git_commit') or run_metadata.get('git_commit'), 'original_git_dirty': tracking_provenance.get('original_git_dirty'), 'resume_count': tracking_provenance.get('resume_count', 0), 'comparison_protocol_sha256': tracking_provenance.get('comparison_protocol_sha256'), 'run_completed_utc': datetime.datetime.now(datetime.timezone.utc).isoformat()}
     metrics_file.write(json.dumps(_json_safe(final_record), ensure_ascii=False) + '\n')
@@ -272,7 +296,7 @@ def _MAIN_part_005():
         metrics_file.flush()
 
 def _MAIN_part_006():
-    global _, access_check, access_key, access_record, config_sha256, efficiency, environment_end, error, eval_duplicate_blocked, f, failure, intervention_batches, intervention_report, label_integrity_blocked, leakage_blocked, ledger_path, module, numerical_block, original_snapshot, reason, routing_report, shift_blocked, strict_blocked, test_audit, test_bad_case_collector, test_bad_cases, test_metrics, test_protocol_check, test_record
+    global _, access_check, access_key, access_record, config_sha256, efficiency, environment_end, error, eval_duplicate_blocked, f, failure, intervention_batches, intervention_report, label_integrity_blocked, leakage_blocked, ledger_path, module, numerical_block, original_snapshot, reason, resolved_ledger, routing_report, shift_blocked, strict_blocked, test_audit, test_bad_case_collector, test_bad_cases, test_metrics, test_protocol_check, test_record
     if not args.skip_efficiency:
         efficiency = measure_efficiency(model, dataset, device, args.batch_size, amp_dtype=amp_dtype)
         if actual_training_peak_mb is not None:
@@ -314,7 +338,7 @@ def _MAIN_part_006():
         reason = '参数/优化器状态已被 NaN/Inf 污染' if numerical_polluted else '本次训练因连续非有限损失/梯度而数值停止' if numerical_stop else '续跑前的原运行曾在数值上停止'
         print(f'[test] {reason}：本次不消耗唯一的测试集评估名额，测试集保持尘封。请从污染前的检查点恢复、修复数值稳定性后，再显式 --evaluate-test。')
     elif args.evaluate_test:
-        if test_evaluation_sealed(out_dir, getattr(args, 'test_ledger', None)):
+        if test_evaluation_sealed(out_dir, effective_test_ledger_path(args)):
             print('[test] 输出目录已有测试集评估记录/封条；测试集在该目录的运行中已解封过一次，拒绝重复评估。如需新的最终结论，请使用全新的 --out 目录，并在确认模型与超参数冻结后再加 --evaluate-test。')
         else:
             test_audit = audit_data_splits(dataset, include_test=True, **data_methodology_audit_kwargs(args))
@@ -334,9 +358,12 @@ def _MAIN_part_006():
                     for failure in test_protocol_check['failures']:
                         print(f'  - {failure}')
                     raise SystemExit('测试集数据管线检查未通过：请先修复输入/标签错位或窗口越界，再评估测试集。')
-                ledger_path = Path(args.test_ledger) if args.test_ledger else out_dir / 'test_access_ledger.jsonl'
-                if args.test_ledger is None:
-                    print('[test] [warn] 未指定 --test-ledger：访问账本只写在本次输出目录，无法阻止其它目录重复解封同一测试集')
+                resolved_ledger = effective_test_ledger_path(args)
+                ledger_path = Path(resolved_ledger) if resolved_ledger else out_dir / 'test_access_ledger.jsonl'
+                if resolved_ledger is None:
+                    print('[test] [warn] 未指定 --test-ledger（也未设置 SMELT_ISR_TEST_LEDGER）：访问账本只写在本次输出目录，无法阻止其它目录重复解封同一测试集')
+                elif getattr(args, 'test_ledger', None) is None:
+                    print(f'[test] [info] 测试集访问账本取自环境变量 SMELT_ISR_TEST_LEDGER: {resolved_ledger}（跨目录一次性解封由该账本强制）')
                 access_key = _test_access_key(dataset.data_sha256, dataset.split_sha256, dataset.test_fraction)
                 access_check = check_test_access_ledger(ledger_path, access_key, out_dir)
                 if _test_access_repeat_blocked(access_check) and (not args.allow_repeat_test_access):

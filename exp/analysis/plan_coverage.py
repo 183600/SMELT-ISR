@@ -27,9 +27,16 @@
 ``blinding``                 分析期偏好被匿名化阻断
 ``negative_controls``        分析管线本身有置换零分布校验
 ``sequential_correction``    重复查看结果的 I 类错误膨胀被校正
+``multiverse``               残余分析者自由度被多重宇宙分析量化
 ``meta_analysis``            跨套件异质性被量化
 ``null_results``             零结果被显性登记（防文件柜效应）
 ``run_integrity``            运行完整、无失败/数值污染
+``effect_calibration``       效应量标签经过领域校准（防通用阈值误读）
+``curve_phenotypes``         收敛表型异质性被量化（防把收敛时机差异当方法差异）
+``type_sm_error``            显著结论的符号/量级可信度被量化（防把显著性选择下的夸大读成真实幅度）
+``seed_stability``           结论对种子抽样的敏感性被穷举量化（防把「恰好抽到的种子」当成稳定结论）
+``resampling_adequacy``      bootstrap 区间边界的蒙特卡洛误差被量化（防把重分噪声当成统计证据）
+``time_to_quality``          收敛速度用预注册目标的首达步数量化（防把「看到曲线后挑的里程碑」当成速度证据）
 ===========================  ==========================================
 
 结论强度分级：
@@ -43,9 +50,11 @@
 模块，ruff 与 mypy 都会检查这里的代码。
 """
 
-from collections.abc import Mapping, Sequence
-import math
+from collections.abc import Mapping
 from typing import Any
+
+from exp._helpers import _finite_float, _format_finite
+from exp.analysis._coerce import as_mapping, as_sequence
 
 ANALYSIS_COVERAGE_SCHEMA = "smelt-isr/analysis-plan-coverage/v1"
 
@@ -73,26 +82,28 @@ _EXTENSION_KEYS = (
     "meta_analysis",
     "sequential_testing",
     "negative_controls",
+    "multiverse_analysis",
     "blinding",
     "bayesian",
+    "pcurve",
+    "effect_size_calibration",
+    "curve_phenotypes",
+    "type_sm_error",
+    "seed_stability",
+    "bootstrap_diagnostics",
+    "time_to_quality",
 )
 
 
-def _mapping(value: object) -> Mapping[str, Any]:
-    return value if isinstance(value, Mapping) else {}
+def _all_contrasts(analysis: Mapping[str, Any]) -> list[Any]:
+    """本轮分析的全部对比：主对比 + 参考基线对比。
 
-
-def _sequence(value: object) -> Sequence[Any]:
-    if isinstance(value, (list, tuple)):
-        return value
-    return ()
-
-
-def _finite(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    number = float(value)
-    return number if math.isfinite(number) else None
+    功效、元分析与零结果登记三个维度关心的是同一批对比；放在一处
+    收集，避免某个维度漏掉参考基线那一半。
+    """
+    contrasts = list(as_sequence(analysis.get("contrasts")))
+    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
+    return contrasts
 
 
 def _dimension(
@@ -129,9 +140,9 @@ def _preregistration_dimension(
             "覆盖训练前预注册的确证单元，缺臂/缺种子不会被发现",
             remedy="用 --compare-preregistration 指向冻结的预注册文件重跑本轮对比",
         )
-    coverage = _mapping(preregistration_coverage)
+    coverage = as_mapping(preregistration_coverage)
     ok = coverage.get("ok")
-    errors = [str(item) for item in _sequence(coverage.get("errors"))]
+    errors = [str(item) for item in as_sequence(coverage.get("errors"))]
     if ok is True:
         return _dimension(
             "preregistration",
@@ -168,11 +179,11 @@ def _preregistration_dimension(
 def _hypothesis_alignment_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    alignment = _mapping(analysis.get("hypothesis_alignment"))
+    alignment = as_mapping(analysis.get("hypothesis_alignment"))
     n_checks = alignment.get("n_checks")
-    checks = _sequence(alignment.get("checks"))
-    status_counts = _mapping(alignment.get("status_counts"))
-    refuted = [str(item) for item in _sequence(alignment.get("refuted"))]
+    checks = as_sequence(alignment.get("checks"))
+    status_counts = as_mapping(alignment.get("status_counts"))
+    refuted = [str(item) for item in as_sequence(alignment.get("refuted"))]
     n_checked = int(n_checks) if isinstance(n_checks, int) else len(checks)
     if n_checked <= 0:
         return _dimension(
@@ -215,10 +226,10 @@ def _hypothesis_alignment_dimension(
 def _baseline_selection_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    baseline = _mapping(analysis.get("baseline_preregistration"))
+    baseline = as_mapping(analysis.get("baseline_preregistration"))
     ok = baseline.get("ok")
     mismatch = bool(baseline.get("mismatch"))
-    declared = [str(item) for item in _sequence(baseline.get("declared_modes"))]
+    declared = [str(item) for item in as_sequence(baseline.get("declared_modes"))]
     if mismatch:
         return _dimension(
             "baseline_selection",
@@ -252,7 +263,7 @@ def _baseline_selection_dimension(
         )
     return _dimension(
         "baseline_selection",
-        "对照基线的事事前声明",
+        "对照基线的事前声明",
         STATUS_UNEVALUABLE,
         SEVERITY_MINOR,
         "预注册基线的核对无法判定（旧运行缺记录或声明不一致）：不能虚报基线已锁定",
@@ -264,7 +275,7 @@ def _baseline_selection_dimension(
 def _equivalence_margin_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    margin = _mapping(analysis.get("equivalence_margin_preregistration"))
+    margin = as_mapping(analysis.get("equivalence_margin_preregistration"))
     status = str(margin.get("status") or "unverifiable")
     evidence = {
         "status": status,
@@ -323,11 +334,11 @@ def _equivalence_margin_dimension(
 def _controlled_variables_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    controlled = _mapping(analysis.get("controlled"))
-    design = _mapping(analysis.get("single_factor_design"))
-    violations = _sequence(controlled.get("violations"))
-    design_violations = _sequence(design.get("design_violations"))
-    unchecked = [str(item) for item in _sequence(controlled.get("unchecked_keys"))]
+    controlled = as_mapping(analysis.get("controlled"))
+    design = as_mapping(analysis.get("single_factor_design"))
+    violations = as_sequence(controlled.get("violations"))
+    design_violations = as_sequence(design.get("design_violations"))
+    unchecked = [str(item) for item in as_sequence(controlled.get("unchecked_keys"))]
     evidence = {
         "n_violations": len(violations),
         "design_violations": [str(item) for item in design_violations],
@@ -377,9 +388,9 @@ def _controlled_variables_dimension(
 
 
 def _provenance_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    provenance = _mapping(analysis.get("provenance"))
-    mismatches = _sequence(provenance.get("mismatches"))
-    unchecked = [str(item) for item in _sequence(provenance.get("unchecked_keys"))]
+    provenance = as_mapping(analysis.get("provenance"))
+    mismatches = as_sequence(provenance.get("mismatches"))
+    unchecked = [str(item) for item in as_sequence(provenance.get("unchecked_keys"))]
     evidence = {
         "n_mismatches": len(mismatches),
         "unchecked_keys": unchecked,
@@ -417,8 +428,8 @@ def _provenance_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _multiplicity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    extensions = _mapping(analysis.get("result_extensions"))
-    hierarchy = _mapping(extensions.get("hierarchical_multiplicity"))
+    extensions = as_mapping(analysis.get("result_extensions"))
+    hierarchy = as_mapping(extensions.get("hierarchical_multiplicity"))
     if not hierarchy:
         return _dimension(
             "multiplicity",
@@ -428,11 +439,11 @@ def _multiplicity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
             "报告中没有层级化多重比较记录：跨对比的 I 类错误率未受控",
             remedy="在 --compare 报告中检查 [hierarchical-fwer] 小节",
         )
-    layers = _mapping(hierarchy.get("layers"))
-    primary = _mapping(layers.get("primary"))
-    secondary = _mapping(layers.get("secondary"))
-    exploratory = _mapping(layers.get("exploratory"))
-    excluded = _sequence(hierarchy.get("excluded"))
+    layers = as_mapping(hierarchy.get("layers"))
+    primary = as_mapping(layers.get("primary"))
+    secondary = as_mapping(layers.get("secondary"))
+    exploratory = as_mapping(layers.get("exploratory"))
+    excluded = as_sequence(hierarchy.get("excluded"))
     primary_size = int(primary.get("family_size") or 0)
     secondary_size = int(secondary.get("family_size") or 0)
     exploratory_size = int(exploratory.get("family_size") or 0)
@@ -468,7 +479,7 @@ def _equivalence_testing_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
     margin = analysis.get("equivalence_margin")
-    entries = _sequence(analysis.get("power_equivalence"))
+    entries = as_sequence(analysis.get("power_equivalence"))
     if margin is None:
         return _dimension(
             "equivalence_testing",
@@ -499,14 +510,13 @@ def _equivalence_testing_dimension(
 
 
 def _power_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    contrasts = list(_sequence(analysis.get("contrasts")))
-    contrasts += list(_sequence(analysis.get("reference_contrasts")))
+    contrasts = _all_contrasts(analysis)
     evaluated = 0
     underpowered: list[str] = []
     for contrast in contrasts:
         if not isinstance(contrast, Mapping):
             continue
-        power = _finite(contrast.get("power_at_effect"))
+        power = _finite_float(contrast.get("power_at_effect"))
         if power is None:
             continue
         evaluated += 1
@@ -547,7 +557,7 @@ def _power_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
 def _blinding_dimension(
     analysis: Mapping[str, Any],
 ) -> dict[str, Any]:
-    status = _mapping(analysis.get("blinding_status"))
+    status = as_mapping(analysis.get("blinding_status"))
     applied = bool(status.get("applied"))
     mixed = bool(status.get("mixed"))
     evidence = {
@@ -589,7 +599,7 @@ def _negative_controls_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
 ) -> dict[str, Any]:
-    report = _mapping(analysis.get("negative_controls"))
+    report = as_mapping(analysis.get("negative_controls"))
     if enabled_extensions.get("negative_controls") and report:
         return _dimension(
             "negative_controls",
@@ -616,7 +626,7 @@ def _sequential_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
 ) -> dict[str, Any]:
-    report = _mapping(analysis.get("sequential_analysis"))
+    report = as_mapping(analysis.get("sequential_analysis"))
     if enabled_extensions.get("sequential_testing") and report:
         return _dimension(
             "sequential_correction",
@@ -640,13 +650,59 @@ def _sequential_dimension(
     )
 
 
+def _multiverse_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("multiverse_analysis"))
+    if enabled_extensions.get("multiverse_analysis") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = (
+                "已用多重宇宙分析（specification curve）枚举同样可辩护的"
+                f"分析口径；裁决分布：{counts_text}"
+            )
+            if report.get("n_divergent") or report.get("n_primary_outlier"):
+                message += "（存在方向分歧或主口径离群，见 multiverse_analysis 条目）"
+            return _dimension(
+                "multiverse",
+                "多重宇宙稳健性（规范曲线）",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_contrasts": report.get("n_contrasts"),
+                    "verdict_counts": report.get("verdict_counts"),
+                },
+            )
+        return _dimension(
+            "multiverse",
+            "多重宇宙稳健性（规范曲线）",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求多重宇宙分析但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "multiverse",
+        "多重宇宙稳健性（规范曲线）",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有多重宇宙分析：无法核对「换一个同样可辩护的分析口径"
+        "（指标 × 稳健估计量），结论方向与预注册主口径是否仍然一致」，"
+        "残余的分析者自由度未被量化",
+        remedy="用 --multiverse-analysis 重跑本轮对比",
+    )
+
+
 def _meta_analysis_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
 ) -> dict[str, Any]:
-    report = _mapping(analysis.get("meta_analysis"))
-    contrasts = list(_sequence(analysis.get("contrasts")))
-    contrasts += list(_sequence(analysis.get("reference_contrasts")))
+    report = as_mapping(analysis.get("meta_analysis"))
+    contrasts = _all_contrasts(analysis)
     n_contrasts = len(contrasts)
     # 原始元分析结果没有 available 字段：有内容即视为可用。
     meta_available = bool(report.get("available")) if "available" in report else bool(report)
@@ -696,8 +752,7 @@ def _meta_analysis_dimension(
 
 
 def _null_results_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    contrasts = list(_sequence(analysis.get("contrasts")))
-    contrasts += list(_sequence(analysis.get("reference_contrasts")))
+    contrasts = _all_contrasts(analysis)
     null_labels = [
         f"{contrast.get('baseline')}→{contrast.get('variant')}"
         for contrast in contrasts
@@ -726,16 +781,16 @@ def _null_results_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _run_integrity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
-    failure_rates = _mapping(analysis.get("failure_rates"))
-    numerical = _mapping(analysis.get("numerical_failures"))
-    duplicate_cells = _sequence(analysis.get("duplicate_seed_cells"))
-    conflict_cells = _sequence(analysis.get("deterministic_conflict_cells"))
+    failure_rates = as_mapping(analysis.get("failure_rates"))
+    numerical = as_mapping(analysis.get("numerical_failures"))
+    duplicate_cells = as_sequence(analysis.get("duplicate_seed_cells"))
+    conflict_cells = as_sequence(analysis.get("deterministic_conflict_cells"))
     n_failed = int(failure_rates.get("n_failed") or 0)
     n_runs = int(failure_rates.get("n_runs") or 0)
     evidence = {
         "n_runs": n_runs,
         "n_failed": n_failed,
-        "n_numerical_failures": len(_sequence(numerical.get("runs"))),
+        "n_numerical_failures": len(as_sequence(numerical.get("runs"))),
         "n_duplicate_seed_cells": len(duplicate_cells),
         "n_deterministic_conflict_cells": len(conflict_cells),
     }
@@ -768,6 +823,403 @@ def _run_integrity_dimension(analysis: Mapping[str, Any]) -> dict[str, Any]:
         SEVERITY_INFO,
         "全部运行成功且无确定性复跑冲突",
         evidence=evidence,
+    )
+
+
+def _effect_calibration_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("effect_size_calibration"))
+    if enabled_extensions.get("effect_size_calibration") and report:
+        if report.get("available"):
+            domain = as_mapping(report.get("domain"))
+            n_contrasts = len(as_sequence(report.get("contrasts")))
+            return _dimension(
+                "effect_calibration",
+                "效应量领域校准",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                "已把 Cohen 通用 small/medium/large 阈值与本领域效应"
+                "分布并排校准，逐对比给出领域内分位数",
+                evidence={
+                    "domain_source": domain.get("source"),
+                    "n_domain_effects": domain.get("n_effects"),
+                    "n_contrasts": n_contrasts,
+                },
+            )
+        return _dimension(
+            "effect_calibration",
+            "效应量领域校准",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求效应量校准但不可用：" + str(report.get("reason") or "未知原因"),
+            remedy="提供更多包含 hedges_g 的对比或历史对比报告后重跑",
+        )
+    return _dimension(
+        "effect_calibration",
+        "效应量领域校准",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有效应量领域校准：Cohen 的 0.2/0.5/0.8 通用阈值来自行为"
+        "科学经验值，在效应普遍偏小的路由消融领域可能把「领域内很"
+        "大」的差异读成 small",
+        remedy="用 --effect-size-calibration（可配 "
+        "--effect-size-calibration-from 指向历史对比报告）重跑本轮分析",
+    )
+
+
+def _curve_phenotype_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("curve_phenotype"))
+    if enabled_extensions.get("curve_phenotypes") and report:
+        if report.get("available"):
+            clusters = as_sequence(report.get("clusters"))
+            verdict_text = ", ".join(
+                f"{cluster.get('label')}={cluster.get('n_runs')}"
+                for cluster in clusters
+                if isinstance(cluster, Mapping)
+            )
+            return _dimension(
+                "curve_phenotypes",
+                "收敛表型异质性",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                "已用 DTW + 层次聚类枚举损失曲线的收敛表型"
+                f"（{verdict_text}）；逐臂种子散落在不同表型时会显式提示",
+                evidence={
+                    "n_clustered": report.get("n_clustered"),
+                    "n_clusters": len(clusters),
+                },
+            )
+        return _dimension(
+            "curve_phenotypes",
+            "收敛表型异质性",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求曲线表型聚类但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "curve_phenotypes",
+        "收敛表型异质性",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有收敛表型分析：时均/终值指标对「早快晚慢 vs 晚快早慢」"
+        "盲视，两臂差异可能混入收敛时机差异而未被量化",
+        remedy="用 --curve-phenotype 重跑本轮分析",
+    )
+
+
+def _time_to_quality_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("time_to_quality"))
+    if enabled_extensions.get("time_to_quality") and report:
+        prereg = as_mapping(report.get("preregistration"))
+        status = str(prereg.get("status") or "not_preregistered")
+        cells = as_sequence(report.get("cells"))
+        cells_text = ", ".join(
+            f"{cell.get('label')}={cell.get('n_reached')}/{cell.get('n_runs')}"
+            for cell in cells
+            if isinstance(cell, Mapping)
+        )
+        if status == "consistent":
+            message = (
+                "已用预注册目标的首达步数量化收敛速度（达标比例与条件步数"
+                "分开报告）；分析目标与训练前冻结的 time_to_quality 一致"
+            )
+            severity = SEVERITY_INFO
+            return _dimension(
+                "time_to_quality",
+                "收敛速度的首达步量化",
+                STATUS_APPLIED,
+                severity,
+                message,
+                evidence={
+                    "cells": cells_text,
+                    "preregistration": status,
+                },
+            )
+        if status == "mismatch":
+            return _dimension(
+                "time_to_quality",
+                "收敛速度的首达步量化",
+                STATUS_MISSING,
+                SEVERITY_MAJOR,
+                "分析使用的质量目标与预注册声明的 time_to_quality 不一致："
+                "看到曲线后改目标可以给每个方法各挑一个最好看的里程碑，"
+                "该首达步结论只能作探索性证据",
+                evidence={"preregistration": status},
+                remedy="按预注册目标重跑分析；确需改目标时先更新预注册并重跑实验",
+            )
+        return _dimension(
+            "time_to_quality",
+            "收敛速度的首达步量化",
+            STATUS_PARTIAL,
+            SEVERITY_MAJOR,
+            "已计算首达步数，但目标未随预注册冻结（"
+            f"{cells_text or '无分组统计'}）：未冻结的目标无法排除"
+            "「看到曲线后挑里程碑」，速度结论只能作探索性证据",
+            evidence={"preregistration": status},
+            remedy="在预注册文件声明 time_to_quality 块后重跑本轮分析（确证性使用）",
+        )
+    return _dimension(
+        "time_to_quality",
+        "收敛速度的首达步量化",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有时间-质量分析：时均损失把「早期下降快」与「最终水平低」"
+        "混在一个数里，收敛速度缺少「多少步到达预注册目标质量」的"
+        "直接口径",
+        remedy="用 --time-to-quality（或 --time-to-quality-rel-unigram）重跑本轮分析",
+    )
+
+
+def _type_sm_error_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("type_sm_error"))
+    if enabled_extensions.get("type_sm_error") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = (
+                "已用 Type S/M 错误分析量化「显著结论的符号错误概率与"
+                f"幅度夸大倍数」；裁决分布：{counts_text}"
+            )
+            max_exaggeration = report.get("max_exaggeration_factor")
+            if max_exaggeration is not None:
+                message += (
+                    f"（最大预期夸大 {_format_finite(max_exaggeration, '.2f')}×，"
+                    f"最大 Type S {_format_finite(report.get('max_type_s_error'), '.1%')}）"
+                )
+            return _dimension(
+                "type_sm_error",
+                "显著结论的符号/量级可信度",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_evaluable": report.get("n_evaluable"),
+                    "n_significant": report.get("n_significant"),
+                    "max_exaggeration_factor": max_exaggeration,
+                    "max_type_s_error": report.get("max_type_s_error"),
+                },
+            )
+        return _dimension(
+            "type_sm_error",
+            "显著结论的符号/量级可信度",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求 Type S/M 分析但不可用：" + str(report.get("reason") or "未知原因"),
+            remedy="确认对比带 se/df 且设计效应可解析（预注册最小效应或 --type-sm-effect）后重跑",
+        )
+    return _dimension(
+        "type_sm_error",
+        "显著结论的符号/量级可信度",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有 Type S/M 分析：低功效设计下「显著」结果的符号可能出错、"
+        "幅度被系统性夸大（winner's curse），该风险未被量化",
+        remedy="用 --type-sm-error（可配 --type-sm-effect 指定设计效应）重跑本轮分析",
+    )
+
+
+def _seed_stability_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("seed_stability"))
+    if enabled_extensions.get("seed_stability") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = f"已用全部平衡对半切分量化结论对种子抽样的敏感性；裁决分布：{counts_text}"
+            n_unstable = int(report.get("n_direction_unstable") or 0) + int(
+                report.get("n_significance_unstable") or 0
+            )
+            if n_unstable:
+                message += (
+                    f"（{n_unstable} 个对比的方向/显著性对种子抽样敏感，见 seed_stability 条目）"
+                )
+            return _dimension(
+                "seed_stability",
+                "种子抽样稳定性",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_contrasts": report.get("n_contrasts"),
+                    "n_evaluable_contrasts": report.get("n_evaluable_contrasts"),
+                    "verdict_counts": report.get("verdict_counts"),
+                },
+            )
+        return _dimension(
+            "seed_stability",
+            "种子抽样稳定性",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求种子稳定性诊断但不可用：" + str(report.get("reason") or "未知原因"),
+            remedy="确认对比带逐种子配对差值且种子数足够后重跑",
+        )
+    return _dimension(
+        "seed_stability",
+        "种子抽样稳定性",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有种子抽样稳定性诊断：leave-one-out 只覆盖「删种子」，"
+        "不覆盖「换一批同样大小的种子结论是否还成立」，"
+        "「恰好抽到的种子」与「稳定结论」不可区分",
+        remedy="用 --seed-stability 重跑本轮分析",
+    )
+
+
+def _resampling_adequacy_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("bootstrap_diagnostics"))
+    if enabled_extensions.get("bootstrap_diagnostics") and report:
+        if report.get("available"):
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            counts_text = ", ".join(
+                f"{key}={value}" for key, value in sorted(verdict_counts.items())
+            )
+            message = (
+                "已量化 bootstrap 区间边界的蒙特卡洛误差"
+                f"（B={report.get('n_bootstrap')}×"
+                f"{report.get('replications')} 次独立复制）；裁决分布：{counts_text}"
+            )
+            n_increase = int(report.get("verdict_counts", {}).get("increase_b") or 0)
+            if n_increase:
+                message += (
+                    f"（{n_increase} 个对比的重分次数不足以把 MC 误差压到目标以内，"
+                    "见 bootstrap_diagnostics 条目）"
+                )
+            return _dimension(
+                "resampling_adequacy",
+                "重分充分性（bootstrap MC 误差）",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                message,
+                evidence={
+                    "n_evaluable": report.get("n_evaluable"),
+                    "verdict_counts": report.get("verdict_counts"),
+                },
+            )
+        return _dimension(
+            "resampling_adequacy",
+            "重分充分性（bootstrap MC 误差）",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求重分充分性诊断但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "resampling_adequacy",
+        "重分充分性（bootstrap MC 误差）",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有重分充分性诊断：报告中的 bootstrap/置换区间沿用约定"
+        "重分次数，「区间边界已稳定」没有证据支撑，重分噪声可能被"
+        "误读成统计证据",
+        remedy="用 --bootstrap-diagnostics 重跑本轮分析",
+    )
+
+
+def _bayesian_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("bayesian"))
+    if enabled_extensions.get("bayesian") and report:
+        if report.get("available"):
+            n_evaluable = int(report.get("n_evaluable") or 0)
+            n_contrasts = int(report.get("n_contrasts") or 0)
+            verdict_counts = as_mapping(report.get("verdict_counts"))
+            n_evidence = sum(
+                v
+                for k, v in verdict_counts.items()
+                if k in ("evidence_for_effect", "evidence_for_null")
+            )
+            return _dimension(
+                "bayesian",
+                "JZS 贝叶斯补充证据",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                f"已对 {n_evaluable}/{n_contrasts} 个对比做 JZS 贝叶斯补充（Cauchy r={report.get('prior', {}).get('scale') if isinstance(report.get('prior'), Mapping) else report.get('prior_scale')}），"
+                f"{n_evidence} 个对比的证据足以偏向 H1 或 H0；BF10 与 P(H1|D) 作为频率论 p 值/TOST 的互补，不改变任何判定",
+                evidence={
+                    "n_evaluable": n_evaluable,
+                    "n_contrasts": n_contrasts,
+                    "verdict_counts": verdict_counts,
+                    "max_bf10": report.get("max_bf10"),
+                    "max_posterior_prob_alternative": report.get("max_posterior_prob_alternative"),
+                },
+            )
+        return _dimension(
+            "bayesian",
+            "JZS 贝叶斯补充证据",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求贝叶斯补充分析但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "bayesian",
+        "JZS 贝叶斯补充证据",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有贝叶斯补充分析：频率论 p 值只能说明「与零假设不相容」，不能直接给出「效应存在」或「支持零假设」的后验概率；BF10、P(H1|D)、P(δ>0|D) 与后验区间可作为互补证据",
+        remedy="用 --bayesian（配合 --bayesian-prior-scale，先验尺度需预先声明）重跑本轮对比分析",
+    )
+
+
+def _pcurve_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    report = as_mapping(analysis.get("pcurve"))
+    if enabled_extensions.get("pcurve") and report:
+        if report.get("available"):
+            pcurve = as_mapping(report.get("pcurve_tests"))
+            verdict = str(pcurve.get("verdict") or "not_evaluable")
+            n_sig = int(report.get("n_significant") or 0)
+            n_contrasts = int(report.get("n_contrasts") or 0)
+            return _dimension(
+                "pcurve",
+                "p-curve 证据价值与选择性汇报检测",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                f"已对 {n_sig}/{n_contrasts} 个显著对比做 p-curve 分析：{verdict}。右偏检验 p={_format_finite((pcurve.get('right_skew_test') or {}).get('p_value'))}，平坦检验 p={_format_finite((pcurve.get('flatness_test') or {}).get('p_value'))}",
+                evidence={
+                    "n_significant": n_sig,
+                    "n_contrasts": n_contrasts,
+                    "verdict": verdict,
+                    "right_skew_p_value": (pcurve.get("right_skew_test") or {}).get("p_value"),
+                    "flatness_p_value": (pcurve.get("flatness_test") or {}).get("p_value"),
+                },
+            )
+        return _dimension(
+            "pcurve",
+            "p-curve 证据价值与选择性汇报检测",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求 p-curve 分析但不可用：" + str(report.get("reason") or "未知原因"),
+        )
+    return _dimension(
+        "pcurve",
+        "p-curve 证据价值与选择性汇报检测",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有 p-curve 分析：只报显著结果的可见集合可能存在选择性汇报，p-curve 右偏/平坦检验可评估证据价值与检测 p-hacking 风险",
+        remedy="用 --pcurve（可配 --pcurve-holm 使用校正后 p 值）重跑本轮对比分析",
     )
 
 
@@ -808,9 +1260,18 @@ def analysis_plan_coverage(
         _blinding_dimension(analysis),
         _negative_controls_dimension(analysis, extensions),
         _sequential_dimension(analysis, extensions),
+        _multiverse_dimension(analysis, extensions),
         _meta_analysis_dimension(analysis, extensions),
         _null_results_dimension(analysis),
         _run_integrity_dimension(analysis),
+        _effect_calibration_dimension(analysis, extensions),
+        _curve_phenotype_dimension(analysis, extensions),
+        _type_sm_error_dimension(analysis, extensions),
+        _seed_stability_dimension(analysis, extensions),
+        _resampling_adequacy_dimension(analysis, extensions),
+        _bayesian_dimension(analysis, extensions),
+        _pcurve_dimension(analysis, extensions),
+        _time_to_quality_dimension(analysis, extensions),
     ]
     gaps = [
         dimension
@@ -873,10 +1334,10 @@ def format_coverage_summary(coverage: Mapping[str, Any]) -> list[str]:
     strength = str(coverage.get("conclusion_strength") or "unknown")
     lines.append(
         f"分析计划覆盖：{coverage.get('n_applied')}/"
-        f"{len(_sequence(coverage.get('dimensions')))} 项方法学保障已生效，"
+        f"{len(as_sequence(coverage.get('dimensions')))} 项方法学保障已生效，"
         f"{coverage.get('n_gaps')} 项存在缺口；结论强度={strength}"
     )
-    for dimension in _sequence(coverage.get("dimensions")):
+    for dimension in as_sequence(coverage.get("dimensions")):
         if not isinstance(dimension, Mapping):
             continue
         status = str(dimension.get("status"))
@@ -890,7 +1351,7 @@ def format_coverage_summary(coverage: Mapping[str, Any]) -> list[str]:
         lines.append(
             f"  [{marker}/{severity}] {dimension.get('title')}：{dimension.get('message')}"
         )
-    for item in _sequence(coverage.get("action_items")):
+    for item in as_sequence(coverage.get("action_items")):
         if not isinstance(item, Mapping):
             continue
         lines.append(f"  → [{item.get('severity')}] {item.get('title')}：{item.get('action')}")

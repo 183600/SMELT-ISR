@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import hashlib
 import math
+import random
+import warnings
 from typing import Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
 
 from ._helpers import _finite_float
+from .part_000_config import Config
 from .part_011_metrics import _percentile_interval
 from .part_019_diagnostics import _as_dict, _format_finite
 
@@ -129,14 +132,22 @@ class RoutingProbe:
                 top_indices.size(-1),
             )
             if indices.numel() == 0:
+                warnings.warn("Empty indices encountered in record(), skipping batch.", stacklevel=2)
                 return
 
             n_experts = int(module.n_experts)
-            flat_indices = indices.to(torch.int64).clamp(
+            indices_int = indices.to(torch.int64)
+            # Filter out negative sentinel values (-1 = no expert selected)
+            # before counting, to avoid incorrectly incrementing expert 0.
+            valid_mask = indices_int.ge(0)
+            flat_indices = indices_int.clamp(
                 min=0,
                 max=n_experts - 1,
             ).reshape(-1)
-            weights = top_weights.detach().float().reshape(-1)
+            flat_weights = top_weights.detach().float().reshape(-1)
+            # Only count valid (non-negative) assignments
+            flat_indices = flat_indices[valid_mask.reshape(-1)]
+            flat_weights = flat_weights[valid_mask.reshape(-1)]
 
             usage = torch.bincount(
                 flat_indices,
@@ -147,9 +158,10 @@ class RoutingProbe:
             gate_mass = torch.zeros(
                 n_experts,
                 dtype=torch.float32,
-                device=flat_indices.device,
+                device=flat_indices.device if flat_indices.numel() > 0 else top_weights.device,
             )
-            gate_mass.scatter_add_(0, flat_indices, weights)
+            if flat_indices.numel() > 0:
+                gate_mass.scatter_add_(0, flat_indices, flat_weights)
 
             probs = router_logits.detach().float().softmax(dim=-1)
             log_e = (
@@ -168,7 +180,7 @@ class RoutingProbe:
                 )
                 nonzero = usage_share[usage_share > 0]
                 load_entropy = (
-                    -(nonzero * nonzero.log()).sum() / log_e
+                    -(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e
                 )
             else:
                 router_entropy = probs.new_zeros(())
@@ -188,10 +200,15 @@ class RoutingProbe:
                 and is_middle
                 and cfg.k1 >= 2
                 and len(shape) == 3
-                and not (
-                    block == cfg.middle_start and call == 1
-                )
                 and shape[0] % cfg.k1 == 0
+                # 分支创建块（middle_start）的第 1 次调用是
+                # 第一轮路由，输入是 [B, T, D]——分支还不存在；
+                # B % k1 == 0 时仅凭形状无法与真正的分支输入
+                # [B*k1, T, D] 区分，会把不同评估窗口伪造成
+                # 「分支」算出无意义的余弦。用轮次计数区分：
+                # middle_start 上第 2 次调用才是分支输入；
+                # 其余中间块的所有调用都已是分支级输入。
+                and (block > cfg.middle_start or call >= 2)
             ):
                 rows = int(shape[0])
                 batch = rows // cfg.k1
@@ -322,7 +339,7 @@ class RoutingProbe:
         if log_e > 0.0 and total > 0:
             nonzero = shares[shares > 0]
             load_entropy = float(
-                -(nonzero * nonzero.log()).sum() / log_e
+                -(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e
             )
         else:
             load_entropy = 0.0
@@ -410,7 +427,14 @@ class RoutingProbe:
                 return result
             rows = a.size(0)
             b_branch = b.reshape(rows, k1, k2)
-            a_expanded = a.repeat_interleave(k1, dim=0)
+            # 与 B 的分支创建口径一致：分支 j 的第二轮只和「该
+            # 分支携带的第一轮专家 a[i, j]」比较，而不是和父
+            # token 的整个 top-k 集合比较。b 展平后的行 i*k1+j
+            # 对应 (parent i, branch j)，a 按行主序展平恰好给出
+            # a[i, j]；repeat_interleave 会把父集合整体复制给每
+            # 个分支，系统性压低 branch 级重合（与 token 级、
+            # branch_self_reuse_share 口径互相矛盾）。
+            a_expanded = a.reshape(-1, 1)
             result["branch_level"] = _routing_set_metrics(
                 a_expanded,
                 b_branch.reshape(-1, k2).contiguous(),
@@ -1348,15 +1372,25 @@ def _routing_shuffle_indices(
         raise ValueError(
             "routing_shuffle 的 top-k 不能超过专家数"
         )
-    scores = torch.rand(
-        (rows, int(n_experts)),
-        generator=generator,
-    )
-    selected = torch.topk(
-        scores,
-        k=slots,
-        dim=-1,
-    ).indices
+    if slots == n_experts:
+        # Full permutation: use randperm for each row to get uniform
+        # random permutation of all experts.
+        selected = torch.stack([
+            torch.randperm(n_experts, generator=generator, device=generator.device)
+            for _ in range(rows)
+        ], dim=0)
+    else:
+        # Partial sampling: use random scores + topk for without-replacement
+        # sampling of k distinct experts.
+        scores = torch.rand(
+            (rows, int(n_experts)),
+            generator=generator,
+        )
+        selected = torch.topk(
+            scores,
+            k=slots,
+            dim=-1,
+        ).indices
     return selected.reshape(shape)
 
 

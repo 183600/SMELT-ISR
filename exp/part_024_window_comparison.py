@@ -1,4 +1,5 @@
 from __future__ import annotations
+import numpy as np
 
 
 
@@ -508,7 +509,9 @@ def _window_variance_components(
         if max_abs > 1.0e150 or 0.0 < max_abs < 1.0e-150
         else 1.0
     )
-    if scale == 0.0:
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把极小非零的
+    # max_abs 当成 0，极小尺度下的方差分解会被整体清零。
+    if max_abs == 0.0:
         scaled_matrix = [
             [0.0 for _ in row] for row in matrix
         ]
@@ -1227,6 +1230,14 @@ def _paired_result_fragility(
     sd = _sample_std(numeric)
     base_test = _paired_t_test(numeric)
     base_p = base_test.get("p_value")
+    p_source = "parametric"
+    if base_p is None:
+        # 退化样本（零方差）下参数检验没有定义，显著性判定退回
+        # 符号翻转检验的 p 值（最小可达 p 受种子数限制）；描述性
+        # 统计与逐项脆弱性分析照常给出，不因检验退化而整块丢失。
+        randomization = _paired_sign_flip_test(numeric)
+        base_p = randomization.get("p_value")
+        p_source = "randomization_sign_flip"
     if base_p is None:
         return {
             "available": False,
@@ -1373,6 +1384,7 @@ def _paired_result_fragility(
         "available": True,
         "verdict": verdict,
         "alpha": alpha_value,
+        "p_value_source": p_source,
         "n": n,
         "mean_difference": mean,
         "median_difference": _median(numeric),

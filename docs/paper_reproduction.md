@@ -7,7 +7,6 @@
 - [实验确证协议](experiment_protocol.md) —— 冻结→预注册→运行→统一解封流程
 - [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
 - [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
-- [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
 
 ## 代码入口
 
@@ -82,10 +81,22 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
 `--steps 196075`、`--seq-len 4096`、`--document-masks`，并在六个分支点
 保存 `step_<N>.pt`。论文未披露的学习率/warmup/weight decay 仍取命令行
 或仓库默认值；如需与论文口径保持一致，必须在预注册中显式固定。
+每个分支点的模型快照会保存为 `step_<N>.pt`，便于后续分支实验
+`--resume` 续跑（按 3.1 节的 10B token cosine-decay 续跑）。
 
 ### 3.2 从分支点做 cosine-decay 分支
 
+从任一分支点（10k/20k/50k/100k/150k/196075）`--resume` 续跑，`--steps`
+给出分支终点（分支点 + 9,537 步 ≈ 10B token）：
+
 ```bash
+# 从 10k 分支点续跑：--steps = 10000 + 9537 = 19537
+python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95_branch10k \
+  --resume runs/paper_smelt_200m_s95/step_10000.pt \
+  --wsd-stable-steps 10000 --steps 19537 \
+  --hypothesis "从分支点 10k 续跑" --rq RQ1
+
+# 从 20k 分支点续跑：--steps = 20000 + 9537 = 29537
 python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95_b20k \
   --resume runs/paper_smelt_200m_s95/step_20000.pt \
   --steps 29537 --wsd-stable-steps 20000 \

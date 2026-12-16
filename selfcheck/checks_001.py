@@ -1,30 +1,39 @@
 from __future__ import annotations
+import hashlib
+import random
+import tempfile
+
+import numpy as np
+import torch
+
+import exp
+from exp import *
 
 def _selfcheck_top_55671_0039():
     global batch_mismatched, broken_name, broken_probe, changed_repeat, expert_ids, healthy_probe, loss_mismatch, mismatched, name, parameter, probe_model, probe_result, repeated_metrics, same_repeat, zero_name, zero_probe
-    repeated_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=200, lr=0.01, loss_threshold=0.5, acc_threshold=0.9, seed=321, grad_checkpoint=True)
-    assert repeated_metrics['final_lm_loss'] == sanity_metrics['final_lm_loss'], (repeated_metrics['final_lm_loss'], sanity_metrics['final_lm_loss'])
-    assert repeated_metrics['final_token_accuracy'] == sanity_metrics['final_token_accuracy']
-    assert repeated_metrics['initial_lm_loss'] == sanity_metrics['initial_lm_loss']
+    repeated_metrics = run_sanity_overfit(exp.sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=200, lr=0.01, loss_threshold=0.5, acc_threshold=0.9, seed=321, grad_checkpoint=True)
+    assert repeated_metrics['final_lm_loss'] == exp.sanity_metrics['final_lm_loss'], (repeated_metrics['final_lm_loss'], exp.sanity_metrics['final_lm_loss'])
+    assert repeated_metrics['final_token_accuracy'] == exp.sanity_metrics['final_token_accuracy']
+    assert repeated_metrics['initial_lm_loss'] == exp.sanity_metrics['initial_lm_loss']
     assert repeated_metrics['grad_probe']['grad_norm'] == grad_probe['grad_norm']
-    assert repeated_metrics['batch_sha256'] == sanity_metrics['batch_sha256']
-    assert len(sanity_metrics['batch_sha256']) == 64
+    assert repeated_metrics['batch_sha256'] == exp.sanity_metrics['batch_sha256']
+    assert len(exp.sanity_metrics['batch_sha256']) == 64
     assert _batch_sha256(x, y) == _batch_sha256(x.clone(), y.clone())
     assert _batch_sha256(x, y) != _batch_sha256(y, x)
-    same_repeat = sanity_repeat_report([sanity_metrics, repeated_metrics])
+    same_repeat = sanity_repeat_report([exp.sanity_metrics, repeated_metrics])
     assert same_repeat['identical'] is True, same_repeat
     assert same_repeat['repeats'] == 2
     mismatched = dict(repeated_metrics)
     mismatched['final_lm_loss'] = float(repeated_metrics['final_lm_loss']) + 1.0
-    changed_repeat = sanity_repeat_report([sanity_metrics, mismatched])
+    changed_repeat = sanity_repeat_report([exp.sanity_metrics, mismatched])
     assert changed_repeat['identical'] is False
     loss_mismatch = next((item for item in changed_repeat['mismatches'] if item['key'] == 'final_lm_loss'))
     assert loss_mismatch['repeat'] == 2
     assert loss_mismatch['repeat_value'] == mismatched['final_lm_loss']
     batch_mismatched = dict(repeated_metrics)
     batch_mismatched['batch_sha256'] = '0' * 64
-    assert any((item['key'] == 'batch_sha256' for item in sanity_repeat_report([sanity_metrics, batch_mismatched])['mismatches']))
-    assert sanity_repeat_report([sanity_metrics])['identical'] is None
+    assert any((item['key'] == 'batch_sha256' for item in sanity_repeat_report([exp.sanity_metrics, batch_mismatched])['mismatches']))
+    assert sanity_repeat_report([exp.sanity_metrics])['identical'] is None
     probe_model = LanguageModel(Config(**common, mode='B'))
     probe_result = probe_model(x, y)
     probe_result['loss'].backward()
@@ -55,6 +64,7 @@ def _selfcheck_top_55671_0039():
 def _selfcheck_top_55802_0040():
     global _GlobalRngDependentDataset, expected_next, failed_metrics, loaded_payload, metadata, numpy_payload, original_forward, poisoned_forward, poisoned_metrics, rng_dependent_metrics, rng_dir, rng_path
     if np is not None:
+        # NOTE: consider making this seed configurable via argparse/config
         np.random.seed(123)
         np.random.rand(3)
         numpy_payload = _numpy_rng_state_payload()
@@ -67,7 +77,7 @@ def _selfcheck_top_55802_0040():
             loaded_payload = torch.load(rng_path, weights_only=False, map_location="cpu")
         _restore_numpy_rng_state(loaded_payload['numpy_rng_state'])
         assert float(np.random.rand()) == expected_next
-    failed_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=1, lr=1e-09, loss_threshold=0.0, acc_threshold=1.0, seed=321)
+    failed_metrics = run_sanity_overfit(exp.sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=1, lr=1e-09, loss_threshold=0.0, acc_threshold=1.0, seed=321)
     assert not failed_metrics['passed']
     assert failed_metrics['learned'] is False
     assert failed_metrics['grad_checkpoint'] is False
@@ -79,7 +89,7 @@ def _selfcheck_top_55802_0040():
         return output
     LanguageModel.forward = poisoned_forward
     try:
-        poisoned_metrics = run_sanity_overfit(sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=1, lr=1e-09, loss_threshold=0.0, acc_threshold=1.0, seed=321)
+        poisoned_metrics = run_sanity_overfit(exp.sanity_cfg, eval_dataset, eval_device, amp_dtype=None, batch_size=2, steps=1, lr=1e-09, loss_threshold=0.0, acc_threshold=1.0, seed=321)
     finally:
         LanguageModel.forward = original_forward
     assert not poisoned_metrics['passed']
@@ -93,7 +103,7 @@ def _selfcheck_top_55802_0040():
             inputs = torch.zeros((batch_size, 4), dtype=torch.int32, device=device)
             targets = torch.zeros((batch_size, 4), dtype=torch.uint8, device=device)
             return (inputs, targets)
-    rng_dependent_metrics = run_sanity_overfit(sanity_cfg, _GlobalRngDependentDataset(), eval_device, amp_dtype=None, batch_size=2, steps=1, lr=1e-09, loss_threshold=0.0, acc_threshold=1.0, seed=321)
+    rng_dependent_metrics = run_sanity_overfit(exp.sanity_cfg, _GlobalRngDependentDataset(), eval_device, amp_dtype=None, batch_size=2, steps=1, lr=1e-09, loss_threshold=0.0, acc_threshold=1.0, seed=321)
     assert not rng_dependent_metrics['passed']
     assert rng_dependent_metrics['data_sampling_uses_explicit_generator'] is False, rng_dependent_metrics
     metadata = collect_run_metadata(torch.device('cpu'))
@@ -846,7 +856,7 @@ def _selfcheck_top_58213_0060():
     global boot_b, class_id, constant_boot, degenerate_boot, degenerate_support, perfect_boot, perfect_predicted, perfect_support, perfect_tp, point_loss, row, shuffled_totals, trend_boot, trend_pred, trend_rho, trend_sup, trend_tokens, trend_totals, trend_tp
     boot_b = _bootstrap_eval_intervals(loss_totals, token_totals, tp_per_window, predicted_per_window, support_per_window, replicates=300, seed=12345)
     assert boot_a == boot_b
-    point_loss = float(loss_totals.sum() / token_totals.sum())
+    point_loss = float(loss_totals.sum() / token_totals.sum().clamp_min(1))
     assert boot_a['bootstrap_windows'] == windows
     assert boot_a['bootstrap_replicates'] == 300
     assert float(boot_a['loss_ci95_low']) <= point_loss <= float(boot_a['loss_ci95_high'])
@@ -900,7 +910,7 @@ def _selfcheck_top_58355_0061():
     assert float(trend_boot['window_ci_inflation']) > 1.0
     trend_effective = float(trend_boot['window_effective_windows'])
     assert 1.0 <= trend_effective < 8.0
-    assert float(trend_boot['loss_ci95_low']) <= float(trend_totals.sum() / trend_tokens.sum()) <= float(trend_boot['loss_ci95_high'])
+    assert float(trend_boot['loss_ci95_low']) <= float(trend_totals.sum() / trend_tokens.sum().clamp_min(1)) <= float(trend_boot['loss_ci95_high'])
     trend_width = float(trend_boot['loss_ci95_high']) - float(trend_boot['loss_ci95_low'])
     shuffled_boot = _bootstrap_eval_intervals(shuffled_totals, trend_tokens, trend_tp, trend_pred, trend_sup, replicates=200, seed=11)
     assert float(shuffled_boot['window_ci_inflation']) == 1.0
@@ -1436,4 +1446,3 @@ def _selfcheck_body_60059_0074():
     conflict_ngram_path = _write_analysis_run('ngram_conflict_seed45', 'ngram', 45, 0.0003, 100, 0.01, 2.79)
     conflict_analysis = print_comparison_analysis(compare_runs(ngram_paths + [conflict_ngram_path]), metric='val_loss')
     assert 'val_loss' in conflict_analysis['deterministic_conflict_cells'][0]['metrics']
-

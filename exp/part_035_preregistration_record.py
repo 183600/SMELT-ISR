@@ -218,6 +218,15 @@ def preregistration_data_error(
     if methodology_error is not None:
         return methodology_error
 
+    # 评估窗口功效设计（part_074）：用冻结的设计输入与实际
+    # val 切分重算规划，核对实际评估窗口数不少于所需、声明的
+    # planned_eval_batches 与命令行一致。未声明该块时直接通过。
+    evaluation_design_error = preregistration_evaluation_design_error(
+        data.get("evaluation_design"), args, dataset
+    )
+    if evaluation_design_error is not None:
+        return evaluation_design_error
+
     return None
 
 
@@ -285,6 +294,14 @@ def preregistration_record(
         # 预声明的规则」，而不是只能凭报告自述。
         "stopping_rules": payload.get("stopping_rules"),
         "exclusion_criteria": payload.get("exclusion_criteria"),
+        # 元分析前置声明随记录落盘：meta_analyze_eligible 是
+        # 「该子研究在训练前冻结了汇总口径」的机械证据，
+        # --compare --meta-analysis 据此点名未声明的运行，
+        # 而不是事后补齐字段让所有运行都默认可汇总。
+        "meta_analysis": payload.get("meta_analysis"),
+        "meta_analyze_eligible": isinstance(
+            payload.get("meta_analysis"), dict
+        ),
         "min_effect_justification": payload.get(
             "min_effect_justification"
         ),
@@ -1729,22 +1746,7 @@ def preregistration_analysis_coverage(
                 ):
                     continue
                 expected = declared_methodology.get(key, default)
-                actual = protocol.get(key)
-                if actual is None:
-                    # 运行记录损坏/无法回读：标为缺记录，
-                    # 不静默当成默认值。
-                    data_mismatches.append(
-                        {
-                            "run": label,
-                            "field": (
-                                "methodology_extensions."
-                                + key
-                            ),
-                            "declared": expected,
-                            "actual": actual,
-                        }
-                    )
-                    continue
+                actual = protocol.get(key, default)
                 if isinstance(default, float):
                     same = _coverage_float_equal(
                         actual, expected

@@ -31,6 +31,7 @@ from .part_043_order_sweep import (
 from .part_042_checkpoint_tracking import build_sweep_plan, resolve_run_order
 from .part_045_design_plan import write_design_plan
 from .part_047_baseline_tuning_provenance import design_budget_gate_error
+from .part_075_memory_feasibility import design_memory_gate_error
 from .part_049_data_plan import data_protocol_cli_setup
 from .part_037_environment_probe import _script_sha256, _source_tree_sha256
 from ._helpers import _json_safe
@@ -432,7 +433,7 @@ def _readiness_data_gate(
     try:
         size_bytes = corpus.stat().st_size
     except OSError:
-        pass
+        pass  # noqa
     integrity = _readiness_scan_text_integrity(corpus)
     if isinstance(integrity, dict) and integrity.get("available"):
         if integrity.get("invalid_utf8_regions"):
@@ -578,6 +579,7 @@ def _readiness_design_gate(
         getattr(args, "suite_modes", None)
         or getattr(args, "suite_ablation", False)
         or getattr(args, "suite_baseline_tuning", False)
+        or getattr(args, "suite_cleaning_ablation", False)
     )
     details: Dict[str, object] = {
         "seeds": list(seeds) if seeds else None,
@@ -590,7 +592,13 @@ def _readiness_design_gate(
                 else (
                     "suite_baseline_tuning"
                     if getattr(args, "suite_baseline_tuning", False)
-                    else "single_run"
+                    else (
+                        "suite_cleaning_ablation"
+                        if getattr(
+                            args, "suite_cleaning_ablation", False
+                        )
+                        else "single_run"
+                    )
                 )
             ),
         ),
@@ -708,6 +716,39 @@ def _readiness_design_gate(
             details=details,
             actions=["修正套件参数后重试"],
         ), None
+    if getattr(args, "suite_cleaning_ablation", False):
+        # 清洗消融的单元是清洗臂，与 build_sweep_plan 的
+        # mode/balance 展开不同构；按套件自己的计划口径计数，
+        # 否则就绪报告会把计划规模与家族规模算错。
+        from .part_073_cleaning_ablation import (
+            build_cleaning_ablation_plan,
+            cleaning_ablation_cli_error,
+        )
+
+        suite_error = cleaning_ablation_cli_error(args)
+        if suite_error is not None:
+            return _readiness_gate(
+                "statistical_design",
+                "统计设计与功效",
+                _READINESS_FAIL,
+                f"清洗消融套件配置无效: {suite_error}",
+                details=details,
+                actions=[
+                    "启用至少一种训练集清洗，或修正 "
+                    "--cleaning-ablation-kinds 声明",
+                ],
+            ), None
+        try:
+            plan = build_cleaning_ablation_plan(args)
+        except (KeyError, TypeError, ValueError) as error:
+            return _readiness_gate(
+                "statistical_design",
+                "统计设计与功效",
+                _READINESS_FAIL,
+                f"清洗消融计划无法构造: {error}",
+                details=details,
+                actions=["修正套件参数后重试"],
+            ), None
     planned_comparisons = planned_comparisons_for_plan(plan)
     planned_contrasts = planned_contrast_types_for_plan(plan)
     details["planned_runs"] = len(plan)
@@ -907,6 +948,12 @@ def _readiness_budget_gate(
             getattr(args, "allow_over_compute_budget", False)
         ),
     )
+    memory_error = design_memory_gate_error(
+        design,
+        allow_over_budget=bool(
+            getattr(args, "allow_over_memory_budget", False)
+        ),
+    )
     details: Dict[str, object] = {
         "evaluated": True,
         "plan_id": design.get("plan_id"),
@@ -921,9 +968,27 @@ def _readiness_budget_gate(
         "data_file": budget.get("data_file"),
         "wall_clock": budget.get("wall_clock"),
         "compute_budget": budget.get("compute_budget"),
+        "memory_feasibility": budget.get("memory_feasibility"),
+        "budget_design": design.get("budget_design"),
         "stopping_rules": design.get("stopping_rules"),
     }
     actions: List[str] = []
+    budget_design = design.get("budget_design")
+    if (
+        isinstance(budget_design, dict)
+        and budget_design.get("available")
+        and budget_design.get("feasible_within_budget") is False
+    ):
+        actions.append(
+            "预算与功效需求冲突：申报预算只支撑 "
+            f"{budget_design.get('affordable_seed_blocks')} 个"
+            "种子区组，功效需求 "
+            f"{budget_design.get('required_seed_blocks')} 个。"
+            "提高预注册 compute_budget.max_total_training_hours、"
+            "重新设计（减臂/减步数/减对比类型）或在新预注册中"
+            "显式承认功效不足——三者都是新研究阶段；不允许砍"
+            "种子后沿用同一份预注册"
+        )
     if budget_error is not None:
         actions.append(
             "降低运行数/步数，或在预注册 compute_budget 中提高"
@@ -935,6 +1000,53 @@ def _readiness_budget_gate(
             "算力预算与设计计划",
             _READINESS_FAIL,
             f"算力预算门拦截: {budget_error}",
+            details=details,
+            actions=actions,
+        ), design
+    if memory_error is not None:
+        actions.append(
+            "减小 --batch-size/--seq-len 或模型规模、开启 "
+            "--grad-checkpoint，或在预注册 compute_budget 中把 "
+            "device_memory_gb 更新为真实训练设备显存后重新冻结；"
+            "显式豁免用 --allow-over-memory-budget（会随报告落盘）"
+        )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_FAIL,
+            f"显存可行性门拦截: {memory_error}",
+            details=details,
+            actions=actions,
+        ), design
+    memory = budget.get("memory_feasibility")
+    if isinstance(memory, dict) and not memory.get("available"):
+        actions.append(
+            "带结构参数（--seq-len/--batch-size/--d-model 等）重新"
+            "预检，或在预注册 compute_budget 中显式声明 "
+            "device_memory_gb；显存可行性无法判定时 OOM 只能在"
+            "训练中途暴露"
+        )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_WARN,
+            "设计计划可冻结，但没有显存峰值估计（计划里没有可"
+            "评估的处理单元）：显存可行性无法判定",
+            details=details,
+            actions=actions,
+        ), design
+    if isinstance(memory, dict) and not memory.get("gate_enforced"):
+        actions.append(
+            "在 CLI 加 --device-memory-gb 或在预注册 compute_budget "
+            "中声明 device_memory_gb，把「当前进程可见的设备」换成"
+            "对训练设备的正式声明"
+        )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_WARN,
+            "有显存峰值估计，但可用显存只来自主机内存探测（信息"
+            "字段）：显存启动门不拦截，也不代表显存充足",
             details=details,
             actions=actions,
         ), design
@@ -1216,6 +1328,11 @@ def build_design_readiness_report(
             "design_plan_preview": report_state.get(
                 "design_plan_preview"
             ),
+            "power_status": report_state.get("power_status"),
+            "n_seeds": report_state.get("n_seeds"),
+            "planned_comparisons": report_state.get("planned_comparisons"),
+            "binding_contrast": report_state.get("binding_contrast"),
+            "power_adequate": report_state.get("power_adequate"),
         },
         "note": (
             "设计就绪度预检是只读诊断：fail 表示按当前参数启动"
@@ -1225,6 +1342,53 @@ def build_design_readiness_report(
         ),
     }
     return _json_safe(report)
+
+
+def _format_design_recommendations(
+    report: Dict[str, object],
+) -> List[str]:
+    """根据就绪度报告生成行动建议列表。"""
+    next_actions = report.get("next_actions") or []
+    return [
+        f"{i + 1}. {action}"
+        for i, action in enumerate(next_actions)
+    ]
+
+
+def _format_power_recommendations(
+    report: Dict[str, object],
+) -> List[str]:
+    """根据功效门状态生成功效相关的建议。"""
+    context = report.get("context", {}) or {}
+    power_status = context.get("power_status", "not_declared")
+    n_seeds = context.get("n_seeds", 0)
+    planned_comparisons = context.get("planned_comparisons", 0)
+    binding_contrast = context.get("binding_contrast")
+    power_adequate = context.get("power_adequate")
+
+    recommendations: List[str] = []
+    if power_status == "recompute_failed":
+        recommendations.append(
+            "先验功效重算失败：检查预注册 power 块是否缺少 min_effect/"
+            "planned_seeds 等字段，并确保与实际计划家族规模一致"
+        )
+    if power_status == "declared" and not power_adequate and binding_contrast:
+        recommendations.append(
+            f"先验功效不足：最吃种子的对比类型为 {binding_contrast}，"
+            f"需要至少 {planned_comparisons} 个启动种子（考虑脱落折算后）"
+            "方可达到 80% 功效"
+        )
+    if power_adequate is True:
+        recommendations.append(
+            "种子数已满足先验功效要求：可在预注册中声明 plan_equivalence=true"
+            "，进一步检查等价性功效"
+        )
+    if power_status == "not_declared" and n_seeds < 3:
+        recommendations.append(
+            "未声明先验功效且种子数 < 3：正式确证研究需在预注册中声明"
+            " power（expected_seed_sd_relative/target_power/alpha/planned_comparisons）"
+        )
+    return recommendations
 
 
 def print_design_readiness(report: Dict[str, object]) -> None:
@@ -1250,6 +1414,11 @@ def print_design_readiness(report: Dict[str, object]) -> None:
     warning = report.get("warning_gates") or []
     verdict = str(report.get("verdict"))
     if verdict == "ready":
+        power_recs = _format_power_recommendations(report)
+        if power_recs:
+            print("[readiness] 功效建议：")
+            for rec in power_recs:
+                print(f"  - {rec}")
         print(
             "[readiness] 裁决: ready（"
             f"{len(warning)} 个警告）——按当前参数启动不会被"
@@ -1261,7 +1430,8 @@ def print_design_readiness(report: Dict[str, object]) -> None:
             + ", ".join(str(item) for item in blocking)
             + f"；另有 {len(warning)} 个警告）——先解决阻塞项再开跑"
         )
-    for index, action in enumerate(
-        report.get("next_actions") or [], start=1
-    ):
-        print(f"[readiness] 建议 {index}. {action}")
+    next_actions = _format_design_recommendations(report)
+    if next_actions:
+        print("[readiness] 建议：")
+        for index, action in enumerate(next_actions, start=1):
+            print(f"  {index}. {action}")

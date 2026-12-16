@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ._helpers import _sha256_text
+
 
 
 def write_run_config(
@@ -15,6 +17,7 @@ def write_run_config(
     data_protocol_check: Optional[Dict[str, object]] = None,
     dataset: Optional[ByteDataset] = None,
     init_fingerprints: Optional[Dict[str, object]] = None,
+    data_card: Optional[Dict[str, object]] = None,
 ) -> None:
     """
     写出 config.json：结构配置、完整超参数、参数量、数据指纹、
@@ -226,6 +229,9 @@ def write_run_config(
             "cleaning_domain_justification": getattr(
                 args, "cleaning_domain_justification", None
             ),
+            "domain_manifest_sha256": getattr(
+                args, "domain_manifest_sha256", None
+            ),
             "split_policy": getattr(
                 args, "split_policy", "contiguous"
             ),
@@ -246,6 +252,10 @@ def write_run_config(
         "data_protocol_check": data_protocol_check,
         "run_metadata": run_metadata,
         "sanity_check": sanity_result,
+        # 数据卡（--data-card，smelt-isr/data-card/v1）：数据是什么、
+        # 怎么处理、有什么局限的机械摘要，随 config.json 归档；
+        # 未启用时为 None（键只增不改）。
+        "data_card": data_card,
     }
 
     # 数据切分的精确边界与组切分：仅凭 sha256 + 比例无法在
@@ -764,6 +774,32 @@ def read_metrics_records(path: Path) -> List[Dict[str, object]]:
 
 
 _TEST_SEAL_FILENAME = ".test_evaluated.json"
+
+# 跨目录测试集访问账本的环境变量入口：CI/批量实验脚本设置一次，
+# 所有候选运行（未显式给 --test-ledger 时）共享同一份账本，
+# 「同一测试集只解封一次」才从「只防同目录重复」升级为跨目录强制。
+TEST_LEDGER_ENV_VAR = "SMELT_ISR_TEST_LEDGER"
+
+
+
+def effective_test_ledger_path(args: object) -> Optional[str]:
+    """
+    解析测试集访问账本路径：显式 ``--test-ledger`` 优先，其次
+    环境变量 ``SMELT_ISR_TEST_LEDGER``，都缺失时返回 None
+    （账本退化为输出目录内的本地文件，只防同目录重复）。
+
+    默认账本写在输出目录内意味着跨目录的重复解封不受约束：
+    同一测试集被多个候选目录各评估一次时，研究级账本是唯一
+    能强制「只解封一次」的机制。把它做成环境变量入口，批量
+    实验只需在入口处设置一次，单个运行无需改动命令行。
+    """
+    explicit = getattr(args, "test_ledger", None)
+    if explicit:
+        return str(explicit)
+    env_value = os.environ.get(TEST_LEDGER_ENV_VAR)
+    if env_value:
+        return env_value
+    return None
 
 
 

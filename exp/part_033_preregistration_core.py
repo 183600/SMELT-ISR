@@ -1,5 +1,26 @@
 from __future__ import annotations
 
+import math
+import re
+from typing import Dict, List, Optional, Tuple
+
+from ._helpers import _finite_float
+from .part_021_comparison import COMPARISON_METRIC_KEYS
+from .part_022_comparison_protocol import (
+    _CONTRAST_VARIANCE_FACTORS,
+    _CONTRAST_LABELS,
+    _CONTRAST_ORDER,
+    _MIN_SEEDS_FOR_STATS,
+    _NGRAM_TUNING_METRIC_KEYS,
+    _SIGNIFICANCE_LEVEL,
+    _TARGET_POWER,
+    _normalize_contrast_types,
+    _sign_flip_required_seeds,
+    _t_power,
+    _tost_power,
+    _tost_margin_for_power,
+    _minimum_detectable_effect,
+)
 
 
 # ============================================================
@@ -73,10 +94,51 @@ _PREREGISTRATION_OPTIONAL_FIELDS = (
     "compute_budget",
     "stopping_rules",
     "exclusion_criteria",
+    "meta_analysis",
+    "time_to_quality",
     "min_effect_justification",
     "notes",
     "metadata",
 )
+
+
+# 预注册的**时间-质量目标**（time_to_quality）。收敛速度的
+# 「首达步」口径取决于目标值：看到验证曲线后再挑目标，等于给
+# 每个方法各挑一个最好看的里程碑（post-hoc target shopping）。
+# 声明该块后，--compare --time-to-quality 会逐运行核对分析使用
+# 的目标与训练前冻结的目标一致。权威实现在
+# exp/analysis/time_to_quality.py；拆分文件内使用字符串字面量
+# （原因同 part_031 的字面量注释）。
+_TIME_TO_QUALITY_KEYS = ("basis", "value", "note")
+
+_TIME_TO_QUALITY_BASES = ("absolute", "unigram_relative")
+
+
+# 预注册的**元分析前置声明**（meta_analysis）。跨研究元分析的
+# 可汇总性不能等事后才补齐：如果各子研究在训练前没有冻结「用
+# 哪种效应量、哪种随机效应模型」，看到各研究结果后再挑口径，
+# 汇总本身就是二次选择性报告。声明该块后，每个子研究的
+# config.json 会写入 meta_analyze_eligible=true 与声明的口径，
+# --compare --meta-analysis 会核对该声明而不是默认所有运行
+# 都可汇总。
+_META_ANALYSIS_KEYS = (
+    "effect_size",
+    "random_effects_model",
+    "alpha",
+    "note",
+)
+
+
+# 效应量标准：与分析层实际计算的口径一致（Welch 对比用
+# Hedges g，同种子配对用 Cohen's dz）；声明框架不支持的口径
+# 会在事后汇总时造成「声明与计算不一致」。
+_META_ANALYSIS_EFFECT_SIZES = ("hedges_g", "cohens_dz")
+
+
+# 随机效应模型：当前实现只提供 DerSimonian-Laird 矩矩估计
+# （part_050_meta.random_dl）。声明 REML 会被 schema 拒绝——
+# 接受一个工具无法兑现的声明比不声明更危险。
+_META_ANALYSIS_MODELS = ("der_simonian_laird",)
 
 
 # 预注册的**停止规则**（stopping_rules）。固定样本设计必须
@@ -132,8 +194,13 @@ _POWER_KEYS = (
 # 预注册的**训练墙钟预算**（compute_budget）。设计计划会用
 # 试点运行实测步耗时外推总训练墙钟；声明上限后，正式套件在
 # 第一个子进程前核对估计是否超限，避免把算力预算不足的设计
-# 跑到一半才发现。
-_COMPUTE_BUDGET_KEYS = ("max_total_training_hours",)
+# 跑到一半才发现。``device_memory_gb`` 是训练设备的可用显存
+# 声明（GiB）：设计计划的显存可行性预检与启动门按它判定
+# 「该配置放不放得下」，避免计划中途 OOM 造成缺格区组。
+_COMPUTE_BUDGET_KEYS = (
+    "max_total_training_hours",
+    "device_memory_gb",
+)
 
 
 _RUN_ORDER_KEYS = ("scheme", "seed")
@@ -175,6 +242,11 @@ _PREREGISTRATION_DATA_OPTIONAL_FIELDS = (
     "cleaning",
     "processing",
     "methodology_extensions",
+    # 评估窗口功效设计（--plan-evaluation-windows 生成的块）：
+    # 冻结目标 CI 宽度与试点统计量，训练入口用实际 val 切分
+    # 重算所需评估窗口数并核对，防止「冻结了评估精度设计却在
+    # 运行时用更少的窗口」。schema 与核对见 part_074。
+    "evaluation_design",
     "entity_manifest_sha256",
     "time_order_manifest_sha256",
 )
@@ -222,9 +294,15 @@ def _preregistration_finite_number(
 
 
 def _preregistration_sha256_text(value: object) -> bool:
+    """是否是合法的 64 位十六进制 SHA-256 指纹。
+
+    全零指纹被拒绝：它是「还没算」的占位符，不是任何真实内容的
+    摘要，接受它等于让预注册在训练前就可以指向一个空引用。
+    """
     return bool(
         isinstance(value, str)
         and re.fullmatch(r"[0-9a-fA-F]{64}", value)
+        and value.strip("0") != ""
     )
 
 
@@ -717,6 +795,15 @@ def preregistration_power_plan(
         for entry in sensitivity
         if entry["required_seeds_with_attrition"] is not None
     ]
+    binding_contrasts_across_sd = {
+        entry["binding_contrast"] for entry in sensitivity
+    }
+    binding_contrast_unstable = len(binding_contrasts_across_sd) > 1
+    binding_contrast_stable_note = (
+        "（绑定对比在不同 sd 区间保持不变，便于定型）"
+        if not binding_contrast_unstable
+        else "（绑定对比在不同 sd 区间切换：冻结前请确认对比类型或增加种子）"
+    )
     sensitivity_summary: Dict[str, object] = {
         "sd_range": {
             "min_multiplier": min(
@@ -747,12 +834,11 @@ def preregistration_power_plan(
                 sensitivity,
             )
         },
-        "binding_contrast_unstable": len(
-            set(
-                entry["binding_contrast"] for entry in sensitivity
-            )
-        )
-        > 1,
+        "binding_contrast_unstable": binding_contrast_unstable,
+        "binding_contrast_stable_note": binding_contrast_stable_note,
+        "binding_contrasts_across_sd": sorted(
+            binding_contrasts_across_sd
+        ),
     }
 
     return {
@@ -804,10 +890,8 @@ def preregistration_power_plan(
             "能否在预注册界内主张等价」的概率，不保证真实"
             "差异为零"
             + (
-                " 若 binding_contrast 在敏感性分析中不稳定（"
-                "在不同 sd 区间切换，当前设计的对比类型假设可能"
-                "不稳健），请在冻结前确认对比类型或增加种子。"
-                if sensitivity_summary["binding_contrast_unstable"]
+                f" {binding_contrast_stable_note}"
+                if binding_contrast_stable_note
                 else ""
             )
         ),

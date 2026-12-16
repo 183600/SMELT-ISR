@@ -1,6 +1,6 @@
 """Aggregated fast regression tests (split into cohesive modules)."""
 
-from _core_support import *  # noqa: F401,F403
+from _core_support import *
 
 from _core_CoreModelTests import CoreModelTests
 from _core_CostModelTests import CostModelTests
@@ -9,6 +9,10 @@ from _core_StatisticsTests import ResultsAnalysisDiagnosticsTests
 from _core_DesignPreparationTests_00 import DesignPreparationTests
 from _core_DesignPreparationTests_01 import DesignPreparationTestsPart2
 from _core_DesignPreparationTests_02 import DesignPreparationTestsPart3
+from _core_DesignPreparationTests_03 import DesignPreparationTestsPart4
+from _core_DesignPreparationTests_04 import DesignPreparationTestsPart5
+from _core_DesignPreparationTests_05 import DesignPreparationTestsPart6
+from _core_DesignPreparationTests_06 import DesignPreparationTestsPart7
 from _core_DesignPreparationTests_base import _DesignPreparationTestsBase
 from _core_DesignPreflightTests import DesignPreflightTests
 from _core_RoutingTests import RoutingTests
@@ -16,8 +20,76 @@ from _core_ReproducibilityTests import ReproducibilityTests
 from _core_RunAuditTests import RunAuditTests
 from _core_NearDuplicateDataTests import NearDuplicateDataTests
 from _core_DataPlanTests import DataPlanTests
+from _core_DataMethodologyTests import DataMethodologyTests
+from _core_DataMethodologyWiringTests import DataMethodologyWiringTests
+from _core_DataProcessingWiringTests import (
+    DataCardWiringTests,
+    DataLineageWiringTests,
+    DataManifestTests,
+    DomainManifestWiringTests,
+    ProgressiveCleaningWorkflowTests,
+    ResplitSensitivityTests,
+)
+from _core_DocWeightingTests import DocWeightingTests, TestLedgerEnvironmentTests
 from _core_ProcessTests import ProcessTests
-from _core_PreregistrationTests import PreregistrationTests
+from _core_PreregistrationTests import PreregistrationCoverageTests, PreregistrationTests
+from _core_AnalysisImprovementTests import (
+    MetaAnalysisTests,
+    CompareMetaAnalysisIntegrationTests,
+    EggerRegressionTests,
+)
+from _core_AnalysisPlanCoverageTests import (
+    AnalysisPlanCoverageTests,
+    BlindingRoundTripTests,
+    CliWiringTests,
+    MetaAnalysisExtensionTests,
+    NegativeControlTests,
+    ReportIntegrationTests,
+    SequentialAnalysisTests,
+)
+from _core_MethodologyExtensionTests import (
+    CoverageDimensionTests,
+    CurvePhenotypeTests,
+    EffectCalibrationTests,
+    MethodologyCliWiringTests,
+    MethodologyReportIntegrationTests,
+)
+from _core_MultiverseAnalysisTests import (
+    MultiverseCliWiringTests,
+    MultiverseCoverageDimensionTests,
+    MultiverseEstimatorTests,
+    MultiverseOptionTests,
+    MultiverseReportIntegrationTests,
+    MultiverseVerdictTests,
+)
+from _core_SeedStabilityTests import (
+    BootstrapAdequacyTests,
+    SeedStabilityCliWiringTests,
+    SeedStabilityCoverageDimensionTests,
+    SeedStabilityOptionTests,
+    SeedStabilityPredictionTests,
+    SeedStabilityReportIntegrationTests,
+    SeedStabilitySplitHalfTests,
+    SeedStabilitySummaryTests,
+)
+from _core_BlindAnalysisTests import (
+    ApplyBlindLabelsTests,
+    BlindAnalysisPlanTests,
+    BlindMappingLoadTests,
+    BlindingStatusReportTests,
+    UnblindAnalysisTests,
+)
+from _core_ResultAnalysisTests import (
+    ComparisonAnalysisExtensionTests,
+    CostEfficiencyTests,
+    CrossMetricConsistencyTests,
+    ExtrapolationRiskTests,
+    HierarchicalMultiplicityTests,
+    ParetoFrontierExtensionTests,
+    ResultVerdictTests,
+    RoutingSpecializationFdrTests,
+    WindowSizeSensitivityTests,
+)
 from _core_SchemaTests import SchemaStructureTests, ExampleConsistencyTests
 from _core_ArtifactManifestTests import ArtifactManifestTests
 from _core_EnvironmentSnapshotTests import EnvironmentSnapshotTests
@@ -26,14 +98,91 @@ from _core_EdgeCaseRegressionTests_01 import EdgeCaseRegressionTestsPart2
 from _core_NumericalScaleTests import NumericalScaleTests
 from _core_CurveMeanMetricTests import CurveMeanMetricTests
 from _core_GroupClusterRegressionTests import GroupClusterRegressionTests
-# Reproducibility: Set random seeds
+from _core_CleaningAblationTests import (
+    CleaningAblationAnalysisTests,
+    CleaningAblationArmTests,
+    CleaningAblationCliErrorTests,
+    CleaningAblationCliWiringTests,
+    CleaningAblationFactorKeysTests,
+    CleaningAblationPlanTests,
+    CleaningDeletionRecordTests,
+    HolmAdjustTests,
+    StripSweepArgsExtraFlagsTests,
+)
+from _core_EvaluationDesignTests import (
+    EvaluationDesignCliWiringTests,
+    EvaluationDesignPlannerTests,
+    EvaluationDesignPreregistrationCheckTests,
+    EvaluationDesignRealizedAuditTests,
+    EvaluationDesignSchemaTests,
+)
+from _core_TimeToQualityTests import (
+    TimeToQualityAggregateIntegrationTests,
+    TimeToQualityCliWiringTests,
+    TimeToQualityCoverageDimensionTests,
+    TimeToQualityFirstPassageTests,
+    TimeToQualityOptionTests,
+    TimeToQualityPairStatisticsTests,
+    TimeToQualityPreregistrationTests,
+    TimeToQualityRunAnalysisTests,
+    TimeToQualityUnigramRelativeTests,
+)
+from _core_MethodologyUpgradeTests import (
+    ExactSequentialBoundaryTests,
+    RestrictedPermutationTests,
+    RemlMetaAnalysisTests,
+)
+from _core_NegativeControlTests import (
+    InputShufflingControlTests,
+    NegativeControlsIntegrationTests,
+    ZeroWeightControlTests,
+)
+from _core_ParetoTests import ParetoFrontierTests
+from _core_ReproPackageTests import ReproPackageTests
+from _core_ResearchLedgerTests import (
+    DesignHistoryLedgerTests,
+    PeekLedgerTests,
+    SeedSetGuardTests,
+)
+
+import importlib
+import inspect
 import random
+import sys
+
 import numpy as np
+
+
+class CoreTestCollectionTests(unittest.TestCase):
+    def test_every_concrete_core_test_class_is_imported(self):
+        aggregator = sys.modules[__name__]
+        for path in sorted(Path(__file__).parent.glob("_core_*Tests.py")):
+            module = importlib.import_module(path.stem)
+            for name, obj in inspect.getmembers(module, inspect.isclass):
+                if obj.__module__ != module.__name__ or not issubclass(obj, unittest.TestCase):
+                    continue
+                has_tests = any(
+                    callable(getattr(obj, attr, None))
+                    for attr in dir(obj)
+                    if attr.startswith("test_")
+                )
+                if not has_tests:
+                    continue
+                self.assertTrue(
+                    hasattr(aggregator, name),
+                    f"{path.name}:{name} 未汇入 tests/test_core.py",
+                )
+                self.assertIs(getattr(aggregator, name), obj)
+
+
+# Reproducibility: Set random seeds
+
 SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
 try:
     import torch
+
     torch.manual_seed(SEED)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(SEED)
@@ -44,29 +193,86 @@ if __name__ == "__main__":
     unittest.main()
 
 __all__ = [
+    "AnalysisPlanCoverageTests",
+    "ApplyBlindLabelsTests",
+    "ArtifactManifestTests",
+    "BlindAnalysisPlanTests",
+    "BlindMappingLoadTests",
+    "BlindingRoundTripTests",
+    "BlindingStatusReportTests",
+    "CleaningAblationAnalysisTests",
+    "CleaningAblationArmTests",
+    "CleaningAblationCliErrorTests",
+    "CleaningAblationCliWiringTests",
+    "CleaningAblationFactorKeysTests",
+    "CleaningAblationPlanTests",
+    "CleaningDeletionRecordTests",
+    "CliWiringTests",
+    "ComparisonAnalysisExtensionTests",
     "CoreModelTests",
+    "CoreTestCollectionTests",
+    "CostEfficiencyTests",
     "CostModelTests",
-    "StatisticsTests",
-    "ResultsAnalysisDiagnosticsTests",
+    "CrossMetricConsistencyTests",
+    "CurveMeanMetricTests",
+    "DataMethodologyTests",
+    "DataMethodologyWiringTests",
+    "DataPlanTests",
+    "DesignHistoryLedgerTests",
+    "DesignPreflightTests",
     "DesignPreparationTests",
     "DesignPreparationTestsPart2",
     "DesignPreparationTestsPart3",
-    "_DesignPreparationTestsBase",
-    "DesignPreflightTests",
-    "RoutingTests",
-    "ReproducibilityTests",
-    "RunAuditTests",
-    "NearDuplicateDataTests",
-    "DataPlanTests",
-    "ProcessTests",
-    "PreregistrationTests",
-    "SchemaStructureTests",
-    "ExampleConsistencyTests",
-    "ArtifactManifestTests",
-    "EnvironmentSnapshotTests",
+    "DesignPreparationTestsPart5",
+    "DesignPreparationTestsPart6",
+    "DesignPreparationTestsPart7",
+    "DocWeightingTests",
     "EdgeCaseRegressionTests",
     "EdgeCaseRegressionTestsPart2",
-    "NumericalScaleTests",
-    "CurveMeanMetricTests",
+    "EggerRegressionTests",
+    "EnvironmentSnapshotTests",
+    "ExampleConsistencyTests",
+    "ExtrapolationRiskTests",
     "GroupClusterRegressionTests",
+    "HierarchicalMultiplicityTests",
+    "HolmAdjustTests",
+    "InputShufflingControlTests",
+    "MetaAnalysisExtensionTests",
+    "NearDuplicateDataTests",
+    "NegativeControlTests",
+    "NegativeControlsIntegrationTests",
+    "NumericalScaleTests",
+    "ParetoFrontierExtensionTests",
+    "ParetoFrontierTests",
+    "PeekLedgerTests",
+    "PreregistrationCoverageTests",
+    "PreregistrationTests",
+    "ProcessTests",
+    "ReportIntegrationTests",
+    "ReproPackageTests",
+    "ReproducibilityTests",
+    "ResultVerdictTests",
+    "ResultsAnalysisDiagnosticsTests",
+    "RoutingSpecializationFdrTests",
+    "RoutingTests",
+    "RunAuditTests",
+    "SchemaStructureTests",
+    "SeedSetGuardTests",
+    "SequentialAnalysisTests",
+    "StatisticsTests",
+    "StripSweepArgsExtraFlagsTests",
+    "TestLedgerEnvironmentTests",
+    "TimeToQualityAggregateIntegrationTests",
+    "TimeToQualityCliWiringTests",
+    "TimeToQualityCoverageDimensionTests",
+    "TimeToQualityFirstPassageTests",
+    "TimeToQualityOptionTests",
+    "TimeToQualityPairStatisticsTests",
+    "TimeToQualityPreregistrationTests",
+    "TimeToQualityRunAnalysisTests",
+    "TimeToQualityUnigramRelativeTests",
+    "UnblindAnalysisTests",
+    "WindowSizeSensitivityTests",
+    "ZeroWeightControlTests",
+    "_DesignPreparationTestsBase",
 ]

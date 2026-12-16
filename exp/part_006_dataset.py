@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import hashlib
-# NOTE: Module-level seed setting removed to prevent silent RNG state
-# reset on import. The centralized seed is set once by the experiment
-# entry point (experiment.py / _runner.py).
+import json
+import math
+import types
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
 
+import torch
+import torch.nn as nn
 
+# Define default near-duplicate threshold and shingle bytes used across the codebase.
+_NEAR_DUP_DEFAULT_THRESHOLD: float = 0.8
+_NEAR_DUP_DEFAULT_SHINGLE_BYTES: int = 8
 
 class ByteDataset:
     """
@@ -56,6 +63,12 @@ class ByteDataset:
         drop_train_degenerate_runs: bool = False,
         clean_train_against_test: bool = False,
         include_test_in_cleaning: bool = False,
+        doc_weights: Optional[List[float]] = None,
+        doc_weights_manifest_sha256: Optional[str] = None,
+        train_scale: Optional[float] = None,
+        mixture_spec: Optional[Dict[str, object]] = None,
+        mixture_domains: Optional[List[str]] = None,
+        mixture_domain_manifest_sha256: Optional[str] = None,
     ):
         # 两个入口名都保留：远程分支的 clean_train_against_test
         # 与本次修正的 include_test_in_cleaning 语义相同。
@@ -255,6 +268,95 @@ class ByteDataset:
                 "deduplicate_train_groups、"
                 "drop_train_shared_chunks 或 "
                 "drop_train_near_duplicate_groups"
+            )
+
+        # 文档级加权采样（--doc-weights）：训练窗口起点的采样
+        # 概率与其所属群组（文档）的权重成正比。均匀采样下长
+        # 文档按长度比例获得全部采样质量；加权后研究者可以按
+        # 文档质量/来源调整训练分布。权重为 0 的群组不会出现在
+        # 训练批里（等价于软剔除，且不改动 val/test 的字节）。
+        # 未提供权重时保持既有均匀路径逐位一致。
+        self.doc_weights: Optional[List[float]] = None
+        self.doc_weights_manifest_sha256: Optional[str] = None
+        self.doc_weighting: Optional[Dict[str, object]] = None
+        self._doc_weight_cumulative: Optional[torch.Tensor] = None
+        self._doc_weight_total: float = 0.0
+        if doc_weights is not None:
+            if group_separator is None:
+                raise ValueError(
+                    "doc_weights 需要 group_separator："
+                    "文档权重按群组定义，没有显式群组边界就"
+                    "无法把权重映射到训练窗口"
+                )
+            checked_weights: List[float] = []
+            for weight_index, weight_value in enumerate(
+                doc_weights
+            ):
+                if isinstance(weight_value, bool) or not (
+                    isinstance(weight_value, (int, float))
+                ):
+                    raise ValueError(
+                        "doc_weights["
+                        f"{weight_index}"
+                        "] 必须是数值，收到 "
+                        f"{weight_value!r}"
+                    )
+                checked = float(weight_value)
+                if not math.isfinite(checked) or checked < 0.0:
+                    raise ValueError(
+                        "doc_weights["
+                        f"{weight_index}"
+                        "] 必须是有限非负数，收到 "
+                        f"{checked!r}"
+                    )
+                checked_weights.append(checked)
+            if not any(value > 0.0 for value in checked_weights):
+                raise ValueError(
+                    "doc_weights 全为 0：加权采样没有任何可采样"
+                    "内容，至少一个群组的权重必须大于 0"
+                )
+            self.doc_weights = checked_weights
+            self.doc_weights_manifest_sha256 = (
+                doc_weights_manifest_sha256
+            )
+
+        # 语料规模缩放（--train-scale，v5）：训练窗口采样支持
+        # 取「合法窗口起点的前缀 floor(f * N) 个」。清洗协议在
+        # 完整训练 split 上先行计算，缩放只限制采样支持——
+        # val/test 与 split 名义边界完全不变。详见 part_071。
+        self.train_scale: Optional[float] = None
+        self.train_scale_keep_starts: Optional[int] = None
+        self._train_scale_cut_start: Optional[int] = None
+        self.train_scaling: Optional[Dict[str, object]] = None
+        if train_scale is not None:
+            self.train_scale = validate_train_scale(train_scale)
+
+        # 数据配比协议（--mixture-spec，v5）：目标领域配比 →
+        # 逐群组采样权重的闭式反解（在切分与清洗口径确定之后
+        # 执行，求解与达成配比都以训练 split 的真实窗口起点
+        # 数为准）。详见 part_070。
+        self.mixture_spec: Optional[Dict[str, object]] = None
+        self.mixture_domains: Optional[List[str]] = None
+        self.mixture_domain_manifest_sha256: Optional[str] = None
+        self._mixture_solved: Optional[Dict[str, object]] = None
+        if mixture_spec is not None:
+            if group_separator is None:
+                raise ValueError(
+                    "mixture_spec 需要 group_separator："
+                    "配比按领域定义，领域清单按群组标注，"
+                    "没有显式群组边界就无法把配比映射到"
+                    "训练窗口"
+                )
+            if mixture_domains is None:
+                raise ValueError(
+                    "mixture_spec 需要 mixture_domains："
+                    "目标配比按领域声明，没有群组 → 领域"
+                    "标注就无法求解逐群组权重"
+                )
+            self.mixture_spec = dict(mixture_spec)
+            self.mixture_domains = list(mixture_domains)
+            self.mixture_domain_manifest_sha256 = (
+                mixture_domain_manifest_sha256
             )
 
         # 训练集清洗（可选的群组级/字节级）：只剔除 train 中
@@ -801,6 +903,24 @@ class ByteDataset:
                 total_starts
             )
 
+        # 语料规模缩放（--train-scale）：清洗区间确定之后、
+        # 采样表构建之前，把训练采样支持截为合法起点前缀。
+        # 清洗统计（valid_window_starts 等）保持在完整训练
+        # split 的口径上，不随 scale 变化——跨规模臂的清洗
+        # 协议逐位一致。
+        self._apply_train_scale()
+
+        # 数据配比（--mixture-spec）：切分与清洗口径确定之后，
+        # 按训练 split 的真实窗口起点数反解逐群组权重。
+        if self.mixture_spec is not None:
+            self._apply_mixture_weights()
+
+        # 文档级加权采样表：必须在切分与清洗区间（与缩放支持、
+        # 配比权重）都确定之后构建（逐起点权重 = 群组权重 ×
+        # 合法起点掩码 × 缩放支持掩码）。
+        if self.doc_weights is not None:
+            self._build_doc_weight_sampler()
+
         # unfold 产生 [num_windows, seq_len + 1] 的滑动窗口
         # 视图（stride 为 1），采样时按起点 index_select。
         # 窗口只在各自 split 内部滑动，不跨越 split 边界。
@@ -983,6 +1103,400 @@ class ByteDataset:
 
         return chunks
 
+    def _apply_train_scale(self) -> None:
+        """
+        把 ``--train-scale`` 落到训练采样支持上（只读语义）。
+
+        未缩放起点数 = 清洗后合法起点数（有清洗时）或全部
+        训练窗口起点数（无清洗时）；保留 floor(f * N) 个
+        （至少 1 个）。清洗统计不在此处改写：跨规模臂的清洗
+        协议必须逐位一致，缩放只限制采样支持。三条采样路径
+        （均匀无清洗 / 均匀有清洗 / 文档加权）都按
+        ``train_scale_keep_starts`` 与 ``_train_scale_cut_start``
+        截断。
+        """
+        if self.train_scale is None:
+            return
+        total_starts = len(self.train) - self.seq_len
+        if self._train_start_intervals is not None:
+            unscaled = int(self.train_num_valid_starts or 0)
+            intervals: Optional[List[Tuple[int, int]]] = list(
+                self._train_start_intervals
+            )
+            cleaning_active = True
+        else:
+            unscaled = total_starts
+            intervals = None
+            cleaning_active = False
+        if unscaled <= 0:
+            raise ValueError(
+                "--train-scale 需要至少一个可采样的训练窗口起点"
+            )
+        keep = max(1, int(math.floor(unscaled * self.train_scale)))
+        keep = min(keep, unscaled)
+        cut_start = train_scale_cut_start(intervals, unscaled, keep)
+        first_discarded = train_scale_first_discarded(
+            intervals,
+            unscaled,
+            cut_start,
+        )
+        self.train_scale_keep_starts = keep
+        self._train_scale_cut_start = int(cut_start)
+        self.train_scaling = build_train_scaling_record(
+            scale=self.train_scale,
+            unscaled_window_starts=unscaled,
+            kept_window_starts=keep,
+            cut_start=cut_start,
+            first_discarded_start=first_discarded,
+            data_sha256=str(self.data_sha256),
+            effective_train_sha256=str(
+                self.effective_train_sha256
+            ),
+            seq_len=int(self.seq_len),
+            cleaning_active=cleaning_active,
+        )
+
+    def _apply_mixture_weights(self) -> None:
+        """
+        按目标领域配比反解逐群组采样权重（闭式解）。
+
+        求解口径：训练 split 内逐群组的可采样窗口起点数
+        （起点 p 归属 max{i: group_start_i <= p} 的群组，与
+        加权采样器同口径）。清洗剔除与缩放截断的起点权重随后
+        由采样器掩码置 0——「实际达成的配比」在
+        ``_build_doc_weight_sampler`` 里按最终采样质量逐域聚合
+        并写进协议记录，声明与达成的差由证据披露。
+        """
+        spec = self.mixture_spec or {}
+        targets = dict(spec.get("target_proportions") or {})
+        domains = list(self.mixture_domains or [])
+        corpus_groups = sum(
+            1
+            for _span in _iter_group_spans(
+                self._raw_buffer,
+                self.group_separator,
+                0,
+                self.num_bytes,
+            )
+        )
+        if len(domains) != corpus_groups:
+            raise ValueError(
+                "--mixture-spec 领域清单覆盖 "
+                f"{len(domains)}"
+                " 个群组，与语料群组数 "
+                f"{corpus_groups}"
+                " 不一致：配比求解要求领域清单对齐语料的每个"
+                "群组（清单可能过期：群组分隔符变更后未重新"
+                "生成）"
+            )
+        train_begin, train_end = self.split_bounds["train"]
+        total_starts = len(self.train) - self.seq_len
+        counts = [0] * corpus_groups
+        for index, (span_start, span_end) in enumerate(
+            _iter_group_spans(
+                self._raw_buffer,
+                self.group_separator,
+                0,
+                self.num_bytes,
+            )
+        ):
+            low = max(0, span_start - train_begin)
+            high = min(total_starts, span_end - train_begin)
+            counts[index] = max(0, high - low)
+        solved = solve_mixture_weights(targets, domains, counts)
+        if not solved.get("ok", False):
+            raise ValueError(
+                "--mixture-spec 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        solved.get("violations") or []
+                    )
+                )
+            )
+        weights = list(solved.get("weights") or [])
+        if not any(value > 0.0 for value in weights):
+            raise ValueError(
+                "--mixture-spec 求解结果全为 0：训练 split 内"
+                "没有任何群组可代表目标配比（检查领域清单与"
+                "训练集规模）"
+            )
+        self.doc_weights = weights
+        # 生效权重清单内容指纹：与 write_mixture_weights 的
+        # JSONL 序列化逐字节同构，--write-mixture-weights 冻结
+        # 的清单与训练时再求解的权重可互相核对。
+        content = "".join(
+            json.dumps(
+                {"group_id": index, "weight": weight},
+                ensure_ascii=False,
+            )
+            + "\n"
+            for index, weight in enumerate(weights)
+        )
+        self.doc_weights_manifest_sha256 = hashlib.sha256(
+            content.encode("utf-8")
+        ).hexdigest()
+        self._mixture_solved = solved
+
+    def _build_doc_weight_sampler(self) -> None:
+        """
+        构建文档级加权采样的逐起点权重表与可核对性记录。
+
+        每个训练窗口起点的采样权重 = 其所属群组的权重（群组
+        归属与 ``group_ids_for_starts`` 同一口径：起点位置 p 归
+        ``max{i: group_start_i <= p}`` 的群组，前导分隔符并入
+        第一个群组）。被清洗区间内的起点权重置 0，因此加权
+        采样永远落在合法起点集合内；未启用清洗时全部起点合法。
+
+        同时量化「加权相对均匀采样」改变了多少训练分布：
+        群组采样质量的总变差（TV）与最大群组份额的前后对比。
+        生效的逐起点权重向量计算 SHA-256 指纹，供 resume 与
+        ``--compare`` 核对「加权协议」没有被替换。
+        """
+        total_starts = len(self.train) - self.seq_len
+        weights = self.doc_weights or []
+        train_begin, train_end = self.split_bounds["train"]
+        corpus_groups = sum(
+            1
+            for _span in _iter_group_spans(
+                self._raw_buffer,
+                self.group_separator,
+                0,
+                self.num_bytes,
+            )
+        )
+        if len(weights) != corpus_groups:
+            raise ValueError(
+                "--doc-weights 权重条目数 "
+                f"{len(weights)}"
+                " 与语料群组数 "
+                f"{corpus_groups}"
+                " 不一致：权重必须覆盖语料的每个群组"
+                "（group_id 0..N-1）"
+            )
+        train_group_starts = sorted(
+            {
+                span_start - train_begin
+                for span_start, _span_end in _iter_group_spans(
+                    self._raw_buffer,
+                    self.group_separator,
+                    train_begin,
+                    train_end,
+                )
+            }
+        )
+        if not train_group_starts:
+            raise ValueError(
+                "训练 split 内没有任何群组，无法应用 --doc-weights"
+            )
+        group_start_tensor = torch.tensor(
+            train_group_starts,
+            dtype=torch.long,
+        )
+        positions = torch.arange(
+            total_starts,
+            dtype=torch.long,
+        )
+        group_ids = (
+            torch.searchsorted(
+                group_start_tensor,
+                positions,
+                right=True,
+            )
+            - 1
+        ).clamp_(min=0)
+        weights_tensor = torch.tensor(
+            weights,
+            dtype=torch.float64,
+        )
+        per_start = weights_tensor[group_ids].clone()
+        if self._train_start_intervals is not None:
+            # 清洗剔除区间内的起点不可采样：权重置 0。
+            valid = torch.zeros(
+                total_starts,
+                dtype=torch.bool,
+            )
+            lows = self._train_interval_lows.to(torch.long)
+            lengths = self._train_interval_lengths.to(torch.long)
+            flat_offsets = torch.arange(
+                int(lengths.sum().item()),
+                dtype=torch.long,
+            )
+            valid[
+                torch.repeat_interleave(lows, lengths)
+                + flat_offsets
+                - torch.repeat_interleave(
+                    torch.cumsum(lengths, 0) - lengths,
+                    lengths,
+                )
+            ] = True
+            per_start = per_start * valid.to(torch.float64)
+        if self._train_scale_cut_start is not None:
+            # 缩放截断点之后的合法起点不可采样：权重置 0
+            #（清洗 × 加权 × 缩放的交互由生效逐起点权重指纹
+            # 自动捕获）。
+            scale_mask = (
+                positions <= self._train_scale_cut_start
+            ).to(torch.float64)
+            per_start = per_start * scale_mask
+        cumulative = torch.cumsum(per_start, dim=0)
+        total_weight = float(cumulative[-1].item())
+        if total_weight <= 0.0:
+            raise ValueError(
+                "文档加权后没有任何可采样的合法训练窗口：全部"
+                "非零权重群组的内容都被清洗剔除（或不足以构成"
+                "窗口）。请检查权重清单与清洗开关的相互作用"
+            )
+        self._doc_weight_cumulative = cumulative
+        self._doc_weight_total = total_weight
+        # 采样质量偏移披露：均匀采样时每群组的窗口起点数占比，
+        # 与加权后每群组采样质量占比的总变差（TV）。
+        group_counts = torch.bincount(
+            group_ids,
+            minlength=corpus_groups,
+        ).to(torch.float64)
+        group_mass = torch.bincount(
+            group_ids,
+            weights=per_start,
+            minlength=corpus_groups,
+        ).to(torch.float64)
+        unweighted_share = group_counts / max(
+            float(group_counts.sum().item()),
+            1.0,
+        )
+        weighted_share = group_mass / max(
+            total_weight,
+            1e-300,
+        )
+        train_support = group_counts > 0
+        train_weights = weights_tensor[train_support]
+        self.doc_weighting = {
+            "schema": "smelt-isr/doc-weighting/v1",
+            "mode": "document_weighted_window_sampling",
+            "manifest_sha256": (
+                self.doc_weights_manifest_sha256
+            ),
+            "corpus_groups": int(corpus_groups),
+            "train_window_groups": int(
+                (train_support & (group_mass > 0)).sum().item()
+            ),
+            "train_groups_with_zero_weight": int(
+                (train_support & (group_mass <= 0)).sum().item()
+            ),
+            "total_window_starts": int(total_starts),
+            "effective_window_starts": int(
+                (per_start > 0).sum().item()
+            ),
+            "weight_min": (
+                float(train_weights.min().item())
+                if bool(train_support.any())
+                else None
+            ),
+            "weight_max": (
+                float(train_weights.max().item())
+                if bool(train_support.any())
+                else None
+            ),
+            "weight_mean": (
+                float(train_weights.mean().item())
+                if bool(train_support.any())
+                else None
+            ),
+            "unweighted_top_group_share": float(
+                unweighted_share.max().item()
+            ),
+            "weighted_top_group_share": float(
+                weighted_share.max().item()
+            ),
+            "group_mass_total_variation": float(
+                (
+                    0.5
+                    * (unweighted_share - weighted_share)
+                    .abs()
+                    .sum()
+                ).item()
+            ),
+            "effective_weights_sha256": hashlib.sha256(
+                per_start.detach()
+                .cpu()
+                .contiguous()
+                .numpy()
+                .tobytes()
+            ).hexdigest(),
+        }
+        if self._mixture_solved is not None:
+            # 数据配比（--mixture-spec）：目标配比、实际达成
+            # 配比（按最终采样质量——清洗 × 缩放之后的支持——
+            # 逐域聚合）与求解口径证据只增不改地并入协议记录。
+            self.doc_weighting["mixture"] = (
+                self._mixture_protocol_entry(
+                    group_mass,
+                    corpus_groups,
+                )
+            )
+
+    def _mixture_protocol_entry(
+        self,
+        group_mass: torch.Tensor,
+        corpus_groups: int,
+    ) -> Dict[str, object]:
+        """把配比求解记录与实际达成配比合成协议子记录。"""
+        solved = self._mixture_solved or {}
+        domains = list(self.mixture_domains or [])
+        total_mass = float(group_mass.sum().item())
+        achieved: Dict[str, float] = {}
+        for domain in sorted(set(domains)):
+            mass = 0.0
+            for index in range(corpus_groups):
+                if index < len(domains) and domains[index] == domain:
+                    mass += float(group_mass[index].item())
+            achieved[domain] = (
+                mass / total_mass if total_mass > 0 else 0.0
+            )
+        spec = self.mixture_spec or {}
+        return {
+            "schema": "smelt-isr/mixture-weights/v1",
+            "spec_path": str(spec.get("path") or ""),
+            "spec_sha256": str(spec.get("sha256") or ""),
+            "domain_manifest_sha256": (
+                self.mixture_domain_manifest_sha256
+            ),
+            "target_proportions": {
+                str(key): float(value)
+                for key, value in dict(
+                    (self.mixture_spec or {}).get(
+                        "target_proportions"
+                    )
+                    or {}
+                ).items()
+            },
+            "achieved_proportions": {
+                key: round(value, 9)
+                for key, value in achieved.items()
+            },
+            "groups_by_domain": {
+                str(key): int(value)
+                for key, value in dict(
+                    solved.get("groups_by_domain") or {}
+                ).items()
+            },
+            "window_starts_by_domain": {
+                str(key): int(value)
+                for key, value in dict(
+                    solved.get("window_starts_by_domain") or {}
+                ).items()
+            },
+            "unrepresentable_groups": int(
+                solved.get("unrepresentable_groups") or 0
+            ),
+            "solved_from": "train_split_window_starts",
+            "note": (
+                "achieved_proportions 按清洗 × 缩放后的最终采样"
+                "质量逐域聚合；与 target_proportions 的差来自"
+                "清洗剔除与缩放截断的交互，由证据披露"
+            ),
+        }
+
     def _sample_train_starts(
         self,
         batch_size: int,
@@ -997,10 +1511,34 @@ class ByteDataset:
         """
         total_starts = len(self.train) - self.seq_len
 
+        if self._doc_weight_cumulative is not None:
+            # 文档级加权采样：P(起点) ∝ 其所属群组的权重（被
+            # 清洗区间与零权重群组的起点权重为 0，永远不会被
+            # 抽到）。一次 uniform + searchsorted 完成抽样，
+            # 随机流只依赖传入的 generator，不触碰全局 RNG。
+            uniforms = torch.rand(
+                batch_size,
+                generator=generator,
+                dtype=torch.float64,
+            )
+            targets = uniforms * self._doc_weight_total
+            weighted_starts = torch.searchsorted(
+                self._doc_weight_cumulative,
+                targets,
+                right=True,
+            )
+            return weighted_starts.clamp(
+                max=max(total_starts - 1, 0)
+            )
+
         if self._train_start_intervals is None:
             return torch.randint(
                 low=0,
-                high=total_starts,
+                high=(
+                    self.train_scale_keep_starts
+                    if self.train_scale_keep_starts is not None
+                    else total_starts
+                ),
                 size=(batch_size,),
                 generator=generator,
             )
@@ -1016,10 +1554,16 @@ class ByteDataset:
             )
 
         # 在每个合法区间内按区间长度均匀采样：先按累计长度
-        # 抽全局序号，再映射回区间与区间内偏移。
+        # 抽全局序号，再映射回区间与区间内偏移。启用缩放时
+        # 只抽前 floor(f * N) 个合法起点（合法起点升序，前缀
+        # 即语料顺序的前部）。
         global_index = torch.randint(
             low=0,
-            high=self.train_num_valid_starts,
+            high=(
+                self.train_scale_keep_starts
+                if self.train_scale_keep_starts is not None
+                else self.train_num_valid_starts
+            ),
             size=(batch_size,),
             generator=generator,
         )
@@ -1372,6 +1916,7 @@ class ByteDataset:
 
 def build_data_processing_record(
     dataset: ByteDataset,
+    args: object = None,
 ) -> Dict[str, object]:
     raw_train_bytes = int(len(dataset.train))
     effective_train_bytes = int(dataset.effective_train_bytes)
@@ -1424,6 +1969,18 @@ def build_data_processing_record(
         "split_sha256": dict(dataset.split_sha256),
         "cleaning_kinds": cleaning_kinds,
     }
+    # 文档级加权采样协议：只在启用时写入（未启用时保持既有
+    # 协议记录逐位一致，旧运行记录不受影响）。清单指纹与
+    # 生效逐起点权重指纹都进入 protocol_sha256，resume 与
+    # --compare 才能核对「加权协议」没有被替换。
+    if getattr(dataset, "doc_weighting", None) is not None:
+        protocol["doc_weighting"] = dataset.doc_weighting
+    # 语料规模缩放协议（--train-scale，v5）：只在启用时写入
+    # （未启用时保持既有协议记录逐位一致，旧运行记录不受
+    # 影响）。支持指纹进入 protocol_sha256，resume 与
+    # --compare 才能核对「缩放协议」没有被替换。
+    if getattr(dataset, "train_scaling", None) is not None:
+        protocol["train_scaling"] = dataset.train_scaling
     protocol_sha256 = hashlib.sha256(
         json.dumps(
             protocol,
@@ -1448,6 +2005,63 @@ def build_data_processing_record(
     test_used_for_selection = "test" in (
         sample_selection_dependencies
     )
+
+    # ---- 新增：文本完整性摘要 ----
+    n_train = int(dataset.split_bounds["train"][1])
+    raw_train_segment = dataset._raw[:n_train]
+    integrity = _scan_text_integrity(
+        raw_train_segment,
+        0,
+        n_train,
+        final=True,
+        warmup=True,
+    )
+    text_integrity: Dict[str, object] = {
+        "utf8_replacements": integrity["utf8_replacements"],
+        "nul_bytes": integrity["nul_bytes"],
+    }
+
+    # ---- 新增：字节分布偏移（train vs val 头部）----
+    left_hist, left_used = _effective_edge_histogram(
+        dataset,
+        "train",
+        min(1024 * 1024, n_train),
+        from_start=False,
+    )
+    right_hist, right_used = _effective_edge_histogram(
+        dataset,
+        "val",
+        min(1024 * 1024, n_train),
+        from_start=True,
+    )
+    boundary_shift: Optional[Dict[str, object]] = None
+    if left_hist is not None and right_hist is not None and left_used > 0 and right_used > 0:
+        js = _js_distance(left_hist, right_hist)
+        boundary_shift = {
+            "js": round(js, 6),
+            "left_bytes": left_used,
+            "right_bytes": right_used,
+            "exceeds_warn": js > _AUDIT_BOUNDARY_SHIFT_WARN,
+        }
+
+    # ---- 新增：删除偏差预检查 ----
+    deletion_bias_summary: Optional[Dict[str, object]] = None
+    if (
+        dataset.train_cleaning is not None
+        and dataset.train_excluded_spans
+    ):
+        db = dataset.train_cleaning.get("deletion_bias", {})
+        if db and isinstance(db.get("byte_js"), float) and db["byte_js"] is not None:
+            deletion_bias_summary = {
+                "dropped_bytes": db.get("dropped_bytes", 0),
+                "kept_bytes": db.get("kept_bytes", 0),
+                "byte_js": db.get("byte_js"),
+                "bigram_js": db.get("bigram_js"),
+                "drop_fraction": db.get("drop_fraction"),
+                "warn_byte_js": db.get("warn_byte_js"),
+                "interpretation": db.get("interpretation"),
+            }
+
     return {
         "schema": "smelt-isr/data-processing/v1",
         "protocol": protocol,
@@ -1470,7 +2084,7 @@ def build_data_processing_record(
         "reason_attribution_complete": (
             set(dropped_bytes_by_reason) == set(cleaning_kinds)
         ),
-        "deletion_bias": cleaning.get("deletion_bias"),
+        "deletion_bias": deletion_bias_summary,
         "validation_role": (
             "model_selection_and_hyperparameter_tuning"
         ),
@@ -1479,8 +2093,361 @@ def build_data_processing_record(
             if test_used_for_selection
             else "final_evaluation"
         ),
+        "text_integrity": text_integrity,
+        "boundary_shift": boundary_shift,
+        # ---- 新增：数据处理科研方法改进段 ----
+        # 群组级数据质量评分与软权重（仅 group_separator 非 None 时可用）。
+        "data_quality": _build_data_quality_section(dataset),
+        # 切分代表性验证（val/test 与 train 的分布一致性）。
+        "split_representativeness": _build_split_representativeness_section(
+            dataset
+        ),
+        # 数据来源溯源（需 CLI/data.provenance 声明，缺失字段标记 undeclared）。
+        "data_provenance": _build_data_provenance_section(dataset, args),
     }
 
+
+
+def _build_data_quality_section(
+    dataset,
+) -> Dict[str, object]:
+    """群组级数据质量评分段（只读，schema smelt-isr/data-quality/v1）。"""
+    from exp.analysis.data_quality import build_data_quality_audit  # local import
+
+    return build_data_quality_audit(dataset, dataset.seq_len)
+
+
+def _build_split_representativeness_section(
+    dataset,
+) -> Dict[str, object]:
+    """切分代表性验证段（只读，schema smelt-isr/split-representativeness/v1）。"""
+    from exp.analysis.split_representativeness import (  # local import
+        assess_split_representativeness,
+    )
+
+    return assess_split_representativeness(dataset, include_test=False)
+
+
+def _build_data_provenance_section(
+    dataset,
+    args: object = None,
+) -> Dict[str, object]:
+    """数据来源溯源段（只读，schema smelt-isr/data-provenance/v1）。"""
+    from exp.analysis.data_provenance import build_data_provenance  # local import
+
+    if args is None:
+        args = types.SimpleNamespace()
+    return build_data_provenance(args, dataset)
+
+
+def _byte_distribution_js(
+    counts1: torch.Tensor,
+    counts2: torch.Tensor,
+) -> float:
+    """Compute Jensen-Shannon divergence between two byte count distributions."""
+    total1 = int(counts1.sum())
+    total2 = int(counts2.sum())
+    if total1 <= 0 or total2 <= 0:
+        return 1.0
+    p = counts1.to(torch.float64) / max(total1, 1)
+    q = counts2.to(torch.float64) / max(total2, 1)
+    m = 0.5 * (p + q)
+    # Each KL term must be masked separately: p[i]*log2(p[i]/m[i])
+    # produces NaN when p[i]=0 but m[i]>0 (i.e. q[i]>0), because
+    # 0*log2(0) is NaN in IEEE 754.  Using a joint mask (m>0) is
+    # insufficient; we must exclude zero-probability bins from each
+    # summand independently.  When p[i]>0, m[i]>=0.5*p[i]>0, so the
+    # denominator in log2(p/m) is always positive under mask_p.
+    mask_p = p > 0
+    mask_q = q > 0
+    if not mask_p.any() and not mask_q.any():
+        return 1.0
+    kl_pm = (p[mask_p] * (p[mask_p] / m[mask_p]).log2()).sum() if mask_p.any() else 0.0
+    kl_qm = (q[mask_q] * (q[mask_q] / m[mask_q]).log2()).sum() if mask_q.any() else 0.0
+    js = 0.5 * kl_pm + 0.5 * kl_qm
+    # Clamp to zero to guard against negative values from floating-point
+    # cancellation (both kl terms are non-negative in exact arithmetic).
+    return math.sqrt(max(float(js), 0.0))
+
+
+def recommend_cleaning(
+    dataset: ByteDataset,
+) -> Dict[str, object]:
+    """
+    基于数据审计结果推荐清洗开关。
+
+    扫描数据质量问题并返回哪些 --*train* 清洗开关最可能有帮助，
+    以及每种开关的预期效果概述。仅用于指导；实际清洗决策仍需
+    人工判断和 --domain-justification。
+    """
+    # 规划器（_plan_train_*）需要支持 .find 的 bytearray；文本
+    # 完整性扫描用 memoryview 视图。
+    raw = dataset._raw_buffer
+    n_train = int(dataset.split_bounds["train"][1])
+
+    report: Dict[str, object] = {
+        "schema": "smelt-isr/cleaning-recommendation/v1",
+        "data_summary": {
+            "raw_train_bytes": n_train,
+            "has_test": dataset.has_test,
+        },
+        "recommendations": [],
+    }
+
+    # 1. 文本完整性：UTF-8 解码失败与 NUL 字节
+    integrity = _scan_text_integrity(
+        memoryview(raw),
+        0,
+        n_train,
+        final=True,
+        warmup=True,
+    )
+    utf8_count = integrity["utf8_replacements"]
+    nul_count = integrity["nul_bytes"]
+    if utf8_count > 0 or nul_count > 0:
+        recommended = []
+        if utf8_count > 0:
+            recommended.append(
+                f"drop_train_corrupt_groups (estimated groups: {max(1, utf8_count // 100)})"
+            )
+        if nul_count > 0:
+            recommended.append(
+                f"drop_train_corrupt_bytes (estimated bytes: {nul_count})"
+            )
+        report["recommendations"].append(
+            {
+                "issue": "text_integrity",
+                "utf8_replacements": utf8_count,
+                "nul_bytes": nul_count,
+                "action": "drop_integrity_broken_bytes",
+                "recommended_flags": recommended,
+            }
+        )
+
+    # 2. 群组级异常值：单一字节占比极高的群组
+    if dataset.group_separator is not None:
+        _, degenerate_stats = _plan_train_degenerate_cleaning(
+            raw,
+            dataset.group_separator,
+            n_train,
+            [],
+        )
+        max_top_share = float(degenerate_stats["max_top_byte_share"])
+        groups_dropped = int(degenerate_stats["groups_dropped"])
+        if max_top_share >= _AUDIT_DEGENERATE_GROUP_TOP_SHARE and groups_dropped > 0:
+            report["recommendations"].append(
+                {
+                    "issue": "degenerate_groups",
+                    "max_top_byte_share": round(max_top_share, 4),
+                    "groups_affected": groups_dropped,
+                    "action": "drop_low_information_groups",
+                    "recommended_flags": [
+                        f"drop_train_degenerate_groups "
+                        f"(threshold: {_AUDIT_DEGENERATE_GROUP_MIN_BYTES}B, "
+                        f"top-share>={_AUDIT_DEGENERATE_GROUP_TOP_SHARE})"
+                    ],
+                }
+            )
+
+    # 3. 退化字节运行（无群组时）
+    if dataset.group_separator is None:
+        _, degenerate_run_stats = _plan_train_degenerate_run_cleaning(
+            raw,
+            n_train,
+            _AUDIT_DEGENERATE_RUN_MIN_BYTES,
+            [],
+        )
+        runs_dropped = int(degenerate_run_stats["runs_dropped"])
+        if runs_dropped > 0:
+            report["recommendations"].append(
+                {
+                    "issue": "degenerate_runs",
+                    "runs_affected": runs_dropped,
+                    "bytes_affected": int(degenerate_run_stats["dropped_bytes"]),
+                    "action": "drop_long_consecutive_same_value_runs",
+                    "recommended_flags": [
+                        f"drop_train_degenerate_runs "
+                        f"(min_bytes>={_AUDIT_DEGENERATE_RUN_MIN_BYTES})"
+                    ],
+                }
+            )
+
+    # 4. 近重复（需要群组边界与足够内容；无分隔符时规划器
+    # 直接拒绝，这里先按前提跳过）
+    if dataset.group_separator is not None and n_train > 2 * dataset.seq_len:
+        near_dup_excluded, near_dup_stats = (
+            _plan_train_near_duplicate_cleaning(
+                raw,
+                dataset.group_separator,
+                n_train,
+                {"val": (0, 0)},
+                [],
+                threshold=0.8,
+                shingle_bytes=8,
+                apply_cleaning=False,
+            )
+        )
+        if near_dup_stats and near_dup_stats.get("groups_dropped", 0) > 0:
+            report["recommendations"].append(
+                {
+                    "issue": "near_duplicates",
+                    "groups_affected": int(near_dup_stats.get("groups_dropped", 0)),
+                    "action": "drop_near_duplicate_train_groups",
+                    "recommended_flags": [
+                        f"drop_train_near_duplicate_groups "
+                        f"(threshold=0.8, shingle_bytes=8)"
+                    ],
+                }
+            )
+
+    # 5. 跨 split 共享块
+    if dataset.group_separator is not None:
+        _, shared_chunk_stats = _plan_train_shared_chunk_cleaning(
+            raw,
+            dataset.group_separator,
+            n_train,
+            {"val": (0, 0), "test": (0, 0)},
+            _AUDIT_CHUNK_MIN_BYTES,
+            _AUDIT_CHUNK_MAX_BYTES,
+            [],
+        )
+        shared_dropped = int(shared_chunk_stats.get("groups_dropped", 0))
+        if shared_dropped > 0:
+            report["recommendations"].append(
+                {
+                    "issue": "shared_chunks_train_val",
+                    "groups_affected": shared_dropped,
+                    "action": "drop_train_groups_sharing_chunks_with_val",
+                    "recommended_flags": [
+                        f"drop_train_shared_chunks "
+                        f"(min_chunk={_AUDIT_CHUNK_MIN_BYTES}B)"
+                    ],
+                }
+            )
+
+    # 6. 基础 group length diagnostics
+    if dataset.group_separator is not None:
+        from exp.part_008_data_audit import _interval_length_summary  # local import
+
+        group_stats = _plan_train_group_health_audit(raw, dataset.group_separator, n_train, [])
+        if group_stats.get("available", False):
+            train_groups = group_stats.get("groups", 0)
+            max_over_median = group_stats.get("max_over_median", 0.0)
+            report["recommendations"].append(
+                {
+                    "issue": "group_imbalance",
+                    "train_groups": train_groups,
+                    "max_over_median": round(max_over_median, 3),
+                    "action": "review_group_length_distribution",
+                    "recommended_flags": [
+                        "Consider --group-separator if not already set; "
+                        "evaluate whether --drop-train-degenerate-groups "
+                        "is appropriate"
+                    ],
+                }
+            )
+
+    # 7. 删除偏差预检查
+    if dataset.train_cleaning is not None and dataset.train_excluded_spans:
+        db = dataset.train_cleaning.get("deletion_bias", {})
+        if db and isinstance(db.get("byte_js"), float) and db["byte_js"] is not None:
+            byte_js = db["byte_js"]
+            if byte_js > _AUDIT_DELETION_BIAS_WARN:
+                report["recommendations"].append(
+                    {
+                        "issue": "deletion_bias",
+                        "byte_js": round(byte_js, 4),
+                        "drop_fraction": round(db.get("drop_fraction", 0), 4),
+                        "action": "review_distributional_shift_post_cleaning",
+                        "recommended_flags": [
+                            "Review deletion_bias in config.json; "
+                            "compare cleaned vs uncleaned results with "
+                            "caution; consider --allow-data-leakage only "
+                            "if leak is intentional"
+                        ],
+                    }
+                )
+
+    # 8. 总结与优先级
+    if not report["recommendations"]:
+        report["recommendations"].append(
+            {
+                "issue": "no_strong_candidates",
+                "action": "no automated recommendations; "
+                "consider running without cleaning flags first, "
+                "then selectively enable based on audit results.",
+            }
+        )
+
+    return report
+
+
+def _plan_train_group_health_audit(
+    raw: bytearray,
+    separator: bytes,
+    train_end: int,
+    already_excluded: List[Tuple[int, int]],
+) -> Dict[str, object]:
+    """
+    群组健康诊断：统计群组长度分布、最大/最小、中位数、均值与分位数，
+    以及 max_over_median 比率警告。
+    """
+    excluded_set = set(already_excluded)
+    excluded: List[Tuple[int, int]] = []
+    stats: Dict[str, object] = {
+        "available": True,
+        "policy": "group health audit; val/test untouched",
+        "groups_total": 0,
+        "groups_scanned": 0,
+        "groups_already_excluded": 0,
+        "groups_dropped": 0,
+        "dropped_bytes": 0,
+        "max_top_byte_share": 0.0,
+        "examples": [],
+    }
+
+    for span_start, span_end in _iter_group_spans(
+        raw,
+        separator,
+        0,
+        train_end,
+    ):
+        stats["groups_total"] += 1
+
+        if (span_start, span_end) in excluded_set:
+            stats["groups_already_excluded"] += 1
+            continue
+
+        stats["groups_scanned"] += 1
+
+    # 汇总每个 split 的区间长度
+    all_lengths: List[int] = []
+    for span_start, span_end in _iter_group_spans(raw, separator, 0, train_end):
+        length = span_end - span_start
+        if length > 0:
+            all_lengths.append(length)
+
+    if all_lengths:
+        lengths_sorted = sorted(all_lengths)
+        stats["groups"] = len(lengths_sorted)
+        stats["min"] = lengths_sorted[0]
+        stats["max"] = lengths_sorted[-1]
+        stats["mean"] = sum(lengths_sorted) / len(lengths_sorted)
+        n = len(lengths_sorted)
+        stats["median"] = (
+            lengths_sorted[n // 2]
+            if n % 2 == 1
+            else (lengths_sorted[n // 2 - 1] + lengths_sorted[n // 2]) / 2
+        )
+        # p90
+        stats["p90"] = lengths_sorted[int(round(0.9 * (n - 1)))]
+        # max_over_median
+        if stats["median"] > 0:
+            stats["max_over_median"] = stats["max"] / stats["median"]
+        else:
+            stats["max_over_median"] = float("inf")
+
+    return stats
 
 
 def build_byte_dataset(
@@ -1495,8 +2462,75 @@ def build_byte_dataset(
     训练入口与「数据协议准备」入口（``--write-data-plan`` /
     ``--check-data-plan``）共用同一份构造逻辑：清洗开关一旦只
     在一处维护，另一处就会悄悄用旧口径生成计划，预注册里的
-    数据协议就会与实际训练的数据对不上。
+    数据协议就会与实际训练的数据对不上。文档权重清单
+    （``--doc-weights``）也在这里统一读取与校验（用真实语料
+    群组数核对覆盖范围），保证两条入口用同一份权重口径。
     """
+    doc_weights: Optional[List[float]] = None
+    doc_weights_manifest_sha256: Optional[str] = None
+    doc_weight_manifest_path = getattr(args, "doc_weights", None)
+    if doc_weight_manifest_path:
+        doc_weight_manifest = read_doc_weight_manifest(
+            str(doc_weight_manifest_path),
+            expected_groups=None,
+        )
+        if doc_weight_manifest.get("violations"):
+            raise ValueError(
+                "--doc-weights 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        doc_weight_manifest["violations"]
+                    )
+                )
+            )
+        doc_weights = list(doc_weight_manifest["weights"])
+        doc_weights_manifest_sha256 = doc_weight_manifest.get(
+            "sha256"
+        )
+    # 数据配比（--mixture-spec，v5）：领域清单在这里统一读取
+    # 与校验（格式 + 覆盖范围），配比反解在 ByteDataset 内部
+    # 用真实训练 split 的窗口起点数完成——训练入口、数据计划
+    # 入口与 --write-mixture-weights 入口共用同一份求解口径。
+    mixture_payload: Optional[Dict[str, object]] = None
+    mixture_domains: Optional[List[str]] = None
+    mixture_domain_manifest_sha256: Optional[str] = None
+    if getattr(args, "mixture_spec", None):
+        mixture_payload = read_mixture_spec(
+            str(getattr(args, "mixture_spec"))
+        )
+        if not mixture_payload.get("ok", False):
+            raise ValueError(
+                "--mixture-spec 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        mixture_payload.get("violations") or []
+                    )
+                )
+            )
+        domain_evidence = read_domain_manifest(
+            str(getattr(args, "domain_manifest"))
+        )
+        if not domain_evidence.get("ok", False):
+            raise ValueError(
+                "--mixture-spec 的领域清单无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        domain_evidence.get("violations") or []
+                    )
+                )
+            )
+        mixture_domains = list(domain_evidence.get("domains") or [])
+        mixture_domain_manifest_sha256 = domain_evidence.get(
+            "sha256"
+        )
+    train_scale_value: Optional[float] = None
+    if getattr(args, "train_scale", None) is not None:
+        train_scale_value = validate_train_scale(
+            getattr(args, "train_scale")
+        )
     return ByteDataset(
         str(getattr(args, "data", "")),
         int(seq_len),
@@ -1546,6 +2580,12 @@ def build_byte_dataset(
         include_test_in_cleaning=bool(
             getattr(args, "allow_eval_content_for_cleaning", False)
         ),
+        doc_weights=doc_weights,
+        doc_weights_manifest_sha256=doc_weights_manifest_sha256,
+        train_scale=train_scale_value,
+        mixture_spec=mixture_payload,
+        mixture_domains=mixture_domains,
+        mixture_domain_manifest_sha256=mixture_domain_manifest_sha256,
     )
 
 
@@ -1573,3 +2613,329 @@ def _expected_window_pairs(
     )
     windows = data[positions]
     return windows[:, :-1].to(torch.int32), windows[:, 1:]
+
+
+# 渐进清洗工作流（progressive cleaning）：
+# 分步规划训练集清洗，并在每步之后生成协议快照。
+#
+# 2026-12-03 修复批次：原实现有三处损坏——调用未定义的
+# ``_freeze_dataset_state``（任何调用都 NameError）、用
+# ``"x" in dir()`` 判定函数内局部名（恒为 False）、
+# ``raw``/``n_train``/``step_kinds`` 在显式 steps 路径下从未
+# 赋值（``cleaning_kinds`` 恒为空列表）。重写为单一表驱动
+# 实现：步骤 → 清洗规划器全部来自共享命名空间（part_004/
+# 008/009 的既有实现，与 ByteDataset.__init__ 的清洗完全
+# 同口径），协议快照由 ``_freeze_dataset_state`` 提供。
+
+# 每个清洗步骤对应的 cleaning_kinds 标签（与 ByteDataset.
+# train_cleaning["cleaning_kinds"] 的口径一致）。
+_PROGRESSIVE_STEP_KINDS: Dict[str, List[str]] = {
+    "drop_train_corrupt_groups": ["corrupt"],
+    "drop_train_corrupt_bytes": ["corrupt_bytes"],
+    "drop_train_degenerate_groups": ["degenerate"],
+    "drop_train_degenerate_runs": ["degenerate_runs"],
+    "drop_train_near_duplicate_groups": ["near_duplicate"],
+    "drop_train_shared_chunks": ["shared_chunks"],
+}
+
+# 显式 steps / 自动步骤都只接受这些清洗步骤。
+_PROGRESSIVE_KNOWN_STEPS = tuple(_PROGRESSIVE_STEP_KINDS)
+
+# 需要群组边界的清洗步骤（整组剔除以群组为单位）。
+_PROGRESSIVE_STEPS_NEED_SEPARATOR = frozenset(
+    {
+        "drop_train_corrupt_groups",
+        "drop_train_degenerate_groups",
+        "drop_train_near_duplicate_groups",
+        "drop_train_shared_chunks",
+    }
+)
+
+
+def _freeze_dataset_state(
+    dataset: ByteDataset,
+    *,
+    train_excluded_spans: List[Tuple[int, int]],
+    train_cleaning: Dict[str, object],
+) -> types.SimpleNamespace:
+    """
+    只读清洗状态快照：不改原数据集，用给定的清洗状态替代原
+    状态，供 ``build_data_processing_record`` 生成「该步之后」
+    的数据处理协议记录。
+
+    覆盖 ``build_data_processing_record``（与
+    ``_effective_edge_histogram``）读取的全部属性：train/val
+    张量、split_bounds/split_sha256、eval_content_access、
+    train_cleaning、train_excluded_spans、_raw，以及按同一实现
+    重算的 effective_train_bytes 与 effective_train_sha256。
+    """
+    merged = _merge_byte_intervals(list(train_excluded_spans))
+    n_train = int(dataset.split_bounds["train"][1])
+    dropped = sum(end - start for start, end in merged)
+    snapshot = types.SimpleNamespace()
+    snapshot.train = dataset.train
+    snapshot.val = dataset.val
+    snapshot.seq_len = dataset.seq_len
+    snapshot.group_separator = dataset.group_separator
+    snapshot.split_bounds = dataset.split_bounds
+    snapshot.split_sha256 = dict(dataset.split_sha256)
+    snapshot.eval_content_access = dict(
+        dataset.eval_content_access
+    )
+    snapshot.train_cleaning = train_cleaning
+    snapshot.train_excluded_spans = merged
+    snapshot._raw = dataset._raw
+    snapshot._raw_buffer = dataset._raw_buffer
+    snapshot.has_test = dataset.has_test
+    snapshot.data_sha256 = dataset.data_sha256
+    snapshot.num_bytes = dataset.num_bytes
+    snapshot.effective_train_bytes = max(n_train - dropped, 0)
+    snapshot.effective_train_sha256 = (
+        _effective_train_fingerprint(
+            dataset._raw,
+            n_train,
+            merged,
+        )
+    )
+    return snapshot
+
+def _progressive_plan_step(
+    dataset: ByteDataset,
+    step_name: str,
+    cumulative_excluded: List[Tuple[int, int]],
+    n_train: int,
+) -> Tuple[List[Tuple[int, int]], Dict[str, object]]:
+    """
+    规划单个清洗步骤：返回 (新增排除区间, 步骤统计)。
+
+    与 ByteDataset.__init__ 的清洗口径一致：整组剔除保持
+    val/test 字节与切分位置完全不变；近重复/共享块规划默认只
+    对照 val（评估口径而非删除），test 不参与。
+    """
+    if (
+        step_name in _PROGRESSIVE_STEPS_NEED_SEPARATOR
+        and dataset.group_separator is None
+    ):
+        raise ValueError(
+            f"清洗步骤 {step_name} 需要 --group-separator："
+            "整组剔除以群组为单位，没有群组边界时无法只清洗 "
+            "train 而不改动 val/test"
+        )
+    if step_name == "drop_train_corrupt_groups":
+        return _plan_train_corruption_cleaning(
+            dataset._raw_buffer,
+            dataset.group_separator,
+            n_train,
+            list(cumulative_excluded),
+        )
+    if step_name == "drop_train_corrupt_bytes":
+        return _plan_train_corruption_cleaning_bytes(
+            dataset._raw_buffer,
+            n_train,
+        )
+    if step_name == "drop_train_degenerate_groups":
+        return _plan_train_degenerate_cleaning(
+            dataset._raw_buffer,
+            dataset.group_separator,
+            n_train,
+            list(cumulative_excluded),
+        )
+    if step_name == "drop_train_degenerate_runs":
+        return _plan_train_degenerate_run_cleaning(
+            dataset._raw_buffer,
+            n_train,
+            _AUDIT_DEGENERATE_RUN_MIN_BYTES,
+            list(cumulative_excluded),
+        )
+    if step_name == "drop_train_near_duplicate_groups":
+        return _plan_train_near_duplicate_cleaning(
+            dataset._raw_buffer,
+            dataset.group_separator,
+            n_train,
+            {"val": (0, 0)},
+            list(cumulative_excluded),
+            threshold=0.8,
+            shingle_bytes=8,
+            apply_cleaning=False,
+        )
+    if step_name == "drop_train_shared_chunks":
+        return _plan_train_shared_chunk_cleaning(
+            dataset._raw_buffer,
+            dataset.group_separator,
+            n_train,
+            {"val": (0, 0), "test": (0, 0)},
+            _AUDIT_CHUNK_MIN_BYTES,
+            _AUDIT_CHUNK_MAX_BYTES,
+            list(cumulative_excluded),
+        )
+    raise ValueError(f"未知的清洗步骤: {step_name}")
+
+
+def _progressive_default_steps(dataset: ByteDataset) -> List[str]:
+    """
+    按清洗推荐结果自动选择步骤（无推荐时只检查文本完整性）。
+
+    只接受 ``_PROGRESSIVE_STEP_KINDS`` 里的已知步骤；需要群组
+    边界的步骤在无分隔符语料上自动跳过；损坏清洗依据是否有
+    群组分隔符选择群组级或字节级口径。
+    """
+    selected: List[str] = []
+    seen: set = set()
+    recommendations = recommend_cleaning(dataset)
+    for rec in recommendations.get("recommendations", []):
+        if not isinstance(rec, dict):
+            continue
+        for flag in rec.get("recommended_flags", []):
+            if not isinstance(flag, str) or "drop_train_" not in flag:
+                continue
+            flag_name = flag.split()[0]
+            if flag_name not in _PROGRESSIVE_STEP_KINDS or (
+                flag_name in seen
+            ):
+                continue
+            if (
+                dataset.group_separator is None
+                and flag_name in _PROGRESSIVE_STEPS_NEED_SEPARATOR
+            ):
+                continue
+            seen.add(flag_name)
+            selected.append(flag_name)
+    if selected:
+        return selected[:6]
+    raw = dataset._raw
+    n_train = int(dataset.split_bounds["train"][1])
+    integrity = _scan_text_integrity(
+        raw,
+        0,
+        n_train,
+        final=True,
+        warmup=True,
+    )
+    if (
+        integrity["utf8_replacements"] > 0
+        or integrity["nul_bytes"] > 0
+    ):
+        if dataset.group_separator is not None:
+            return ["drop_train_corrupt_groups"]
+        return ["drop_train_corrupt_bytes"]
+    return []
+
+
+def progressive_cleaning_workflow(
+    dataset: ByteDataset,
+    *,
+    steps: Optional[List[str]] = None,
+    default_steps: Optional[List[str]] = None,
+) -> List[Dict[str, object]]:
+    """
+    progressive cleaning workflow：分步应用训练集清洗并返回每步的审计报告。
+
+    用户可以传入 ``steps`` 显式指定要执行的清洗种类，也可以让
+    函数根据 ``recommend_cleaning`` 的推荐自动选择步骤。每一步
+    都返回一个审计字典：本步新增删除字节、累计删除、保留字节、
+    cleaning_kinds、规划器统计，以及按该步状态冻结的数据处理
+    协议快照（``build_data_processing_record``），便于对比不同
+    清洗策略对训练数据的影响。
+
+    约束：只读——本函数只做「规划 + 快照」，不改动传入的数据集，
+    不写任何文件；实际清洗仍要通过清洗开关 + ``--domain-justification``
+    在数据集构建时执行。未知步骤名直接抛 ValueError，不静默跳过。
+
+    典型用法：
+        # 自动根据数据特征选择步骤
+        reports = progressive_cleaning_workflow(dataset)
+        # 或显式指定
+        reports = progressive_cleaning_workflow(dataset, steps=[
+            "drop_train_corrupt_groups",
+            "drop_train_degenerate_groups",
+            "drop_train_near_duplicate_groups",
+        ])
+
+    返回结构：
+        [
+            {
+                "step": 1,
+                "enabled_flags": ["drop_train_corrupt_groups"],
+                "dropped_bytes": 1234,          # 本步新增
+                "dropped_bytes_total": 1234,    # 累计
+                "retained_train_bytes": 50000,
+                "cleaning_kinds": ["corrupt"],
+                "step_stats": {...},            # 规划器统计
+                "protocol": {...},              # build_data_processing_record 快照
+            },
+            ...
+        ]
+    """
+    n_train = int(dataset.split_bounds["train"][1])
+    if steps is None:
+        if default_steps is None:
+            steps = _progressive_default_steps(dataset)
+        else:
+            steps = list(default_steps)
+    unknown = [
+        step_name
+        for step_name in steps
+        if step_name not in _PROGRESSIVE_STEP_KINDS
+    ]
+    if unknown:
+        raise ValueError(
+            "未知的清洗步骤: "
+            + ", ".join(unknown)
+            + "（允许: "
+            + ", ".join(_PROGRESSIVE_KNOWN_STEPS)
+            + "）"
+        )
+
+    reports: List[Dict[str, object]] = []
+    cumulative_excluded: List[Tuple[int, int]] = []
+    cumulative_bytes = 0
+
+    for step_idx, step_name in enumerate(steps, start=1):
+        new_excluded, step_stats = _progressive_plan_step(
+            dataset,
+            step_name,
+            cumulative_excluded,
+            n_train,
+        )
+        merged = _merge_byte_intervals(
+            list(cumulative_excluded) + list(new_excluded)
+        )
+        total_bytes = sum(
+            end - start for start, end in merged
+        )
+        dropped_this_step = total_bytes - cumulative_bytes
+        cumulative_excluded = merged
+        cumulative_bytes = total_bytes
+        step_kinds = list(_PROGRESSIVE_STEP_KINDS[step_name])
+        frozen = _freeze_dataset_state(
+            dataset,
+            train_excluded_spans=cumulative_excluded,
+            train_cleaning={
+                "enabled": True,
+                "cleaning_kinds": step_kinds,
+                "dropped_bytes": total_bytes,
+                "post_clean_train_bytes": n_train - total_bytes,
+                "reason_stats": {},
+                "test_used_for_cleaning": False,
+            },
+        )
+        reports.append(
+            {
+                "step": step_idx,
+                "enabled_flags": [step_name],
+                "dropped_bytes": dropped_this_step,
+                "dropped_bytes_total": total_bytes,
+                "retained_train_bytes": n_train - total_bytes,
+                "cleaning_kinds": step_kinds,
+                "step_stats": step_stats,
+                "protocol": build_data_processing_record(frozen),
+            }
+        )
+
+    return reports
+
+
+
+
+# 重复窗口扫描的采样上限：窗口数超过该值时按等间距抽样。
+_AUDIT_MAX_WINDOWS = 100000

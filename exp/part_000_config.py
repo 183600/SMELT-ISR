@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-
 import argparse
-
 import codecs
 
 from collections import OrderedDict, deque
@@ -18,12 +16,9 @@ import hashlib
 import heapq
 
 import itertools
-
-import json
-
-import math
-
 import os
+import json
+import math
 
 import platform
 
@@ -67,6 +62,8 @@ except ImportError:
 
 # 分配器与 cuBLAS 确定性工作区配置必须在任何 CUDA 上下文创建
 # 之前生效。放在模块导入时设置，训练入口与自测入口都覆盖到。
+# 这些环境变量影响 GPU 内存碎片整理与浮点归约的确定性行为，
+# 若在启动前未设置，跨运行复现可能因 cuBLAS 工作区配置差异而异。
 os.environ.setdefault(
     "PYTORCH_CUDA_ALLOC_CONF",
     "expandable_segments:True",
@@ -75,7 +72,8 @@ os.environ.setdefault(
 
 # use_deterministic_algorithms 下 cuBLAS 需要显式的工作区配置
 #（PyTorch 官方要求 :4096:8 或 :16:8），否则结果可能不可复现
-# 并触发告警。
+# 并触发告警。该配置必须在 PyTorch/CUDA 上下文创建前生效，
+# 因此置于模块导入级别而非 set_seed() 之中。
 os.environ.setdefault(
     "CUBLAS_WORKSPACE_CONFIG",
     ":4096:8",
@@ -92,6 +90,8 @@ _PYTHONHASHSEED_AT_START = os.environ.get("PYTHONHASHSEED")
 
 # set_seed 里的一次性提示标志：避免每个进程重复打印。
 _PYTHONHASHSEED_WARNED = False
+
+_MIN_LAYERS = 4
 
 
 # 最近一次 set_seed 实际播种的随机源与种子。写入
@@ -142,12 +142,15 @@ class Config:
     balance_coef: float = 0.01
     residual_scale: float = 1.0
 
-    # 残差缩放口径：
-    #   paper  —— 循环区域内的子层残差更新额外除以循环次数 r
-    #             （SMELT 论文 3.1 节；本基座 r=2，即 1/2），
-    #             循环区域外的子层仍只用 residual_scale；
-    #   global —— 历史行为：residual_scale 全局作用于所有子层。
-    # 旧运行 / global 口径在 comparison_protocol 中可区分。
+    # Residual scaling convention:
+    #   paper  -- Sublayer residual updates inside the looped span are
+    #             extra-divided by the loop count r (SMELT paper §3.1;
+    #             here r=2, i.e., 1/2). Sublayers outside the looped span
+    #             still use only residual_scale.
+    #   global -- Historical behavior: residual_scale applied globally to
+    #             all sublayers, both inside and outside the looped span.
+    #   The chosen convention is recorded in comparison_protocol so that
+    #   legacy and global runs remain distinguishable.
     residual_scaling: str = "paper"
 
     # 论文 3.1 节：训练序列打包进 4096-token 的 packed context，
@@ -199,16 +202,25 @@ class Config:
 
     @property
     def loop_count(self) -> int:
-        """中间区域每层在完整前向中执行的次数。"""
+        """Number of times each middle-layer sublayer is executed in a full forward pass.
+
+        Returns 1 for `base` and `dense` modes (single pass), and 2 for all
+        other modes (SMELT, A, B, local_base*, B_early, dense variants).
+        """
         return 1 if self.mode in {"base", "dense"} else 2
 
     @property
     def loop_residual_scale(self) -> float:
-        """循环区域内子层残差更新的系数。
+        """Residual update coefficient for sublayers inside the looped span.
 
-        paper 口径按 SMELT 论文 3.1 节对循环区域内的每个子层
-        残差更新除以循环次数 r；global 口径保留历史行为，即
-        与循环区域外使用同一个 residual_scale。
+        - `paper` convention (default): each sublayer's residual update inside
+          the looped span is divided by the loop count r (r=2 → 1/2 per
+          SMELT paper §3.1). Sublayers outside the looped span use only
+          ``residual_scale``.
+        - `global` convention: ``residual_scale`` is applied uniformly to all
+          sublayers, both inside and outside the looped span. This preserves
+          the historical behavior and is distinguishable via
+          ``comparison_protocol``.
         """
         if self.residual_scaling == "paper":
             return self.residual_scale / float(self.loop_count)
@@ -219,7 +231,9 @@ class Config:
     def effective_dense_fnn_hidden(self) -> int:
         if self.dense_fnn_hidden is not None:
             return self.dense_fnn_hidden
-        # 等计算口径：top_k 个专家的激活参数量。
+        # Equal compute regime: the activated parameter count of top-k experts,
+        # aligned with a single MoE forward pass (used as the default FFN width
+        # for dense baseline when ``dense_fnn_hidden=None``).
         return self.top_k * self.expert_hidden
 
     @torch.no_grad()
@@ -230,7 +244,7 @@ class Config:
         ):
             raise ValueError(f"未知 mode: {self.mode}")
 
-        def _positive_int(name: str, value: object) -> None:
+        def _check_positive_int(name: str, value: object) -> None:
             if (
                 isinstance(value, bool)
                 or not isinstance(value, int)
@@ -238,7 +252,7 @@ class Config:
             ):
                 raise ValueError(f"{name} 必须为正整数")
 
-        for _name, _value in (
+        for name, value in (
             ("vocab_size", self.vocab_size),
             ("seq_len", self.seq_len),
             ("d_model", self.d_model),
@@ -250,8 +264,8 @@ class Config:
             ("k1", self.k1),
             ("k2", self.k2),
         ):
-            _positive_int(_name, _value)
-        _positive_int(
+            _check_positive_int(name, value)
+        _check_positive_int(
             "n_kv_heads",
             self.effective_n_kv_heads,
         )
@@ -268,7 +282,7 @@ class Config:
         # 均匀映射（见 CausalSelfAttention.core）。论文没有披露
         # head 几何，预算匹配需要在任意 GQA 比例下精确控制
         # KV cache，因此这里不能强制整除。
-        if self.n_layers < 4:
+        if self.n_layers < _MIN_LAYERS:
             raise ValueError("n_layers 必须大于等于 4")
         # 中间区域由 middle_start=n//4、middle_end=3n//4 定义，
         # 对 L=10/12/20/30 等论文深度都能取到约 50% 的循环跨度；
@@ -279,7 +293,7 @@ class Config:
             raise ValueError("k1 必须满足 1 <= k1 <= n_experts")
         if not 1 <= self.k2 <= self.n_experts:
             raise ValueError("k2 必须满足 1 <= k2 <= n_experts")
-        def _finite_nonnegative(name: str, value: object) -> None:
+        def _check_finite_nonnegative(name: str, value: object) -> None:
             if isinstance(value, bool):
                 raise ValueError(f"{name} 必须是有限非负数")
             try:
@@ -292,8 +306,8 @@ class Config:
             if not finite or negative:
                 raise ValueError(f"{name} 必须是有限非负数")
 
-        _finite_nonnegative("balance_coef", self.balance_coef)
-        _finite_nonnegative("residual_scale", self.residual_scale)
+        _check_finite_nonnegative("balance_coef", self.balance_coef)
+        _check_finite_nonnegative("residual_scale", self.residual_scale)
         if (
             not isinstance(self.residual_scaling, str)
             or self.residual_scaling not in self.RESIDUAL_SCALINGS
@@ -322,7 +336,7 @@ class Config:
                 raise ValueError(
                     "document_separator 必须是 0..255 的字节列表"
                 )
-        elif self.document_separator:
+        elif self.document_separator is not None:
             raise ValueError(
                 "提供了 document_separator 但未启用 document_masks；"
                 "请同时设置 document_masks=True 或清空分隔符"
@@ -387,6 +401,8 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     假装相等：报告同时给出 ``measurement`` 与实际测量的
     比例（见 ``measure_efficiency``）。
     """
+    if cfg.mode not in cfg.ALL_MODES:
+        raise ValueError(f"未知 mode: {cfg.mode}")
     layers = int(cfg.n_layers)
     middle = int(cfg.middle_end - cfg.middle_start)
     pre = int(cfg.middle_start)
@@ -513,10 +529,11 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     # 为 K、V 各存一个 kv_dim 向量，fp16 每元素 2 字节。
     #
     # 分支只存在于 middle 区域（B/B_early 的第一轮第一个 Block
-    # 在 Attention 之后才创建分支，其余 middle Block 与第二轮按
-    # 分支执行）；pre/post 始终只有一份 KV。因此物理容量按
-    # ``pre + post + middle * branch_factor`` 计，不能把分支数
-    # 乘到全部层上。
+    # 在 Attention 之后才创建分支，其余 middle Block 第一轮与
+    # 第二轮均按分支执行）；pre/post 始终只有一份 KV。
+    # 物理 KV cache 层数 = pre + post（各1份）+ 1（第一个middle共享）
+    # + (middle-1)*k1（第一轮剩余middle分支）+ middle*k1（第二轮全middle分支）
+    # = pre + post + 1 + (2*middle - 1)*branch_factor
     #
     # per-visit 口径是「每个 token 实际执行多少次 Attention」，
     # 即 attention_executions：smelt 只有 middle 访问两次，
@@ -525,7 +542,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     # 高估容量。
     kv_bytes_per_layer = 2 * 2 * kv_dim  # K+V × fp16 bytes
     kv_cache_layers = (
-        pre + post + middle * branch_factor
+        pre + post + 1 + (2 * middle - 1) * branch_factor
         if mode in ("B", "B_early")
         else layers
     )
@@ -608,7 +625,9 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
         "kv_cache_physical_layers": int(kv_cache_layers),
         "kv_cache_note": (
             "按物理层各缓存一份 K/V 的 fp16 估计；B/B_early "
-            "只在 middle 区域按分支数乘 k1，pre/post 保持一份。"
+            "middle 区域：第1个Block共享Attention(1份)，其余第1轮按分支数乘k1，"
+            "第2轮全部middle按分支数乘k1；pre/post保持一份。"
+            "物理层数 = pre + post + 1 + (2*middle - 1)*k1。"
             "per_visit 口径为每个 token 实际执行的 Attention "
             "次数（含循环与分支），不是物理层数乘循环次数。"
             "增量解码尚未实现，这里只是容量估计/口径说明"
@@ -623,7 +642,7 @@ def _budget_flops_ratio(
     k1: Optional[int] = None,
     k2: Optional[int] = None,
 ) -> float:
-    """候选配置相对同维度参考模式的解析 FLOPs 比例。"""
+    """Analytic FLOPs ratio of candidate config vs. baseline mode (same dimensions)."""
     candidate = replace(
         cfg,
         mode=cfg.mode,
@@ -639,7 +658,7 @@ def _budget_flops_ratio(
     )
     if baseline_flops <= 0:
         return float("inf")
-    return candidate_flops / baseline_flops
+    return candidate_flops / max(baseline_flops, 1e-8)
 
 
 
@@ -649,12 +668,11 @@ def budget_match_report(
     tolerance: float,
 ) -> Dict[str, object]:
     """
-    按完整计算图核对候选模式与参考模式的每 token FLOPs。
+    Compare candidate mode vs. baseline mode per-token FLOPs using full compute graph.
 
-    返回比例、允许误差、是否匹配，并为 A/local_base*/
-    local_base_k2 搜索最接近预算的整数 k2（固定其它结构）；
-    为 B/B_early 搜索 (k1, k2) 网格中的最接近组合。搜索只是
-    建议，不会静默改配置。
+    Returns ratio, tolerance, match status, and for A/local_base*/local_base_k2
+    searches best k2; for B/B_early searches best (k1, k2) grid. Search is advisory
+    only and does not modify config.
     """
     profile = mode_cost_profile(cfg)
     baseline_profile = mode_cost_profile(
@@ -870,54 +888,59 @@ del _row, _cell
 
 
 def _divisors(value: int) -> List[int]:
+    """Return all positive divisors of ``value`` in ascending order."""
+    if value <= 0:
+        return []
     return [d for d in range(1, value + 1) if value % d == 0]
 
 
 
 def _normalize_scale(scale: str) -> str:
+    """Normalize scale string to canonical form (e.g., '200m' -> '200M')."""
     text = str(scale).strip()
-    if text.lower().endswith("b") or text.lower().endswith("m"):
+    if text.lower().endswith(("b", "m")):
         text = text[:-1] + text[-1].upper()
     for candidate in PAPER_SCALES:
         if candidate.lower() == text.lower():
             return candidate
     raise ValueError(
-        f"未知的论文规模 {scale!r}；可选："
+        f"Unknown paper scale {scale!r}; valid options: "
         + ", ".join(PAPER_SCALES)
     )
 
 
 
 def _normalize_sparsity(sparsity: object) -> int:
+    """Normalize sparsity value, accepting formats like '95', '95%', or 95."""
     text = str(sparsity).strip().rstrip("%")
     try:
         value = int(text)
     except ValueError as error:
         raise ValueError(
-            f"未知的稀疏度 {sparsity!r}；可选：0, 85, 95, 97"
+            f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97"
         ) from error
     if value not in PAPER_SPARSITIES:
         raise ValueError(
-            f"未知的稀疏度 {sparsity!r}；可选：0, 85, 95, 97"
+            f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97"
         )
     return value
 
 
 
 def parse_paper_cell_label(label: str) -> Tuple[str, int]:
-    """解析 ``200M:95`` / ``200M@95`` / ``200M-95`` / ``200M/95``。"""
+    """Parse paper cell label like ``200M:95`` / ``200M@95`` / ``200M-95`` / ``200M/95``."""
 
     text = str(label).strip()
     if not text:
-        raise ValueError("--paper-cell 不能为空")
+        raise ValueError("--paper-cell cannot be empty")
     parts = re.split(r"[:@/\s-]+", text, maxsplit=1)
     if len(parts) != 2:
-        # 兼容 "200M95" 这种紧凑写法。
+        # Support compact format like "200M95".
         match = re.fullmatch(r"([0-9.]+[MmBb])([0-9]{1,2})%?", text)
         if not match:
             raise ValueError(
-                f"--paper-cell 格式应为 规模:稀疏度（如 200M:95），"
-                f"收到 {label!r}"
+                "--paper-cell format should be scale:sparsity (e.g., 200M:95), "
+                f"got {label!r}"
             )
         parts = [match.group(1), match.group(2)]
     return _normalize_scale(parts[0]), _normalize_sparsity(parts[1])
@@ -948,11 +971,17 @@ def paper_cell(
 def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
     """按本实现的结构精确统计非 embedding 参数。
 
-    total  = L * (attn + 2*norm + router + E * expert) + final_norm
-    active = L * (attn + 2*norm + router + top_k * expert) + final_norm
+    MoE modes (base, smelt, A, B, B_early, local_base, local_base_k2):
+      total  = L * (attn + 2*norm + router + E * expert) + final_norm
+      active = L * (attn + 2*norm + router + top_k * expert) + final_norm
+
+    Dense mode:
+      total  = L * (attn + 2*norm + dense_ffn) + final_norm
+      active = total (no sparsity)
 
     其中 attn = 2*D^2 + 2*D*kv_dim（q/out 各 D^2，k/v 各 D*kv_dim），
     expert = 3*D*H_exp（SwiGLU 的 gate_up 为 D×2H、down 为 H×D）。
+    dense_ffn = 3*D*H_dense（结构同 expert，但每层都执行）。
     ``_analytic_param_count_roundtrip`` 在自测里与本实现的
     ``nn.Module`` 参数计数逐位核对。
     """
@@ -964,19 +993,30 @@ def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
     experts = int(cfg.n_experts)
     top_k = int(cfg.top_k)
     hidden = int(cfg.expert_hidden)
-    per_layer_fixed = (
+
+    # Per-layer attention + norms (shared across all modes)
+    per_layer_attn_norm = (
         2 * dim * dim
         + 2 * dim * kv_dim
         + 2 * dim
-        + experts * dim
     )
-    expert_params = 3 * dim * hidden
-    total = layers * (
-        per_layer_fixed + experts * expert_params
-    ) + dim
-    active = layers * (
-        per_layer_fixed + top_k * expert_params
-    ) + dim
+
+    if cfg.mode == "dense":
+        dense_hidden = int(cfg.effective_dense_fnn_hidden)
+        dense_ffn_params = 3 * dim * dense_hidden
+        total = layers * (per_layer_attn_norm + dense_ffn_params) + dim
+        active = total
+        expert_params = 0
+    else:
+        per_layer_fixed = per_layer_attn_norm + experts * dim
+        expert_params = 3 * dim * hidden
+        total = layers * (
+            per_layer_fixed + experts * expert_params
+        ) + dim
+        active = layers * (
+            per_layer_fixed + top_k * expert_params
+        ) + dim
+
     return {
         "total": int(total),
         "active": int(active),
@@ -988,18 +1028,18 @@ def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
 
 
 def _paper_base_head_geometry(hidden: int) -> Tuple[int, int, int]:
-    """Baseline 的 head 几何（论文未披露，按可复现规则选定）。
+    """Derive baseline head geometry (paper doesn't disclose; uses reproducible rule).
 
-    取 head_dim 最接近 64 的整除组合；KV 头数取 Q 头数的一半
-    （2:1 GQA）。论文只要求 GQA 与 KV cache 匹配，没有给出
-    head 维度；该选择写入 ``derived`` 字段并在审计中标注来源。
+    Selects the divisible head_dim closest to 64; KV heads = Q heads // 2 (2:1 GQA).
+    The paper only requires GQA to match KV cache, not specific head dimensions.
+    This choice is recorded in ``derived`` and noted in audits.
     """
 
     best: Optional[Tuple[int, int, int]] = None
     for n_heads in _divisors(int(hidden)):
         if n_heads < 2:
             continue
-        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim must be >= 1
+        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim >= 1
         if not 32 <= head_dim <= 128:
             continue
         score = (abs(head_dim - 64), -head_dim, n_heads)
@@ -1007,7 +1047,7 @@ def _paper_base_head_geometry(hidden: int) -> Tuple[int, int, int]:
             best = (score, n_heads, head_dim)
     if best is None:
         raise ValueError(
-            f"H={hidden} 找不到 32≤head_dim≤128 的整除 head 几何"
+            f"H={hidden}: no valid head geometry with 32≤head_dim≤128"
         )
     n_heads = best[1]
     head_dim = best[2]
@@ -1020,20 +1060,20 @@ def _paper_smelt_head_geometry(
     hidden: int,
     target_kv_dim: int,
 ) -> Tuple[int, int, int]:
-    """SMELT 的 head 几何：以论文报告的 KV 比例为第一目标。
+    """Derive SMELT head geometry targeting the paper's reported KV ratio.
 
-    在 H 的整除 head 划分与 1..n_heads 的 KV 头数中搜索，优先
-    最小化 ``|kv_dim / target - 1|``，其次让 head_dim 接近 64。
-    不强制 n_heads 整除 n_kv_heads：论文没有披露 head 几何，
-    预算匹配需要任意 GQA 比例（见 CausalSelfAttention.core 的
-    均匀映射）。
+    Searches over divisible head configurations and KV head counts, prioritizing
+    minimal KV dimension error, then head_dim closest to 64. Does not require
+    n_heads % n_kv_heads == 0 since the paper doesn't disclose head geometry,
+    and budget matching needs arbitrary GQA ratios (see CausalSelfAttention.core
+    for uniform mapping).
     """
 
     best: Optional[Tuple[Tuple[float, int, int], int, int, int]] = None
     for n_heads in _divisors(int(hidden)):
         if n_heads < 2:
             continue
-        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim must be >= 1
+        head_dim = max(1, int(hidden) // n_heads)  # guard: head_dim >= 1
         if not 32 <= head_dim <= 128:
             continue
         for n_kv_heads in range(1, n_heads + 1):
@@ -1044,7 +1084,7 @@ def _paper_smelt_head_geometry(
                 best = (score, n_heads, n_kv_heads, kv_dim)
     if best is None:
         raise ValueError(
-            f"H={hidden} 找不到可用的 GQA head 几何"
+            f"H={hidden}: no usable GQA head geometry found"
         )
     return best[1], best[2], best[3]
 
@@ -1058,10 +1098,11 @@ def _paper_expert_hidden(
     kv_dim: int,
     active_experts: int = 8,
 ) -> int:
-    """由论文的总参数目标反解专家中间维（按 8 对齐）。
+    """Solve for expert hidden dim from paper's total params (aligned to multiple of 8).
 
-    论文未披露专家中间维；预算匹配把它作为自由量，这里按
-    「总非 embedding 参数与论文一致」求解，取 8 的倍数。
+    The paper doesn't disclose expert intermediate dim; budget matching treats it
+    as a free variable, solved by matching total non-embedding params. Result
+    rounded to nearest multiple of 8.
     """
 
     dim = int(hidden)
@@ -1072,10 +1113,13 @@ def _paper_expert_hidden(
         + int(experts) * dim
     )
     budget = float(total_params) * 1e9
+    denominator = int(layers) * int(experts) * 3 * dim
+    if denominator == 0:
+        return 8
     raw = (
         budget - dim - int(layers) * per_layer_fixed
-    ) / (int(layers) * int(experts) * 3 * dim)
-    if not math.isfinite(raw) or raw < 8.0:
+    ) / denominator
+    if not math.isfinite(raw) or raw <= 0:
         return 8
     return int(round(raw / 8.0)) * 8
 
@@ -1087,6 +1131,7 @@ def _paper_config_kwargs(
     n_kv_heads: int,
     expert_hidden: int,
 ) -> Dict[str, object]:
+    """Build Config kwargs for a paper grid cell."""
     return {
         "seq_len": int(PAPER_PROTOCOL["context_length"]),
         "d_model": int(cell.hidden),
@@ -1100,9 +1145,9 @@ def _paper_config_kwargs(
         "k2": int(cell.active_experts),
         "mode": cell.arch,
         "residual_scaling": "paper",
-        # 论文的 1/r 循环残差语义以全局 residual_scale=1.0 为
-        # 前提；显式改成其它值会再乘一次，必须在预设冲突检查
-        # 中拒绝，而不能让 fidelity 仍报告架构忠实。
+        # Paper's 1/r loop residual semantics assumes global residual_scale=1.0;
+        # explicit changes would multiply again, so reject in preset conflict
+        # checks rather than letting fidelity report architectural faithfulness.
         "residual_scale": 1.0,
     }
 
@@ -1113,13 +1158,13 @@ def paper_preset(
     sparsity: object,
     arch: str = "smelt",
 ) -> Dict[str, object]:
-    """构造论文附录 A 某个单元的可运行配置（含推导量）。
+    """Construct runnable config for a paper Appendix A grid cell (with derived values).
 
-    论文只披露 H、L、专家总数、top-8、循环布局与参数/预算目标；
-    head 几何与专家中间维未披露，本函数按固定规则推导并记录在
-    ``derived`` 中，同时给出与论文目标相比的 measured 值，供
-    ``paper_fidelity_report`` 审计。返回值中的 ``config`` 可直接
-    作为 ``Config(**config)`` 的输入。
+    Paper discloses H, L, total experts, top-8, loop layout, param/budget targets;
+    head geometry and expert hidden are undisclosed. This function derives them by
+    fixed rules, records in ``derived``, and provides measured values vs. paper
+    targets for ``paper_fidelity_report`` audit. Returned ``config`` can be used
+    directly as ``Config(**config)``.
     """
 
     cell = paper_cell(scale, sparsity, arch)
@@ -1136,8 +1181,10 @@ def paper_preset(
         kv_target = None
     else:
         if cell.kv_ratio is None:
-            raise ValueError(f"{cell} 缺少 KV 比例")
+            raise ValueError(f"{cell} missing KV ratio")
         kv_target = int(round(cell.kv_ratio * base_kv_dim))
+        if kv_target <= 0:
+            raise ValueError(f"KV target must be positive, got {kv_target}")
         n_heads, n_kv_heads, kv_dim = _paper_smelt_head_geometry(
             cell.hidden,
             kv_target,
@@ -1200,7 +1247,7 @@ def paper_preset(
 
 
 def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:
-    """把运行配置映射回论文附录 A 的网格单元（匹配不到返回 None）。"""
+    """Map a run config back to a paper Appendix A grid cell (returns None if no match)."""
 
     if cfg.mode not in PAPER_ARCHS:
         return None

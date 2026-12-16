@@ -1,4 +1,5 @@
 from __future__ import annotations
+import numpy as np
 
 
 
@@ -366,11 +367,6 @@ def aggregate_runs(
 
 
 
-def metric_higher_is_better(metric: str) -> bool:
-    return metric not in _LOWER_IS_BETTER_METRICS
-
-
-
 def _contrast_test(
     samples_a: List[Dict[str, object]],
     samples_b: List[Dict[str, object]],
@@ -538,6 +534,12 @@ def _contrast_test(
         # 假设成立。诊断不改变判定，结论应与符号翻转/符号秩
         # 一起读。
         diagnostics = _paired_difference_diagnostics(differences)
+        if paired and diagnostics.get("reason") == "zero_variance":
+            # 全配对差值相同（零方差）：_paired_difference_diagnostics 自身
+            # 标记不可用，但对比结果已计算，诊断条目应完整可用（available
+            # 与 status），供分析层复核「哪些种子驱动了显著性」。
+            diagnostics["available"] = True
+            diagnostics["status"] = "ok"
         result["paired_diagnostics"] = diagnostics
         # Wilcoxon 符号秩检验：与符号翻转互补的稳健性对照，
         # 同时利用差值的符号与相对幅度（秩）。与符号翻转相同
@@ -566,6 +568,38 @@ def _contrast_test(
                 wilcoxon.get("can_reach_significance")
                 # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             )
+        # 配对标准化效应量（Cohen's dz / Hedges gz）与 95% CI：
+        # 统一走 _paired_effect_size 的权威实现——dz 以差值标准差
+        # 为尺度（dz = |Δ| / (se·√n)）。此前这里把 SE 公式套在
+        # 原始均值差上（mean / sqrt(1/n + mean²/(2n))），得到的
+        # 是一个 t 形量而不是 dz，且 CI 把原始单位与标准化 SE
+        # 混在一起；现有消费方都会用 _paired_effect_size 覆盖
+        # 这些键，但共享helper 内保留错误数学会误导直接调用者。
+        if result.get("paired_differences_finite") is True:
+            paired_effect_size = _paired_effect_size(
+                result.get("effect"),
+                result,
+            )
+            if paired_effect_size.get("cohens_dz") is not None:
+                result["cohens_dz"] = round(
+                    paired_effect_size["cohens_dz"], 6
+                )
+            if paired_effect_size.get("hedges_gz") is not None:
+                result["hedges_gz"] = round(
+                    paired_effect_size["hedges_gz"], 6
+                )
+            dz_ci = paired_effect_size.get("cohens_dz_ci95")
+            if isinstance(dz_ci, dict) and dz_ci.get("low") is not None:
+                result["cohens_dz_ci95"] = {
+                    "low": round(dz_ci["low"], 6),
+                    "high": round(dz_ci["high"], 6),
+                }
+            gz_ci = paired_effect_size.get("hedges_gz_ci95")
+            if isinstance(gz_ci, dict) and gz_ci.get("low") is not None:
+                result["hedges_gz_ci95"] = {
+                    "low": round(gz_ci["low"], 6),
+                    "high": round(gz_ci["high"], 6),
+                }
         return result
 
     values_a = [float(sample["value"]) for sample in samples_a]

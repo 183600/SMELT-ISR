@@ -3,89 +3,57 @@
 本模块把散落在 ``exp/part_*.py`` 里、只能被测试调用的纯分析能力
 接成 ``--compare`` 的正式入口：
 
-- ``run_meta_analysis``：跨对比的随机效应元分析（DerSimonian-Laird），
+- ``run_meta_analysis``：跨对比的随机效应元分析（DerSimonian-Laird
+  为主口径，并列给出 REML 敏感性估计，见 ``exp.analysis.reml_meta``），
   给出 τ²/I²/Cochran's Q 与预测区间，量化不同套件之间的效应异质性；
 - ``run_sequential_analysis``：重复查看结果后的 α 花费校正，防止
-  「看到显著就停」把 I 类错误率撑大；
-- ``run_negative_controls``：标签置换零分布 + 参数检验与置换检验的
-  逐对比一致性核对，确认「观测到的差异」超出偶然范围、且分析管线
-  本身没有系统性偏移。
+  「看到显著就停」把 I 类错误率撑大；边界用精确群体序贯标定
+  （见 ``exp.analysis.sequential``），FWER 恰好等于 alpha；
+- ``run_negative_controls``：标签置换零分布 + 种子区组内受限置换
+  （配对符号翻转，见 ``exp.analysis.restricted_permutation``）+
+  参数检验与置换检验的逐对比一致性核对，确认「观测到的差异」超出
+  偶然范围、且分析管线本身没有系统性偏移。
 
 三个扩展都是**只读**的：不重新训练、不修改任何已有统计量，只在
 ``comparison_analysis.json`` 里追加新字段。
 """
 
 from collections.abc import Mapping, Sequence
-import math
+from pathlib import Path
 from typing import Any
 
+from exp.analysis import reml_meta, restricted_permutation
+from exp.analysis import sequential as sequential_exact
+from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+from exp.analysis._format import format_finite as _format_number
 from exp.part_050_meta import meta_analyze_contrasts
-from exp.part_054_negative_controls import run_label_permutation_control
+from exp.part_054_negative_controls import (
+    run_label_permutation_control,
+    run_zero_weight_control,
+)
 
 META_ANALYSIS_SCHEMA = "smelt-isr/meta-analysis-extension/v1"
 SEQUENTIAL_SCHEMA = "smelt-isr/sequential-analysis/v1"
 NEGATIVE_CONTROLS_SCHEMA = "smelt-isr/negative-controls/v1"
 
 _ALPHA = 0.05
-_MIN_LOOKS = 2
-_MAX_BOUNDARY_SCALE = 20.0
-_BOUNDARY_SCALE_STEPS = 200
-_MAX_LISTED = 20
-
-
-def _mapping(value: object) -> Mapping[str, Any]:
-    return value if isinstance(value, Mapping) else {}
-
-
-def _sequence(value: object) -> Sequence[Any]:
-    if isinstance(value, (list, tuple)):
-        return value
-    return ()
-
-
-def _finite(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    number = float(value)
-    return number if math.isfinite(number) else None
-
-
-def _format_number(value: object, spec: str = ".4g", scale: float = 1.0) -> str:
-    number = _finite(value)
-    if number is None:
-        return "NA"
-    return format(number * scale, spec)
-
-
-def _normal_sf(z: float) -> float:
-    """标准正态上尾概率 P(Z > z)。"""
-    return 0.5 * math.erfc(z / math.sqrt(2.0))
-
-
-def _normal_quantile(probability: float) -> float:
-    """标准正态分位数（二分法，仅用于 alpha 临界值）。"""
-    if not 0.0 < probability < 1.0:
-        raise ValueError("分位数概率必须落在 (0, 1)")
-    low = -40.0
-    high = 40.0
-    for _ in range(_BOUNDARY_SCALE_STEPS):
-        middle = (low + high) / 2.0
-        if _normal_sf(middle) > probability:
-            low = middle
-        else:
-            high = middle
-    return (low + high) / 2.0
+_MIN_LOOKS = 1
 
 
 def run_meta_analysis(
     contrasts: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
-    """跨对比随机效应元分析。
+    """跨对比随机效应元分析（DL 主口径 + REML 敏感性并列）。
 
     每个对比贡献一个效应量（``delta``）与标准误（``se``）；混杂或
     缺标准误的对比被剔除并记录在 ``excluded`` 里，不静默丢弃。
     套件数不足时返回 ``available=False`` 并说明原因，而不是中断
     整轮分析。
+
+    headline 口径仍是预注册声明的 DerSimonian-Laird（
+    ``exp/part_050_meta``）；成功后会并列附加 ``reml_sensitivity``
+    块（REML 迭代估计的 τ² 与汇总，见 ``exp.analysis.reml_meta``），
+    用于核对 DL 的矩估计 τ² 在小 k 时是否偏乐观。新增字段只增不改。
     """
     payload: dict[str, Any] = {
         "schema": META_ANALYSIS_SCHEMA,
@@ -102,20 +70,48 @@ def run_meta_analysis(
         payload["reason"] = str(error)
         payload["n_contrasts"] = len(records)
         return payload
+    result["reml_sensitivity"] = _reml_sensitivity_block(result)
     payload["available"] = True
     payload["result"] = result
-    payload["excluded"] = [dict(entry) for entry in _sequence(result.get("excluded"))]
+    payload["excluded"] = [dict(entry) for entry in as_sequence(result.get("excluded"))]
     payload["summary"] = format_meta_summary(result)
     payload["n_contrasts"] = len(records)
     return payload
 
 
+def _reml_sensitivity_block(result: Mapping[str, Any]) -> dict[str, Any]:
+    """从 DL 元分析结果构造 REML 敏感性块（不抛异常，失败给原因）。"""
+    effects = as_sequence(result.get("effects"))
+    variances = as_sequence(result.get("variances"))
+    labels = as_sequence(result.get("labels"))
+    try:
+        reml_result = reml_meta.meta_analyze_reml(effects, variances, labels)
+    except ValueError as error:
+        return {"available": False, "reason": str(error)}
+    random_reml = as_mapping(reml_result.get("random_reml"))
+    tau_squared = as_finite_float(random_reml.get("tau_squared"))
+    return {
+        "available": True,
+        "method": str(reml_result.get("method")),
+        "k": reml_result.get("k"),
+        "tau_squared": tau_squared,
+        "tau": as_finite_float(random_reml.get("tau")),
+        "estimate": as_finite_float(random_reml.get("estimate")),
+        "se": as_finite_float(random_reml.get("se")),
+        "ci95_low": as_finite_float(random_reml.get("ci95_low")),
+        "ci95_high": as_finite_float(random_reml.get("ci95_high")),
+        "p_value_two_sided": as_finite_float(random_reml.get("p_value_two_sided")),
+        "tau_squared_dl": as_mapping(result.get("heterogeneity")).get("tau_squared"),
+        "note": str(reml_result.get("note")),
+    }
+
+
 def format_meta_summary(result: Mapping[str, Any]) -> str:
     """把元分析结果渲染成可打印的简短文本。"""
-    random_effects = _mapping(result.get("random_dl"))
-    heterogeneity = _mapping(result.get("heterogeneity"))
-    prediction = _mapping(result.get("prediction_interval"))
-    fixed = _mapping(result.get("fixed"))
+    random_effects = as_mapping(result.get("random_dl"))
+    heterogeneity = as_mapping(result.get("heterogeneity"))
+    prediction = as_mapping(result.get("prediction_interval"))
+    fixed = as_mapping(result.get("fixed"))
     lines = [
         f"元分析（{result.get('method')}，k={result.get('k')}）",
         "  随机效应汇总: θ̂="
@@ -137,7 +133,7 @@ def format_meta_summary(result: Mapping[str, Any]) -> str:
         f"{_format_number(prediction.get('low'))}, "
         f"{_format_number(prediction.get('high'))}]",
     ]
-    excluded = _sequence(result.get("excluded"))
+    excluded = as_sequence(result.get("excluded"))
     if excluded:
         details = "; ".join(
             f"{entry.get('label', entry.get('index'))}（{entry.get('reason')}）"
@@ -145,74 +141,47 @@ def format_meta_summary(result: Mapping[str, Any]) -> str:
             if isinstance(entry, Mapping)
         )
         lines.append(f"  已剔除套件: {details}")
+    reml_sensitivity = as_mapping(result.get("reml_sensitivity"))
+    if reml_sensitivity.get("available"):
+        lines.append(
+            "  REML 敏感性: "
+            f"θ̂={_format_number(reml_sensitivity.get('estimate'))} "
+            f"(SE={_format_number(reml_sensitivity.get('se'))}), "
+            f"τ²={_format_number(reml_sensitivity.get('tau_squared'))}"
+            f"（DL τ²={_format_number(reml_sensitivity.get('tau_squared_dl'))}）"
+        )
+    elif reml_sensitivity:
+        lines.append(f"  REML 敏感性不可用：{reml_sensitivity.get('reason', '未知原因')}")
     lines.append(f"  {result.get('note')}")
     return "\n".join(lines)
 
 
-def _boundary_shape(information_fraction: float, shape: str) -> float:
-    """单次查看的边界形状（未做 union bound 标定）。"""
-    if shape == "obrien_fleming":
-        return 1.0 / math.sqrt(information_fraction)
-    return 1.0
-
-
-def _solve_boundary_scale(
-    shape_values: Sequence[float],
-    alpha: float,
-) -> float:
-    """标定边界缩放因子，使各次查看的越界概率之和恰好等于 alpha。
-
-    这给出 **union bound** 口径的群体序贯边界：无论分析者在哪一次
-    查看后停止，总的 I 类错误率都不超过 alpha。O'Brien-Fleming 形状
-    在早期查看时更保守、末期更宽松，但 union bound 标定后末期边界
-    仍严于未标定的名义 alpha。
-    """
-
-    def total(scale: float) -> float:
-        return sum(2.0 * _normal_sf(scale * value) for value in shape_values)
-
-    low = 0.05
-    high = _MAX_BOUNDARY_SCALE
-    if total(low) < alpha:
-        return low
-    for _ in range(_BOUNDARY_SCALE_STEPS):
-        middle = (low + high) / 2.0
-        if total(middle) > alpha:
-            low = middle
-        else:
-            high = middle
-    return (low + high) / 2.0
-
-
 def compute_sequential_boundaries(
-    n_looks: int,
-    *,
+    n_looks: int | Sequence[float],
     alpha: float = _ALPHA,
     shape: str = "obrien_fleming",
+    *,
+    boundary_type: str | None = None,
 ) -> list[dict[str, Any]]:
-    """给出 ``n_looks`` 次查看的群体序贯边界。
+    """给出群体序贯边界（精确标定，FWER 恰好 = alpha）。
 
-    信息分数按等分近似（``t_k = k / K``）：种子是逐步加入的，
-    实际信息增量并不严格等分，这里取保守的等分近似并在报告中
-    声明。
+    ``n_looks`` 可以是查看次数（信息分数等分 ``t_k = k / K``，旧
+    接口；种子逐步加入时的保守近似），也可以是严格递增、末次为 1
+    的信息分数序列（精确口径）。``boundary_type`` 是旧接口的兼容
+    别名。
+
+    标定从 union bound 升级为 **精确群体序贯边界**（Armitage–
+    McPherson–Rowe 递归数值积分，见 ``exp.analysis.sequential``）：
+    union bound 把各次查看的越界概率之和凑到 alpha，忽略了统计量
+    之间的相关，边界系统性偏大；精确标定在同样的 FWER = alpha 下
+    边界更紧、功效更高。输出记录保留旧字段（``critical_z`` /
+    ``critical_p`` / …），新增 ``calibration``（标定方法）、
+    ``cumulative_alpha``（到该次查看的累计越界概率）与
+    ``incremental_alpha``（该次查看的条件花费）三个字段。
     """
-    looks = max(int(n_looks), _MIN_LOOKS)
-    z_alpha = _normal_quantile(alpha / 2.0)
-    shape_values = [
-        z_alpha * _boundary_shape(index / looks, shape) for index in range(1, looks + 1)
-    ]
-    scale = _solve_boundary_scale(shape_values, alpha)
-    boundaries: list[dict[str, Any]] = []
-    for index, value in enumerate(shape_values, start=1):
-        critical_z = scale * value
-        boundaries.append(
-            {
-                "look": index,
-                "information_fraction": index / looks,
-                "critical_z": critical_z,
-                "critical_p": 2.0 * _normal_sf(critical_z),
-            }
-        )
+    if boundary_type is not None:
+        shape = boundary_type
+    boundaries = sequential_exact.exact_shape_boundaries(n_looks, alpha, shape)
     return boundaries
 
 
@@ -231,22 +200,27 @@ def run_sequential_analysis(
     给出三种口径：
 
     - ``bonferroni``：``p × K`` 的 union bound 校正（最保守）；
-    - ``boundary``：按所选形状标定后的群体序贯边界（末期比
-      Bonferroni 宽松，但仍保证 FWER ≤ alpha）；
+    - ``boundary``：按所选形状**精确标定**的群体序贯边界（末期比
+      Bonferroni 宽松、比 union bound 紧，且 FWER 恰好 = alpha）；
     - ``unchanged``：未做任何查看的最终分析（单次查看）。
     """
     records = [dict(contrast) for contrast in contrasts if isinstance(contrast, Mapping)]
     if n_looks is None:
-        seeds = {seed for contrast in records for seed in _sequence(contrast.get("paired_seeds"))}
+        seeds = {seed for contrast in records for seed in as_sequence(contrast.get("paired_seeds"))}
         looks = max(len(seeds), _MIN_LOOKS)
     else:
-        looks = max(int(n_looks), _MIN_LOOKS)
+        try:
+            looks = int(n_looks)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise ValueError("序贯查看次数必须是整数") from error
+        if looks < _MIN_LOOKS:
+            raise ValueError("序贯查看次数必须至少为 1")
     boundaries = compute_sequential_boundaries(looks, alpha=alpha, shape=shape)
     final_boundary = boundaries[-1]
     entries: list[dict[str, Any]] = []
     n_changed = 0
     for contrast in records:
-        p_value = _finite(contrast.get("p_value"))
+        p_value = as_finite_float(contrast.get("p_value"))
         if p_value is None:
             continue
         label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
@@ -285,9 +259,10 @@ def run_sequential_analysis(
         "n_significance_changed": n_changed,
         "entries": entries,
         "note": (
-            "信息分数按等分近似（t_k = k/K）；边界经 union bound 标定，"
-            "保证 K 次查看下 FWER ≤ alpha。若分析期间只做了一次最终"
-            "查看（没有中间查看），本校正可以不做。"
+            "信息分数按等分近似（t_k = k/K）；边界经精确群体序贯标定"
+            "（递归数值积分），K 次查看下 FWER 恰好 = alpha，比 union "
+            "bound 标定更紧。若分析期间只做了一次最终查看（没有中间"
+            "查看），本校正可以不做。"
         ),
     }
 
@@ -317,11 +292,11 @@ def format_sequential_summary(report: Mapping[str, Any]) -> list[str]:
     changed = int(report.get("n_significance_changed") or 0)
     if changed:
         lines.append(
-            f"  [warn] {changed} 个对比在未校正时显著、union bound 校正后"
+            f"  [warn] {changed} 个对比在未校正时显著、序贯校正后"
             "不再显著：若分析期间曾反复查看结果并据此决定是否继续，"
             "这类「显著」可能是选择性停止造成的"
         )
-    for entry in _sequence(report.get("entries")):
+    for entry in as_sequence(report.get("entries")):
         if not isinstance(entry, Mapping):
             continue
         if not entry.get("significant_unchanged"):
@@ -362,7 +337,10 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
     lines.append(
         f"  参数检验与置换检验逐对比核对：{checked} 个对比，{disagreements} 个显著性判定不一致"
     )
-    for entry in _sequence(report.get("disagreements")):
+    paired = as_mapping(report.get("paired_permutation"))
+    if paired:
+        lines.append(f"  {restricted_permutation.format_paired_permutation_summary(paired)}")
+    for entry in as_sequence(report.get("disagreements")):
         if not isinstance(entry, Mapping):
             continue
         lines.append(
@@ -370,8 +348,86 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
             f"{_format_number(entry.get('p_value_parametric'), '.4g')}，"
             f"置换检验 p={_format_number(entry.get('p_value_randomization'), '.4g')}"
         )
-    lines.extend(f"  [warn] {advisory}" for advisory in _sequence(report.get("advisories")))
+    lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
+    zwc = report.get("zero_weight_control")
+    if isinstance(zwc, Mapping) and zwc.get("applicable"):
+        lines.append(
+            "  零权重负对照：匹配 "
+            f"{zwc.get('n_zeroed_params', 0)} 个参数键（"
+            f"{zwc.get('n_zeroed_elements', 0)} 个元素，模式 "
+            f"{zwc.get('patterns', [])}），源自 {zwc.get('source', '未知')}"
+        )
+    elif isinstance(zwc, Mapping):
+        lines.append(f"  零权重负对照不可用：{zwc.get('reason', '未知原因')}")
     return lines
+
+
+def _collect_contrast_entries(
+    contrasts: Sequence[Mapping[str, Any]],
+    payload: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """逐对比校准：参数检验与置换检验的显著性一致性核对。"""
+    entries: list[dict[str, Any]] = []
+    for contrast in contrasts:
+        if not isinstance(contrast, Mapping):
+            continue
+        parametric = as_finite_float(contrast.get("p_value"))
+        randomized = as_finite_float(contrast.get("randomization_p_value"))
+        if parametric is None or randomized is None:
+            continue
+        parametric_significant = parametric <= _ALPHA
+        randomized_significant = randomized <= _ALPHA
+        label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
+        entry = {
+            "label": label,
+            "p_value_parametric": parametric,
+            "p_value_randomization": randomized,
+            "p_value_gap": abs(parametric - randomized),
+            "significant_parametric": parametric_significant,
+            "significant_randomization": randomized_significant,
+            "agree": parametric_significant == randomized_significant,
+        }
+        entries.append(entry)
+        if not entry["agree"]:
+            payload["n_significance_disagreements"] += 1
+            payload["disagreements"].append(entry)
+    return entries
+
+
+def _run_zero_weight_control_for_runs(
+    run_rows: Sequence[Mapping[str, Any]],
+    metric: str,
+) -> dict[str, Any] | None:
+    """零权重负对照：从首个运行目录的 best.pt 加载模型权重，输出零化
+    计划（哪些权重若置零会对验证损失产生影响），用于验证延迟合并
+    机制中各组件的必要性。只读，不修改任何已有文件。
+    """
+    first_path = None
+    for row in run_rows:
+        if isinstance(row, Mapping) and row.get("path"):
+            first_path = str(row["path"])
+            break
+    if not first_path:
+        return None
+    best_ckpt = Path(first_path) / "best.pt"
+    if best_ckpt.exists():
+        return run_zero_weight_control(
+            checkpoint_path=str(best_ckpt),
+            metric=metric,
+        )
+    return {
+        "applicable": False,
+        "control_type": "zero_weight",
+        "reason": (
+            f"首个运行目录 {first_path} 下未找到 best.pt；"
+            "零权重负对照需要模型权重才能给出零化计划。"
+        ),
+        "source": None,
+        "matched_keys": [],
+        "n_zeroed_params": 0,
+        "n_zeroed_elements": 0,
+        "patterns": [],
+    }
 
 
 def run_negative_controls(
@@ -382,14 +438,21 @@ def run_negative_controls(
     n_permutations: int = 1000,
     seed: int = 20261129,
 ) -> dict[str, Any]:
-    """负对照：标签置换零分布 + 参数检验/置换检验一致性核对。
+    """负对照：标签置换零分布 + 种子区组受限置换 + 一致性核对。
 
-    两部分：
+    三个部分：
 
     1. **全局零分布**：把判定指标在实验单元之间随机重排，得到
        「没有任何真实差异时各单元之间最大差异」的分布；观测差异
-       落在这个分布的尾部之外，才谈得上超出偶然范围。
-    2. **逐对比校准**：把参数检验（t/Welch）的 p 值与配对符号翻转
+       落在这个分布的尾部之外，才谈得上超出偶然范围。注意全局重排
+       假设所有运行值可交换——在随机化区组设计（同 seed 跨臂配对）
+       下，种子效应会破坏该假设，因此只作参考口径。
+    2. **种子区组受限置换**（``paired_permutation``）：对每个共同
+       seed 的配对差值做符号翻转（见
+       ``exp.analysis.restricted_permutation``），保留区组结构，
+       是可交换性成立的零分布。与全局零分布的显著性判定不一致时
+       给出 advisory。
+    3. **逐对比校准**：把参数检验（t/Welch）的 p 值与配对符号翻转
        置换检验的 p 值并列。两者在正态性成立时应接近；显著性与
        否不一致说明结论依赖于小样本正态近似。
     """
@@ -400,6 +463,7 @@ def run_negative_controls(
         "reason": None,
         "global_p_value": None,
         "global_permutation": None,
+        "paired_permutation": None,
         "n_contrasts_checked": 0,
         "n_significance_disagreements": 0,
         "disagreements": [],
@@ -425,33 +489,10 @@ def run_negative_controls(
     else:
         payload["available"] = True
         payload["global_permutation"] = permutation
-        payload["global_p_value"] = _finite(permutation.get("p_value"))
+        payload["global_p_value"] = as_finite_float(permutation.get("p_value"))
         payload["verdict"] = "consistent"
 
-    entries: list[dict[str, Any]] = []
-    for contrast in contrasts:
-        if not isinstance(contrast, Mapping):
-            continue
-        parametric = _finite(contrast.get("p_value"))
-        randomized = _finite(contrast.get("randomization_p_value"))
-        if parametric is None or randomized is None:
-            continue
-        parametric_significant = parametric <= _ALPHA
-        randomized_significant = randomized <= _ALPHA
-        label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
-        entry = {
-            "label": label,
-            "p_value_parametric": parametric,
-            "p_value_randomization": randomized,
-            "p_value_gap": abs(parametric - randomized),
-            "significant_parametric": parametric_significant,
-            "significant_randomization": randomized_significant,
-            "agree": parametric_significant == randomized_significant,
-        }
-        entries.append(entry)
-        if not entry["agree"]:
-            payload["n_significance_disagreements"] += 1
-            payload["disagreements"].append(entry)
+    entries = _collect_contrast_entries(contrasts, payload)
     payload["n_contrasts_checked"] = len(entries)
     gaps = [entry["p_value_gap"] for entry in entries]
     payload["max_p_value_gap"] = max(gaps) if gaps else None
@@ -472,4 +513,57 @@ def run_negative_controls(
             f"（p={payload['global_p_value']:.3f}）：观测差异可能"
             "来自偶然，不能只凭 t 检验的 p 值宣称有效应"
         )
+
+    # 种子区组受限置换（配对符号翻转）：保留区组结构的零分布，
+    # 与全局置换（pool 后重排）并列。两者显著性判定不一致时，
+    # 优先信任受限置换——可交换性假设在配对结构内成立。
+    paired = restricted_permutation.paired_sign_flip_null(
+        run_rows,
+        contrasts,
+        metric=metric,
+        n_permutations=int(n_permutations),
+        seed=int(seed),
+    )
+    payload["paired_permutation"] = paired
+    if paired.get("available"):
+        paired_min_p = as_finite_float(paired.get("min_p_value"))
+        global_p = payload["global_p_value"]
+        if (
+            paired_min_p is not None
+            and global_p is not None
+            and (paired_min_p <= _ALPHA) != (global_p <= _ALPHA)
+        ):
+            advisories.append(
+                "全局置换零分布与种子区组受限置换的显著性判定不一致"
+                f"（全局 p={global_p:.4f}，受限置换最小 p={paired_min_p:.4f}）："
+                "全局重排假设所有运行值可交换，在随机化区组设计下会被"
+                "种子效应破坏；应以受限置换（配对符号翻转）口径为准"
+            )
+    elif paired.get("unresolved"):
+        advisories.append(
+            "种子区组受限置换未覆盖全部对比："
+            + "；".join(
+                f"{item.get('label')}（{item.get('reason')}）"
+                for item in as_sequence(paired.get("unresolved"))
+                if isinstance(item, Mapping)
+            )
+        )
+
+    zero_weight_result = _run_zero_weight_control_for_runs(run_rows, metric)
+    if zero_weight_result is not None:
+        payload["zero_weight_control"] = zero_weight_result
+        if zero_weight_result.get("applicable"):
+            advisories.append(
+                "零权重负对照：检测到 "
+                f"{zero_weight_result.get('n_zeroed_params', 0)} 个可零化参数"
+                f"（共 {zero_weight_result.get('n_zeroed_elements', 0)} 个元素，"
+                f"匹配模式 {zero_weight_result.get('patterns', [])}）。"
+                "按 application_steps 置零后重新评估：若验证损失显著变差，"
+                "说明被零化组件（如第二轮路由/专家下投影/合并权重）对任务"
+                "有贡献；若损失基本不变，该组件未贡献可检出信息，对应"
+                "延迟合并环节可能可被简化。"
+            )
+        else:
+            advisories.append(f"零权重负对照不可用：{zero_weight_result.get('reason', '未知原因')}")
+
     return payload

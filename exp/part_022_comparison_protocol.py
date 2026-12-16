@@ -1,12 +1,25 @@
 from __future__ import annotations
 
-from .part_021_comparison import COMPARISON_PROTOCOL_KEYS
+import math
+
+from .part_019_diagnostics import _BALANCE_WIDTH_NORMALIZATION
+from .part_021_comparison import (
+    COMPARISON_METRIC_KEYS,
+    COMPARISON_PROTOCOL_KEYS,
+    _COMMON_STEP_METRIC_SUFFIX,
+    _COMPUTE_MATCHED_METRIC,
+    _CURVE_DERIVED_METRICS,
+    _CURVE_MEAN_METRIC,
+    _ROUTING_ROW_FIELDS,
+)
 
 
 _LOWER_IS_BETTER_METRICS = {
     "val_loss",
     "val_loss_at_matched_flops",
     _CURVE_MEAN_METRIC,
+    # 时间-质量首达步：越少步达标 = 收敛越快，越低越好。
+    _TIME_TO_QUALITY_METRIC,
     "val_ppl",
     "val_bits_per_byte",
     # 类平衡似然：同样是 NLL，越低越好。
@@ -190,7 +203,7 @@ def _sign_flip_required_seeds(
     # 5e-324）时 2*m/alpha 又会变成 inf，使 ceil 抛错。
     # 分开取对数后，正常范围与极端合法数值都能给出整数结果。
     required = math.ceil(
-        math.log2(m) + 1.0 - math.log2(float(alpha))
+        math.log2(max(m, 1e-12)) + 1.0 - math.log2(float(alpha))
     )
     return max(_MIN_SEEDS_FOR_STATS, int(required))
 
@@ -346,7 +359,7 @@ def _build_seed_plan(
     unique_seeds: List[int] = []
     seen_keys: set = set()
     repeated: List[int] = []
-    for seed in seeds:
+    for seed in list(seeds):
         value = int(seed)
         key = _stable_factor_key(value)
         if key in seen_keys:
@@ -484,16 +497,33 @@ def _missing_efficiency_cell_labels(
 
 
 
-def _cell_cost_mean(
+def _cell_cost_entry(
     cell: Dict[str, object],
     field: str,
-) -> Optional[float]:
-    """取一个实验单元在某效率字段上的平均值（缺失时 None）。"""
+) -> Optional[Dict[str, object]]:
+    """取一个实验单元在某效率字段上的原始记录；缺失时 None。
+
+    ``costs`` 是旧/损坏记录里最容易缺层的一处：顶层不是字典、
+    字段缺失、字段值不是字典都按「该字段没有测量」处理，而不是
+    抛异常中断整份效率对比。
+    """
     costs = cell.get("costs")
     if not isinstance(costs, dict):
         return None
     entry = costs.get(field)
     if not isinstance(entry, dict):
+        return None
+    return entry
+
+
+
+def _cell_cost_mean(
+    cell: Dict[str, object],
+    field: str,
+) -> Optional[float]:
+    """取一个实验单元在某效率字段上的平均值（缺失时 None）。"""
+    entry = _cell_cost_entry(cell, field)
+    if entry is None:
         return None
     # 旧/损坏的分析记录可能把 mean 写成 10**400；float() 会
     # 溢出并让整份效率对比崩溃。不可用值按缺失处理。
@@ -506,11 +536,8 @@ def _cell_cost_std(
     field: str,
 ) -> Optional[float]:
     """取一个实验单元在某效率字段上的样本标准差。"""
-    costs = cell.get("costs")
-    if not isinstance(costs, dict):
-        return None
-    entry = costs.get(field)
-    if not isinstance(entry, dict):
+    entry = _cell_cost_entry(cell, field)
+    if entry is None:
         return None
     return _finite_float(entry.get("std"))
 
@@ -521,11 +548,8 @@ def _cell_cost_n(
     field: str,
 ) -> int:
     """取一个实验单元在某效率字段上的有效观测数。"""
-    costs = cell.get("costs")
-    if not isinstance(costs, dict):
-        return 0
-    entry = costs.get(field)
-    if not isinstance(entry, dict):
+    entry = _cell_cost_entry(cell, field)
+    if entry is None:
         return 0
     count = entry.get("n")
     if (
@@ -557,6 +581,42 @@ def _device_type_of(value) -> Optional[str]:
 
 
 
+_DELAYED_MERGE_MECHANISM_CONTROLS: Dict[str, str] = {
+    "A": "local_base_k2",
+    "B": "B_early",
+}
+
+
+def _mechanism_control_protocol_entries(
+    mode: str,
+    controlled_variables: Dict[str, object],
+) -> Dict[str, object]:
+    """为机制对照构建协议条目，确保单因素比较的受控变量一致性。
+
+    当 mode ∈ {A, B} 时，返回被冻结的协议键（除 mode 外其余键必须一致）
+    以及机制控制状态标记。
+    """
+    control = _DELAYED_MERGE_MECHANISM_CONTROLS.get(mode)
+    if control is None:
+        return {
+            "mechanism_controlled": False,
+            "control_mode": None,
+            "frozen_protocol_keys": [],
+        }
+    # A 的对照是 local_base_k2：第二轮宽度固定为 k2，
+    # 除 mode 外的协议键必须与对照臂完全一致。
+    # B 的对照是 B_early：分支数、Attention/MoE 执行次数与 B 相同，
+    # 只改变合并位置，除 mode 外的协议键必须一致。
+    return {
+        "mechanism_controlled": True,
+        "control_mode": control,
+        "frozen_protocol_keys": [
+            k for k in COMPARISON_PROTOCOL_KEYS
+            if k != "mode"
+        ],
+    }
+
+
 def build_comparison_protocol(
     cfg: Config,
     args: argparse.Namespace,
@@ -571,15 +631,25 @@ def build_comparison_protocol(
     协议全部显式记录；--compare 时默认要求这些值在声明因子
     之外逐项一致，避免把「换了优化器、调了学习率或训练更久」
     误当成方法本身的收益。
+
+    当运行使用机制对照（A↔local_base_k2 或 B↔B_early）时，
+    协议会标记 mechanism_controlled=True 并冻结非 mode 协议键，
+    确保单因素比较的受控变量一致性。
     """
+    protocol_mechanism = _mechanism_control_protocol_entries(
+        cfg.mode, {}
+    )
     protocol = {
         "comparison_family": "neural",
         # 模型模式是结构差异本身；默认作为实验因子，但一旦
         # 因子列表没有它，就必须按受控变量核对。
         "mode": cfg.mode,
-        # 初始化方案：name_hash 下同种子的共享参数逐位一致，
+        # 初始化方案：name_hash 下同种子的共享层是否真的从同一组权重出发；
         # module_order 下不同 mode 的构造顺序会改变共享层初始化。
         "init_scheme": cfg.init_scheme,
+        "mechanism_controlled": protocol_mechanism["mechanism_controlled"],
+        "mechanism_control_mode": protocol_mechanism["control_mode"],
+        "frozen_protocol_keys": protocol_mechanism["frozen_protocol_keys"],
         # 优化器固定为 AdamW（betas/eps 使用 PyTorch 默认值），
         # 显式记录以便未来更换优化器时立即被对比检查发现。
         "optimizer": "AdamW",
@@ -770,6 +840,14 @@ def build_comparison_protocol(
             "data_effective_train_sha256",
             None,
         ),
+        # 文档加权采样协议指纹：--doc-weights 改变训练窗口的
+        # 采样分布，加权与未加权（或不同权重清单）的运行不是
+        # 同一数据协议，不能直接对比。
+        "doc_weighting_sha256": getattr(
+            args,
+            "data_doc_weighting_sha256",
+            None,
+        ),
         # 时序隔离记录：边界、顺序与重叠检查一起进入受控
         # 协议，防止「同一文件 + 同一比例」掩盖切分顺序变化。
         "split_isolation": getattr(
@@ -933,6 +1011,9 @@ def experiment_protocol_from_payload(
         # 是唯一确定的实际模式；用它回填，避免跨模式对比在
         # 因子列表漏掉 mode 时静默通过。
         "mode": cfg.get("mode"),
+        "mechanism_controlled": False,
+        "mechanism_control_mode": None,
+        "frozen_protocol_keys": [],
         # 历史运行只有按模块构造顺序初始化这一种方案；新运行
         # 记录实际方案。缺记录的旧运行不能默认成 name_hash。
         "init_scheme": (

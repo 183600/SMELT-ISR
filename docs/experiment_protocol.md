@@ -8,30 +8,27 @@
 
 - [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
 - [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
-- [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
 - [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
 
 ## 1. 冻结
 
-1. 在仓库根目录创建 `EXPERIMENT_FREEZE`（或把仓库变量
-   `EXPERIMENT_FREEZE` 设为 `true`）。持续集成循环会跳过 agent
-   阶段，不再修改代码或产生新提交。
+1. 在仓库根目录创建 `EXPERIMENT_FREEZE`（或把仓库变量 `EXPERIMENT_FREEZE` 设为 `true`）。持续集成循环会跳过 agent 阶段，不再修改代码或产生新提交。
+
 2. 记录冻结信息：
 
    ```bash
    git rev-parse HEAD
-   sha256sum experiment.py        # 入口脚本指纹（frozen_script_sha256）
+   sha256sum experiment.py           # 入口脚本指纹（frozen_script_sha256）
    python experiment.py --print-source-fingerprint \
-     > source_tree_fingerprint.json  # 完整源码树指纹（含 exp/、selfcheck/）
-   git archive --format=tar HEAD | sha256sum  # 完整源码包指纹
-   git status --porcelain         # 必须为空
+     > source_tree_fingerprint.json     # 完整源码树指纹（含 exp/、selfcheck/）
+   git archive --format=tar HEAD | sha256sum   # 完整源码包指纹
+   git status --porcelain               # 必须为空
    ```
 
    `source_tree_fingerprint.json` 里的 `sha256` 就是
-   `frozen_source_tree_sha256`；它只由相对路径、字节数与
-   文件 SHA-256 决定，不依赖仓库目录名、mtime 或 git，因此
-   同一份源码换目录/解压到别的主机后指纹不变。预注册前把
-   该文件与源码包、数据清单一起归档。
+   `frozen_source_tree_sha256`；它只由相对路径、字节数与文件 SHA-256 决定，
+   不依赖仓库目录名、mtime 或 git，因此同一份源码换目录/解压到别的主机后
+   指纹不变。预注册前把该文件与源码包、数据清单一起归档。
 
 3. 把 `git archive HEAD`、`requirements-ci.txt`、数据清单（SHA-256、
    切分边界、`split_sha256`）与预注册文件放到同一个只读目录；
@@ -190,16 +187,25 @@
   `A`/`B` 与 `smelt` 时 `budget_match` 不能为 `null`。
   确需研究其它问题时，在 `notes` 中写明并单独预注册，
   不能靠删掉对照让预算/归因检查静默失效。
+- 机制对照由 schema 层强制：`comparisons` 同时含
+  `local_base` 与 `A`/`B` 时，必须再声明 `local_base_k2`
+  （A 的对照）与 `B_early`（B 的对照），否则预注册被拒绝；
+  缺少它们时只能报告「方案整体差异」，不能把收益归因到
+  延迟合并机制。
+- `frozen_commit` 与 `data.sha256` 必须是真实值：全零占位符
+  （`0000...`）会被 schema 拒绝，避免「还没冻结」的文件被当成
+  已冻结协议。
 
 ### 2.1 设计预检（训练前，不烧算力）
 
-若在预注册中声明先验功效，示例（8 个种子、5 个比较，
-`expected_seed_sd_relative=0.005`、`min_effect=0.01` 时
-`required_seeds=8`，恰好充足；实际数值必须由试点/先前运行
-估计，不能照抄）：
+若在预注册中声明先验功效，示例（9 个种子、5 个比较，
+`expected_seed_sd_relative=0.005`、`min_effect=0.01`、
+`expected_attrition_rate=0.1` 时 `required_seeds_with_attrition=9`，
+恰好充足；8 个种子在同样的脱落率下不够——实际数值必须由
+试点/先前运行估计，不能照抄）：
 
 ```json
-"seeds": [42, 43, 44, 45, 46, 47, 48, 49],
+"seeds": [42, 43, 44, 45, 46, 47, 48, 49, 50],
 "power": {
   "expected_seed_sd_relative": 0.005,
   "target_power": 0.8,
@@ -221,7 +227,7 @@
 默认 `pairwise`）。若同一设计改跑 `--suite-ablation`，必须把
 `"planned_contrasts": ["pairwise", "main", "interaction", "simple"]`
 写进 `power`，此时 `binding_contrast` 通常是 `interaction`，
-交互的方差是两两对比的 2 倍，8 个种子通常不够；设计计划会在
+交互的方差是两两对比的 2 倍，9 个种子通常不够；设计计划会在
 开跑前按实际计划重算并拒绝不足的设计。
 
 写好预注册文件后，先用 `--plan-design` 检查设计是否可执行：
@@ -488,8 +494,7 @@ selfcheck/` 重算完整源码树指纹，并与 `source_tree_sha256`
 运行目录之外，或在写入后重新执行 `--write-manifest`，避免
 报告本身成为清单外文件。
 
-仓库内只保留代码与文档；结果放外部归档，避免仓库体积与
-「清理脚本删除审计记录」的冲突。
+仓库内只保留代码与文档；结果放外部归档，避免仓库体积膨胀。
 
 ## 7. 环境快照与重跑前核对
 

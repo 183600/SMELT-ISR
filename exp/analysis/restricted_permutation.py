@@ -1,0 +1,248 @@
+r"""种子区组内的受限置换零分布（配对符号翻转）。
+
+``part_054`` 的全局标签置换把所有运行值 pool 后整体重排。在随机化
+区组设计（同一 seed 跨臂成对）下，**种子效应**会在重排中被拆散：
+可交换性假设在「运行」这一层级并不成立，置换 p 值会失真——臂间
+差异里混着种子间差异，pool 后的重排把两者都当成了可交换的标签。
+
+本模块给出保留区组结构的替代零分布：对每个共同 seed 的配对差值
+做符号翻转（H0 下差值分布关于 0 对称）：
+
+- 统计量：配对差值均值 T = mean(d_s)；
+- 零分布：ε_s ∈ {±1} 均匀翻转，T(ε·d)；
+- n ≤ 16 时精确枚举 2^n 个翻转模式（无随机数，逐位可复现）；
+  n > 16 时种子化蒙特卡洛（局部 ``random.Random`` 实例，不触碰
+  全局 RNG 状态——续跑/检查点依赖全局状态存档）；
+- p 值按保守约定：精确口径 P = #{|T(ε·d)| ≥ |T_obs|} / 2^n（恒等
+  翻转必然计入，p ≥ 1/2^n）；蒙特卡洛口径 (k+1)/(R+1)。
+
+与 ``part_023`` 的配对符号翻转检验同口径；差异在于本模块直接从
+运行记录行构造配对（跨对比批量），供 ``run_negative_controls``
+与全局置换零分布并列报告。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+import math
+import random
+from typing import Any
+
+from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
+
+RESTRICTED_PERMUTATION_SCHEMA = "smelt-isr/restricted-permutation/v1"
+
+#: 精确枚举的最大配对数（2^16 = 65536 个翻转模式）。
+MAX_EXACT_PAIRS = 16
+
+_MIN_PAIRS = 2
+
+
+def _resolve_arm(label: Any, modes: Sequence[str]) -> str | None:
+    """把对比记录里的臂标签解析成运行行的 ``mode`` 值。
+
+    约定（与 ``--compare`` 的行生成一致）：标签形如 ``mode=smelt``
+    时取 ``=`` 右侧；无法解析或不在可用 mode 里时返回 ``None``。
+    """
+    if label is None:
+        return None
+    text = str(label)
+    if text in modes:
+        return text
+    if "=" in text:
+        candidate = text.split("=", 1)[1].strip()
+        if candidate in modes:
+            return candidate
+    return None
+
+
+def _paired_deltas(
+    rows: Sequence[Mapping[str, Any]],
+    baseline_mode: str,
+    variant_mode: str,
+    metric: str,
+) -> tuple[list[float], list[str], dict[str, int]]:
+    """按共同 seed 配对两个臂，返回 (差值列表, 种子列表, 诊断)。"""
+    by_arm_seed: dict[tuple[str, int], list[float]] = {}
+    seen_rows = 0
+    for row in rows:
+        mode = row.get("mode")
+        seed = row.get("seed")
+        value = as_finite_float(row.get(metric))
+        if mode is None or seed is None or value is None:
+            continue
+        seen_rows += 1
+        key = (str(mode), int(seed))
+        by_arm_seed.setdefault(key, []).append(value)
+    diagnostics = {
+        "rows_with_metric": seen_rows,
+        "baseline_cells": sum(1 for key in by_arm_seed if key[0] == baseline_mode),
+        "variant_cells": sum(1 for key in by_arm_seed if key[0] == variant_mode),
+    }
+    baseline_seeds = {seed for mode, seed in by_arm_seed if mode == baseline_mode}
+    variant_seeds = {seed for mode, seed in by_arm_seed if mode == variant_mode}
+    common = sorted(baseline_seeds & variant_seeds)
+    deltas: list[float] = []
+    seeds: list[str] = []
+    for seed in common:
+        baseline_values = by_arm_seed[(baseline_mode, seed)]
+        variant_values = by_arm_seed[(variant_mode, seed)]
+        # 同一 (mode, seed) 有多行（如 balance on/off）时取均值，
+        # 保持配对结构不变。
+        baseline_mean = math.fsum(baseline_values) / len(baseline_values)
+        variant_mean = math.fsum(variant_values) / len(variant_values)
+        deltas.append(variant_mean - baseline_mean)
+        seeds.append(str(seed))
+    return deltas, seeds, diagnostics
+
+
+def _exact_sign_flip_p_value(deltas: Sequence[float]) -> tuple[float, int]:
+    """精确枚举 2^n 个翻转模式的两侧 p 值（无随机数）。"""
+    n = len(deltas)
+    total = 1 << n
+    observed = abs(math.fsum(deltas))
+    count = 0
+    for pattern in range(total):
+        statistic = 0.0
+        for index, delta in enumerate(deltas):
+            if pattern >> index & 1:
+                statistic -= delta
+            else:
+                statistic += delta
+        if abs(statistic) >= observed - 1e-12:
+            count += 1
+    return count / total, total
+
+
+def _monte_carlo_sign_flip_p_value(
+    deltas: Sequence[float],
+    n_permutations: int,
+    seed: int,
+) -> tuple[float, int]:
+    """种子化蒙特卡洛符号翻转 p 值（保守 (k+1)/(R+1) 约定）。"""
+    n = len(deltas)
+    observed = abs(math.fsum(deltas))
+    rng = random.Random(int(seed))
+    count = 0
+    for _ in range(int(n_permutations)):
+        bits = rng.getrandbits(n)
+        statistic = math.fsum(
+            -delta if bits >> index & 1 else delta for index, delta in enumerate(deltas)
+        )
+        if abs(statistic) >= observed - 1e-12:
+            count += 1
+    return (count + 1) / (int(n_permutations) + 1), int(n_permutations)
+
+
+def paired_sign_flip_null(
+    rows: Sequence[Mapping[str, Any]],
+    contrasts: Sequence[Mapping[str, Any]],
+    *,
+    metric: str,
+    n_permutations: int = 1000,
+    seed: int = 20261129,
+    max_exact_pairs: int = MAX_EXACT_PAIRS,
+) -> dict[str, Any]:
+    """对所有可配对对比做种子区组内的受限置换（配对符号翻转）。
+
+    返回逐对比条目与聚合结果；没有任何对比能配出 ≥ 2 个共同 seed
+    时 ``available=False`` 并给出原因，不抛异常（负对照不可用本身
+    是需要报告的方法学信息）。
+    """
+    payload: dict[str, Any] = {
+        "schema": RESTRICTED_PERMUTATION_SCHEMA,
+        "available": False,
+        "reason": None,
+        "method": "paired_sign_flip_within_seed_block",
+        "metric": metric,
+        "n_permutations": int(n_permutations),
+        "max_exact_pairs": int(max_exact_pairs),
+        "n_contrasts": 0,
+        "entries": [],
+        "unresolved": [],
+        "min_p_value": None,
+        "n_significant": 0,
+    }
+    run_rows = [as_mapping(row) for row in rows if isinstance(row, Mapping)]
+    run_rows = [row for row in run_rows if row is not None]
+    modes = sorted({str(row.get("mode")) for row in run_rows if row.get("mode") is not None})
+    entries: list[dict[str, Any]] = []
+    unresolved: list[dict[str, Any]] = []
+    for contrast in contrasts:
+        if not isinstance(contrast, Mapping):
+            continue
+        label = (
+            f"{contrast.get('baseline')}→{contrast.get('variant')}"
+            if contrast.get("baseline") is not None
+            else "contrast"
+        )
+        baseline_mode = _resolve_arm(contrast.get("baseline"), modes)
+        variant_mode = _resolve_arm(contrast.get("variant"), modes)
+        if baseline_mode is None or variant_mode is None:
+            unresolved.append(
+                {
+                    "label": label,
+                    "reason": (f"臂标签无法映射到运行行的 mode（可用: {modes}）"),
+                }
+            )
+            continue
+        deltas, seeds, diagnostics = _paired_deltas(run_rows, baseline_mode, variant_mode, metric)
+        if len(deltas) < _MIN_PAIRS:
+            unresolved.append(
+                {
+                    "label": label,
+                    "reason": (
+                        f"共同 seed 配对数不足（{len(deltas)} < "
+                        f"{_MIN_PAIRS}）；baseline/variant 单元数: "
+                        f"{diagnostics['baseline_cells']}/"
+                        f"{diagnostics['variant_cells']}"
+                    ),
+                }
+            )
+            continue
+        observed = math.fsum(deltas)
+        if len(deltas) <= max(2, int(max_exact_pairs)):
+            p_value, n_flips = _exact_sign_flip_p_value(deltas)
+            flip_mode = "exact"
+        else:
+            p_value, n_flips = _monte_carlo_sign_flip_p_value(deltas, n_permutations, seed)
+            flip_mode = "monte_carlo"
+        entries.append(
+            {
+                "label": label,
+                "baseline": baseline_mode,
+                "variant": variant_mode,
+                "n_pairs": len(deltas),
+                "seeds": seeds,
+                "observed_mean_delta": observed / len(deltas),
+                "p_value": p_value,
+                "flip_mode": flip_mode,
+                "n_flips": n_flips,
+            }
+        )
+    payload["n_contrasts"] = len(entries)
+    payload["entries"] = entries
+    payload["unresolved"] = unresolved
+    if entries:
+        payload["available"] = True
+        p_values = [entry["p_value"] for entry in entries]
+        payload["min_p_value"] = min(p_values)
+        payload["n_significant"] = sum(1 for p in p_values if p <= 0.05)
+    elif unresolved:
+        payload["reason"] = "；".join(f"{item['label']}: {item['reason']}" for item in unresolved)
+    else:
+        payload["reason"] = "没有可用的对比记录"
+    return payload
+
+
+def format_paired_permutation_summary(report: Mapping[str, Any]) -> str:
+    """把受限置换结果渲染成单行可打印文本。"""
+    if not report.get("available"):
+        return f"受限置换不可用：{report.get('reason', '未知原因')}"
+    significant = int(report.get("n_significant") or 0)
+    total = int(report.get("n_contrasts") or 0)
+    return (
+        f"种子区组受限置换（配对符号翻转）：{total} 个可配对对比，"
+        f"{significant} 个 p ≤ 0.05，最小 p="
+        f"{(report.get('min_p_value') or 1.0):.4g}"
+    )

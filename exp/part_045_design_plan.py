@@ -1,8 +1,11 @@
 from __future__ import annotations
+import sys
 
 from pathlib import Path
 
 import hashlib
+
+from ._helpers import _write_json_atomically
 
 
 
@@ -25,6 +28,12 @@ def _design_power_for_family(
     或 ``expected_attrition_rate`` 上调后强制重算：此时家族规模
     与对比类型可能没有变化，但功效输入已经变了，不能沿用旧的
     ``adequate``。
+
+    返回值中新增以下追踪字段：
+    - ``family_size_adjusted_for_plan``：计划家族规模是否比声明值大
+    - ``contrasts_adjusted_for_plan``：计划对比类型是否比声明类型多
+    - ``stale_derived_fields``（当重算失败时）：被覆盖的过时派生字段
+    - ``power_recompute_failed``（当重算失败时）：重算是否失败
     """
     if not isinstance(power, dict):
         return power
@@ -132,12 +141,8 @@ def _design_power_for_family(
         return adjusted
     recomputed["declared_planned_comparisons"] = declared
     recomputed["declared_planned_contrasts"] = declared_contrasts
-    recomputed["family_size_adjusted_for_plan"] = bool(
-        family_grew
-    )
-    recomputed["contrasts_adjusted_for_plan"] = bool(
-        contrasts_grew
-    )
+    recomputed["family_size_adjusted_for_plan"] = bool(family_grew)
+    recomputed["contrasts_adjusted_for_plan"] = bool(contrasts_grew)
     # 试点校准策略是预注册输入，不属于功效公式的重算结果；
     # 重算时不能把它丢掉，否则设计计划正文与 pilot_evidence
     # 会记录不一致的置信口径。
@@ -157,31 +162,7 @@ def _atomic_write_json(
     payload: Dict[str, object],
 ) -> None:
     """原子写 JSON：中途失败不留下半截文件。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp_path: Optional[Path] = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=str(path.parent),
-            prefix=path.name + ".",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temp_path = Path(handle.name)
-            json.dump(
-                _json_safe(payload),
-                handle,
-                ensure_ascii=False,
-                indent=2,
-            )
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp_path, path)
-        temp_path = None
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    _write_json_atomically(path, payload, trailing_newline=False)
 
 
 
@@ -432,6 +413,47 @@ def write_design_plan(
             }
         if pilot_size_plan is not None:
             pilot_size_plan = _json_safe(pilot_size_plan)
+    # 设计阶段蒙特卡洛验证（--design-simulate N，默认 0 关闭）：
+    # 用声明先验模拟完整 Holm 决策流程与随机脱落，交叉验证
+    # 解析功效口径。解析 adequate 仍是启动判定口径；模拟不
+    # 一致时只在计划与摘要里写警告，供冻结前调查。模拟块随
+    # core 落盘并被 plan_id 覆盖：改模拟次数/种子即改设计。
+    design_simulation: Optional[Dict[str, object]] = None
+    if power is not None:
+        simulate_requested = getattr(args, "design_simulate", None)
+        if isinstance(simulate_requested, bool) or simulate_requested is None:
+            simulate_requested = 0
+        try:
+            simulate_runs = int(simulate_requested)
+        except (TypeError, ValueError, OverflowError):
+            simulate_runs = 0
+        if simulate_runs > 0:
+            simulation_seed = getattr(args, "design_simulation_seed", 0)
+            if isinstance(simulation_seed, bool) or simulation_seed is None:
+                simulation_seed = 0
+            try:
+                simulation_seed = int(simulation_seed)
+            except (TypeError, ValueError, OverflowError):
+                simulation_seed = 0
+            try:
+                design_simulation = run_design_simulation(
+                    power,
+                    power.get("min_effect_relative"),
+                    power.get("planned_seeds"),
+                    int(planned_comparisons),
+                    contrast_types=list(planned_contrasts),
+                    n_simulations=simulate_runs,
+                    rng_seed=simulation_seed,
+                )
+            except (KeyError, TypeError, ValueError, OverflowError) as error:
+                # 模拟失败不能让整个设计计划不可用；如实记录原因。
+                design_simulation = {
+                    "schema": "smelt-isr/design-simulation/v1",
+                    "available": False,
+                    "error": str(error),
+                }
+            if design_simulation is not None:
+                design_simulation = _json_safe(design_simulation)
     seeds = [
         int(seed)
         for seed in (getattr(args, "seeds", None) or [])
@@ -466,6 +488,14 @@ def write_design_plan(
     )
     wall_clock = _wall_clock_estimate(args, plan, pilot_rows)
     budget["wall_clock"] = wall_clock
+    # 设计阶段的显存可行性预检（写进 training_budget，随 plan_id
+    # 冻结）：按完整计算图给出每 mode 的训练峰值显存解析估计，
+    # 对照声明/探测的可用显存判定 within_budget。显存 OOM 是
+    # 配置 × 设备的确定性失败，跑到中途会留下缺格区组与差异化
+    # 失败率，必须在准备阶段发现而不是等第一个子进程崩掉。
+    budget["memory_feasibility"] = _json_safe(
+        memory_feasibility_report(args, plan)
+    )
     prereg_budget = (
         prereg.get("compute_budget")
         if isinstance(prereg, dict)
@@ -500,6 +530,49 @@ def write_design_plan(
                     "正式套件的启动门也不因此拦截"
                 ),
             }
+    # 预算约束下的设计协商（budget_design 块，随 plan_id 冻结）：
+    # 先验功效（需要多少种子）与算力预算（跑得完多少小时）是
+    # 两个独立判定；两者冲突时研究者只能手工协商可行设计，
+    # 这正是「悄悄砍种子」的入口。这里在申报预算内回答
+    # 「最多支撑多少种子区组、该设计的 MDE 能否支撑预注册
+    # min_effect、按预注册功效完成原设计需要多少小时」，并
+    # 给出三条合法出路（全部是新研究阶段）。只生成协商证据，
+    # 不新增启动门；墙钟估计不可用时写明 unavailable_reason
+    # 与补齐路径（先跑够大的试点）。
+    budget_design: Optional[Dict[str, object]] = None
+    if power is not None:
+        plan_seed_blocks = len(
+            {
+                item.get("seed")
+                for item in plan
+                if item.get("seed") is not None
+            }
+        )
+        try:
+            budget_design = plan_budget_design(
+                power,
+                prereg,
+                wall_clock,
+                plan_seed_blocks,
+                planning_overhead=getattr(
+                    args, "budget_planning_overhead", None
+                )
+                or _BUDGET_PLANNING_OVERHEAD_DEFAULT,
+            )
+        except (
+            KeyError,
+            TypeError,
+            ValueError,
+            OverflowError,
+        ) as error:
+            # 协商失败不能让整个设计计划不可用；如实记录原因。
+            budget_design = {
+                "schema": _BUDGET_DESIGN_SCHEMA,
+                "available": False,
+                "unavailable_reason": "computation_error",
+                "error": str(error),
+            }
+        budget_design = _json_safe(budget_design)
 
     runs: List[Dict[str, object]] = []
     for item in plan:
@@ -518,6 +591,11 @@ def write_design_plan(
             "weight_decay",
             "tuning_axis",
             "tuning_value",
+            # 清洗消融臂的处理身份与显式 CLI 片段：随计划指纹
+            # 冻结，事后改臂配置会让 plan_id 失配（见 part_073）。
+            "cleaning_arm",
+            "cleaning",
+            "extra_cli",
         ):
             if key in item:
                 entry[key] = item[key]
@@ -585,15 +663,58 @@ def write_design_plan(
     }
     if stopping_rules_echo is not None:
         core["stopping_rules"] = stopping_rules_echo
+    meta_analysis_echo = (
+        prereg.get("meta_analysis")
+        if isinstance(prereg, dict)
+        else None
+    )
+    if isinstance(meta_analysis_echo, dict):
+        # 元分析前置声明进入设计计划并被 plan_id 覆盖：冻结后
+        # 改口径（换效应量/换模型/放宽 alpha）会改变指纹，
+        # 不能把「汇总口径变过」伪装成同一份设计。
+        core["meta_analysis"] = dict(meta_analysis_echo)
     if pilot_evidence is not None:
         # 只有实际提供试点运行时才写入该键：旧计划的 plan_id
         # 不含此字段，不能在重新生成时因「多了一个 null」而
         # 被误判成另一份设计、拒绝覆盖。
         core["pilot_evidence"] = pilot_evidence
+        # 添加试点校准敏感性分析：报告不同置信水平下的 sd/脱落率上界，
+        # 供研究者在冻结前看到「若真实噪声更大，需要多大样本」的警告。
+        # 仅在有试点证据时写入；无试点时不影响设计计划生成。
+        sensitivity: Dict[str, object] = {}
+        uncertainty = pilot_evidence.get("uncertainty")
+        if isinstance(uncertainty, dict):
+            by_conf = uncertainty.get("by_confidence_level")
+            if isinstance(by_conf, dict):
+                sensitivity["by_confidence_level"] = by_conf
+        sd_check = pilot_evidence.get("sd_check")
+        if isinstance(sd_check, dict) and sd_check.get("status") not in (None, "not_recorded"):
+            sensitivity["sd_status"] = sd_check.get("status")
+            sensitivity["sd_observed"] = sd_check.get("observed")
+            sensitivity["sd_declared"] = sd_check.get("declared")
+        attrition_check = pilot_evidence.get("attrition_check")
+        if isinstance(attrition_check, dict) and attrition_check.get("status") not in (None, "not_recorded"):
+            sensitivity["attrition_status"] = attrition_check.get("status")
+            sensitivity["attrition_observed"] = attrition_check.get("observed")
+            sensitivity["attrition_declared"] = attrition_check.get("declared")
+        if sensitivity:
+            core["pilot_calibration_sensitivity"] = sensitivity
     if pilot_size_plan is not None:
         # 同上：只有 power 块存在（声明了先验 sd）时才写入
         # 试点规模规划，避免旧计划重新生成时指纹漂移。
         core["pilot_size_plan"] = pilot_size_plan
+    if design_simulation is not None:
+        # 只有显式 --design-simulate > 0 时才写入该键：旧计划
+        # 的 plan_id 不含此字段，重新生成时不能因「多了一个
+        # 块」被误判成另一份设计。模拟次数/种子进入 plan_id：
+        # 冻结后改模拟口径 = 改设计，必须换新计划。
+        core["design_simulation"] = design_simulation
+    if budget_design is not None:
+        # 预算协商块：power 块存在时写入（含 unavailable_reason
+        # 的引导信息）。规划余量系数是该块的输入之一，随
+        # plan_id 冻结：冻结后改 --budget-planning-overhead
+        # = 改设计，必须用新的 --out 重新生成。
+        core["budget_design"] = budget_design
     plan_id = _design_plan_id(core)
     payload = dict(core)
     payload["plan_id"] = plan_id
@@ -653,7 +774,14 @@ def write_design_plan(
         "power": power,
         "pilot_evidence": pilot_evidence,
         "pilot_size_plan": pilot_size_plan,
+        "design_simulation": design_simulation,
+        "budget_design": budget_design,
         "stopping_rules": stopping_rules_echo,
+        "meta_analysis": (
+            dict(meta_analysis_echo)
+            if isinstance(meta_analysis_echo, dict)
+            else None
+        ),
         "seed_plan": seed_plan,
         "training_budget": budget,
     }
@@ -1453,6 +1581,11 @@ def _execute_sweep_plan(
                 "--weight-decay",
                 repr(float(item["weight_decay"])),
             ]
+        # 清洗消融等计划条目自带显式 CLI 片段（父进程已把对应
+        # 旗标从透传 argv 剥离）：臂间差异只来自计划声明。
+        extra_cli = item.get("extra_cli")
+        if isinstance(extra_cli, (list, tuple)):
+            command += [str(token) for token in extra_cli]
 
         child_env = _sweep_child_env(int(item["seed"]))
         if design is not None:

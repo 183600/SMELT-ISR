@@ -4,19 +4,71 @@
 
 **English** | [中文说明](README.md)
 
+Current version: 0.1.0 (kept in sync with `pyproject.toml`, `CITATION.cff` and `codemeta.json`).
+
+## 📖 Power Allocation Application
+
+See `算力申请.md` for the power allocation application materials. The document lists GPU/CPU/memory/storage specifications and time estimates for the experiment, and is a formal material for approval review. It is independent of the code implementation and experimental results in this repository. When reading, follow the resource specifications and time plan therein; before running experiments, ensure the resources used do not exceed the limits specified in the application.
+
+## 🚀 Quick Start
+
+```bash
+# 1. Install dependencies
+pip install "torch>=2.2"
+# Or install in development mode (auto-installs numpy/torch runtime deps)
+pip install -e .
+
+# 2. Prepare corpus (UTF-8 plain text)
+# Example: Wikipedia dump or other corpora
+# wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
+
+# 3. Run structural self-tests (recommended before first experiment)
+python experiment.py --self-test
+
+# 4. Train SMELT baseline
+python experiment.py \
+  --data corpus.txt \
+  --mode smelt \
+  --top-k 2 \
+  --steps 2000 \
+  --seed 42 \
+  --out runs/smelt_seed42
+
+# 5. Train global delayed-merge scheme B
+python experiment.py \
+  --data corpus.txt \
+  --mode B \
+  --top-k 2 \
+  --k1 2 \
+  --k2 2 \
+  --steps 2000 \
+  --seed 42 \
+  --out runs/B_seed42
+
+# 6. Evaluate test set after training (once only)
+python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
+```
+
+> For the full CLI parameter list, defaults, and controlled-comparison conventions, see [docs/cli_reference.md](docs/cli_reference.md); you can also run `python experiment.py --help` to view the options of the locally installed version.
+>
+> **Interface stability**: existing CLI flags, `Config` fields and output JSON fields stay backward compatible (fields are append-only), and results are bit-for-bit reproducible for the same version, seed and environment.
+
 ## 📖 Table of contents
 
+- [Power allocation application](#-power-allocation-application)
+- [Quick start](#-quick-start)
 - [Introduction](#-introduction)
 - [Key features](#-key-features)
 - [Paper reproduction (arXiv:2609.01343v1)](#-paper-reproduction-arxiv260901343v1)
-- [Mechanism controls and the confirmatory workflow](#-mechanism-controls-and-the-confirmatory-workflow)
+- [Mechanism controls and the confirmatory workflow](#mechanism-controls-and-the-confirmatory-workflow)
 - [Requirements](#-requirements)
 - [Usage](#-usage)
 - [Experimental design and research questions](#-experimental-design-and-research-questions)
-- [Controlled-comparison conventions and reproducibility](#-controlled-comparison-conventions-and-reproducibility)
-- [Multi-seed and ablation suite examples](#-multi-seed-and-ablation-suite-examples)
+- [Controlled-comparison conventions and reproducibility](#controlled-comparison-conventions-and-reproducibility)
+- [Multi-seed and ablation suite examples](#multi-seed-and-ablation-suite-examples)
 - [Output layout](#-output-layout)
 - [Notes and disclaimer](#-notes-and-disclaimer)
+- [Documentation and Examples](#-documentation-and-examples)
 
 ## 📖 Introduction
 
@@ -25,13 +77,13 @@ SMELT-ISR is a routing-improvement experiment built on the [SMELT](https://arxiv
 The repository provides the following baselines and schemes:
 
 - `base`: the paper's unlooped MoE baseline (middle span executed once).
-- `smelt`: the original SMELT architecture (middle layers loop twice, merged immediately each round; with `--residual-scaling paper`, sublayer residuals inside the looped span are scaled by 1/r).
+- `smelt`: the original SMELT architecture (middle layers loop twice; with `--residual-scaling paper`, sublayer residuals inside the looped span are scaled by 1/r).
 - `A` / `B`: delayed-merge schemes (local / global).
 - Plus mechanism controls `local_base`, `local_base_k2`, `B_early` and the dense baseline `dense`.
 
 **Default configuration is a small-scale prototype.** To reproduce a grid cell from the paper's Appendix A, use
 `--paper-cell 200M:95 --paper-arch smelt --paper-protocol`
-(see "Paper reproduction"); `config.json`'s `paper_fidelity` reports `architecture_faithful`, `protocol_faithful` and `budget_audit` item by item.
+(see "Paper reproduction"). `config.json`'s `paper_fidelity` reports `architecture_faithful`, `protocol_faithful` and `budget_audit` item by item.
 
 In the original SMELT, expert outputs of each MoE round are merged immediately while the middle layers loop. This project proposes a **delayed-merge** mechanism:
 
@@ -83,7 +135,8 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   `paper_fidelity.budget_audit` in `config.json`.
 - `--paper-protocol` applies §3.1: WSD schedule (`--lr-schedule wsd`), global
   batch 256, 196,075 stable steps, 4096-token packed contexts with
-  document-level segment attention masks (via `--group-separator`), and branch
+  document-level segment attention masks (`--document-masks`, with document
+  boundaries marked by `--group-separator`), and branch
   checkpoints at 10k/20k/50k/100k/150k/196075. A decay branch resumes from
   `step_<N>.pt` with `--wsd-stable-steps <N> --steps <N+9537>`.
 - `paper_fidelity` separates `architecture_faithful` (Appendix A structure +
@@ -97,8 +150,13 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
 - Not implemented: incremental KV decoding and the DCLM Core / DCLM Completion /
   MMLU evaluation pipelines. Downstream claims beyond validation loss therefore
   cannot be reproduced inside this repository.
+- The repository also keeps the generic knobs: `--n-kv-heads` (arbitrary GQA
+  ratio; when it does not divide `n_heads`, KV heads are mapped uniformly via
+  floor(i·n_kv/n_heads)), `--residual-scaling paper` (default, 1/r inside the
+  looped span), `--budget-match smelt` (full compute-graph audit) and
+  `measure_efficiency`'s `kv_cache_bytes_per_token` (capacity estimate).
 
-### Mechanism controls and the confirmatory workflow
+## Mechanism controls and the confirmatory workflow
 
 - **Merge-timing controls**: `local_base_k2` (second round still at k2) isolates
   delayed merging itself; `local_base` (second round min(E,k1·k2)) isolates
@@ -124,8 +182,7 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   success-conditional metrics → unseal test once, uniformly, through a shared
   `--test-ledger` after candidates are frozen → `--final-test-comparison`
   reports all candidates. Full steps:
-  [docs/experiment_protocol.md](docs/experiment_protocol.md); item-by-item
-  audit: [docs/methodology_audit.md](docs/methodology_audit.md).
+  [docs/experiment_protocol.md](docs/experiment_protocol.md).
 - **Test-set access**: `--test-ledger` records every unsealing keyed by the
   data / test-split fingerprint and by default refuses repeated unsealing of
   the same test set by other candidates. `--final-test-comparison` read-only
@@ -739,3 +796,39 @@ runs/<exp_name>/
 
 - This project is a **research experiment foundation**; sparse dispatch is implemented with expert-level Python loops by default — intended for research prototypes.
 - Scheme B does not yet implement incremental-decode KV cache; inference needs a redesigned caching strategy.
+
+## 📖 Documentation and Examples
+
+The `docs/` directory contains **methodology
+guides** (how the current implementation is meant to be used). A full
+index of every document is maintained in
+[docs/INDEX.md](docs/INDEX.md).
+
+Methodology guides:
+
+- [Confirmatory experiment protocol](docs/experiment_protocol.md) — the full
+  freeze → preregister → run → unified test-unsealing → archive workflow.
+- [Experiment design and preparation](docs/design_preparation.md) — prior
+  power, randomized blocks, design plans and pilot calibration.
+- [Comparative ablation guide](docs/comparative_ablation_guide.md) — controlled
+  hard gates, full-factorial coverage and single-factor mechanism controls.
+- [Paper reproduction protocol](docs/paper_reproduction.md) — grid cell presets,
+  derivation rules and reproduction boundaries for arXiv:2609.01343v1.
+- [Architecture](docs/architecture/index.md) / [API reference](docs/api/index.md) /
+  [Reproducibility](docs/reproducibility/index.md) /
+  [Experiment design](docs/experiment-design/index.md) — module tours,
+  function signatures and the three reproduction tiers.
+- [Environment determinism guide](docs/environment_determinism.md) — environment
+  fingerprints, reproducible builds and FAQ.
+- [Config defaults reference](docs/config_defaults.md) — common `Config` field
+  defaults and the change policy.
+- [Experiment decision tree](docs/experiment_decision_tree.md) — pick the entry
+  point and checks for your research question.
+- [JSON schema reference](docs/json_schemas.md) — structure of the machine-readable
+  artifacts (preregistration, data manifest, …).
+
+Other:
+
+- Worked ablation script: `examples/rq1_comparative_ablation.sh`.
+- Preregistration JSON template: `preregistration.example.json`.
+- Power allocation materials: `算力申请.md`.

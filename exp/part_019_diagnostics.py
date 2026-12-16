@@ -1,10 +1,14 @@
 from __future__ import annotations
+import numpy as np
 
 import math
+import sys
 from typing import Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
+
+from ._helpers import _finite_float, _format_finite
 
 
 _NONFINITE_CHECKLIST = [
@@ -150,24 +154,25 @@ def diagnose_non_finite(
     ):
         was_training = model.training
         try:
-            model.eval()
-            probe_use_amp = (
-                amp_dtype is not None
-                and x.is_cuda
-            )
             with torch.no_grad():
-                with torch.autocast(
-                    device_type="cuda",
-                    dtype=amp_dtype,
-                    enabled=probe_use_amp,
-                ):
-                    probe = model(x)
+                model.eval()
+                probe_use_amp = (
+                    amp_dtype is not None
+                    and x.is_cuda
+                )
+                with torch.no_grad():
+                    with torch.autocast(
+                        device_type="cuda",
+                        dtype=amp_dtype,
+                        enabled=probe_use_amp,
+                    ):
+                        probe = model(x)
             probe_logits = probe.get("logits")
             if probe_logits is not None:
                 logits = probe_logits
                 probe_source = "diagnostic forward probe"
         except Exception:
-            import logging as _logging; _logging.warning("Suppressed exception in part_019_diagnostics.py:165")
+            import logging as _logging; _logging.warning("Suppressed exception in part_019_diagnostics.py:175")
         finally:
             model.train(was_training)
 
@@ -642,7 +647,7 @@ def _process_peak_rss_mb() -> Optional[float]:
                         3,
                     )
     except (OSError, ValueError, IndexError):
-        import logging as _logging; _logging.warning("Suppressed exception in part_019_diagnostics.py:640")
+        import logging as _logging; _logging.warning("Suppressed exception in part_019_diagnostics.py:650")
 
     try:
         import resource
@@ -873,13 +878,14 @@ def measure_efficiency(
     training_timing_summary = _timing_summary([])
 
     try:
-        model.eval()
+        with torch.no_grad():
+            model.eval()
 
-        # 纯推理测量不回流训练图，与 evaluate 一致使用
-        # inference_mode。
-        with torch.inference_mode(), autocast:
-            for _ in range(max(0, warmup)):
-                model(x, y)
+            # 纯推理测量不回流训练图，与 evaluate 一致使用
+            # inference_mode。
+            with torch.no_grad(), torch.inference_mode(), autocast:
+                for _ in range(max(0, warmup)):
+                    model(x, y)
 
         if device.type == "cuda":
             torch.cuda.synchronize(device)
@@ -1189,6 +1195,14 @@ _COMMON_STEP_METRIC = "val_loss_at_common_step"
 # 从第 0 步开始的完整曲线面积。
 _CURVE_MEAN_METRIC = "val_loss_curve_mean_to_common_step"
 
+# RQ1「收敛速度」的第三种口径：时间-质量（首达步）。判定指标
+# 在预注册目标下的首达训练步数（越低越好；预算内未达标是删失，
+# 保持缺失）。权威实现与解读报告在 exp/analysis/time_to_quality.py
+# （独立可导入模块）；此处是拆分命名空间内的字面量，与其它派生
+# 指标名一样不能从拆分文件 import exp.analysis（见 part_031 的
+# 字面量注释）。
+_TIME_TO_QUALITY_METRIC = "steps_to_quality_target"
+
 _CURVE_DERIVED_METRICS: Tuple[str, ...] = (
     _CURVE_MEAN_METRIC,
 )
@@ -1235,43 +1249,6 @@ def _is_deterministic_run(row: Dict[str, object]) -> bool:
     if bool(row.get("deterministic")):
         return True
     return str(row.get("mode")) == "ngram"
-
-
-
-def _finite_float(value: object) -> Optional[float]:
-    """把数值/布尔以外的有限数值转成 float，否则返回 None。"""
-    if isinstance(value, bool):
-        return None
-    try:
-        numeric = float(value)
-    except (OverflowError, TypeError, ValueError):
-        # JSON 允许任意大整数；float(10**400) 会溢出。分析
-        # 管线应把这种值当作不可用，而不是让整份报告崩溃。
-        return None
-    if not math.isfinite(numeric):
-        return None
-    return numeric
-
-
-
-def _format_finite(
-    value: object,
-    spec: str = ".4f",
-    scale: float = 1.0,
-) -> str:
-    """格式化有限数值用于终端展示；损坏/超范围值返回 "-"。
-
-    报告里的数值可能来自手工编辑或旧版 JSON（含超出 float
-    范围的整数与 NaN/Inf），单行坏记录不能中断整张对比表。
-    """
-    number = _finite_float(value)
-    if number is None:
-        return "-"
-    scaled = number * scale
-    if not math.isfinite(scaled):
-        return "-"
-    return format(scaled, spec)
-
 
 
 def _nonnegative_int(value: object) -> int:

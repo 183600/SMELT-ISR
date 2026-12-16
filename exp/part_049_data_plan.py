@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ._helpers import _plan_fingerprint, _sha256_text
+
 import hashlib
 # NOTE: Module-level seed setting removed to prevent silent RNG state
 # reset on import. The centralized seed is set once by the experiment
@@ -252,19 +254,7 @@ def data_plan_id(payload: Dict[str, object]) -> str:
     新的文件会仅凭字段值通过核对。``plan_id`` 是结果、
     ``created_utc`` 只是写入时间，都不参与指纹。
     """
-    core = {
-        key: value
-        for key, value in payload.items()
-        if key not in ("plan_id", "created_utc")
-    }
-    return _sha256_text(
-        json.dumps(
-            _json_safe(core),
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-    )
+    return _plan_fingerprint(payload, ("plan_id", "created_utc"))
 
 
 
@@ -414,6 +404,9 @@ def data_protocol_cli_setup(
             "--near-duplicate-audit 需要 --group-separator："
             "近重复按群组定义，没有群组边界就无法区分文档/记录"
         )
+    doc_weighting_error = doc_weighting_cli_error(args)
+    if doc_weighting_error is not None:
+        raise ValueError(doc_weighting_error)
     if (
         not math.isfinite(args.near_duplicate_threshold)
         or not 0.0 < args.near_duplicate_threshold <= 1.0
@@ -547,6 +540,34 @@ def data_protocol_cli_setup(
                 "本次结论仍不声称时间切分"
             )
     args.time_order_evidence = time_order_evidence
+
+    # 领域清单（--domain-manifest）：与时间清单同一模式在这里
+    # 一次性解析并写回 args——此前该文件被 argparse 解析后
+    # 从未被读取，--subpopulation-shift-audit 在真实运行中
+    # 永远降级为「未提供领域清单」（args.domain_manifest_evidence
+    # 无人赋值）。解析失败/格式违规在训练入口早期暴露。
+    domain_evidence: Optional[Dict[str, object]] = None
+    domain_manifest_path = getattr(args, "domain_manifest", None)
+    if domain_manifest_path is not None:
+        domain_evidence = read_domain_manifest(
+            str(domain_manifest_path)
+        )
+        if not domain_evidence.get("ok", False):
+            raise ValueError(
+                "--domain-manifest 无效: "
+                + "; ".join(
+                    str(violation)
+                    for violation in (
+                        domain_evidence.get("violations") or []
+                    )
+                )
+            )
+    args.domain_manifest_evidence = domain_evidence
+    args.domain_manifest_sha256 = (
+        domain_evidence.get("sha256")
+        if domain_evidence is not None
+        else None
+    )
     return group_separator_bytes, time_order_evidence
 
 

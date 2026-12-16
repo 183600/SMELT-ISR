@@ -1,12 +1,15 @@
-# 对比实验与消融的科研方法改进指南
+# Comparative ablation guide for SMELT-ISR
 
-本指南在现有 SMELT-ISR 基座上，围绕**受控变量对比**、**全因子消融**、**统计可靠性**与**计算量口径**四方面，明确可操作的改进点与默认检查清单，是 README 使用说明的方法学补充；README、`.github` CI 配置与各文档均保持原有位置不变。
+On the existing SMELT-ISR base, this guide clarifies four aspects of
+research best practice: controlled comparisons, full-factorial ablations,
+statistical reliability, and compute accounting. It supplements the README
+and does not change the `.github` CI configuration or the positions of
+other documents.
 
 ## 相关文档
 
 - [实验确证协议](experiment_protocol.md) —— 冻结→预注册→运行→统一解封流程
 - [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
-- [方法学审计记录](methodology_audit.md) —— 外部审计 23 项问题及修正记录
 - [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
 
 ## 1. 受控变量对比的硬门
@@ -53,7 +56,10 @@
 | B（全局延迟合并） | `B_early` | 合并位置（第二轮后合并 → 第一轮后提前合并再复制回 k1 分支） |
 
 报告口径：
-- `mechanism_control_report` 逐方案给出状态：`supported`（校正后显著且延迟合并更好）、`contradicted`（显著更差）、`partial`（方向不一致）、`not_supported`（无支持证据）、`missing_control`（运行集里没有对照臂）、`no_control_defined`（该方案没登记对照）、`confounded`（对照臂存在，但两臂除被检验因子外还有差异）、`unverifiable`（一侧缺协议记录，无法核对两臂是否只差一个因子）、`insufficient_data`（对照臂没有可用运行）、`insufficient_seeds`（共同种子不足）。
+- `mechanism_control_report` 逐方案给出状态：`supported`（**所有可检验档位**都校正后显著且延迟合并更好）、`contradicted`（显著更差）、`partial`（档位之间不一致：有档位支持但其余不显著/变差，或有档位落在预注册等价界内，或有档位种子不足）、`not_supported`（无支持证据，含「全部落在等价界内」）、`missing_control`（运行集里没有对照臂）、`no_control_defined`（该方案没登记对照）、`confounded`（对照臂存在，但两臂除被检验因子外还有差异）、`unverifiable`（一侧缺协议记录，无法核对两臂是否只差一个因子）、`insufficient_data`（对照臂没有可用运行）、`insufficient_seeds`（共同种子不足）。
+- **档位一致性是硬要求**：逐档证据只有一档显著时不能宣称机制在所有设置下有用——`evidence.counts` 给出可检验/支持/变差/等价/不显著/种子不足的档位计数，`evidence.levels` 给出逐档判定（`classification` ∈ `supports` / `harms` / `equivalent` / `null` / `insufficient_seeds`）。
+- **实质等价优先于统计显著**：统计显著但落在预注册等价界内（TOST 校正后成立）的对比不算支持证据——否则极小幅度的「显著改进」会被包装成机制有效。
+- **机制自身的 2×2 因子效应**：每个方案的 `factorial` 字段给出「延迟合并方案 vs 机制对照 × 均衡档」的机制主效应（跨均衡档平均）、两个简单效应与「机制 × 均衡开关」交互，四条检验在同一家族内做 Holm 校正（实现见 `exp/analysis/mechanism_factorial.py`）。它回答逐档对比回答不了的问题：机制是普遍有效，还是只在某一档成立。机制主效应未达校正后显著、或交互显著时，报告会点名「逐档支持可能只来自单一档位」「机制只在部分档位成立」。
 - 单因素核对是逐「可比单元对」做的：先按分组键对齐方案臂与对照臂，再逐项核对两臂的 `comparison_protocol`（除 `mode` 外的全部协议项，含 `k1/k2/balance_coef/lr/训练步数` 等）。因为 `--compare-factors` 声明的因子默认不受受控变量检查约束，`k1/k2/balance_coef` 之间的差异只能在这里被拦住：协议项实际不同 → 该对比判 `confounded` 并在 `confounded_pairs` 里点名差异键；一侧缺协议记录 → 判 `unverifiable`；两臂该因子的水平没有交集（例如 A 的 `k2=4`、对照 `k2=2`）→ 判 `confounded` 并在 `unmatched_levels` 里点名因子。
 - 报告顶层给出 `single_factor_verified`（所有方案的单因素核对是否都通过）与 `single_factor_check` 汇总；只要有方案未通过，组件判定不会宣称延迟合并的收益可归因到机制本身。
 - 机制对照自成一个 Holm/BH 家族（不与全体两两对比混family），但每个对比仍要求「除被检验因子外其余受控变量逐项一致」。
@@ -73,12 +79,49 @@ python experiment.py --data corpus.txt --out runs/rq1 \
 ```
 - `--ablation-mechanism-controls` 是**显式 opt-in**：默认消融套件不变（避免家族规模与种子门槛被无意抬高）。
 - 开启后计划单元从 3 模式 × 2 档 = 6 臂变成 5 模式 × 2 档 = 10 臂；对照臂必须写进预注册声明的模式集合，否则预注册覆盖检查会拒绝该次分析。
-- 对照臂进入运行集后，探索性「全体两两对比」的家族规模从 15 升到 45，`--plan-design` 给出的保守所需种子数随之上升（稳健双检验下限约 11 个种子）；预先指定并分别校正的是 2×2 因子家族（每方案 7 个检验）与机制家族（每方案 2 个水平）。
+- 对照臂进入运行集后，探索性「全体两两对比」的家族规模从 15 升到 45，`--plan-design` 给出的保守所需种子数随之上升（稳健双检验下限约 11 个种子）；预先指定并分别校正的是 2×2 因子家族（每方案 7 个检验）、机制家族（每方案 2 个水平）与机制因子家族（每方案 4 个检验：主效应、两个简单效应、交互）。
 
 ### 2.4 计算量口径
 - 使用 `--budget-match smelt` 检查完整计算图：Attention 执行次数 + MoE assignment + 路由。
 - 报告解析 FLOPs 与实测比例，默认容差 10%，论文级要求 <4%。
 - 成本倍数 ≥1.5× 的显著涨点会被标记 `[efficiency-flag]`，需评估性价比。
+
+### 2.5 数据处理维度的消融（`--suite-cleaning-ablation`）
+消融的对象不限于模型组件：训练集清洗（去重 / 共享块 / 近重复 /
+损坏与退化剔除）对下游指标的因果贡献同样需要实验检验，而不是
+只靠删除偏差审计与先验断言。`--suite-cleaning-ablation` 对当前
+命令行启用的清洗运行**坐标式单因子消融**：
+
+- 臂：`noclean`（全部关闭，参照）/ `full`（按命令行声明）/
+  每种已启用清洗的 `{kind}_only` 单因子臂；只启用一种清洗时
+  `full` 兼任该清洗的单因子臂，不重复训练；
+- 近重复阈值/shingle 长度在所有臂显式同值（受控常量）；
+  `clean_train_against_test` 是跨 split 清洗的读取范围修饰符，
+  随引用它的臂保持一致、只在 `noclean` 臂剥离；
+- 报告 `<out>/cleaning_ablation.json`：每臂 Mean±Std 与实际删除量
+  （`dropped_train_bytes` / `dropped_bytes_by_reason`，从各运行
+  final 记录回读）、计划内对比（`full − noclean` 与每个
+  `{kind}_only − noclean`，按种子配对 t + Wilcoxon + Holm 家族
+  校正）、受控变量核对；
+- 约束与硬门：与其它套件互斥、需要 `--seeds` ≥3、至少启用一种
+  清洗、强制 `--hypothesis`；`--compare-factors` 被拒绝（分组因子
+  由计划自动声明：变化的清洗开关 + 逐 split/有效训练集指纹）；
+  **不适用 `--preregistration`**（处理正是 `data.cleaning` 本身，
+  设计冻结由 `design_plan.json` 承担）；
+- 解读纪律：边际效应在删除字节高度重叠时不可相加；「不显著且
+  未等价」既不支持清洗有益、也不支持删除清洗步骤——必须与
+  `data_audit.deletion_bias` 和效应量一并解读。
+
+```bash
+python experiment.py --data corpus.txt --out runs/cleaning_ablation \
+  --seeds 42 43 44 45 46 47 \
+  --suite-cleaning-ablation \
+  --deduplicate-train-groups --drop-train-near-duplicate-groups \
+  --near-duplicate-threshold 0.9 --group-separator '<|doc|>' \
+  --common-step 2000 --steps 2000 \
+  --compare-metric val_loss_at_common_step \
+  --hypothesis "近重复清洗在阈值 0.9 下改善验证损失" --rq RQ-data
+```
 
 ## 3. 统计可靠性
 

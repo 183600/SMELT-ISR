@@ -1,4 +1,5 @@
 from __future__ import annotations
+import numpy as np
 
 import hashlib
 import math
@@ -572,20 +573,6 @@ def confusion_matrix_metrics(
 
     present = support > 0.0
 
-    # 防御性处理：如果没有任何有效样本（total=0），返回全零指标
-    if total == 0:
-        return {
-            "token_accuracy": 0.0,
-            "micro_f1": 0.0,
-            "macro_f1": 0.0,
-            "weighted_f1": 0.0,
-            "precision_macro": 0.0,
-            "precision_weighted": 0.0,
-            "recall_macro": 0.0,
-            "recall_weighted": 0.0,
-            "majority_accuracy": 0.0,
-        }
-
     return {
         # ``total > 0`` 已在上面保证；分母加绝对 epsilon 会让
         # 指标随样本数改变精度，也破坏 token_accuracy 与
@@ -826,6 +813,9 @@ def _ar1_adjusted_mean_test(
     低于阈值时不调整。n_eff<3 时不给 p 值（有效证据不足），
     避免用 1 个有效窗口伪造显著性。
     """
+    from .part_025_statistics import _MIN_SEEDS_FOR_STATS
+    from .part_023_factorial_helpers import _finite_values, _mean
+
     n = len(values)
     if n < _MIN_SEEDS_FOR_STATS:
         return {
@@ -838,7 +828,12 @@ def _ar1_adjusted_mean_test(
             "note": "insufficient_windows",
         }
     numeric = _finite_values(values)
-    if numeric is None:
+    if numeric is None or len(numeric) != n:
+        # 与 _paired_t_test / _welch_t_test 的口径一致：混入
+        # 非有限值时拒绝推断，而不是静默丢弃后用原 n 计算 SE
+        # 与有效窗口数（会把 SE 偏小、df 偏大，给出过于乐观的
+        # p 值）。AR(1) 的 lag-1 结构也要求相邻窗口逐个可用：
+        # 有缺口的序列筛掉 NaN 后已不是真正的 lag-1 邻居。
         return {
             "applied": False,
             "lag1_autocorrelation": None,
@@ -875,14 +870,17 @@ def _ar1_adjusted_mean_test(
     if not math.isfinite(se):
         result["note"] = "invalid_values"
         return result
+    # 精确零检查：np.isclose 的默认 atol=1e-8 会把 1e-10 这类
+    # 非零极小 SE 误判成零方差，t 统计量由极大值塌成 0.0。
     if se == 0.0:
         if mean == 0.0:
             result["p_value"] = 1.0
             result["df"] = None
             result["note"] = "zero_variance"
         else:
-            result["p_value"] = 0.0
+            result["p_value"] = None
             result["df"] = None
+            result["inference_available"] = False
             result["note"] = "noise_free_separation"
         return result
 

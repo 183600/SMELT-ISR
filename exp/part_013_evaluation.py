@@ -12,7 +12,6 @@ from __future__ import annotations
 
 # 评估张量不会回流到训练图，此处使用 inference_mode 是安全的。
 @torch.inference_mode()
-@torch.no_grad()
 def evaluate(
     model: LanguageModel,
     dataset: ByteDataset,
@@ -139,7 +138,7 @@ def evaluate(
     # 评估窗口级 bootstrap 的逐窗口充分统计量：窗口损失和、
     # token 数，以及每类 TP / 预测数 / support。只在最终与
     # 测试评估时收集，周期验证保持轻量。
-    bootstrap_enabled = int(bootstrap_replicates) > 1
+    bootstrap_enabled = int(bootstrap_replicates) > 0
     window_loss_sums: List[torch.Tensor] = []
     window_tokens: List[torch.Tensor] = []
     window_true_positive: List[torch.Tensor] = []
@@ -523,9 +522,7 @@ def evaluate(
                         flat_logits.size(0)
                     )
 
-                total.add_(
-                    token_losses.to(torch.float64).sum()
-                )
+                total = total + token_losses.to(torch.float64).sum()
                 evaluated_tokens += y.numel()
                 del result, raw_logits, x, y
     finally:
@@ -545,7 +542,7 @@ def evaluate(
     metrics: Dict[str, object] = {
         f"{split}_loss": loss,
         f"{split}_ppl": math.exp(min(loss, 80.0)),
-        f"{split}_bits_per_byte": loss / math.log(2.0 + 1e-8),
+        f"{split}_bits_per_byte": loss / math.log(2.0),
         f"{split}_loss_accumulation_dtype": "float64",
     }
 
@@ -1444,7 +1441,7 @@ class NgramBaseline:
                 + alpha * probability[positions]
             ) / (table["n_ctx"] + alpha)
 
-            row[positions] = interpolated.log()
+            row[positions] = interpolated.clamp_min(1e-30).log()
 
             probability[positions] = interpolated
 

@@ -1,5 +1,12 @@
 from __future__ import annotations
+import sys
 
+import argparse
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+# Import paper config functions for multi-scale ablation
+from .part_000_config import PAPER_SCALES, paper_cell, paper_preset
 
 
 def load_baseline_tuning(path: Path) -> Dict[str, object]:
@@ -416,7 +423,7 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
     """
     metric, metric_source = resolve_baseline_tuning_metric(args)
     lrs = list(args.baseline_tuning_lrs)
-    seeds = list(args.seeds)
+    seeds = list(args.seeds) if args.seeds is not None else [] if args.seeds is not None else []
     dense_hiddens = list(
         getattr(args, "baseline_tuning_dense_hiddens", None) or []
     )
@@ -517,12 +524,12 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
             )
             + "）"
         )
-    if len(seeds) < _RECOMMENDED_SEEDS:
-        print(
-            "[suite-baseline-tuning] 提示：调参建议使用 "
-            f"3~5 个随机种子评估每个候选，当前只有 "
-            f"{len(seeds)} 个"
-        )
+        if len(seeds) < 3:
+            print(
+                "[suite-baseline-tuning] [error] 种子数不足：至少需要 3 个不同随机种子，"
+                f"当前只有 {len(seeds)} 个，不满足最低要求。"
+            )
+            raise SystemExit(1)
 
     execution = _execute_sweep_plan(
         base_argv, plan, out_root, design=design
@@ -662,6 +669,67 @@ def build_sweep_execution(
     内臂如何排列」，并写入 design_plan.json。之后子进程核对
     同一份计划，事后无法把顺序/臂集合改成更有利的版本。
     """
+    # Load default ablation scales from paper config
+    from .part_000_config import PAPER_SCALES, paper_cell
+    from .part_053_multi_scale_ablation import DEFAULT_ABLATION_SCALES
+
+    # 清洗消融：处理单元是清洗开关本身，与 mode/balance 消融
+    # 完全不同构，计划单独构造（见 part_073）。
+    if getattr(args, "suite_cleaning_ablation", False):
+        from .part_073_cleaning_ablation import (
+            build_cleaning_ablation_plan,
+            cleaning_ablation_cli_error,
+        )
+
+        suite_error = cleaning_ablation_cli_error(args)
+        if suite_error is not None:
+            raise ValueError(suite_error)
+        plan = build_cleaning_ablation_plan(args)
+        scheme, order_seed = resolve_run_order(args)
+        ordered = order_sweep_plan(plan, scheme, order_seed)
+        design = write_design_plan(
+            out_root,
+            ordered,
+            scheme,
+            order_seed,
+            args,
+            kind="cleaning_ablation",
+            planned_comparisons=planned_comparisons_for_plan(
+                plan
+            ),
+        )
+        return ordered, design, int(
+            design.get("planned_comparisons") or 1
+        )
+
+    ablation_scales = None
+    if getattr(args, "suite_ablation_scales", False):
+        scale_names = (
+            list(args.ablation_scales)
+            if getattr(args, "ablation_scales", None)
+            else list(PAPER_SCALES)
+        )
+        ablation_scales = []
+        for name in scale_names:
+            # Try to get config from paper cell (smelt architecture)
+            try:
+                cell = paper_cell(name, 95, "smelt")  # 95% sparsity as default
+                preset = paper_preset(name, 95, "smelt")
+                config = preset["config"]
+                ablation_scales.append({
+                    "name": name,
+                    "d_model": config["d_model"],
+                    "n_layers": config["n_layers"],
+                    "n_experts": config["n_experts"],
+                    "top_k": config["top_k"],
+                })
+            except Exception:
+                # Fallback to default scales
+                for default_scale in DEFAULT_ABLATION_SCALES:
+                    if default_scale["name"] == name:
+                        ablation_scales.append(default_scale)
+                        break
+
     plan = build_sweep_plan(
         seeds=list(args.seeds),
         modes=(
@@ -680,6 +748,8 @@ def build_sweep_execution(
         mechanism_controls=bool(
             getattr(args, "ablation_mechanism_controls", False)
         ),
+        multi_scale_ablation=bool(getattr(args, "suite_ablation_scales", False)),
+        ablation_scales=ablation_scales,
     )
     scheme, order_seed = resolve_run_order(args)
     prereg_record = getattr(args, "preregistration_record", None)
@@ -819,6 +889,52 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 "显式加 --allow-over-compute-budget（豁免会随报告"
                 "落盘，不能称为按预算执行的设计）"
             )
+        memory = budget.get("memory_feasibility")
+        if isinstance(memory, dict) and memory.get("available"):
+            binding = str(memory.get("binding_unit") or "?")
+            planning_gib = _finite_float(
+                memory.get("binding_planning_gib")
+            )
+            available_gib = _finite_float(
+                memory.get("available_memory_gib")
+            )
+            source = str(memory.get("available_source") or "未知")
+            within = memory.get("within_budget")
+            print(
+                "[design][memory] 每运行显存峰值估计（解析上界 × "
+                f"安全系数 {memory.get('safety_factor')}）：最吃显存"
+                f"单元 {binding} ≈ "
+                + (
+                    f"{planning_gib:.2f} GiB"
+                    if planning_gib is not None
+                    else "NA"
+                )
+                + "；可用显存 "
+                + (
+                    f"{available_gib:.2f} GiB（来源 {source}）"
+                    if available_gib is not None
+                    else "未知（未声明且无法探测）"
+                )
+                + (
+                    ""
+                    if within is not None
+                    else "；启动门不拦截（无声明/探测的可用显存），"
+                    "也不代表显存充足"
+                )
+            )
+            if within is False:
+                print(
+                    "[design][memory][warn] 显存峰值估计超出可用"
+                    "显存：正式套件会在第一个子进程前拒绝启动，除非"
+                    "显式加 --allow-over-memory-budget（豁免会随报告"
+                    "落盘，不能称为按显存预算执行的设计）"
+                )
+        elif isinstance(memory, dict) and not memory.get("available"):
+            print(
+                "[design][memory][warn] 没有可评估的处理单元，"
+                "显存可行性未判定"
+            )
+        print_budget_design_summary(design.get("budget_design"))
     failure_policy = design.get("failure_policy")
     if failure_policy == "continue":
         print(
@@ -897,6 +1013,19 @@ def print_design_summary(design: Dict[str, object]) -> None:
                     "carryover："
                     f"{carryover.get('reason')}"
                 )
+        # 位置平衡与 carryover 平衡提醒：randomized 仅保证随机化，
+        # 不保证位置计数均衡；位置不均衡可能与机器漂移混杂。
+        # 若后续分析发现强顺序相关，应检查机器负载/热漂移
+        # 并考虑重跑。
+        if balance.get("max_position_imbalance", 0) > 1:
+            print(
+                "[design][order][warn] 位置计数极差 "
+                f"{balance.get('max_position_imbalance')}"
+                " > 1，说明位置分布不均衡；"
+                "randomized 方案在小样本下易出现此情形，"
+                "建议改用 --run-order counterbalanced（需每个"
+                "区组包含同一组处理）或 williams（平衡一阶 carryover）"
+            )
     power = design.get("power")
     if isinstance(power, dict):
         recompute_failed = (
@@ -1011,6 +1140,19 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 "[design][power] 各对比类型所需种子（"
                 f"binding={binding}）：" + ", ".join(parts)
             )
+            binding_entry = contrast_power.get(binding)
+            if binding_entry is not None:
+                var_factor = binding_entry.get("contrast_variance_factor")
+                if var_factor is not None:
+                    print(
+                        "[design][power] 敏感性提示：binding_contrast="
+                        f"{binding} 的方差乘子为 {var_factor}，"
+                        "即交互的方差是两两对比的 2 倍，"
+                        "同一最小效应下交互约需 2 倍种子；"
+                        "主效应仅需约 0.5× 种子。"
+                        "仅按两两对比判 '种子够用' 会系统性"
+                        "高估消融交互的功效。"
+                    )
             if binding == "interaction":
                 print(
                     "[design][power] 交互的方差是两两对比的 2 倍，"
@@ -1103,7 +1245,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
                         else "（缺少记录，未核实）"
                     )
                 )
-                + f"；不可比项 "
+                + "；不可比项 "
                 f"{comparability.get('blocking_mismatch_count')}、"
                 "未核对项 "
                 f"{comparability.get('unverified_key_count')}"
@@ -1238,6 +1380,9 @@ def print_design_summary(design: Dict[str, object]) -> None:
             "增加种子/臂必须作为新研究阶段重新预注册，"
             "不能在同一份预注册下扩展"
         )
+    print_design_simulation_summary(
+        design.get("design_simulation")
+    )
     print(
         f"[design] 设计计划已写入 {design['path']}"
         "（子进程开跑前会重新核对指纹与自己的分配）"
@@ -1389,7 +1534,7 @@ def design_power_gate_error(
             f"{eq_required_text}，计划只有 "
             f"{planned_text}"
             + (
-                f"；当前精度可支持的最小界约 ±"
+                "；当前精度可支持的最小界约 ±"
                 f"{_format_finite(eq_margin_needed, 'g')}"
                 if _finite_float(eq_margin_needed) is not None
                 else ""
