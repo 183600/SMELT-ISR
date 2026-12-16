@@ -264,7 +264,7 @@ def _design_effect_candidates(
     return None, None, "没有可用的设计效应（缺预注册最小效应、--type-sm-effect 与非零观测 delta）"
 
 
-def run_type_sm_analysis(  # noqa: PLR0912, PLR0915
+def run_type_sm_analysis(  # noqa: PLR0915
     contrasts: Sequence[Mapping[str, Any]],
     *,
     metric: str,

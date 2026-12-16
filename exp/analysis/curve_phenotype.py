@@ -286,7 +286,7 @@ MIN_CURVES: int = 2
 MIN_BUCKETS: int = 2
 
 
-def run_curve_phenotype_analysis(  # noqa: PLR0912, PLR0915
+def run_curve_phenotype_analysis(  # noqa: PLR0915
     rows: Sequence[Mapping[str, Any]],
     *,
     metric: str = "val_loss",

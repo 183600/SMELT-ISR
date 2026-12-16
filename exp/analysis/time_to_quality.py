@@ -382,7 +382,7 @@ def _paired_speed_comparison(
     return entry
 
 
-def run_time_to_quality_analysis(  # noqa: PLR0913
+def run_time_to_quality_analysis(
     rows: Sequence[MutableMapping[str, Any]],
     metric: str,
     *,
@@ -728,7 +728,7 @@ def _analysis_caveats(report: Mapping[str, Any]) -> list[str]:
     return caveats
 
 
-def format_time_to_quality_summary(  # noqa: PLR0912, PLR0915
+def format_time_to_quality_summary(  # noqa: PLR0915
     report: Mapping[str, Any],
 ) -> list[str]:
     """把时间-质量分析渲染成终端可打印的多行文本。
