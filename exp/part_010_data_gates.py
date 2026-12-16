@@ -1062,7 +1062,7 @@ def audit_data_splits(
                 max(
                     0.01,
                     float(near_dup_threshold)
-                    - max(float(near_dup_sensitivity_margin), 0.2),
+                    - float(near_dup_sensitivity_margin),
                 ),
             )
             pair_scores = collect_near_duplicate_pair_scores(
