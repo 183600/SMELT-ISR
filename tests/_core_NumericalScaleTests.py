@@ -1265,7 +1265,7 @@ class NumericalScaleTests(unittest.TestCase):
         class _FakeDataset:
             seq_len = 8
             group_separator = b"|"
-            train_excluded_spans = []
+            train_excluded_spans = ()
             _raw = memoryview(raw)
             _raw_buffer = raw
             split_bounds = {
