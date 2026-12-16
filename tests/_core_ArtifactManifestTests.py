@@ -496,9 +496,7 @@ class ArtifactManifestTests(unittest.TestCase):
                     payload["schema"],
                     "smelt-isr/artifact-manifest/v1",
                 )
-                entries = {
-                    entry["path"]: entry for entry in payload["files"]
-                }
+                entries = {entry["path"]: entry for entry in payload["files"]}
                 self.assertEqual(
                     set(entries),
                     {"config.json", "metrics.jsonl", "logs/train.log"},

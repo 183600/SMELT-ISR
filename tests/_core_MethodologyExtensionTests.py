@@ -90,9 +90,7 @@ def _write_run(
 
 class EffectCalibrationTests(unittest.TestCase):
     def test_schema_and_in_sample_fallback(self):
-        report = run_effect_size_calibration(
-            [_contrast(hedges_g=g) for g in (0.05, 0.2, 0.6)]
-        )
+        report = run_effect_size_calibration([_contrast(hedges_g=g) for g in (0.05, 0.2, 0.6)])
         self.assertEqual(report["schema"], EFFECT_CALIBRATION_SCHEMA)
         self.assertTrue(report["available"])
         self.assertEqual(report["domain"]["source"], "current_analysis")
@@ -124,12 +122,8 @@ class EffectCalibrationTests(unittest.TestCase):
         entries = {entry["label"]: entry for entry in report["contrasts"]}
         smallest = entries["mode=smelt→mode=A"]  # |g| = 0.3 → 最大
         self.assertEqual(smallest["domain_verdict"], "domain_large")
-        self.assertGreater(
-            smallest["percentile_in_domain"], 0.9
-        )
-        thresholds = {
-            item["name"]: item for item in report["cohen_thresholds"]
-        }
+        self.assertGreater(smallest["percentile_in_domain"], 0.9)
+        thresholds = {item["name"]: item for item in report["cohen_thresholds"]}
         # 领域 |g| 都小于 0.5：medium/large 阈值落在分布末端之外。
         self.assertEqual(thresholds["large"]["percentile_in_domain"], 1.0)
 
@@ -140,10 +134,7 @@ class EffectCalibrationTests(unittest.TestCase):
                 json.dumps(
                     {
                         "metric": "val_loss",
-                        "contrasts": [
-                            _contrast(hedges_g=g)
-                            for g in (0.05, 0.08, 0.12, 0.2, 0.33)
-                        ],
+                        "contrasts": [_contrast(hedges_g=g) for g in (0.05, 0.08, 0.12, 0.2, 0.33)],
                     }
                 ),
                 encoding="utf-8",
@@ -183,9 +174,7 @@ class EffectCalibrationTests(unittest.TestCase):
                 json.dumps(
                     {
                         "metric": "val_loss",
-                        "contrasts": [
-                            _contrast(hedges_g=g) for g in (0.1, 0.2, 0.3)
-                        ],
+                        "contrasts": [_contrast(hedges_g=g) for g in (0.1, 0.2, 0.3)],
                     }
                 ),
                 encoding="utf-8",
@@ -201,9 +190,7 @@ class EffectCalibrationTests(unittest.TestCase):
         self.assertEqual(len(report["unreadable_sources"]), 2)
 
     def test_format_summary_contains_sections(self):
-        report = run_effect_size_calibration(
-            [_contrast(hedges_g=g) for g in (0.05, 0.2, 0.6)]
-        )
+        report = run_effect_size_calibration([_contrast(hedges_g=g) for g in (0.05, 0.2, 0.6)])
         lines = format_effect_calibration_summary(report)
         text = "\n".join(lines)
         self.assertIn("[effect-calibration]", text)
@@ -238,9 +225,7 @@ class CurvePhenotypeTests(unittest.TestCase):
         self.assertTrue(report["available"])
         self.assertEqual(report["n_clustered"], 4)
         self.assertGreaterEqual(len(report["clusters"]), 2)
-        shapes = {
-            cluster["shape"]["label"] for cluster in report["clusters"]
-        }
+        shapes = {cluster["shape"]["label"] for cluster in report["clusters"]}
         self.assertIn("early_drop", shapes)
         self.assertIn("late_drop", shapes)
 
@@ -295,20 +280,12 @@ class CurvePhenotypeTests(unittest.TestCase):
 
     def test_option_validation(self):
         with self.assertRaises(ValueError):
-            validate_curve_phenotype_options(
-                grid_points=4, cut_fraction=0.5, band_fraction=0.1
-            )
+            validate_curve_phenotype_options(grid_points=4, cut_fraction=0.5, band_fraction=0.1)
         with self.assertRaises(ValueError):
-            validate_curve_phenotype_options(
-                grid_points=64, cut_fraction=0.0, band_fraction=0.1
-            )
+            validate_curve_phenotype_options(grid_points=64, cut_fraction=0.0, band_fraction=0.1)
         with self.assertRaises(ValueError):
-            validate_curve_phenotype_options(
-                grid_points=64, cut_fraction=0.5, band_fraction=0.9
-            )
-        validate_curve_phenotype_options(
-            grid_points=64, cut_fraction=0.5, band_fraction=0.1
-        )
+            validate_curve_phenotype_options(grid_points=64, cut_fraction=0.5, band_fraction=0.9)
+        validate_curve_phenotype_options(grid_points=64, cut_fraction=0.5, band_fraction=0.1)
 
     def test_format_summary_contains_sections(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -338,7 +315,11 @@ def _coverage_analysis(**extra) -> dict:
         ],
         "hypothesis_alignment": {"n_checks": 1, "checks": [], "status_counts": {}, "refuted": []},
         "baseline_preregistration": {"ok": True, "mismatch": False, "declared_modes": ["smelt"]},
-        "equivalence_margin_preregistration": {"status": "consistent", "current_margin": 0.01, "declared_values": [0.01]},
+        "equivalence_margin_preregistration": {
+            "status": "consistent",
+            "current_margin": 0.01,
+            "declared_values": [0.01],
+        },
         "equivalence_margin": 0.01,
         "power_equivalence": [{"tost_p_value": 0.2}],
         "failure_rates": {"n_failed": 0, "n_runs": 6},
@@ -538,9 +519,7 @@ class MethodologyReportIntegrationTests(unittest.TestCase):
     def test_markdown_contains_new_sections(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "summary.md"
-            experiment.write_comparison_report_markdown(
-                path, self._full_analysis()
-            )
+            experiment.write_comparison_report_markdown(path, self._full_analysis())
             text = path.read_text(encoding="utf-8")
         for heading in (
             "## 效应量领域校准",
@@ -570,9 +549,7 @@ class MethodologyReportIntegrationTests(unittest.TestCase):
     def test_json_report_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "comparison_analysis.json"
-            experiment.write_comparison_report_file(
-                path, self._full_analysis()
-            )
+            experiment.write_comparison_report_file(path, self._full_analysis())
             payload = json.loads(path.read_text(encoding="utf-8"))
         self.assertIn("effect_size_calibration", payload)
         self.assertIn("curve_phenotype", payload)
@@ -582,9 +559,7 @@ class MethodologyReportIntegrationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "contrasts.csv"
-            experiment.write_comparison_csv_files(
-                path, self._full_analysis()
-            )
+            experiment.write_comparison_csv_files(path, self._full_analysis())
             with path.open(encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
         self.assertTrue(rows)
@@ -594,9 +569,7 @@ class MethodologyReportIntegrationTests(unittest.TestCase):
             "effect_cohen_label",
         ):
             self.assertIn(column, rows[0])
-        filled = [
-            row for row in rows if row.get("effect_domain_verdict")
-        ]
+        filled = [row for row in rows if row.get("effect_domain_verdict")]
         self.assertTrue(filled)
 
 

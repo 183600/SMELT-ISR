@@ -89,7 +89,9 @@ def _contrast(
         "cross_metric": {
             "schema": "smelt-isr/cross-metric-profile/v1",
             "available": True,
-            "metrics": list(cross_metrics) if cross_metrics is not None else [
+            "metrics": list(cross_metrics)
+            if cross_metrics is not None
+            else [
                 _cross_metric_entry("val_loss", 0.30),
                 _cross_metric_entry("val_ppl", 0.28),
             ],
@@ -146,12 +148,8 @@ class MultiverseEstimatorTests(unittest.TestCase):
         clean = [0.28, 0.29, 0.30, 0.31, 0.32, 0.33]
         contaminated = [*clean, 50.0]
         # 一个极端种子对截尾估计的移动远小于对均值的移动。
-        trimmed_shift = abs(
-            _trimmed_mean(contaminated, 0.2) - _trimmed_mean(clean, 0.2)
-        )
-        mean_shift = abs(
-            sum(contaminated) / len(contaminated) - sum(clean) / len(clean)
-        )
+        trimmed_shift = abs(_trimmed_mean(contaminated, 0.2) - _trimmed_mean(clean, 0.2))
+        mean_shift = abs(sum(contaminated) / len(contaminated) - sum(clean) / len(clean))
         self.assertLess(trimmed_shift, 0.01)
         self.assertGreater(mean_shift, 5.0)
         self.assertLess(trimmed_shift, mean_shift / 100)
@@ -342,9 +340,7 @@ class MultiverseVerdictTests(unittest.TestCase):
         # 2/3 的指标规范 + 全部估计量规范指向改善 → 5/6。
         self.assertAlmostEqual(entry["share_improving"], 5 / 6, places=10)
         # 显著的指标规范只有 1/3（描述性，不做校正）。
-        self.assertAlmostEqual(
-            entry["share_significant_metric_specs"], 1 / 3, places=10
-        )
+        self.assertAlmostEqual(entry["share_significant_metric_specs"], 1 / 3, places=10)
 
     def test_spec_curve_sorted_by_improvement(self):
         report = run_multiverse_analysis(

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
+import sys
 
 from . import _manifest as _manifest
 from . import _runner as _runner
@@ -42,10 +42,7 @@ __file__ = str(_HERE.parent / "experiment.py")
 def main():
     """CLI 入口：按 MAIN_ENTRY 顺序组合执行拆分的 mainflow 部分（原 main 函数）。"""
     _root = Path(__file__).resolve().parent
-    _paths = [
-        _root / 'exp' / 'mainflow' / _name
-        for _name in _manifest.MAIN_PARTS
-    ]
+    _paths = [_root / "exp" / "mainflow" / _name for _name in _manifest.MAIN_PARTS]
     return _runner.run_isolated(_paths, globals(), _manifest.MAIN_OWNED, _manifest.MAIN_ENTRY, {})
 
 
@@ -58,5 +55,5 @@ this_module = sys.modules[__name__]
 __all__ = [
     name
     for name in vars(this_module)
-    if not name.startswith('_') or (name.startswith('__') and name.endswith('__'))
+    if not name.startswith("_") or (name.startswith("__") and name.endswith("__"))
 ]

@@ -880,15 +880,8 @@ class StatisticsTests(unittest.TestCase):
             "improvement",
         )
         self.assertFalse(effects["mechanism_at_balance_on"]["significant"])
-        self.assertTrue(
-            effects["mechanism_balance_interaction"]["significant"]
-        )
-        self.assertTrue(
-            any(
-                "交互" in str(advisory)
-                for advisory in report["advisories"]
-            )
-        )
+        self.assertTrue(effects["mechanism_balance_interaction"]["significant"])
+        self.assertTrue(any("交互" in str(advisory) for advisory in report["advisories"]))
 
     def test_extended_ablation_cross_verdicts_report_direction(self):
         # 跨扩展因子条件的组件判定汇总必须报告方向一致性：
@@ -925,9 +918,7 @@ class StatisticsTests(unittest.TestCase):
         )
         components = report["components"]
         self.assertEqual(components["delayed_merge_A"]["verdict"], "stable")
-        self.assertEqual(
-            components["delayed_merge_B"]["verdict"], "unstable"
-        )
+        self.assertEqual(components["delayed_merge_B"]["verdict"], "unstable")
         self.assertTrue(components["delayed_merge_A"]["consistent_direction"])
 
     def test_ablation_coverage_tracks_mechanism_control_arms(self):

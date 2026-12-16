@@ -85,16 +85,12 @@ class EvaluationDesignPlannerTests(unittest.TestCase):
     """规划核心：AR(1) 反解、换算与不可达披露。"""
 
     def test_rho_zero_matches_normal_approximation(self):
-        plan = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.05, 0.0
-        )
+        plan = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.0)
         self.assertTrue(plan["achievable"])
         # z_{0.975}·0.05/sqrt(n) ≈ 0.01 → n ≈ 97；t 临界值略宽 → 99。
         self.assertEqual(plan["required_windows"], 99)
         self.assertEqual(plan["required_eval_batches"], 4)
-        self.assertLessEqual(
-            plan["expected_ci_half_width_at_required"], 0.01
-        )
+        self.assertLessEqual(plan["expected_ci_half_width_at_required"], 0.01)
         # 忽略自相关的乐观口径必须比 AR(1) 调整口径更窄或相等。
         self.assertLessEqual(
             plan["expected_ci_half_width_no_adjustment"],
@@ -102,9 +98,7 @@ class EvaluationDesignPlannerTests(unittest.TestCase):
         )
 
     def test_positive_rho_inflates_required_windows(self):
-        plan = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.05, 0.4
-        )
+        plan = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.4)
         self.assertTrue(plan["achievable"])
         self.assertEqual(plan["required_windows"], 230)
         self.assertAlmostEqual(
@@ -118,50 +112,30 @@ class EvaluationDesignPlannerTests(unittest.TestCase):
             places=6,
         )
         self.assertEqual(plan["required_eval_batches"], 8)
-        baseline = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.05, 0.0
-        )
-        self.assertGreater(
-            plan["required_windows"], baseline["required_windows"]
-        )
+        baseline = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.0)
+        self.assertGreater(plan["required_windows"], baseline["required_windows"])
 
     def test_available_starts_follow_dataset_convention(self):
         # num_starts = bytes - seq_len，与 fixed_eval_batch 一致。
-        plan = experiment.plan_evaluation_windows(
-            128 + 7, 128, 32, 0.01, 0.05, 0.0
-        )
+        plan = experiment.plan_evaluation_windows(128 + 7, 128, 32, 0.01, 0.05, 0.0)
         self.assertEqual(plan["available_starts"], 7)
 
     def test_target_and_sd_monotonicity(self):
-        wide = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.02, 0.05, 0.0
-        )
-        narrow = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.05, 0.0
-        )
-        self.assertLess(
-            wide["required_windows"], narrow["required_windows"]
-        )
-        noisy = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.10, 0.0
-        )
-        self.assertGreater(
-            noisy["required_windows"], narrow["required_windows"]
-        )
-        correlated = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.05, 0.8
-        )
+        wide = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.02, 0.05, 0.0)
+        narrow = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.0)
+        self.assertLess(wide["required_windows"], narrow["required_windows"])
+        noisy = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.10, 0.0)
+        self.assertGreater(noisy["required_windows"], narrow["required_windows"])
+        correlated = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.8)
         self.assertGreater(
             correlated["required_windows"],
-            experiment.plan_evaluation_windows(
-                1_000_000, 128, 32, 0.01, 0.05, 0.4
-            )["required_windows"],
+            experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.4)[
+                "required_windows"
+            ],
         )
 
     def test_unreachable_target_is_disclosed(self):
-        plan = experiment.plan_evaluation_windows(
-            2000, 128, 32, 0.000001, 0.5, 0.0
-        )
+        plan = experiment.plan_evaluation_windows(2000, 128, 32, 0.000001, 0.5, 0.0)
         self.assertFalse(plan["achievable"])
         self.assertEqual(
             plan["unachievable_reason"],
@@ -170,9 +144,7 @@ class EvaluationDesignPlannerTests(unittest.TestCase):
         self.assertIsNone(plan.get("required_windows"))
 
     def test_degenerate_autocorrelation_is_disclosed(self):
-        plan = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.05, 0.9995
-        )
+        plan = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.9995)
         self.assertFalse(plan["achievable"])
         self.assertEqual(
             plan["unachievable_reason"],
@@ -180,9 +152,7 @@ class EvaluationDesignPlannerTests(unittest.TestCase):
         )
 
     def test_small_eval_split_is_disclosed(self):
-        plan = experiment.plan_evaluation_windows(
-            64, 128, 32, 0.01, 0.05, 0.0
-        )
+        plan = experiment.plan_evaluation_windows(64, 128, 32, 0.01, 0.05, 0.0)
         self.assertFalse(plan["achievable"])
         self.assertEqual(plan["unachievable_reason"], "eval_split_too_small")
 
@@ -204,48 +174,32 @@ class EvaluationDesignPlannerTests(unittest.TestCase):
             {"seq_len": 0},
             {"target_ci_width": 0.0},
         ):
-            plan = experiment.plan_evaluation_windows(
-                **{**base, **override}
-            )
+            plan = experiment.plan_evaluation_windows(**{**base, **override})
             self.assertFalse(plan["achievable"])
-            self.assertEqual(
-                plan["unachievable_reason"], "invalid_inputs"
-            )
+            self.assertEqual(plan["unachievable_reason"], "invalid_inputs")
 
     def test_nominal_windows_exceeding_starts_warns(self):
         # 起点数 100、每批 32：所需 99 窗 → 4 批 = 128 名义窗口，
         # 超过合法起点，应显式披露 fixed_eval_batch 的去重行为。
-        plan = experiment.plan_evaluation_windows(
-            128 + 100, 128, 32, 0.01, 0.05, 0.0
-        )
+        plan = experiment.plan_evaluation_windows(128 + 100, 128, 32, 0.01, 0.05, 0.0)
         self.assertTrue(plan["achievable"])
         self.assertTrue(plan["warnings"])
 
     def test_summary_lines_cover_key_fields(self):
-        plan = experiment.plan_evaluation_windows(
-            1_000_000, 128, 32, 0.01, 0.05, 0.4
-        )
+        plan = experiment.plan_evaluation_windows(1_000_000, 128, 32, 0.01, 0.05, 0.4)
         lines = experiment.format_evaluation_design_summary(plan)
         self.assertTrue(any("230" in line for line in lines))
-        self.assertTrue(
-            any("膨胀因子" in line for line in lines)
-        )
-        bad = experiment.plan_evaluation_windows(
-            64, 128, 32, 0.01, 0.05, 0.0
-        )
+        self.assertTrue(any("膨胀因子" in line for line in lines))
+        bad = experiment.plan_evaluation_windows(64, 128, 32, 0.01, 0.05, 0.0)
         bad_lines = experiment.format_evaluation_design_summary(bad)
-        self.assertTrue(
-            any("不可达" in line for line in bad_lines)
-        )
+        self.assertTrue(any("不可达" in line for line in bad_lines))
 
 
 class EvaluationDesignSchemaTests(unittest.TestCase):
     """预注册块的结构与取值域校验。"""
 
     def test_valid_block_passes(self):
-        self.assertIsNone(
-            experiment.evaluation_design_schema_error(_valid_block())
-        )
+        self.assertIsNone(experiment.evaluation_design_schema_error(_valid_block()))
 
     def test_non_dict_rejected(self):
         self.assertIn(
@@ -254,9 +208,7 @@ class EvaluationDesignSchemaTests(unittest.TestCase):
         )
 
     def test_unknown_key_rejected(self):
-        error = experiment.evaluation_design_schema_error(
-            _valid_block(target_width=0.01)
-        )
+        error = experiment.evaluation_design_schema_error(_valid_block(target_width=0.01))
         self.assertIn("未知键", error)
         self.assertIn("target_width", error)
 
@@ -285,32 +237,24 @@ class EvaluationDesignSchemaTests(unittest.TestCase):
         ]
         for override in cases:
             self.assertIsNotNone(
-                experiment.evaluation_design_schema_error(
-                    _valid_block(**override)
-                ),
+                experiment.evaluation_design_schema_error(_valid_block(**override)),
                 msg=f"应拒绝 {override}",
             )
 
     def test_planned_eval_batches_type_enforced(self):
         for value in (True, 0, -1, 2.5):
             self.assertIsNotNone(
-                experiment.evaluation_design_schema_error(
-                    _valid_block(planned_eval_batches=value)
-                ),
+                experiment.evaluation_design_schema_error(_valid_block(planned_eval_batches=value)),
                 msg=f"应拒绝 planned_eval_batches={value!r}",
             )
         self.assertIsNone(
-            experiment.evaluation_design_schema_error(
-                _valid_block(planned_eval_batches=8)
-            )
+            experiment.evaluation_design_schema_error(_valid_block(planned_eval_batches=8))
         )
 
     def test_text_fields_must_be_non_empty(self):
         for key in ("pilot_source", "note"):
             self.assertIsNotNone(
-                experiment.evaluation_design_schema_error(
-                    _valid_block(**{key: "  "})
-                )
+                experiment.evaluation_design_schema_error(_valid_block(**{key: "  "}))
             )
         self.assertIsNone(
             experiment.evaluation_design_schema_error(
@@ -335,28 +279,19 @@ class EvaluationDesignSchemaTests(unittest.TestCase):
                 "split_policy": "contiguous",
                 "val_fraction": 0.05,
                 "test_fraction": 0.05,
-                "evaluation_design": _valid_block(
-                    planned_eval_batches=20
-                ),
+                "evaluation_design": _valid_block(planned_eval_batches=20),
             },
         }
-        self.assertIsNone(
-            experiment.preregistration_schema_error(payload)
-        )
+        self.assertIsNone(experiment.preregistration_schema_error(payload))
         payload["data"]["evaluation_design"]["unknown"] = 1
-        self.assertIsNotNone(
-            experiment.preregistration_schema_error(payload)
-        )
+        self.assertIsNotNone(experiment.preregistration_schema_error(payload))
 
 
 class EvaluationDesignPreregistrationCheckTests(unittest.TestCase):
     """训练入口核对：窗口数、声明一致性与切分可达性。"""
 
-    def _check(self, block, *, val_bytes=1_000_000, seq_len=128,
-               batch_size=32, eval_batches=20):
-        args = argparse.Namespace(
-            batch_size=batch_size, eval_batches=eval_batches
-        )
+    def _check(self, block, *, val_bytes=1_000_000, seq_len=128, batch_size=32, eval_batches=20):
+        args = argparse.Namespace(batch_size=batch_size, eval_batches=eval_batches)
         return experiment.preregistration_evaluation_design_error(
             block, args, _FakeDataset(val_bytes, seq_len)
         )
@@ -386,16 +321,11 @@ class EvaluationDesignPreregistrationCheckTests(unittest.TestCase):
         self.assertIn("重新预注册", error)
 
     def test_planned_eval_batches_mismatch_rejected(self):
-        error = self._check(_valid_block(planned_eval_batches=20),
-                            eval_batches=12)
+        error = self._check(_valid_block(planned_eval_batches=20), eval_batches=12)
         self.assertIn("planned_eval_batches=20", error)
         self.assertIn("--eval-batches=12", error)
         # 声明与实际一致时通过（20 × 32 = 640 名义窗口 ≥ 所需 230）。
-        self.assertIsNone(
-            self._check(
-                _valid_block(planned_eval_batches=20), eval_batches=20
-            )
-        )
+        self.assertIsNone(self._check(_valid_block(planned_eval_batches=20), eval_batches=20))
 
     def test_unreachable_split_rejected(self):
         error = self._check(_valid_block(), val_bytes=300)
@@ -416,15 +346,11 @@ class EvaluationDesignRealizedAuditTests(unittest.TestCase):
         generator = torch.Generator().manual_seed(seed)
         sigma = 1.0
         stationary_sd = sigma / math.sqrt(1.0 - phi * phi)
-        values = torch.empty(n).normal_(
-            mean, stationary_sd, generator=generator
-        )
+        values = torch.empty(n).normal_(mean, stationary_sd, generator=generator)
         noise = torch.empty(n).normal_(0.0, sigma, generator=generator)
         for index in range(1, n):
             values[index] = (
-                mean
-                + phi * (values[index - 1] - mean)
-                + math.sqrt(1.0 - phi * phi) * noise[index]
+                mean + phi * (values[index - 1] - mean) + math.sqrt(1.0 - phi * phi) * noise[index]
             )
         return values.tolist()
 
@@ -476,9 +402,7 @@ class EvaluationDesignRealizedAuditTests(unittest.TestCase):
         )
         self.assertEqual(audit["status"], "autocorrelation_exceeds_design")
         self.assertFalse(audit["ok"])
-        self.assertGreater(
-            audit["realized"]["ci_inflation"], 1.0
-        )
+        self.assertGreater(audit["realized"]["ci_inflation"], 1.0)
 
     def test_windows_below_design_flagged(self):
         # 目标 0.01 + sd 0.5 + ρ=0：所需窗口数 ~9800，远超提供的 40 条。
@@ -494,9 +418,7 @@ class EvaluationDesignRealizedAuditTests(unittest.TestCase):
         )
         self.assertEqual(audit["status"], "windows_below_design")
         self.assertFalse(audit["ok"])
-        self.assertGreater(
-            audit["required_windows"], 40
-        )
+        self.assertGreater(audit["required_windows"], 40)
 
     def test_width_exceeds_design_flagged(self):
         # 声明的试点 sd 极小 → 所需窗口数只有个位数，但实测序列
@@ -551,18 +473,12 @@ class EvaluationDesignRealizedAuditTests(unittest.TestCase):
             available_starts=100_000,
         )
         lines = experiment.format_evaluation_design_audit_summary(audit)
-        self.assertTrue(
-            any("实测核对一致" in line for line in lines)
-        )
+        self.assertTrue(any("实测核对一致" in line for line in lines))
         broken = experiment.audit_evaluation_design_realized(
             _valid_block(), [1.0], available_starts=10
         )
-        broken_lines = experiment.format_evaluation_design_audit_summary(
-            broken
-        )
-        self.assertTrue(
-            any("insufficient_windows" in line for line in broken_lines)
-        )
+        broken_lines = experiment.format_evaluation_design_audit_summary(broken)
+        self.assertTrue(any("insufficient_windows" in line for line in broken_lines))
 
 
 class EvaluationDesignCliWiringTests(unittest.TestCase):
@@ -600,43 +516,29 @@ class EvaluationDesignCliWiringTests(unittest.TestCase):
         )
         self.assertIn(
             "只能配合 --plan-evaluation-windows",
-            experiment.evaluation_design_mode_error(
-                _planner_args(plan_evaluation_windows=False)
-            ),
+            experiment.evaluation_design_mode_error(_planner_args(plan_evaluation_windows=False)),
         )
 
     def test_mode_error_conflicts(self):
-        error = experiment.evaluation_design_mode_error(
-            _planner_args(compare=["runs/a"])
-        )
+        error = experiment.evaluation_design_mode_error(_planner_args(compare=["runs/a"]))
         self.assertIn("--compare", error)
-        error = experiment.evaluation_design_mode_error(
-            _planner_args(plan_design=True)
-        )
+        error = experiment.evaluation_design_mode_error(_planner_args(plan_design=True))
         self.assertIn("--plan-design", error)
-        error = experiment.evaluation_design_mode_error(
-            _planner_args(data=None)
-        )
+        error = experiment.evaluation_design_mode_error(_planner_args(data=None))
         self.assertIn("--data", error)
 
     def test_mode_error_value_ranges(self):
         self.assertIn(
             "必须落在",
-            experiment.evaluation_design_mode_error(
-                _planner_args(eval_design_pilot_lag1=2.0)
-            ),
+            experiment.evaluation_design_mode_error(_planner_args(eval_design_pilot_lag1=2.0)),
         )
         self.assertIn(
             "(0.5, 1)",
-            experiment.evaluation_design_mode_error(
-                _planner_args(eval_design_confidence=0.3)
-            ),
+            experiment.evaluation_design_mode_error(_planner_args(eval_design_confidence=0.3)),
         )
 
     def test_mode_error_accepts_valid_input(self):
-        self.assertIsNone(
-            experiment.evaluation_design_mode_error(_planner_args())
-        )
+        self.assertIsNone(experiment.evaluation_design_mode_error(_planner_args()))
 
     def test_help_exposes_flags(self):
         result = self._run_cli("--help")
@@ -653,12 +555,17 @@ class EvaluationDesignCliWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             corpus = self._write_corpus(Path(tmp))
             result = self._run_cli(
-                "--data", str(corpus),
+                "--data",
+                str(corpus),
                 "--plan-evaluation-windows",
-                "--eval-design-target-ci-width", "0.01",
-                "--eval-design-pilot-sd-relative", "0.05",
-                "--eval-design-pilot-lag1", "0.4",
-                "--eval-design-pilot-source", "unit-smoke",
+                "--eval-design-target-ci-width",
+                "0.01",
+                "--eval-design-pilot-sd-relative",
+                "0.05",
+                "--eval-design-pilot-lag1",
+                "0.4",
+                "--eval-design-pilot-source",
+                "unit-smoke",
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("[eval-design] 可达", result.stdout)
@@ -670,7 +577,8 @@ class EvaluationDesignCliWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             corpus = self._write_corpus(Path(tmp))
             result = self._run_cli(
-                "--data", str(corpus),
+                "--data",
+                str(corpus),
                 "--plan-evaluation-windows",
             )
             self.assertNotEqual(result.returncode, 0)
@@ -680,12 +588,17 @@ class EvaluationDesignCliWiringTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             corpus = self._write_corpus(Path(tmp), 2000)
             result = self._run_cli(
-                "--data", str(corpus),
+                "--data",
+                str(corpus),
                 "--plan-evaluation-windows",
-                "--eval-design-target-ci-width", "0.01",
-                "--eval-design-pilot-sd-relative", "0.05",
-                "--eval-design-pilot-lag1", "0.4",
-                "--compare", str(tmp),
+                "--eval-design-target-ci-width",
+                "0.01",
+                "--eval-design-pilot-sd-relative",
+                "0.05",
+                "--eval-design-pilot-lag1",
+                "0.4",
+                "--compare",
+                str(tmp),
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("--compare", result.stderr)

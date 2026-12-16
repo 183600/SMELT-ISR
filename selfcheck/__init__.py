@@ -19,9 +19,8 @@ def run_self_test(base_globals):
     combined_entry = _manifest.ENTRY
 
     exp_globals = dict(vars(_exp_module))
-    exp_globals.pop('__builtins__', None)
+    exp_globals.pop("__builtins__", None)
     base_globals.update(exp_globals)
-
 
     return run_isolated(
         selfcheck_paths,

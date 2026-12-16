@@ -1427,4 +1427,3 @@ def _selfcheck_top_65866_0122():
     provenance_mismatch = check_run_provenance([{'run': 'r1', 'provenance': {'script_sha256': 'a' * 64, 'torch_version': '2.0.0', 'cuda_version': None, 'platform': 'linux'}}, {'run': 'r2', 'provenance': {'script_sha256': 'b' * 64, 'torch_version': '2.0.0', 'cuda_version': None, 'platform': 'linux'}}])
     assert not provenance_mismatch['ok']
     assert any((mismatch['key'] == 'script_sha256' for mismatch in provenance_mismatch['mismatches'])), provenance_mismatch['mismatches']
-

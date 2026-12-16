@@ -93,9 +93,7 @@ class ZeroWeightControlTests(unittest.TestCase):
     def test_checkpoint_path_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "nonexistent.pt"
-            result = run_zero_weight_control(
-                checkpoint_path=str(missing), metric="val_loss"
-            )
+            result = run_zero_weight_control(checkpoint_path=str(missing), metric="val_loss")
             self.assertFalse(result["applicable"])
             self.assertIn("无法加载检查点", result["reason"])
 
@@ -106,9 +104,7 @@ class ZeroWeightControlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ckpt = Path(tmp) / "best.pt"
             torch.save(payload, ckpt)
-            result = run_zero_weight_control(
-                checkpoint_path=str(ckpt), metric="val_loss"
-            )
+            result = run_zero_weight_control(checkpoint_path=str(ckpt), metric="val_loss")
             self.assertTrue(result["applicable"])
             self.assertEqual(result["source"], str(ckpt))
             self.assertEqual(result["n_zeroed_params"], 4)

@@ -53,9 +53,7 @@ class CleaningAblationArmTests(unittest.TestCase):
         arms = experiment.cleaning_ablation_arm_configs(
             _suite_args(drop_train_near_duplicate_groups=False)
         )
-        self.assertEqual(
-            [arm["arm"] for arm in arms], ["noclean", "full"]
-        )
+        self.assertEqual([arm["arm"] for arm in arms], ["noclean", "full"])
 
     def test_multi_kind_arms_include_single_factor_arms(self):
         arms = experiment.cleaning_ablation_arm_configs(_suite_args())
@@ -161,14 +159,8 @@ class CleaningAblationPlanTests(unittest.TestCase):
         )
 
     def test_extra_cli_scope_only_when_declared(self):
-        plan = experiment.build_cleaning_ablation_plan(
-            _suite_args(clean_train_against_test=True)
-        )
-        by_arm = {
-            item["cleaning_arm"]: item["extra_cli"]
-            for item in plan
-            if item["seed"] == 1
-        }
+        plan = experiment.build_cleaning_ablation_plan(_suite_args(clean_train_against_test=True))
+        by_arm = {item["cleaning_arm"]: item["extra_cli"] for item in plan if item["seed"] == 1}
         self.assertNotIn("--clean-train-against-test", by_arm["noclean"])
         self.assertIn("--clean-train-against-test", by_arm["dedup_only"])
         self.assertIn("--clean-train-against-test", by_arm["full"])
@@ -207,9 +199,7 @@ class CleaningAblationCliErrorTests(unittest.TestCase):
         self.assertIn("near_dup", message)
 
     def test_preregistration_is_refused(self):
-        message = experiment.cleaning_ablation_cli_error(
-            _suite_args(preregistration="prereg.json")
-        )
+        message = experiment.cleaning_ablation_cli_error(_suite_args(preregistration="prereg.json"))
         self.assertIsNotNone(message)
         self.assertIn("--preregistration", message)
 
@@ -245,9 +235,7 @@ class CleaningAblationFactorKeysTests(unittest.TestCase):
         )
         self.assertIn(
             "clean_train_against_test",
-            experiment.cleaning_ablation_factor_keys(
-                _suite_args(clean_train_against_test=True)
-            ),
+            experiment.cleaning_ablation_factor_keys(_suite_args(clean_train_against_test=True)),
         )
 
     def test_factors_are_valid_factor_spec(self):
@@ -261,12 +249,15 @@ class StripSweepArgsExtraFlagsTests(unittest.TestCase):
 
     def test_extra_bool_and_value_flags_are_stripped(self):
         argv = [
-            "--data", "corpus.txt",
+            "--data",
+            "corpus.txt",
             "--deduplicate-train-groups",
             "--drop-train-near-duplicate-groups",
-            "--near-duplicate-threshold", "0.9",
+            "--near-duplicate-threshold",
+            "0.9",
             "--near-duplicate-shingle-bytes=8",
-            "--group-separator", "<|doc|>",
+            "--group-separator",
+            "<|doc|>",
         ]
         stripped = experiment.strip_sweep_args(
             argv,
@@ -287,11 +278,16 @@ class StripSweepArgsExtraFlagsTests(unittest.TestCase):
 
     def test_standard_flags_unchanged(self):
         argv = [
-            "--data", "corpus.txt",
-            "--seeds", "1", "2",
-            "--mode", "B",
+            "--data",
+            "corpus.txt",
+            "--seeds",
+            "1",
+            "2",
+            "--mode",
+            "B",
             "--suite-ablation",
-            "--steps", "10",
+            "--steps",
+            "10",
         ]
         self.assertEqual(
             experiment.strip_sweep_args(argv),
@@ -320,10 +316,7 @@ class _AnalysisBase(unittest.TestCase):
     def _base_protocol():
         # 与 COMPARISON_PROTOCOL_KEYS 逐键同值的合成协议：
         # 受控变量检查在缺记录键上会单独列出，这里全部显式提供。
-        return {
-            key: f"const-{key}"
-            for key in experiment.COMPARISON_PROTOCOL_KEYS
-        }
+        return {key: f"const-{key}" for key in experiment.COMPARISON_PROTOCOL_KEYS}
 
     def _rows_and_plan(
         self,
@@ -342,14 +335,16 @@ class _AnalysisBase(unittest.TestCase):
             protocol = self._base_protocol()
             protocol.update(dict(item["cleaning"]))
             protocol.update(protocol_override.get(item["label"], {}))
-            rows.append({
-                "run": item["label"],
-                "path": f"/tmp/nonexistent/{item['label']}",
-                "seed": seed,
-                "val_loss": metric_values.get(arm, {}).get(seed, 5.0),
-                "protocol": protocol,
-                "protocol_recorded_keys": sorted(protocol),
-            })
+            rows.append(
+                {
+                    "run": item["label"],
+                    "path": f"/tmp/nonexistent/{item['label']}",
+                    "seed": seed,
+                    "val_loss": metric_values.get(arm, {}).get(seed, 5.0),
+                    "protocol": protocol,
+                    "protocol_recorded_keys": sorted(protocol),
+                }
+            )
         return rows, plan, args
 
 
@@ -362,13 +357,9 @@ class CleaningAblationAnalysisTests(_AnalysisBase):
             "full": {1: 4.8, 2: 4.8, 3: 4.9},
         }
         rows, plan, args = self._rows_and_plan(metric_values=values)
-        report = experiment.analyze_cleaning_ablation(
-            rows, plan, args, metric="val_loss"
-        )
+        report = experiment.analyze_cleaning_ablation(rows, plan, args, metric="val_loss")
         self.assertEqual(report["schema"], "smelt-isr/cleaning-ablation/v1")
-        self.assertEqual(
-            report["enabled_kinds"], ["dedup", "near_dup"]
-        )
+        self.assertEqual(report["enabled_kinds"], ["dedup", "near_dup"])
         self.assertEqual(
             sorted(report["arms"]),
             ["dedup_only", "full", "near_dup_only", "noclean"],
@@ -382,9 +373,7 @@ class CleaningAblationAnalysisTests(_AnalysisBase):
             ],
         )
         full_contrast = report["contrasts"][0]
-        self.assertAlmostEqual(
-            full_contrast["mean_difference"], -0.16666666666666666
-        )
+        self.assertAlmostEqual(full_contrast["mean_difference"], -0.16666666666666666)
         self.assertEqual(full_contrast["n_pairs"], 3)
         self.assertEqual(full_contrast["n_better"], 3)
         self.assertEqual(full_contrast["n_worse"], 0)
@@ -398,9 +387,7 @@ class CleaningAblationAnalysisTests(_AnalysisBase):
 
     def test_holm_family_covers_all_contrasts(self):
         rows, plan, args = self._rows_and_plan()
-        report = experiment.analyze_cleaning_ablation(
-            rows, plan, args, metric="val_loss"
-        )
+        report = experiment.analyze_cleaning_ablation(rows, plan, args, metric="val_loss")
         self.assertEqual(len(report["contrasts"]), 3)
         for contrast in report["contrasts"]:
             self.assertGreaterEqual(
@@ -416,21 +403,22 @@ class CleaningAblationAnalysisTests(_AnalysisBase):
         protocol.update(dict(plan[0]["cleaning"]))
         for label, item in zip(
             ("noclean_seed1", "full_seed1", "noclean_seed2", "full_seed2"),
-            plan, strict=False,
+            plan,
+            strict=False,
         ):
             row_protocol = dict(protocol)
             row_protocol.update(dict(item["cleaning"]))
-            rows.append({
-                "run": label,
-                "path": f"/tmp/nonexistent/{label}",
-                "seed": item["seed"],
-                "val_loss": 5.0 + 0.1 * item["seed"],
-                "protocol": row_protocol,
-                "protocol_recorded_keys": sorted(row_protocol),
-            })
-        report = experiment.analyze_cleaning_ablation(
-            rows, plan, args, metric="val_loss"
-        )
+            rows.append(
+                {
+                    "run": label,
+                    "path": f"/tmp/nonexistent/{label}",
+                    "seed": item["seed"],
+                    "val_loss": 5.0 + 0.1 * item["seed"],
+                    "protocol": row_protocol,
+                    "protocol_recorded_keys": sorted(row_protocol),
+                }
+            )
+        report = experiment.analyze_cleaning_ablation(rows, plan, args, metric="val_loss")
         names = [contrast["name"] for contrast in report["contrasts"]]
         # 只启用一种清洗：总效应与单因子效应是同一次对比，不重复
         # 计入 Holm 家族。
@@ -440,15 +428,11 @@ class CleaningAblationAnalysisTests(_AnalysisBase):
     def test_missing_seed_is_disclosed(self):
         rows, plan, args = self._rows_and_plan()
         rows = [row for row in rows if row["run"] != "full_seed3"]
-        report = experiment.analyze_cleaning_ablation(
-            rows, plan, args, metric="val_loss"
-        )
+        report = experiment.analyze_cleaning_ablation(rows, plan, args, metric="val_loss")
         full_contrast = report["contrasts"][0]
         self.assertEqual(full_contrast["n_pairs"], 2)
         self.assertIn(3, full_contrast["missing_seeds"])
-        self.assertEqual(
-            report["arms"]["full"]["n"], 2
-        )
+        self.assertEqual(report["arms"]["full"]["n"], 2)
 
     def test_controlled_variable_violation_is_reported(self):
         rows, plan, args = self._rows_and_plan(
@@ -467,21 +451,14 @@ class CleaningAblationAnalysisTests(_AnalysisBase):
                 "near_dup_only_seed3": {"lr": 0.001},
             }
         )
-        report = experiment.analyze_cleaning_ablation(
-            rows, plan, args, metric="val_loss"
-        )
+        report = experiment.analyze_cleaning_ablation(rows, plan, args, metric="val_loss")
         self.assertFalse(report["controlled_variables"]["ok"])
-        violated = {
-            violation["key"]
-            for violation in report["controlled_variables"]["violations"]
-        }
+        violated = {violation["key"] for violation in report["controlled_variables"]["violations"]}
         self.assertIn("lr", violated)
 
     def test_deletion_section_present_per_arm(self):
         rows, plan, args = self._rows_and_plan()
-        report = experiment.analyze_cleaning_ablation(
-            rows, plan, args, metric="val_loss"
-        )
+        report = experiment.analyze_cleaning_ablation(rows, plan, args, metric="val_loss")
         for entry in report["arms"].values():
             self.assertIn("deletion", entry)
             self.assertEqual(entry["deletion"]["n_runs"], 3)
@@ -508,21 +485,15 @@ class CleaningDeletionRecordTests(unittest.TestCase):
                     },
                 },
             }
-            (run_dir / "metrics.jsonl").write_text(
-                json.dumps(record) + "\n", encoding="utf-8"
-            )
+            (run_dir / "metrics.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
             payload = experiment._cleaning_deletion_record(str(run_dir))
             self.assertTrue(payload["available"])
             self.assertEqual(payload["dropped_train_bytes"], 80)
             self.assertEqual(payload["effective_train_bytes"], 600)
-            self.assertEqual(
-                payload["dropped_bytes_by_reason"], {"dedup": 80, "near_dup": 40}
-            )
+            self.assertEqual(payload["dropped_bytes_by_reason"], {"dedup": 80, "near_dup": 40})
 
     def test_missing_run_directory_is_unavailable(self):
-        payload = experiment._cleaning_deletion_record(
-            "/tmp/definitely-missing-run-dir"
-        )
+        payload = experiment._cleaning_deletion_record("/tmp/definitely-missing-run-dir")
         self.assertFalse(payload["available"])
         self.assertIsNone(payload["dropped_train_bytes"])
 
@@ -561,9 +532,14 @@ class CleaningAblationCliWiringTests(unittest.TestCase):
 
     def test_suite_requires_cleaning(self):
         result = self._run_cli(
-            "--data", "corpus.txt",
-            "--out", "runs/x",
-            "--seeds", "1", "2", "3",
+            "--data",
+            "corpus.txt",
+            "--out",
+            "runs/x",
+            "--seeds",
+            "1",
+            "2",
+            "3",
             "--suite-cleaning-ablation",
             "--plan-design",
             "--skip-hypothesis-check",
@@ -573,9 +549,12 @@ class CleaningAblationCliWiringTests(unittest.TestCase):
 
     def test_kinds_flag_requires_suite(self):
         result = self._run_cli(
-            "--data", "corpus.txt",
-            "--out", "runs/x",
-            "--cleaning-ablation-kinds", "dedup",
+            "--data",
+            "corpus.txt",
+            "--out",
+            "runs/x",
+            "--cleaning-ablation-kinds",
+            "dedup",
             "--plan-design",
         )
         self.assertNotEqual(result.returncode, 0)
@@ -583,11 +562,14 @@ class CleaningAblationCliWiringTests(unittest.TestCase):
 
     def test_suite_requires_seeds(self):
         result = self._run_cli(
-            "--data", "corpus.txt",
-            "--out", "runs/x",
+            "--data",
+            "corpus.txt",
+            "--out",
+            "runs/x",
             "--suite-cleaning-ablation",
             "--deduplicate-train-groups",
-            "--group-separator", "<|doc|>",
+            "--group-separator",
+            "<|doc|>",
             "--skip-hypothesis-check",
         )
         self.assertNotEqual(result.returncode, 0)
@@ -595,14 +577,20 @@ class CleaningAblationCliWiringTests(unittest.TestCase):
 
     def test_suite_exclusive_with_other_suites(self):
         result = self._run_cli(
-            "--data", "corpus.txt",
-            "--out", "runs/x",
-            "--seeds", "1", "2", "3",
+            "--data",
+            "corpus.txt",
+            "--out",
+            "runs/x",
+            "--seeds",
+            "1",
+            "2",
+            "3",
             "--suite-ablation",
             "--ablation-mechanism-controls",
             "--suite-cleaning-ablation",
             "--deduplicate-train-groups",
-            "--group-separator", "<|doc|>",
+            "--group-separator",
+            "<|doc|>",
             "--skip-hypothesis-check",
         )
         self.assertNotEqual(result.returncode, 0)
@@ -610,26 +598,40 @@ class CleaningAblationCliWiringTests(unittest.TestCase):
 
     def test_suite_refuses_preregistration(self):
         result = self._run_cli(
-            "--data", "corpus.txt",
-            "--out", "runs/x",
-            "--seeds", "1", "2", "3",
+            "--data",
+            "corpus.txt",
+            "--out",
+            "runs/x",
+            "--seeds",
+            "1",
+            "2",
+            "3",
             "--suite-cleaning-ablation",
             "--deduplicate-train-groups",
-            "--group-separator", "<|doc|>",
-            "--preregistration", "preregistration.example.json",
+            "--group-separator",
+            "<|doc|>",
+            "--preregistration",
+            "preregistration.example.json",
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("--preregistration", result.stderr)
 
     def test_suite_rejects_compare_factors_override(self):
         result = self._run_cli(
-            "--data", "corpus.txt",
-            "--out", "runs/x",
-            "--seeds", "1", "2", "3",
+            "--data",
+            "corpus.txt",
+            "--out",
+            "runs/x",
+            "--seeds",
+            "1",
+            "2",
+            "3",
             "--suite-cleaning-ablation",
             "--deduplicate-train-groups",
-            "--group-separator", "<|doc|>",
-            "--compare-factors", "mode,seed",
+            "--group-separator",
+            "<|doc|>",
+            "--compare-factors",
+            "mode,seed",
             "--plan-design",
             "--skip-hypothesis-check",
         )
@@ -648,16 +650,25 @@ class CleaningAblationCliWiringTests(unittest.TestCase):
             ]
             corpus.write_bytes(b"\n<|doc|>\n".join(docs))
             result = self._run_cli(
-                "--data", str(corpus),
-                "--out", str(out),
-                "--seeds", "1", "2", "3",
+                "--data",
+                str(corpus),
+                "--out",
+                str(out),
+                "--seeds",
+                "1",
+                "2",
+                "3",
                 "--suite-cleaning-ablation",
                 "--deduplicate-train-groups",
                 "--drop-train-near-duplicate-groups",
-                "--near-duplicate-threshold", "0.9",
-                "--group-separator", "<|doc|>",
-                "--mode", "B",
-                "--steps", "10",
+                "--near-duplicate-threshold",
+                "0.9",
+                "--group-separator",
+                "<|doc|>",
+                "--mode",
+                "B",
+                "--steps",
+                "10",
                 "--plan-design",
                 "--skip-hypothesis-check",
             )
@@ -674,19 +685,22 @@ class CleaningAblationCliWiringTests(unittest.TestCase):
             self.assertIn("cleaning", first)
             self.assertIn("extra_cli", first)
             # 近重复参数在所有臂显式同值（受控），清洗开关逐臂重建。
-            self.assertIn(
-                "--near-duplicate-threshold", first["extra_cli"]
-            )
+            self.assertIn("--near-duplicate-threshold", first["extra_cli"])
 
     def test_suite_refuses_underpowered_seeds(self):
         # --plan-design 豁免最低种子数；正式运行入口不豁免。
         result = self._run_cli(
-            "--data", "corpus.txt",
-            "--out", "runs/x",
-            "--seeds", "1", "2",
+            "--data",
+            "corpus.txt",
+            "--out",
+            "runs/x",
+            "--seeds",
+            "1",
+            "2",
             "--suite-cleaning-ablation",
             "--deduplicate-train-groups",
-            "--group-separator", "<|doc|>",
+            "--group-separator",
+            "<|doc|>",
             "--skip-hypothesis-check",
         )
         self.assertNotEqual(result.returncode, 0)

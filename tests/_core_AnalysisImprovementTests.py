@@ -216,9 +216,7 @@ class EggerRegressionTests(unittest.TestCase):
         self.assertIn("至少需要", result["reason"])
 
     def test_egger_rejects_bad_variance(self):
-        result = experiment.eggers_regression_test(
-            [-0.3, -0.2, -0.1], [0.01, 0.0, 0.02]
-        )
+        result = experiment.eggers_regression_test([-0.3, -0.2, -0.1], [0.01, 0.0, 0.02])
         # 方差为 0 的研究被剔除，剩 2 个 < 3，不可计算
         self.assertFalse(result["available"])
 
@@ -229,17 +227,13 @@ class EggerRegressionTests(unittest.TestCase):
         result = experiment.eggers_regression_test(effects, variances, labels)
         self.assertTrue(result["available"])
         self.assertEqual(len(result["studies"]), 3)
-        self.assertEqual(
-            [s["label"] for s in result["studies"]], labels
-        )
+        self.assertEqual([s["label"] for s in result["studies"]], labels)
         for s in result["studies"]:
             self.assertIn("snd", s)
             self.assertIn("precision", s)
             self.assertIn("weight", s)
 
     def test_format_meta_summary_includes_egger(self):
-        result = experiment.meta_analyze(
-            [-0.30, -0.20, -0.10], [0.01, 0.04, 0.09]
-        )
+        result = experiment.meta_analyze([-0.30, -0.20, -0.10], [0.01, 0.04, 0.09])
         rendered = experiment.format_meta_summary(result)
         self.assertIn("Egger 漏斗图不对称", rendered)

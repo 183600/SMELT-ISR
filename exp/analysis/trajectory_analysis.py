@@ -219,7 +219,7 @@ def first_significant_step(
     if first_at is not None:
         # 「达标后仍显著」按字面语义统计首显著步之后 timeline 仍为 True
         # 的步数，而不是剩余步总数（否则效应随后消失也会被计为持续显著）。
-        after_count = sum(1 for s in timeline[first_at + 1:] if s)
+        after_count = sum(1 for s in timeline[first_at + 1 :] if s)
         censored_at = None
         reason = None
     else:
@@ -448,7 +448,7 @@ def _significant_after_index(
     """统计首显著步（timeline 索引）之后仍显著的步数。"""
     if first_index is None:
         return 0
-    return sum(1 for sig in timeline[first_index + 1:] if sig)
+    return sum(1 for sig in timeline[first_index + 1 :] if sig)
 
 
 def _trajectory_advisories(
@@ -466,17 +466,11 @@ def _trajectory_advisories(
     final_mean_effect = mean_effect_per_step[-1] if mean_effect_per_step else None
     if final_mean_effect is not None:
         if abs(final_mean_effect) > _LARGE_EFFECT_THRESHOLD:
-            advisories.append(
-                f"最终效应较大 (Δ={final_mean_effect:.2f})：延迟合并优势持久"
-            )
+            advisories.append(f"最终效应较大 (Δ={final_mean_effect:.2f})：延迟合并优势持久")
         elif abs(final_mean_effect) > _MODERATE_EFFECT_THRESHOLD:
-            advisories.append(
-                f"最终效应中等 (Δ={final_mean_effect:.2f})：优势部分持久"
-            )
+            advisories.append(f"最终效应中等 (Δ={final_mean_effect:.2f})：优势部分持久")
         else:
-            advisories.append(
-                f"最终效应较小 (Δ={final_mean_effect:.2f})：优势可能随训练消退"
-            )
+            advisories.append(f"最终效应较小 (Δ={final_mean_effect:.2f})：优势可能随训练消退")
     return advisories
 
 
@@ -528,9 +522,7 @@ def run_trajectory_analysis(
 
     baseline_by_seed = _curve_values_by_seed(baseline_rows, metric)
     variant_by_seed = _curve_values_by_seed(variant_rows, metric)
-    common_seeds = sorted(
-        set(baseline_by_seed.keys()) & set(variant_by_seed.keys())
-    )
+    common_seeds = sorted(set(baseline_by_seed.keys()) & set(variant_by_seed.keys()))
     if len(common_seeds) < _MIN_COMMON_SEEDS:
         return _unavailable_report(
             f"共同种子不足（{len(common_seeds)} < {_MIN_COMMON_SEEDS}）",

@@ -1963,4 +1963,3 @@ def _MAIN_part_004():
         best_selection_value, best_selection_step, evals_without_improvement = early_stop_state_from_records(_records_at_or_before_step(read_metrics_records(metrics_path), start_step), args.early_stop_min_delta, metric=args.selection_metric)
     selected_model_path = out_dir / _SELECTED_MODEL_FILENAME
     early_stopped = False
-

@@ -60,9 +60,7 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             10,
         )
         self.assertFalse(block["available"])
-        self.assertEqual(
-            block["unavailable_reason"], "no_declared_budget"
-        )
+        self.assertEqual(block["unavailable_reason"], "no_declared_budget")
 
     def test_budget_design_unavailable_without_wall_clock(self):
         # 没有试点效率记录外推的墙钟估计：只有解析 token 预算
@@ -77,9 +75,7 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             10,
         )
         self.assertFalse(block["available"])
-        self.assertEqual(
-            block["unavailable_reason"], "no_wall_clock_estimate"
-        )
+        self.assertEqual(block["unavailable_reason"], "no_wall_clock_estimate")
         self.assertIn("试点", block["note"])
 
     def test_budget_design_unavailable_without_power_block(self):
@@ -90,9 +86,7 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             10,
         )
         self.assertFalse(block["available"])
-        self.assertEqual(
-            block["unavailable_reason"], "no_power_block"
-        )
+        self.assertEqual(block["unavailable_reason"], "no_power_block")
 
     def test_budget_design_feasible_design_matches_math(self):
         # 申报 24h：有效预算 24/1.5=16h；每区组 3.0h/10=0.3h →
@@ -109,22 +103,14 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
         self.assertTrue(block["available"])
         self.assertTrue(block["feasible_within_budget"])
         self.assertEqual(block["planning_overhead_factor"], 1.5)
-        self.assertAlmostEqual(
-            block["effective_budget_hours"], 16.0
-        )
-        self.assertAlmostEqual(
-            block["wall_clock_basis"]["hours_per_seed_block"], 0.3
-        )
+        self.assertAlmostEqual(block["effective_budget_hours"], 16.0)
+        self.assertAlmostEqual(block["wall_clock_basis"]["hours_per_seed_block"], 0.3)
         self.assertEqual(block["affordable_seed_blocks"], 53)
-        self.assertGreaterEqual(
-            block["affordable_seed_blocks"], required
-        )
+        self.assertGreaterEqual(block["affordable_seed_blocks"], required)
         # 可行设计的 MDE 必须与解析公式一致（同 se/df/α）。
         usable = block["affordable_usable_seeds"]
         self.assertEqual(usable, 53)
-        sd = power["contrast_power"]["pairwise"][
-            "expected_seed_sd_relative"
-        ]
+        sd = power["contrast_power"]["pairwise"]["expected_seed_sd_relative"]
         expected_mde = experiment._minimum_detectable_effect(
             sd / math.sqrt(usable),
             usable - 1,
@@ -139,9 +125,7 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             block["binding_mde_at_affordable_seeds_relative"],
             block["min_effect_relative"],
         )
-        self.assertTrue(
-            block["supports_preregistered_min_effect"]
-        )
+        self.assertTrue(block["supports_preregistered_min_effect"])
         # 按预注册功效完成原设计需要的小时数：
         # required × hours_per_block × overhead。
         self.assertAlmostEqual(
@@ -164,12 +148,8 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
         self.assertFalse(block["feasible_within_budget"])
         self.assertEqual(block["affordable_seed_blocks"], 2)
         self.assertLess(block["affordable_seed_blocks"], required)
-        self.assertIsNone(
-            block["binding_mde_at_affordable_seeds_relative"]
-        )
-        self.assertIsNone(
-            block["supports_preregistered_min_effect"]
-        )
+        self.assertIsNone(block["binding_mde_at_affordable_seeds_relative"])
+        self.assertIsNone(block["supports_preregistered_min_effect"])
         self.assertAlmostEqual(
             block["required_budget_hours_for_declared_design"],
             required * 0.3 * 1.5,
@@ -200,9 +180,7 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
         mde = block["binding_mde_at_affordable_seeds_relative"]
         self.assertIsNotNone(mde)
         self.assertGreater(mde, block["min_effect_relative"])
-        self.assertFalse(
-            block["supports_preregistered_min_effect"]
-        )
+        self.assertFalse(block["supports_preregistered_min_effect"])
 
     def test_budget_design_attrition_folds_into_usable_seeds(self):
         # 脱落率按 floor(affordable × (1-r)) 折算可用配对数；
@@ -247,16 +225,12 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             10,
             planning_overhead=99.0,
         )
-        self.assertEqual(
-            clamped["planning_overhead_factor"], 1.5
-        )
+        self.assertEqual(clamped["planning_overhead_factor"], 1.5)
 
     def test_budget_design_equivalence_claim_requires_tost_budget(self):
         # plan_equivalence=true：可行同时要求等价性（TOST）所需
         # 种子数也在预算内；两类主张分开报告。
-        power = self._power_plan(
-            plan_equivalence=True, equivalence_margin=0.01
-        )
+        power = self._power_plan(plan_equivalence=True, equivalence_margin=0.01)
         self.assertIsNotNone(power.get("equivalence"))
         block = experiment.plan_budget_design(
             power,
@@ -264,18 +238,10 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             self._wall_clock(total_hours=3.0),
             10,
         )
-        self.assertIsNotNone(
-            block["equivalence_required_seed_blocks"]
-        )
+        self.assertIsNotNone(block["equivalence_required_seed_blocks"])
         self.assertTrue(block["feasible_within_budget"])
-        self.assertIsNotNone(
-            block[
-                "equivalence_margin_at_affordable_seeds_relative"
-            ]
-        )
-        self.assertTrue(
-            block["supports_preregistered_equivalence_margin"]
-        )
+        self.assertIsNotNone(block["equivalence_margin_at_affordable_seeds_relative"])
+        self.assertTrue(block["supports_preregistered_equivalence_margin"])
 
     def _plan_args_with_power(
         self,
@@ -339,9 +305,7 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             prereg = self._prereg_with_computed_power()
             args = self._plan_args_with_power(prereg)
             ordered = self._ordered_two_arm_plan()
-            design = experiment.write_design_plan(
-                root / "plan", ordered, "randomized", 5, args
-            )
+            design = experiment.write_design_plan(root / "plan", ordered, "randomized", 5, args)
             block = design["budget_design"]
             self.assertFalse(block["available"])
             self.assertEqual(
@@ -353,9 +317,7 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             design_again = experiment.write_design_plan(
                 root / "plan2", ordered, "randomized", 5, args_again
             )
-            self.assertEqual(
-                design["plan_id"], design_again["plan_id"]
-            )
+            self.assertEqual(design["plan_id"], design_again["plan_id"])
 
     def test_write_design_plan_without_power_has_no_budget_block(self):
         # 旧协议（无 power 块）不写入该键：重新生成旧计划时
@@ -369,15 +331,9 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
             args.seq_len = 8
             args.preregistration_record = None
             ordered = self._ordered_two_arm_plan()
-            design = experiment.write_design_plan(
-                root / "plan", ordered, "randomized", 5, args
-            )
+            design = experiment.write_design_plan(root / "plan", ordered, "randomized", 5, args)
             self.assertIsNone(design.get("budget_design"))
-            on_disk = json.loads(
-                (root / "plan" / "design_plan.json").read_text(
-                    encoding="utf-8"
-                )
-            )
+            on_disk = json.loads((root / "plan" / "design_plan.json").read_text(encoding="utf-8"))
             self.assertNotIn("budget_design", on_disk)
 
     def _write_pilot_with_efficiency_and_metrics(
@@ -440,13 +396,9 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
                         )
                     )
             prereg = self._prereg_with_computed_power()
-            args = self._plan_args_with_power(
-                prereg, pilots=pilots
-            )
+            args = self._plan_args_with_power(prereg, pilots=pilots)
             ordered = self._ordered_two_arm_plan()
-            design = experiment.write_design_plan(
-                root / "plan", ordered, "randomized", 5, args
-            )
+            design = experiment.write_design_plan(root / "plan", ordered, "randomized", 5, args)
             wall_clock = design["training_budget"]["wall_clock"]
             self.assertTrue(wall_clock["available"])
             block = design["budget_design"]
@@ -461,16 +413,10 @@ class DesignPreparationTestsPart7(_DesignPreparationTestsBase):
                 block["affordable_seed_blocks"],
                 block["required_seed_blocks"],
             )
-            self.assertTrue(
-                block["supports_preregistered_min_effect"]
-            )
+            self.assertTrue(block["supports_preregistered_min_effect"])
             # 换规划余量系数 = 换设计计划指纹。
-            args_overhead = self._plan_args_with_power(
-                prereg, overhead=2.5, pilots=pilots
-            )
+            args_overhead = self._plan_args_with_power(prereg, overhead=2.5, pilots=pilots)
             design_overhead = experiment.write_design_plan(
                 root / "plan2", ordered, "randomized", 5, args_overhead
             )
-            self.assertNotEqual(
-                design["plan_id"], design_overhead["plan_id"]
-            )
+            self.assertNotEqual(design["plan_id"], design_overhead["plan_id"])

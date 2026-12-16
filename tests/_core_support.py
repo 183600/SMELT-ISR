@@ -18,9 +18,11 @@ import unittest
 import warnings
 from pathlib import Path
 from unittest import mock
+
 # Reproducibility: Set random seeds
 import random
 import numpy as np
+
 SEED = 42
 random.seed(SEED)
 np.random.seed(SEED)
@@ -28,20 +30,17 @@ np.random.seed(SEED)
 # 立即播种，保证测试内任何随机路径可复现。
 try:
     import torch
+
     torch.manual_seed(SEED)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(SEED)
 except ImportError as error:  # pragma: no cover
-    raise unittest.SkipTest(
-        f"torch is required for these tests: {error}"
-    )
+    raise unittest.SkipTest(f"torch is required for these tests: {error}")
 
 
 def _load_experiment():
     path = Path(__file__).resolve().parents[1] / "experiment.py"
-    spec = importlib.util.spec_from_file_location(
-        "smelt_experiment", path
-    )
+    spec = importlib.util.spec_from_file_location("smelt_experiment", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules["smelt_experiment"] = module
     spec.loader.exec_module(module)
@@ -67,5 +66,3 @@ def _tiny_config(**overrides):
     )
     values.update(overrides)
     return experiment.Config(**values)
-
-

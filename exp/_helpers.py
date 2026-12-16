@@ -501,11 +501,7 @@ def _wilcoxon_signed_rank(diffs: list[float]) -> tuple[float, float]:
     deviation = abs(stat - mu)
     z = max(0.0, deviation - 0.5) / sigma
     # Normal approximation fallback with continuity correction
-    p = (
-        2 * st.norm.sf(z)
-        if st is not None
-        else 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
-    )
+    p = 2 * st.norm.sf(z) if st is not None else 2 * (1 - 0.5 * (1 + math.erf(z / math.sqrt(2))))
     return (stat, p)
 
 

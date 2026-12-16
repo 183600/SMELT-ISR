@@ -56,4 +56,3 @@ def _selfcheck_top_66135_0124():
             else:
                 os.environ['PYTHONHASHSEED'] = saved_env_hashseed
     print('self-test passed')
-

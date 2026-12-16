@@ -755,6 +755,3 @@ def format_meta_eligibility_summary(report: Dict[str, object]) -> str:
         )
     lines.append("  " + str(report.get("note")))
     return "\n".join(lines)
-
-
-

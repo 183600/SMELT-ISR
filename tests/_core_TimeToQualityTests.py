@@ -79,10 +79,7 @@ def _write_run(
 ) -> Path:
     run_dir = root / name
     run_dir.mkdir(parents=True, exist_ok=True)
-    records = [
-        {"step": float(step), "val_loss": float(value)}
-        for step, value in curve
-    ]
+    records = [{"step": float(step), "val_loss": float(value)} for step, value in curve]
     records.append({"step": "final", "val_loss": float(curve[-1][1])})
     (run_dir / "metrics.jsonl").write_text(
         "\n".join(json.dumps(record) for record in records),
@@ -158,9 +155,7 @@ class TimeToQualityFirstPassageTests(unittest.TestCase):
         self.assertEqual(passage["reason"], "no_periodic_validation_curve")
 
     def test_eval_interval_resolution_is_reported(self):
-        passage = first_passage_step(
-            [(100.0, 2.0), (250.0, 1.8), (400.0, 1.2)], 1.5, True
-        )
+        passage = first_passage_step([(100.0, 2.0), (250.0, 1.8), (400.0, 1.2)], 1.5, True)
         # 两个验证间隔均为 150 步，中位数即分辨率。
         self.assertEqual(passage["eval_interval_median"], 150.0)
         self.assertEqual(passage["curve_last_step"], 400.0)
@@ -168,48 +163,44 @@ class TimeToQualityFirstPassageTests(unittest.TestCase):
 
 class TimeToQualityOptionTests(unittest.TestCase):
     def test_target_and_rel_are_mutually_exclusive(self):
-        self.assertIsNotNone(
-            validate_time_to_quality_options("val_loss", 1.5, 0.2)
-        )
+        self.assertIsNotNone(validate_time_to_quality_options("val_loss", 1.5, 0.2))
 
     def test_one_of_target_or_rel_is_required(self):
-        self.assertIsNotNone(
-            validate_time_to_quality_options("val_loss", None, None)
-        )
+        self.assertIsNotNone(validate_time_to_quality_options("val_loss", None, None))
 
     def test_absolute_target_must_be_positive(self):
-        self.assertIsNotNone(
-            validate_time_to_quality_options("val_loss", 0.0, None)
-        )
+        self.assertIsNotNone(validate_time_to_quality_options("val_loss", 0.0, None))
         self.assertIsNone(validate_time_to_quality_options("val_loss", 1.5, None))
 
     def test_relative_target_must_be_a_fraction(self):
-        self.assertIsNotNone(
-            validate_time_to_quality_options("val_loss", None, 1.0)
-        )
-        self.assertIsNone(
-            validate_time_to_quality_options("val_loss", None, 0.2)
-        )
+        self.assertIsNotNone(validate_time_to_quality_options("val_loss", None, 1.0))
+        self.assertIsNone(validate_time_to_quality_options("val_loss", None, 0.2))
 
     def test_relative_target_needs_a_unigram_reference(self):
         # PR-AUC 没有 unigram 参考口径（随机水平是 prevalence，
         # 不是固定参考值）：相对目标无法折算，必须拒绝。
-        self.assertIsNotNone(
-            validate_time_to_quality_options(
-                "val_pr_auc_macro", None, 0.2
-            )
-        )
+        self.assertIsNotNone(validate_time_to_quality_options("val_pr_auc_macro", None, 0.2))
 
 
 class TimeToQualityRunAnalysisTests(unittest.TestCase):
     def _rows(self, root: Path):
         paths = [
-            _write_run(root, f"base{seed}", "base", seed,
-                       [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)])
+            _write_run(
+                root,
+                f"base{seed}",
+                "base",
+                seed,
+                [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+            )
             for seed in (41, 42, 43)
         ] + [
-            _write_run(root, f"A{seed}", "A", seed,
-                       [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)])
+            _write_run(
+                root,
+                f"A{seed}",
+                "A",
+                seed,
+                [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)],
+            )
             for seed in (41, 42, 43)
         ]
         return experiment.compare_runs([str(path) for path in paths])
@@ -217,9 +208,7 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
     def test_derived_metric_written_for_reached_runs_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             rows = self._rows(Path(tmp))
-            run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             by_run = {row["run"]: row for row in rows}
             self.assertAlmostEqual(by_run["base41"][DERIVED_METRIC], 400.0)
             self.assertAlmostEqual(by_run["A41"][DERIVED_METRIC], 275.0)
@@ -232,14 +221,17 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, f"C{seed}", "C", seed,
-                           [(100, 2.8), (200, 2.4), (300, 2.1), (400, 1.9), (500, 1.7)])
+                _write_run(
+                    root,
+                    f"C{seed}",
+                    "C",
+                    seed,
+                    [(100, 2.8), (200, 2.4), (300, 2.1), (400, 1.9), (500, 1.7)],
+                )
                 for seed in (41, 42, 43)
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             cell = report["cells"][0]
             self.assertEqual(cell["n_runs"], 3)
             self.assertEqual(cell["n_reached"], 0)
@@ -254,22 +246,35 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
     def test_cells_separate_reach_rate_from_conditional_steps(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            paths = [
-                _write_run(root, f"base{seed}", "base", seed,
-                           [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)])
-                for seed in (41, 42, 43)
-            ] + [
-                _write_run(root, f"A{seed}", "A", seed,
-                           [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)])
-                for seed in (41, 42, 43)
-            ] + [
-                _write_run(root, "D41", "D", 41,
-                           [(100, 2.9), (200, 2.7), (300, 2.6), (400, 2.5)])
-            ]
-            rows = experiment.compare_runs([str(path) for path in paths])
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
+            paths = (
+                [
+                    _write_run(
+                        root,
+                        f"base{seed}",
+                        "base",
+                        seed,
+                        [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                    )
+                    for seed in (41, 42, 43)
+                ]
+                + [
+                    _write_run(
+                        root,
+                        f"A{seed}",
+                        "A",
+                        seed,
+                        [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)],
+                    )
+                    for seed in (41, 42, 43)
+                ]
+                + [
+                    _write_run(
+                        root, "D41", "D", 41, [(100, 2.9), (200, 2.7), (300, 2.6), (400, 2.5)]
+                    )
+                ]
             )
+            rows = experiment.compare_runs([str(path) for path in paths])
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             cells = {cell["label"]: cell for cell in report["cells"]}
             self.assertEqual(cells["mode=base"]["reach_rate"], 1.0)
             self.assertAlmostEqual(cells["mode=base"]["steps_mean"], 400.0)
@@ -282,18 +287,26 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, f"base{seed}", "base", seed,
-                           [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)])
+                _write_run(
+                    root,
+                    f"base{seed}",
+                    "base",
+                    seed,
+                    [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                )
                 for seed in (41, 42, 43)
             ] + [
-                _write_run(root, f"C{seed}", "C", seed,
-                           [(100, 2.8), (200, 2.4), (300, 2.1), (400, 1.9), (500, 1.7)])
+                _write_run(
+                    root,
+                    f"C{seed}",
+                    "C",
+                    seed,
+                    [(100, 2.8), (200, 2.4), (300, 2.1), (400, 1.9), (500, 1.7)],
+                )
                 for seed in (41, 42, 43)
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             pair = report["pairs"][0]
             self.assertFalse(pair["available"])
             self.assertEqual(pair["n_censored_baseline"], 0)
@@ -307,23 +320,41 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, f"base{seed}", "base", seed,
-                           [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)])
+                _write_run(
+                    root,
+                    f"base{seed}",
+                    "base",
+                    seed,
+                    [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                )
                 for seed in (41, 42, 43)
             ] + [
                 # A 臂只有部分种子达标：条件步数对比基于双侧都
                 # 达标的种子，差分删失必须显式标记。
-                _write_run(root, "A41", "A", 41,
-                           [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)]),
-                _write_run(root, "A42", "A", 42,
-                           [(100, 2.9), (200, 2.7), (300, 2.6), (400, 2.5), (500, 2.4)]),
-                _write_run(root, "A43", "A", 43,
-                           [(100, 2.3), (200, 1.9), (300, 1.7), (400, 1.3), (500, 1.2)]),
+                _write_run(
+                    root,
+                    "A41",
+                    "A",
+                    41,
+                    [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)],
+                ),
+                _write_run(
+                    root,
+                    "A42",
+                    "A",
+                    42,
+                    [(100, 2.9), (200, 2.7), (300, 2.6), (400, 2.5), (500, 2.4)],
+                ),
+                _write_run(
+                    root,
+                    "A43",
+                    "A",
+                    43,
+                    [(100, 2.3), (200, 1.9), (300, 1.7), (400, 1.3), (500, 1.2)],
+                ),
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             pair = report["pairs"][0]
             self.assertTrue(pair["available"])
             self.assertEqual(pair["n_pairs_both_reached"], 2)
@@ -337,15 +368,11 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, "E41", "E", 41,
-                           [(100, 2.0), (200, 1.4), (300, 1.1)]),
-                _write_run(root, "E42", "E", 42,
-                           [(100, 2.0), (200, 1.4), (900, 1.1)]),
+                _write_run(root, "E41", "E", 41, [(100, 2.0), (200, 1.4), (300, 1.1)]),
+                _write_run(root, "E42", "E", 42, [(100, 2.0), (200, 1.4), (900, 1.1)]),
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             cell = report["cells"][0]
             self.assertGreater(cell["budget_spread_fraction"], 0.5)
             self.assertTrue(
@@ -357,15 +384,11 @@ class TimeToQualityRunAnalysisTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, "F41", "F", 41,
-                           [(100, 2.0), (200, 1.4), (300, 1.1)]),
-                _write_run(root, "F42", "F", 42,
-                           [(100, 2.0), (500, 1.4), (900, 1.1)]),
+                _write_run(root, "F41", "F", 41, [(100, 2.0), (200, 1.4), (300, 1.1)]),
+                _write_run(root, "F42", "F", 42, [(100, 2.0), (500, 1.4), (900, 1.1)]),
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             self.assertTrue(
                 any("验证密度" in caveat for caveat in report["caveats"]),
                 report["caveats"],
@@ -395,9 +418,7 @@ class TimeToQualityPairStatisticsTests(unittest.TestCase):
         # 0.65625。
         self.assertEqual(_sign_test_two_sided([1.0, 1.0, 1.0, -1.0, -1.0, -1.0]), 1.0)
         # 全部同向：双侧最小可达 p = 2/2^n。
-        self.assertAlmostEqual(
-            _sign_test_two_sided([1.0] * 5 + [-1.0]), 2.0 * 7 / 64
-        )
+        self.assertAlmostEqual(_sign_test_two_sided([1.0] * 5 + [-1.0]), 2.0 * 7 / 64)
         self.assertIsNone(_sign_test_two_sided([0.0, 0.0]))
 
     def test_single_common_seed_pair_does_not_crash(self):
@@ -422,9 +443,7 @@ class TimeToQualityPairStatisticsTests(unittest.TestCase):
             target=1.5,
             group_keys=["mode"],
             curve_reader=lambda row, metric: (
-                [(100.0, 1.2), (200.0, 1.1)]
-                if row["run"] == "a1"
-                else [(150.0, 1.2), (200.0, 1.1)]
+                [(100.0, 1.2), (200.0, 1.1)] if row["run"] == "a1" else [(150.0, 1.2), (200.0, 1.1)]
             ),
         )
         cells = {cell["label"]: cell for cell in report["cells"]}
@@ -442,9 +461,14 @@ class TimeToQualityPairStatisticsTests(unittest.TestCase):
 class TimeToQualityUnigramRelativeTests(unittest.TestCase):
     def _rows(self, root: Path, unigram_loss: float):
         paths = [
-            _write_run(root, f"base{seed}", "base", seed,
-                       [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
-                       unigram_loss=unigram_loss)
+            _write_run(
+                root,
+                f"base{seed}",
+                "base",
+                seed,
+                [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                unigram_loss=unigram_loss,
+            )
             for seed in (41, 42, 43)
         ]
         return experiment.compare_runs([str(path) for path in paths])
@@ -469,20 +493,28 @@ class TimeToQualityUnigramRelativeTests(unittest.TestCase):
             )
             excluded = {entry["run"] for entry in report["excluded_runs"]}
             self.assertIn("base41", excluded)
-            self.assertTrue(
-                any("unigram 参考" in advisory for advisory in report["advisories"])
-            )
+            self.assertTrue(any("unigram 参考" in advisory for advisory in report["advisories"]))
 
     def test_inconsistent_references_disable_cross_run_comparison(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, "base41", "base", 41,
-                           [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
-                           unigram_loss=2.0),
-                _write_run(root, "base42", "base", 42,
-                           [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
-                           unigram_loss=2.4),
+                _write_run(
+                    root,
+                    "base41",
+                    "base",
+                    41,
+                    [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                    unigram_loss=2.0,
+                ),
+                _write_run(
+                    root,
+                    "base42",
+                    "base",
+                    42,
+                    [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                    unigram_loss=2.4,
+                ),
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
             report = run_time_to_quality_analysis(
@@ -492,17 +524,20 @@ class TimeToQualityUnigramRelativeTests(unittest.TestCase):
             self.assertIsNone(report["target"])
             for row in rows:
                 self.assertIsNone(row.get(DERIVED_METRIC))
-            self.assertTrue(
-                any("不一致" in advisory for advisory in report["advisories"])
-            )
+            self.assertTrue(any("不一致" in advisory for advisory in report["advisories"]))
 
 
 class TimeToQualityPreregistrationTests(unittest.TestCase):
     def _rows(self, root: Path, **t2q_kwargs):
         paths = [
-            _write_run(root, f"base{seed}", "base", seed,
-                       [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
-                       **t2q_kwargs)
+            _write_run(
+                root,
+                f"base{seed}",
+                "base",
+                seed,
+                [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                **t2q_kwargs,
+            )
             for seed in (41, 42, 43)
         ]
         return experiment.compare_runs([str(path) for path in paths])
@@ -513,9 +548,7 @@ class TimeToQualityPreregistrationTests(unittest.TestCase):
                 Path(tmp),
                 time_to_quality={"basis": "absolute", "value": 1.5},
             )
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             prereg = report["preregistration"]
             self.assertEqual(prereg["status"], "consistent")
             self.assertEqual(prereg["n_consistent"], 3)
@@ -537,23 +570,20 @@ class TimeToQualityPreregistrationTests(unittest.TestCase):
                 Path(tmp),
                 time_to_quality={"basis": "absolute", "value": 1.2},
             )
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             self.assertEqual(report["preregistration"]["status"], "mismatch")
             self.assertTrue(
-                any("target shopping" in advisory for advisory in report["preregistration"]["advisories"])
+                any(
+                    "target shopping" in advisory
+                    for advisory in report["preregistration"]["advisories"]
+                )
             )
 
     def test_undeclared_target_downgrades_to_exploratory(self):
         with tempfile.TemporaryDirectory() as tmp:
             rows = self._rows(Path(tmp))
-            report = run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
-            self.assertEqual(
-                report["preregistration"]["status"], "not_preregistered"
-            )
+            report = run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
+            self.assertEqual(report["preregistration"]["status"], "not_preregistered")
             rendered = "\n".join(format_time_to_quality_summary(report))
             self.assertIn("[time-to-quality-prereg] [warn]", rendered)
 
@@ -563,37 +593,51 @@ class TimeToQualityAggregateIntegrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, f"base{seed}", "base", seed,
-                           [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)])
+                _write_run(
+                    root,
+                    f"base{seed}",
+                    "base",
+                    seed,
+                    [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                )
                 for seed in (41, 42, 43)
             ] + [
-                _write_run(root, f"A{seed}", "A", seed,
-                           [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)])
+                _write_run(
+                    root,
+                    f"A{seed}",
+                    "A",
+                    seed,
+                    [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)],
+                )
                 for seed in (41, 42, 43)
             ]
             rows = experiment.compare_runs([str(path) for path in paths])
-            run_time_to_quality_analysis(
-                rows, "val_loss", target=1.5, group_keys=["mode"]
-            )
+            run_time_to_quality_analysis(rows, "val_loss", target=1.5, group_keys=["mode"])
             aggregates = experiment.aggregate_runs(rows, ["mode"])
             by_label = {aggregate["label"]: aggregate for aggregate in aggregates}
-            self.assertAlmostEqual(
-                by_label["mode=base"][f"{DERIVED_METRIC}_mean"], 400.0
-            )
-            self.assertAlmostEqual(
-                by_label["mode=A"][f"{DERIVED_METRIC}_mean"], 275.0
-            )
+            self.assertAlmostEqual(by_label["mode=base"][f"{DERIVED_METRIC}_mean"], 400.0)
+            self.assertAlmostEqual(by_label["mode=A"][f"{DERIVED_METRIC}_mean"], 275.0)
 
     def test_report_json_export_carries_time_to_quality_block(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paths = [
-                _write_run(root, f"base{seed}", "base", seed,
-                           [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)])
+                _write_run(
+                    root,
+                    f"base{seed}",
+                    "base",
+                    seed,
+                    [(100, 2.6), (200, 2.2), (300, 1.8), (400, 1.5), (500, 1.3)],
+                )
                 for seed in (41, 42, 43)
             ] + [
-                _write_run(root, f"A{seed}", "A", seed,
-                           [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)])
+                _write_run(
+                    root,
+                    f"A{seed}",
+                    "A",
+                    seed,
+                    [(100, 2.3), (200, 1.8), (300, 1.4), (400, 1.2), (500, 1.1)],
+                )
                 for seed in (41, 42, 43)
             ]
             run_args = [str(path) for path in paths]
@@ -616,9 +660,7 @@ class TimeToQualityAggregateIntegrationTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            payload = json.loads(
-                (root / "report.json").read_text(encoding="utf-8")
-            )
+            payload = json.loads((root / "report.json").read_text(encoding="utf-8"))
             block = payload.get("time_to_quality")
             self.assertIsInstance(block, dict)
             self.assertEqual(block["schema"], "smelt-isr/time-to-quality/v1")
@@ -696,9 +738,7 @@ class TimeToQualityCoverageDimensionTests(unittest.TestCase):
             {"time_to_quality": self._report("consistent")},
             enabled_extensions={"time_to_quality": True},
         )
-        dimension = {
-            item["key"]: item for item in coverage["dimensions"]
-        }["time_to_quality"]
+        dimension = {item["key"]: item for item in coverage["dimensions"]}["time_to_quality"]
         self.assertEqual(dimension["status"], "applied")
         self.assertEqual(dimension["severity"], "info")
 
@@ -707,9 +747,7 @@ class TimeToQualityCoverageDimensionTests(unittest.TestCase):
             {"time_to_quality": self._report("not_preregistered")},
             enabled_extensions={"time_to_quality": True},
         )
-        dimension = {
-            item["key"]: item for item in coverage["dimensions"]
-        }["time_to_quality"]
+        dimension = {item["key"]: item for item in coverage["dimensions"]}["time_to_quality"]
         self.assertEqual(dimension["status"], "partial")
         self.assertEqual(dimension["severity"], "major")
 
@@ -718,9 +756,7 @@ class TimeToQualityCoverageDimensionTests(unittest.TestCase):
             {"time_to_quality": self._report("mismatch")},
             enabled_extensions={"time_to_quality": True},
         )
-        dimension = {
-            item["key"]: item for item in coverage["dimensions"]
-        }["time_to_quality"]
+        dimension = {item["key"]: item for item in coverage["dimensions"]}["time_to_quality"]
         self.assertEqual(dimension["status"], "missing")
         self.assertEqual(dimension["severity"], "major")
 
@@ -729,9 +765,7 @@ class TimeToQualityCoverageDimensionTests(unittest.TestCase):
             {},
             enabled_extensions={"time_to_quality": False},
         )
-        dimension = {
-            item["key"]: item for item in coverage["dimensions"]
-        }["time_to_quality"]
+        dimension = {item["key"]: item for item in coverage["dimensions"]}["time_to_quality"]
         self.assertEqual(dimension["status"], "missing")
         self.assertEqual(dimension["severity"], "minor")
         self.assertIn("--time-to-quality", dimension["remedy"])
@@ -740,9 +774,7 @@ class TimeToQualityCoverageDimensionTests(unittest.TestCase):
         report = self._report("consistent")
         lines = format_time_to_quality_summary(report)
         self.assertTrue(any("mode=base" in line for line in lines))
-        self.assertTrue(
-            any("预注册核对: OK" in line for line in lines)
-        )
+        self.assertTrue(any("预注册核对: OK" in line for line in lines))
 
 
 if __name__ == "__main__":

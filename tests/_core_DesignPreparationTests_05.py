@@ -37,20 +37,12 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
         # MoE 模式的参数量与 _analytic_param_counts + 两份嵌入
         # （token 共享 lm_head 一份 + 位置一份）一致。
         cfg = _tiny_config(mode="smelt")
-        estimate = experiment.analytic_training_memory_bytes(
-            cfg, 2, device_type="cpu", amp=False
-        )
+        estimate = experiment.analytic_training_memory_bytes(cfg, 2, device_type="cpu", amp=False)
         counts = experiment._analytic_param_counts(cfg)
-        expected_params = (
-            counts["total"]
-            + cfg.vocab_size * cfg.d_model
-            + cfg.seq_len * cfg.d_model
-        )
+        expected_params = counts["total"] + cfg.vocab_size * cfg.d_model + cfg.seq_len * cfg.d_model
         self.assertEqual(estimate["params_total"], expected_params)
         self.assertEqual(
-            estimate["param_bytes"]
-            + estimate["grad_bytes"]
-            + estimate["optimizer_bytes"],
+            estimate["param_bytes"] + estimate["grad_bytes"] + estimate["optimizer_bytes"],
             expected_params * 16,
         )
         self.assertGreater(estimate["activation_bytes"], 0)
@@ -63,16 +55,11 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
         # dense 无 MoE：参数里不能有 router/experts，FFN 用
         # effective_dense_fnn_hidden（默认 top_k × expert_hidden）。
         cfg = _tiny_config(mode="dense")
-        estimate = experiment.analytic_training_memory_bytes(
-            cfg, 1, device_type="cpu", amp=False
-        )
+        estimate = experiment.analytic_training_memory_bytes(cfg, 1, device_type="cpu", amp=False)
         hidden = cfg.top_k * cfg.expert_hidden
         dim = cfg.d_model
         kv_dim = cfg.effective_n_kv_heads * (dim // cfg.n_heads)
-        expected = cfg.n_layers * (
-            2 * dim * dim + 2 * dim * kv_dim + 2 * dim
-            + 3 * dim * hidden
-        )
+        expected = cfg.n_layers * (2 * dim * dim + 2 * dim * kv_dim + 2 * dim + 3 * dim * hidden)
         expected += dim  # final norm
         expected += cfg.vocab_size * dim + cfg.seq_len * dim
         self.assertEqual(estimate["params_total"], expected)
@@ -86,15 +73,11 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
         longer = experiment.analytic_training_memory_bytes(
             _tiny_config(seq_len=32), 2, device_type="cpu"
         )
-        self.assertGreater(
-            longer["activation_bytes"], base["activation_bytes"]
-        )
+        self.assertGreater(longer["activation_bytes"], base["activation_bytes"])
         deeper = experiment.analytic_training_memory_bytes(
             _tiny_config(n_layers=8), 2, device_type="cpu"
         )
-        self.assertGreater(
-            deeper["activation_bytes"], base["activation_bytes"]
-        )
+        self.assertGreater(deeper["activation_bytes"], base["activation_bytes"])
         more_experts = experiment.analytic_training_memory_bytes(
             _tiny_config(n_experts=8), 2, device_type="cpu"
         )
@@ -108,12 +91,8 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
         branch = experiment.analytic_training_memory_bytes(
             _tiny_config(mode="B"), 2, device_type="cpu"
         )
-        self.assertEqual(
-            branch["params_total"], smelt["params_total"]
-        )
-        self.assertGreater(
-            branch["activation_bytes"], smelt["activation_bytes"]
-        )
+        self.assertEqual(branch["params_total"], smelt["params_total"])
+        self.assertGreater(branch["activation_bytes"], smelt["activation_bytes"])
 
     def test_grad_checkpoint_reduces_activation_estimate(self):
         cfg = _tiny_config()
@@ -133,21 +112,11 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
         # AMP 下激活按 2 字节/元素计（autocast bf16/fp16），logits
         # 恒按 fp32：估计应严格更小，但参数/梯度/优化器不变。
         cfg = _tiny_config()
-        fp32 = experiment.analytic_training_memory_bytes(
-            cfg, 2, device_type="cuda", amp=False
-        )
-        bf16 = experiment.analytic_training_memory_bytes(
-            cfg, 2, device_type="cuda", amp=True
-        )
-        self.assertEqual(
-            fp32["param_bytes"], bf16["param_bytes"]
-        )
-        self.assertEqual(
-            fp32["optimizer_bytes"], bf16["optimizer_bytes"]
-        )
-        self.assertLess(
-            bf16["activation_bytes"], fp32["activation_bytes"]
-        )
+        fp32 = experiment.analytic_training_memory_bytes(cfg, 2, device_type="cuda", amp=False)
+        bf16 = experiment.analytic_training_memory_bytes(cfg, 2, device_type="cuda", amp=True)
+        self.assertEqual(fp32["param_bytes"], bf16["param_bytes"])
+        self.assertEqual(fp32["optimizer_bytes"], bf16["optimizer_bytes"])
+        self.assertLess(bf16["activation_bytes"], fp32["activation_bytes"])
 
     def test_report_flags_undersized_device_and_gate_blocks(self):
         # 声明 0.001 GiB（≈1 MiB）：估计必然超出 → within_budget
@@ -167,15 +136,9 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
         self.assertIn("--allow-over-memory-budget", error)
         self.assertIn("B", error)
         # 豁免：错误消失，豁免标记写回报告对象。
-        self.assertIsNone(
-            experiment.design_memory_gate_error(
-                design, allow_over_budget=True
-            )
-        )
+        self.assertIsNone(experiment.design_memory_gate_error(design, allow_over_budget=True))
         self.assertTrue(
-            design["training_budget"]["memory_feasibility"][
-                "acknowledged_over_memory_budget"
-            ]
+            design["training_budget"]["memory_feasibility"]["acknowledged_over_memory_budget"]
         )
         # 充足显存：within_budget True，门不拦截。
         ok_report = experiment.memory_feasibility_report(
@@ -200,11 +163,7 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
             self.assertFalse(report["gate_enforced"])
             self.assertIsNone(
                 experiment.design_memory_gate_error(
-                    {
-                        "training_budget": {
-                            "memory_feasibility": report
-                        }
-                    }
+                    {"training_budget": {"memory_feasibility": report}}
                 )
             )
         else:
@@ -244,12 +203,8 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
         )
         self.assertEqual(report["binding_unit"], "dense(dense_fnn_hidden=64)")
         self.assertGreater(
-            report["per_unit"]["dense(dense_fnn_hidden=64)"][
-                "planning_bytes"
-            ],
-            report["per_unit"]["dense(dense_fnn_hidden=16)"][
-                "planning_bytes"
-            ],
+            report["per_unit"]["dense(dense_fnn_hidden=64)"]["planning_bytes"],
+            report["per_unit"]["dense(dense_fnn_hidden=16)"]["planning_bytes"],
         )
 
     def test_design_plan_includes_memory_block_and_freezes_it(self):
@@ -275,31 +230,21 @@ class DesignPreparationTestsPart6(_DesignPreparationTestsBase):
                 default_mode="B",
             )
             ordered = experiment.order_sweep_plan(plan, "randomized", 5)
-            design = experiment.write_design_plan(
-                root, ordered, "randomized", 5, args
-            )
+            design = experiment.write_design_plan(root, ordered, "randomized", 5, args)
             memory = design["training_budget"]["memory_feasibility"]
-            self.assertEqual(
-                memory["schema"], "smelt-isr/memory-feasibility/v1"
-            )
+            self.assertEqual(memory["schema"], "smelt-isr/memory-feasibility/v1")
             self.assertTrue(memory["available"])
             self.assertEqual(memory["available_source"], "cli")
-            payload = json.loads(
-                Path(design["path"]).read_text(encoding="utf-8")
-            )
+            payload = json.loads(Path(design["path"]).read_text(encoding="utf-8"))
             self.assertIn("memory_feasibility", payload["training_budget"])
             # 同一份设计重复生成：接受（保留已冻结字节）。
-            repeated = experiment.write_design_plan(
-                root, ordered, "randomized", 5, args
-            )
+            repeated = experiment.write_design_plan(root, ordered, "randomized", 5, args)
             self.assertEqual(repeated["plan_id"], design["plan_id"])
             # 改显存声明 = 换一份设计：拒绝覆盖。
             changed_args = argparse.Namespace(**vars(args))
             changed_args.device_memory_gb = 16.0
             with self.assertRaises(ValueError):
-                experiment.write_design_plan(
-                    root, ordered, "randomized", 5, changed_args
-                )
+                experiment.write_design_plan(root, ordered, "randomized", 5, changed_args)
 
     def test_preregistration_schema_accepts_device_memory_gb(self):
         payload = self._payload()

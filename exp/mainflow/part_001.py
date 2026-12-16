@@ -418,4 +418,3 @@ def _MAIN_part_006():
     for module in model.modules():
         if isinstance(module, SparseMoE):
             module.clear_padded_buffer_cache()
-
