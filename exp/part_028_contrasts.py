@@ -3,6 +3,19 @@ import numpy as np
 
 from ._helpers import inference_p_value
 
+def _paired_cliffs_delta(differences: list[float]) -> float | None:
+    """Paired Cliff's delta: proportion of positive differences minus negative.
+
+    Positive = variant tends to be better; negative = baseline tends to be better;
+    0 = no systematic difference.  Non-parametric, does not assume normality.
+    """
+    n = len(differences)
+    if n == 0:
+        return None
+    pos = sum(1 for d in differences if d > 0)
+    neg = sum(1 for d in differences if d < 0)
+    return (pos - neg) / n
+
 def _cost_comparison(
     cell_a: Dict[str, object],
     cell_b: Dict[str, object],
@@ -1112,6 +1125,11 @@ def factor_contrasts(
                 ),
                 "variance_diagnostics": test.get(
                     "variance_diagnostics"
+                ),
+                # 配对 Cliff's delta：基于配对差分计算，非参数效应量。
+                # 正值表示变体倾向更好，负值表示基线倾向更好，0 表示无系统差异。
+                "paired_cliffs_delta": _paired_cliffs_delta(
+                    test.get("paired_differences") or []
                 ),
                 "test": test.get("test"),
                 "t": test.get("t"),

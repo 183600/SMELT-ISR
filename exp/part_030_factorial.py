@@ -473,6 +473,13 @@ def _contrast_display(
         noise_text += (
             f"（Hedges g={_format_finite(hedges, '.2f')}）"
         )
+    # 配对 Cliff's delta：非参数效应量，正值=变体更好，负值=基线更好，
+    # 0=无系统差异。不进入 Holm 家族、不改变 significant 判定。
+    paired_cliffs = contrast.get("paired_cliffs_delta")
+    if paired_cliffs is not None:
+        noise_text += (
+            f"；配对 Cliff's d={_format_finite(paired_cliffs, '.2f')}"
+        )
     # 配对设计的标准化效应必须用差值标准差（dz），不能用
     # 合并标准差；共同种子难度会把合并标准差抬高、把效应
     # 系统性压低。非配对对比没有该字段，不打印。

@@ -223,7 +223,7 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
     """从 z 归一化代表轨迹提取形状描述（早降/晚降/渐进/振荡）。"""
     n = len(curve)
     if n < _MIN_CURVE_POINTS:
-        return {"label": "unavailable", "early_drop_share": None}
+        return {"label": "unavailable", "early_drop_share": None, "sign_changes": 0}
     peak = max(curve)
     trough = min(curve)
     total_drop = peak - trough
@@ -256,9 +256,25 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
         label = "gradual"
     if oscillatory:
         label += "_oscillatory"
+    # 基于 early_share 的二级细分（可选）：
+    # early_share 接近 0 → 极早降；接近 1 → 极晚降；中间 → 中等
+    if early_share is not None:
+        if early_share < 0.2:
+            early_category = "very_early"
+        elif early_share < 0.4:
+            early_category = "early"
+        elif early_share > 0.6:
+            early_category = "very_late"
+        elif early_share > 0.4:
+            early_category = "late"
+        else:
+            early_category = "medium"
+    else:
+        early_category = "unknown"
     return {
         "label": label,
         "early_drop_share": early_share,
+        "early_category": early_category,
         "sign_changes": sign_changes,
     }
 
@@ -459,7 +475,9 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
     for cluster in clusters:
         shape = as_mapping(cluster.get("shape"))
         share = as_finite_float(shape.get("early_drop_share"))
+        early_category = shape.get("early_category")
         share_text = f"，总降幅前半程完成 {_format(share, '.0%', 1.0)}" if share is not None else ""
+        early_category_text = f"（{early_category}相降）" if early_category != "unknown" and early_category else ""
         members = ", ".join(
             str(member.get("run")) for member in as_sequence(cluster.get("members"))
         )
@@ -471,7 +489,7 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
         )
         lines.append(
             f"  {cluster.get('label')}（{cluster.get('shape', {}).get('label') if isinstance(cluster.get('shape'), dict) else '?'}"
-            f"{share_text}，n={cluster.get('n_runs')}）: {members}{composition}"
+            f"{share_text}{early_category_text}，n={cluster.get('n_runs')}）: {members}{composition}"
         )
     lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
     lines.append(f"  说明：{report.get('note')}")
