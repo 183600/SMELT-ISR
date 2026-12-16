@@ -392,7 +392,6 @@ def apply_paper_cli(args, parser=None) -> None:
             )
         except ValueError as error:
             fail(str(error))
-            return
         arch = getattr(args, "paper_arch", None)
         if arch is None:
             arch = (
@@ -427,7 +426,6 @@ def apply_paper_cli(args, parser=None) -> None:
             preset = paper_preset(scale, sparsity, arch)
         except ValueError as error:
             fail(str(error))
-            return
         conflict_keys = {
             "seq_len": "--seq-len",
             "d_model": "--d-model",
