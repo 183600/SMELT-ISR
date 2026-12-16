@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from . import _manifest as _manifest
@@ -16,10 +17,12 @@ _HERE = Path(__file__).resolve().parent
 # child runs keeps the pre-split behaviour.
 __file__ = str(_HERE.parent / "experiment.py")
 
+_this_module = sys.modules[__name__]
+
 for _part_name in _manifest.CORE_PARTS:
     _part_path = _HERE / _part_name
     _part_module = f"exp.{_part_name[:-3]}" if _part_name.endswith(".py") else f"exp.{_part_name}"
-    sys.modules[_part_module] = this_module
+    sys.modules[_part_module] = _this_module
     with _part_path.open(encoding="utf-8") as _part_handle:
         _part_source = _part_handle.read()
     # nosec B102: exec() is used intentionally to compose experiment parts
