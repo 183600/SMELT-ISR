@@ -1916,6 +1916,7 @@ class ByteDataset:
 
 def build_data_processing_record(
     dataset: ByteDataset,
+    args: object = None,
 ) -> Dict[str, object]:
     raw_train_bytes = int(len(dataset.train))
     effective_train_bytes = int(dataset.effective_train_bytes)
@@ -2094,8 +2095,49 @@ def build_data_processing_record(
         ),
         "text_integrity": text_integrity,
         "boundary_shift": boundary_shift,
+        # ---- 新增：数据处理科研方法改进段 ----
+        # 群组级数据质量评分与软权重（仅 group_separator 非 None 时可用）。
+        "data_quality": _build_data_quality_section(dataset),
+        # 切分代表性验证（val/test 与 train 的分布一致性）。
+        "split_representativeness": _build_split_representativeness_section(
+            dataset
+        ),
+        # 数据来源溯源（需 CLI/data.provenance 声明，缺失字段标记 undeclared）。
+        "data_provenance": _build_data_provenance_section(dataset, args),
     }
 
+
+
+def _build_data_quality_section(
+    dataset,
+) -> Dict[str, object]:
+    """群组级数据质量评分段（只读，schema smelt-isr/data-quality/v1）。"""
+    from exp.analysis.data_quality import build_data_quality_audit  # local import
+
+    return build_data_quality_audit(dataset, dataset.seq_len)
+
+
+def _build_split_representativeness_section(
+    dataset,
+) -> Dict[str, object]:
+    """切分代表性验证段（只读，schema smelt-isr/split-representativeness/v1）。"""
+    from exp.analysis.split_representativeness import (  # local import
+        assess_split_representativeness,
+    )
+
+    return assess_split_representativeness(dataset, include_test=False)
+
+
+def _build_data_provenance_section(
+    dataset,
+    args: object = None,
+) -> Dict[str, object]:
+    """数据来源溯源段（只读，schema smelt-isr/data-provenance/v1）。"""
+    from exp.analysis.data_provenance import build_data_provenance  # local import
+
+    if args is None:
+        args = types.SimpleNamespace()
+    return build_data_provenance(args, dataset)
 
 
 def _byte_distribution_js(
@@ -2633,6 +2675,8 @@ def _freeze_dataset_state(
     snapshot = types.SimpleNamespace()
     snapshot.train = dataset.train
     snapshot.val = dataset.val
+    snapshot.seq_len = dataset.seq_len
+    snapshot.group_separator = dataset.group_separator
     snapshot.split_bounds = dataset.split_bounds
     snapshot.split_sha256 = dict(dataset.split_sha256)
     snapshot.eval_content_access = dict(
@@ -2641,6 +2685,10 @@ def _freeze_dataset_state(
     snapshot.train_cleaning = train_cleaning
     snapshot.train_excluded_spans = merged
     snapshot._raw = dataset._raw
+    snapshot._raw_buffer = dataset._raw_buffer
+    snapshot.has_test = dataset.has_test
+    snapshot.data_sha256 = dataset.data_sha256
+    snapshot.num_bytes = dataset.num_bytes
     snapshot.effective_train_bytes = max(n_train - dropped, 0)
     snapshot.effective_train_sha256 = (
         _effective_train_fingerprint(
@@ -2650,7 +2698,6 @@ def _freeze_dataset_state(
         )
     )
     return snapshot
-
 
 def _progressive_plan_step(
     dataset: ByteDataset,
