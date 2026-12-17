@@ -221,6 +221,7 @@ python experiment.py --data corpus.txt --out runs/rq1 --seeds 42 43 44 45 46 47 
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--preregistration` | 路径 | 无 | 预注册 JSON 文件（结构校验、冻结提交核对、脏工作区拒绝、数据指纹核对） |
+| `--gen-preregistration` | 路径 | 无 | 不训练：从当前 git HEAD 与 `--data` 语料自动生成预注册 JSON 模板，填入 `frozen_commit`、`data.sha256` 与 `source_tree_sha256`；其余字段给出可辩护默认值，研究者需按实际研究替换占位符后再冻结。全零占位符会被 schema 拒绝，生成后必须把 `frozen_commit` 替换为实际提交、`data.sha256` 替换为实际语料指纹。需配合 `--data` |
 | `--hypothesis-baseline` | 模式名 | 无 | 预注册的对照基线（训练前声明本轮与哪个臂比较）：对比阶段若 `--compare-baseline` 指定了别的模式会提示 baseline shopping；缺少它时事后换一个更弱的臂当基线，结论可被操纵 |
 | `--hypothesis-direction` | `decrease\|increase` | 无 | 预注册的预期方向：实验臂相对对照臂，主指标应当下降还是上升；必须与 `--primary-metric` 一起使用，对比阶段核对观测方向是否与预注册一致 |
 | `--hypothesis-min-effect` | float | 无 | 预注册的最小有意义相对效应（如 0.02 = 2%，相对对照臂均值）；必须与 `--primary-metric` 和 `--hypothesis-direction` 一起使用 |
