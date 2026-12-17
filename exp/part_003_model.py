@@ -969,7 +969,8 @@ class TransformerBlock(nn.Module):
         scale = self.residual_scale if scale is None else scale
         # Dense baseline: no routing, no aux loss; top_k ignored,
         # keeps call signature consistent with MoE mode.
-        if self.is_dense:
+        is_dense = getattr(self, "is_dense", False)
+        if is_dense:
             y = self.ffn(self.norm_moe(x))
             return (
                 torch.add(
@@ -1033,7 +1034,8 @@ class TransformerBlock(nn.Module):
         scale = self.residual_scale if scale is None else scale
         x = self.attention_step(x, scale, attn_mask)
 
-        if self.is_dense:
+        is_dense = getattr(self, "is_dense", False)
+        if is_dense:
             y = self.ffn(self.norm_moe(x))
             out = torch.add(x, y, alpha=scale)
             branches = out.unsqueeze(1).expand(-1, k1, -1, -1).clone()
