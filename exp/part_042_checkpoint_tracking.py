@@ -613,7 +613,7 @@ def hypothesis_check_error(
         and not args.statistical_baseline
         and not getattr(args, "plan_design", False)
         and args.resume is None
-        and not args.hypothesis.strip()
+        and args.hypothesis is not None and not args.hypothesis.strip()
         and not args.skip_hypothesis_check
     ):
         return (

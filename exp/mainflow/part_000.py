@@ -307,7 +307,7 @@ def _MAIN_part_001():
             needs_hypothesis = True
         if getattr(args, 'suite_cleaning_ablation', False):
             needs_hypothesis = True
-        if needs_hypothesis and not args.hypothesis.strip():
+        if needs_hypothesis and args.hypothesis is not None and not args.hypothesis.strip():
             parser.error('--seeds / --suite-modes / --suite-ablation / --suite-cleaning-ablation 多种子/对比实验必须通过 --hypothesis 明确科学假设（可使用 --skip-hypothesis-check 显式豁免，豁免会被记录进 config.json）')
     source_error = source_mode_error(args)
     if source_error is not None:
@@ -1743,8 +1743,8 @@ def _MAIN_part_004():
     unigram_macro_nll = reference_baselines.get('unigram_macro_nll')
     if isinstance(unigram_macro_nll, (int, float)):
         print(f'''[reference] 类平衡似然参考：uniform macro_nll={reference_baselines['uniform_macro_nll']:.4f} (= ln 256), unigram macro_nll={float(unigram_macro_nll):.4f}（按出现类等权的 NLL；频率加权的 val_loss 几乎只反映高频字节，稀有字节的表现看这一项）''')
-    if args.hypothesis.strip():
-        print(f'[hypothesis] {args.hypothesis.strip()}' + (f' (rq={args.rq.strip()})' if args.rq.strip() else ''))
+    if args.hypothesis is not None and args.hypothesis.strip():
+        print(f'[hypothesis] {args.hypothesis.strip()}' + (f' (rq={args.rq.strip()})' if args.rq is not None and args.rq.strip() else ''))
         entry_mentions = hypothesis_metric_mentions(args.hypothesis)
         entry_unverifiable = hypothesis_metric_unverifiable(entry_mentions, routing_available=False if args.mode == 'dense' or args.statistical_baseline or args.skip_routing_analysis else None)
         if not entry_mentions:
