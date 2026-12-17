@@ -245,6 +245,7 @@ def _MAIN_part_001():
     parser.add_argument('--check-seed-set', nargs='+', default=None, metavar='RUN_DIR', help='不训练：把运行目录里实际出现的 (mode, seed) 与 --preregistration 的种子集合逐单元核对，需配合 --preregistration。预注册之外新出现的种子单元即失败（「加种子必须换新预注册」的机械执行）；同时报告未跑单元、伪重复（同单元多目录）与无法解析的目录（按脱落处理）')
     parser.add_argument('--allow-seed-addition', action='store_true', help='配合 --check-seed-set：显式承认存在预注册之外的种子单元，仍输出报告并把豁免写进报告（探索性分析用；确证结论必须换新预注册重新冻结）')
     parser.add_argument('--write-data-plan', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_plan.json（语料/切分/清洗指纹、split 边界与隔离记录），并打印可直接粘进预注册的 data 块与 metadata.data_plan_id。用于冻结预注册前固定数据协议；同一冻结路径拒绝被不同内容的计划覆盖')
+    parser.add_argument('--gen-preregistration', type=str, default=None, metavar='FILE', help='不训练：从当前 git HEAD 与 --data 语料自动生成预注册 JSON 模板，填入 frozen_commit、data.sha256 与 source_tree_sha256；其余字段给出可辩护默认值，研究者需按实际研究替换占位符后再冻结。全零占位符会被 schema 拒绝，生成后必须把 frozen_commit 替换为实际提交、data.sha256 替换为实际语料指纹。需配合 --data')
     parser.add_argument('--check-data-plan', type=str, default=None, metavar='PLAN_FILE', help='不训练：把冻结的 data_plan.json 与 --preregistration 声明的 data 块、以及当前语料/命令行口径三方逐项核对（内容与 plan_id 一致性、训练入口同一数据核对口径）；不一致时以非零状态码退出。需配合 --preregistration 与 --data')
     parser.add_argument('--data-plan', type=str, default=None, metavar='FILE', help='训练时的数据计划核对伴侣（需配合 --preregistration）：开跑前核对冻结的 data_plan.json 完整性（内容与 plan_id 一致）、预注册 metadata.data_plan_id 声明与 data 块是否与计划一致；预注册声明了 data_plan_id 而未提供该参数时拒绝训练。核对结果随 config.json 的 preregistration 记录落盘')
     parser.add_argument('--write-data-manifest', type=str, default=None, metavar='FILE', help='不训练：用与训练入口完全相同的数据管线从当前语料生成 data_manifest.json（smelt-isr/data-manifest/v1：逐 split 字节边界/内容指纹/窗口数、清洗规则、有效训练集指纹与剔除区间），并打印 manifest_id。用于预注册/归档前把「数据是哪一段字节」冻结成可核对的清单；同一冻结路径拒绝被不同内容的清单覆盖')
@@ -313,6 +314,13 @@ def _MAIN_part_001():
         parser.error(source_error)
     if args.print_source_fingerprint:
         print(json.dumps(_json_safe(source_tree_fingerprint()), ensure_ascii=False, indent=2))
+        raise _SC_RETURN(None)
+    if args.gen_preregistration is not None:
+        if args.data is None:
+            parser.error('--gen-preregistration 需要 --data：用于计算语料 SHA-256 并冻结进预注册 data 块')
+        gen_error = _gen_preregistration_template(args)
+        if gen_error is not None:
+            parser.error(gen_error)
         raise _SC_RETURN(None)
     if args.check_source is not None:
         try:
@@ -1963,3 +1971,135 @@ def _MAIN_part_004():
         best_selection_value, best_selection_step, evals_without_improvement = early_stop_state_from_records(_records_at_or_before_step(read_metrics_records(metrics_path), start_step), args.early_stop_min_delta, metric=args.selection_metric)
     selected_model_path = out_dir / _SELECTED_MODEL_FILENAME
     early_stopped = False
+
+
+def _gen_preregistration_template(args) -> Optional[str]:
+    """
+    从当前 git HEAD 与 --data 语料生成预注册 JSON 模板。
+
+    自动填入：frozen_commit、data.sha256、frozen_script_sha256、
+    frozen_source_tree_sha256、metadata.created_at。其余字段（study_id、
+    comparisons、seeds、min_effect_justification 等）给出可辩护默认值，
+    以「待填写」占位符标出，研究者必须按实际研究替换后再冻结。
+    生成后不立即校验 schema（模板本身含占位符，故意不通过），
+    研究者替换完毕后应用 scripts/validate_preregistration.py 校验。
+    """
+    data_path = Path(args.data)
+    if not data_path.is_file():
+        return f"--data 指向的语料不存在或不是常规文件: {data_path}"
+    try:
+        data_sha256 = hashlib.sha256(data_path.read_bytes()).hexdigest()
+    except OSError as error:
+        return f"无法读取语料文件计算 SHA-256: {error}"
+
+    frozen_commit = _git_output("rev-parse", "HEAD")
+    script_sha256 = _script_sha256()
+    source_tree_sha256 = _source_tree_sha256()
+
+    created_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    template: Dict[str, object] = {
+        "study_id": f"smelt-isr-confirm-{created_at[:10].replace('-', '')}",
+        "frozen_commit": frozen_commit if frozen_commit else "00000000",
+        "frozen_script_sha256": script_sha256,
+        "frozen_source_tree_sha256": source_tree_sha256,
+        "primary_metric": "val_loss_at_common_step",
+        "common_step": 2000,
+        "min_effect": 0.01,
+        "direction": "decrease",
+        "baseline_mode": "smelt",
+        "comparisons": [
+            ["smelt", "A"],
+            ["smelt", "B"],
+            ["smelt", "local_base"],
+            ["smelt", "local_base_k2"],
+            ["smelt", "B_early"],
+        ],
+        "seeds": [42, 43, 44, 45, 46, 47],
+        "budget_match": "smelt",
+        "data": {
+            "sha256": data_sha256,
+            "split_policy": "contiguous",
+            "val_fraction": 0.05,
+            "test_fraction": 0.05,
+            "group_separator": None,
+            "cleaning": {
+                "deduplicate_train_groups": False,
+                "drop_train_shared_chunks": False,
+                "drop_train_near_duplicate_groups": False,
+                "drop_train_corrupt_groups": False,
+                "drop_train_corrupt_bytes": False,
+                "drop_train_degenerate_groups": False,
+                "drop_train_degenerate_runs": False,
+                "clean_train_against_test": False,
+                "allow_eval_content_for_cleaning": False,
+            },
+        },
+        "equivalence_margin": 0.01,
+        "steps": 2000,
+        "power": {
+            "expected_seed_sd_relative": 0.005,
+            "target_power": 0.8,
+            "alpha": 0.05,
+            "planned_comparisons": 5,
+            "planned_contrasts": ["pairwise"],
+            "expected_attrition_rate": 0.1,
+            "pilot_calibration": "point",
+            "plan_equivalence": False,
+            "underpowered_acknowledged": False,
+        },
+        "run_order": {
+            "scheme": "randomized",
+            "seed": 1234,
+        },
+        "compute_budget": {
+            "max_total_training_hours": 60,
+            "device_memory_gb": 24,
+        },
+        "stopping_rules": {
+            "max_total_runs": 42,
+            "interim_look_steps": [2000],
+            "extension_requires_new_preregistration": True,
+        },
+        "exclusion_criteria": {
+            "attrition_definition": "运行在达到 common_step 前出现 NaN/Inf、数值停止或进程崩溃即不可用；指标缺失的运行按失败计入脱落率，不进入均值与检验",
+            "exclusion_rules": [
+                "不因结果方向排除任何运行",
+                "不替换「更安静的」种子重跑",
+                "失败运行目录与 run_order.json 一并归档",
+            ],
+        },
+        "min_effect_justification": "TODO: 填写 1% 验证损失改善的领域依据（成本-收益权衡、先前同规模运行的损失-困惑度换算等）",
+        "notes": "TODO: 填写研究问题（RQ）、科学假设与方法学说明；此处可写自由格式备注",
+        "metadata": {
+            "rq": "RQ1",
+            "hypothesis": "TODO: 填写一句可检验的科学假设（含判定指标与方向）",
+            "author": "researcher",
+            "created_at": created_at,
+        },
+    }
+
+    out_path = Path(args.gen_preregistration)
+    try:
+        if out_path.exists():
+            return (
+                f"预注册模板目标文件已存在: {out_path}；为避免覆盖已有预注册，"
+                "请使用不同的 --gen-preregistration 路径或先移走旧文件"
+            )
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(
+            json.dumps(template, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except OSError as error:
+        return f"无法写入预注册模板 {out_path}: {error}"
+
+    print(
+        f"[gen-preregistration] 预注册模板已写入 {out_path}\n"
+        "  已自动填入：frozen_commit、data.sha256、frozen_script_sha256、"
+        "frozen_source_tree_sha256、metadata.created_at\n"
+        "  需手动替换：study_id、frozen_commit（若 git 不可用）、"
+        "min_effect_justification、notes、metadata.hypothesis 等 TODO 占位符\n"
+        "  替换完毕后用 scripts/validate_preregistration.py 校验是否符合 schemas/preregistration.v1.json"
+    )
+    return None
