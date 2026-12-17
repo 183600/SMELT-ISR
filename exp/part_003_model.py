@@ -1033,6 +1033,15 @@ class TransformerBlock(nn.Module):
         scale = self.residual_scale if scale is None else scale
         x = self.attention_step(x, scale, attn_mask)
 
+        if self.is_dense:
+            y = self.ffn(self.norm_moe(x))
+            out = torch.add(x, y, alpha=scale)
+            branches = out.unsqueeze(1).expand(-1, k1, -1, -1).clone()
+            gates = torch.ones_like(x[..., :k1]) / k1
+            indices = torch.zeros_like(gates, dtype=torch.long)
+            aux_loss = x.new_zeros(())
+            return branches, gates, indices, aux_loss
+
         expert_outputs, gates, indices, aux_loss = self.moe.unmerged(
             self.norm_moe(x),
             k1,
@@ -1091,6 +1100,44 @@ class TransformerBlock(nn.Module):
         x = self.attention_step(x, scale, attn_mask)
         # Initialize aux2 to avoid UnboundLocalError in delayed mode
         aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
+
+        if self.is_dense:
+            y1 = self.ffn(self.norm_moe(x))
+            out1 = torch.add(x, y1, alpha=scale)
+            branches = out1.unsqueeze(1).expand(-1, k1, -1, -1).permute(0, 2, 1, 3).clone()
+            gates = torch.ones_like(x[..., :k1]) / k1
+            aux1 = x.new_zeros(())
+
+            if k1 == 1:
+                x = out1.squeeze(1)
+                y2 = self.ffn(self.norm_moe(x))
+                x = torch.add(x, y2, alpha=scale)
+                aux2 = x.new_zeros(())
+                return x, aux1, aux2
+
+            n_branches = branches.size(-2)
+            branch_outputs = []
+            aux2_parts: List[torch.Tensor] = []
+            for branch_index in range(n_branches):
+                branch_x = branches.select(-2, branch_index)
+                branch_out = self.ffn(self.norm_moe(branch_x))
+                branch_out = torch.add(branch_x, branch_out, alpha=scale)
+                branch_outputs.append(branch_out)
+                aux2_parts.append(branch_out.new_zeros(()))
+
+            branch_stacked = torch.stack(branch_outputs, dim=-2)
+            weights = gates.to(branch_stacked.dtype).unsqueeze(-1)
+
+            x = branch_stacked.select(-2, 0).mul(weights.select(-2, 0))
+            for index in range(1, n_branches):
+                x = x + branch_stacked.select(-2, index) * weights.select(-2, index)
+
+            if aux2_parts:
+                aux2 = torch.stack(aux2_parts).mean()
+            else:
+                aux2 = x.new_zeros(())
+
+            return x, aux1, aux2
 
         if not delayed:
             # 等专家计算量对照：A 在 k1 个分支上各路由 k2 个
@@ -1411,7 +1458,7 @@ def _tensor_content_sha256(tensor: torch.Tensor) -> str:
         .contiguous()
     )
     try:
-        payload = array.cpu().numpy().tobytes()
+        payload = array.numpy().tobytes()
     except (TypeError, RuntimeError):
         payload = bytes(
             array.reshape(-1).view(torch.uint8).tolist()
