@@ -89,10 +89,7 @@ def _doc_rows() -> dict[str, dict[str, str]]:
         stripped = line.strip()
         if not stripped.startswith("|"):
             continue
-        cells = [
-            cell.strip()
-            for cell in re.split(r"(?<!\\)\|", stripped.strip().strip("|"))
-        ]
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", stripped.strip().strip("|"))]
         if len(cells) < 4:
             continue
         option_cell, type_cell, default_cell, description = cells[:4]
@@ -107,17 +104,12 @@ def _doc_rows() -> dict[str, dict[str, str]]:
 
 def _doc_default_cells() -> dict[str, str]:
     """``参数名 -> 默认值单元格``（``_doc_rows`` 的便捷视图）。"""
-    return {
-        option: row["default"] for option, row in _doc_rows().items()
-    }
+    return {option: row["default"] for option, row in _doc_rows().items()}
 
 
 def _numbers(text: str) -> list[float]:
     """抽取文本中的数值（用于 3e-4 与 0.0003 这类等价写法的比较）。"""
-    return [
-        float(token)
-        for token in _NUMBER_PATTERN.findall(text.replace("`", ""))
-    ]
+    return [float(token) for token in _NUMBER_PATTERN.findall(text.replace("`", ""))]
 
 
 class CliDocsConsistencyTests(unittest.TestCase):
@@ -146,10 +138,7 @@ class CliDocsConsistencyTests(unittest.TestCase):
             if isinstance(expected, (int, float)):
                 values = _numbers(cell)
                 self.assertTrue(
-                    any(
-                        abs(value - float(expected)) <= 1e-12
-                        for value in values
-                    ),
+                    any(abs(value - float(expected)) <= 1e-12 for value in values),
                     f"{option}: 代码默认 {expected!r}，文档写 {cell!r}",
                 )
                 continue
@@ -226,10 +215,7 @@ class ConfigDocsConsistencyTests(unittest.TestCase):
     def test_every_config_field_is_documented(self):
         import dataclasses
 
-        fields = {
-            field.name
-            for field in dataclasses.fields(experiment.Config)
-        }
+        fields = {field.name for field in dataclasses.fields(experiment.Config)}
         text = CONFIG_DOC.read_text(encoding="utf-8")
         missing = sorted(name for name in fields if f"`{name}`" not in text)
         self.assertEqual(

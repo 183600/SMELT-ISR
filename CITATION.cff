@@ -1,0 +1,22 @@
+# 引用本项目的规范元数据（CFF 1.2.0，纯 YAML）。
+# 版本号与 pyproject.toml / codemeta.json 保持一致（README 顶部声明
+# 三处同步，scripts/check_readme_consistency.py 负责校验）。
+# 字段取值与 codemeta.json 同源，不得单方面漂移。
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "SMELT-ISR"
+abstract: "Delayed-merge routing experiments on the SMELT sparse MoE Transformer (Independent Second Round Routing)."
+authors:
+  - name: "SMELT-ISR Contributors"
+version: "0.1.0"
+date-released: "2026-11-20"
+license: MIT
+keywords:
+  - "sparse mixture-of-experts"
+  - "MoE routing"
+  - "transformer"
+  - "reproducibility"
+  - "delayed merge"
+repository-code: "https://github.com/sysml-org/SMELT-ISR"
+url: "https://github.com/sysml-org/SMELT-ISR"
+documentation: "https://smelt-isr.readthedocs.io/"

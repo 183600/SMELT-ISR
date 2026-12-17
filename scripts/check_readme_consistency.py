@@ -22,6 +22,7 @@ from typing import cast
 README_ZH = Path(__file__).resolve().parent.parent / "README.md"
 README_EN = Path(__file__).resolve().parent.parent / "README_en.md"
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
+CITATION = Path(__file__).resolve().parent.parent / "CITATION.cff"
 
 
 def read_text(path: Path) -> str:
@@ -98,11 +99,24 @@ def check_consistency(strict: bool = False) -> list[str]:
     except OSError:
         py_ver = None
 
+    # CITATION.cff 的版本号也纳入同一口径：README 顶部声明它与
+    # pyproject.toml / codemeta.json 保持一致，缺失或漂移都算不一致。
+    try:
+        citation_text = read_text(CITATION)
+        citation_match = re.search(r'^version:\s*"?(\d+\.\d+\.\d+)"?', citation_text, re.M)
+        citation_ver = cast("str", citation_match.group(1)) if citation_match else None
+    except OSError:
+        citation_ver = None
+        warnings.append("CITATION.cff 缺失（README/SECURITY.md/CONTRIBUTING.md 均引用该文件）")
+
     for name, ver in (("README.md", zh_ver), ("README_en.md", en_ver), ("pyproject.toml", py_ver)):
         if ver is None:
             warnings.append(f"{name} 未找到版本号")
         elif py_ver and ver != py_ver:
             warnings.append(f"{name} 版本 {ver} 与 pyproject.toml 版本 {py_ver} 不一致")
+
+    if citation_ver is not None and py_ver and citation_ver != py_ver:
+        warnings.append(f"CITATION.cff 版本 {citation_ver} 与 pyproject.toml 版本 {py_ver} 不一致")
 
     # 3. 关键 CLI 参数应在两份文档中均出现
     zh_params = extract_cli_params(zh_text)

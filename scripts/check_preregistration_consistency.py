@@ -22,8 +22,7 @@ try:
     import jsonschema  # noqa: F401
 except ImportError:  # pragma: no cover - 依赖缺失时给出清晰提示
     print(
-        "错误: 未安装 jsonschema，请先 `pip install -e \".[dev]\"`"
-        "（schema 一致性门依赖它）",
+        '错误: 未安装 jsonschema，请先 `pip install -e ".[dev]"`（schema 一致性门依赖它）',
         file=sys.stderr,
     )
     sys.exit(2)
@@ -73,10 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {message}", file=sys.stderr)
         return 1
 
-    print(
-        "预注册 Schema 与 Python 校验器一致"
-        f"（{schema_path} ↔ {example_path}）"
-    )
+    print(f"预注册 Schema 与 Python 校验器一致（{schema_path} ↔ {example_path}）")
     return 0
 
 

@@ -3,8 +3,9 @@
 # 用法（需先 `pip install -e ".[dev]"` 安装开发依赖）：
 #   make check         全部质量门（lint + typecheck + test + coverage + self-test +
 #                      security + preregistration-validate + preregistration-consistency +
-#                      check-schemas + readme-consistency）
+#                      check-schemas + readme-consistency + doc-references）
 #   make check-schemas 验证 schemas/ 下全部 JSON Schema 文件自身的有效性
+#   make doc-references  核对手写 Markdown 文档中的文件引用不悬空
 #   make license-check 依赖许可证扫描（兼容科研开源发布）
 #   make sbom-export   导出软件物料清单（SBOM，用于可复现环境审计）
 #   make reproducibility-audit-all  对全部 runs/ 目录执行只读归档前核对
@@ -37,18 +38,18 @@
 PYTHON ?= python3
 DOCKER_IMAGE ?= smelt-isr:latest
 
-.PHONY: help check lint format typecheck test test-cov coverage-target self-test repro-check security preregistration-validate preregistration-consistency readme-consistency audit-run freeze docker-build docker-run docker-run-gpu check-schemas license-check sbom-export reproducibility-audit-all
+.PHONY: help check lint format typecheck test test-cov coverage-target self-test repro-check security preregistration-validate preregistration-consistency readme-consistency doc-references audit-run freeze docker-build docker-run docker-run-gpu check-schemas license-check sbom-export reproducibility-audit-all
 
 help:
-	@echo "check / lint / format / typecheck / test / test-cov / coverage-target / self-test / repro-check / security / preregistration-validate / preregistration-consistency / readme-consistency / audit-run / freeze / docker-build / docker-run / docker-run-gpu"
+	@echo "check / lint / format / typecheck / test / test-cov / coverage-target / self-test / repro-check / security / preregistration-validate / preregistration-consistency / readme-consistency / doc-references / audit-run / freeze / docker-build / docker-run / docker-run-gpu"
 
-check: lint typecheck test-cov self-test security preregistration-validate preregistration-consistency check-schemas readme-consistency
+check: lint typecheck test-cov self-test security preregistration-validate preregistration-consistency check-schemas readme-consistency doc-references
 
 lint:
 	$(PYTHON) -m ruff check .
 
 format:
-	$(PYTHON) -m ruff format tests/ experiment.py \
+	$(PYTHON) -m ruff format tests/ experiment.py scripts/ exp/_helpers.py \
 		selfcheck/__init__.py selfcheck/_manifest.py \
 		exp/__init__.py exp/_manifest.py exp/_runner.py \
 		exp/analysis/
@@ -98,6 +99,13 @@ preregistration-consistency:
 # 中英文 README 一致性检查（非阻塞，仅警告；CI/本地门中使用 --strict 时才失败）
 readme-consistency:
 	$(PYTHON) scripts/check_readme_consistency.py || true
+
+# 文档引用完整性：docs/ 与根目录说明文档（README*.md 除外，其一致性
+# 由 readme-consistency 门负责、内容变更须维护者评审）中的 Markdown
+# 链接与反引号路径引用必须指向真实存在的文件，防止悬空引用漂移。
+# 口径与豁免清单见 scripts/check_doc_references.py 模块 docstring。
+doc-references:
+	$(PYTHON) scripts/check_doc_references.py
 
 # 归档前的运行目录只读核对：先逐文件复核 artifact_manifest.json 的
 # SHA-256/大小/类型，再做运行身份审计（config、environment、metrics、

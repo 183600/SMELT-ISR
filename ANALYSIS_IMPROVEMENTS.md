@@ -83,7 +83,10 @@
   `exclusion_criteria`（预声明排除规则）与
   `min_effect_justification`（最小效应依据，对应本节
   `sample_size_justification` 意图）已作为可选字段落地，
-  见 `docs/methodology_audit.md` 第 49/50 节。
+  见 `schemas/preregistration.v1.json` 与
+  `preregistration.example.json`（一致性由
+  `make preregistration-validate` / `make preregistration-consistency`
+  两道门共同保证）。
   `analysis_plan_hash` 仍以 `frozen_source_tree_sha256` +
   `--compare-preregistration` 覆盖门承担同等职责，独立字段
   未实现。

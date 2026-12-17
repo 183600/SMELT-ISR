@@ -67,9 +67,7 @@ def _property_names(node: Mapping[str, Any]) -> set[str]:
 def _required_names(node: Mapping[str, Any]) -> set[str]:
     """取 schema 节点的 required 键集合（缺失或非数组返回空集）。"""
     required = node.get("required")
-    if isinstance(required, (str, bytes)) or not isinstance(
-        required, Sequence
-    ):
+    if isinstance(required, (str, bytes)) or not isinstance(required, Sequence):
         return set()
     return {str(item) for item in required}
 
@@ -87,9 +85,7 @@ def _type_allows_null(node: Mapping[str, Any]) -> bool:
     declared = node.get("type")
     if isinstance(declared, str):
         return declared == "null"
-    if isinstance(declared, Sequence) and not isinstance(
-        declared, (str, bytes)
-    ):
+    if isinstance(declared, Sequence) and not isinstance(declared, (str, bytes)):
         return "null" in {str(item) for item in declared}
     return False
 
@@ -141,12 +137,8 @@ def preregistration_schema_field_sets(
             f"Python 多出 {sorted((data_required | data_optional) - schema_data_properties)}"
         )
 
-    processing = _mapping_child(
-        _mapping_child(data, "properties"), "processing"
-    )
-    processing_required = set(
-        exp._PREREGISTRATION_PROCESSING_REQUIRED_FIELDS
-    )
+    processing = _mapping_child(_mapping_child(data, "properties"), "processing")
+    processing_required = set(exp._PREREGISTRATION_PROCESSING_REQUIRED_FIELDS)
     schema_processing_required = _required_names(processing)
     schema_processing_properties = _property_names(processing)
     if schema_processing_required != processing_required:
@@ -162,9 +154,7 @@ def preregistration_schema_field_sets(
             f"Python 多出 {sorted(processing_required - schema_processing_properties)}"
         )
 
-    evaluation_design = _mapping_child(
-        _mapping_child(data, "properties"), "evaluation_design"
-    )
+    evaluation_design = _mapping_child(_mapping_child(data, "properties"), "evaluation_design")
     design_required = set(exp._EVALUATION_DESIGN_REQUIRED_KEYS)
     design_keys = set(exp._EVALUATION_DESIGN_KEYS)
     schema_design_required = _required_names(evaluation_design)
@@ -362,8 +352,6 @@ def preregistration_schema_consistency_errors(
         )
     python_error = python_validator(copy.deepcopy(dict(example)))
     if python_error is not None:
-        messages.append(
-            f"示例预注册文件未通过 Python 校验器: {python_error}"
-        )
+        messages.append(f"示例预注册文件未通过 Python 校验器: {python_error}")
 
     return messages

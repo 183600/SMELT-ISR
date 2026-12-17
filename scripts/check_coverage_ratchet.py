@@ -28,8 +28,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
+import sys
 from xml.etree import ElementTree
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -61,7 +61,7 @@ def read_baseline(path: Path) -> dict[str, object]:
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"读取覆盖率基线失败 ({path}): {exc}") from exc
     if not isinstance(payload, dict):
-        raise ValueError(f"覆盖率基线必须是 JSON 对象 ({path})")
+        raise TypeError(f"覆盖率基线必须是 JSON 对象 ({path})")
     return payload
 
 
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         measured = read_coverage_percent(coverage_path)
         baseline = read_baseline(baseline_path)
-    except ValueError as exc:
+    except (TypeError, ValueError) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 2
 
@@ -114,8 +114,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if measured + TOLERANCE_PERCENT < args.target:
         message = (
-            f"尚未达到目标覆盖率 {args.target:.2f}%"
-            f"（还差 {args.target - measured:.2f} 个百分点）"
+            f"尚未达到目标覆盖率 {args.target:.2f}%（还差 {args.target - measured:.2f} 个百分点）"
         )
         if args.strict_target:
             print(f"失败: {message}", file=sys.stderr)

@@ -77,23 +77,18 @@ class StatisticalConstantsTests(unittest.TestCase):
             self.assertEqual(
                 definitions.get(name, []),
                 [authority],
-                f"{name} 必须在 {authority} 单独定义，"
-                f"当前定义点: {definitions.get(name, [])}",
+                f"{name} 必须在 {authority} 单独定义，当前定义点: {definitions.get(name, [])}",
             )
 
     def test_analysis_modules_reuse_shared_constants(self):
         from exp.analysis import mechanism_factorial, plan_coverage
 
-        self.assertAlmostEqual(
-            mechanism_factorial._ALPHA, experiment._SIGNIFICANCE_LEVEL
-        )
+        self.assertAlmostEqual(mechanism_factorial._ALPHA, experiment._SIGNIFICANCE_LEVEL)
         self.assertEqual(
             mechanism_factorial._MIN_SEEDS_FOR_STATS,
             experiment._MIN_SEEDS_FOR_STATS,
         )
-        self.assertAlmostEqual(
-            plan_coverage._TARGET_POWER, experiment._TARGET_POWER
-        )
+        self.assertAlmostEqual(plan_coverage._TARGET_POWER, experiment._TARGET_POWER)
 
 
 if __name__ == "__main__":
