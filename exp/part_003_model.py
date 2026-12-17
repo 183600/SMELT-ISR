@@ -1101,7 +1101,8 @@ class TransformerBlock(nn.Module):
         # Initialize aux2 to avoid UnboundLocalError in delayed mode
         aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
 
-        if self.is_dense:
+        is_dense = getattr(self, "is_dense", False)
+        if is_dense:
             y1 = self.ffn(self.norm_moe(x))
             out1 = torch.add(x, y1, alpha=scale)
             branches = out1.unsqueeze(1).expand(-1, k1, -1, -1).permute(0, 2, 1, 3).clone()
