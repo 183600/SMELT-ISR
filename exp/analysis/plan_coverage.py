@@ -55,6 +55,7 @@ from typing import Any
 
 from exp._helpers import _finite_float, _format_finite
 from exp.analysis._coerce import as_mapping, as_sequence
+from exp.part_022_comparison_protocol import _TARGET_POWER
 
 ANALYSIS_COVERAGE_SCHEMA = "smelt-isr/analysis-plan-coverage/v1"
 
@@ -75,7 +76,8 @@ _SEVERITY_RANK = {
     SEVERITY_INFO: 3,
 }
 
-_TARGET_POWER = 0.8
+# 目标功效复用主统计管线的权威定义（part_022_comparison_protocol）：
+# 覆盖审计判定「功效达标」时必须与功效规划用同一个目标值。
 _MAX_LISTED_ERRORS = 5
 
 _EXTENSION_KEYS = (

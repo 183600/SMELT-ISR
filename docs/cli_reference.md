@@ -9,7 +9,7 @@
 | 参数 | 类型 | 默认 | 说明 |
 |------|------|------|------|
 | `--data` | 路径 | 必填 | UTF-8 纯文本语料文件（如 `corpus.txt`） |
-| `--mode` | `base\|smelt\|A\|B\|local_base\|local_base_k2\|B_early\|dense\|ngram` | `B` | 实验模式。`A`/`B` 为延迟合并；`local_base_k2` 只改合并时机（机制对照）；`local_base` 等专家计算量（性能对照）；`B_early` B 的等计算量合并位置对照；`dense` 稠密基线 |
+| `--mode` | `base\|smelt\|A\|B\|local_base\|local_base_k2\|B_early\|dense` | `B` | 实验模式。`A`/`B` 为延迟合并；`local_base_k2` 只改合并时机（机制对照）；`local_base` 等专家计算量（性能对照）；`B_early` B 的等计算量合并位置对照；`dense` 稠密基线。`ngram` 不是可选模式：字节级 n-gram 统计基线由 `--statistical-baseline` 单独产出 |
 | `--top-k` | int | 2 | 基线路由宽度（MoE 单次前向 Top-k） |
 | `--k1` | int | 2 | 第一轮路由专家数（A/B/局部延迟合并） |
 | `--k2` | int | 2 | 第二轮路由专家数 |
@@ -24,8 +24,8 @@
 | `--init-scheme` | `name_hash\|module_order` | `name_hash` | 参数初始化方案：`name_hash` 按运行种子与参数名派生独立随机流，使同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异；`module_order` 是历史行为（按模块构造顺序消耗全局 RNG），跨 mode 对比时共享层初始化不同，不建议用于方法比较 |
 | `--steps` | int | 2000 | 总训练步数 |
 | `--seed` | int | 42 | 单随机种子（单次运行） |
-| `--seeds` | int 列表 | `[42]` | 多随机种子（套件/对比运行，≥2 个时强制 `--hypothesis`） |
-| `--out` | 路径 | `runs/<name>` | 输出目录，生成 `config.json`/`metrics.jsonl`/`best.pt`/`last.pt`/`routing.json` |
+| `--seeds` | int 列表 | 未指定（等价单跑 `--seed 42`） | 多随机种子（套件/对比运行，≥2 个时强制 `--hypothesis`） |
+| `--out` | 路径 | 必填（训练/评估类入口；`--compare` 等只读入口可省略） | 输出目录，生成 `config.json`/`metrics.jsonl`/`best.pt`/`last.pt`/`routing.json` |
 | `--resume` | 路径 | 无 | 从检查点恢复训练（`last.pt`），需保证数据与总步数一致 |
 | `--device` | 字符串 | CUDA 可用时 `cuda`，否则 `cpu` | 训练/评估设备（如 `cuda`、`cpu`） |
 | `--note` | 字符串 | 空 | 本轮实验备注，随 `config.json` 一起存档 |
@@ -44,14 +44,14 @@ python experiment.py --data corpus.txt --mode B --top-k 2 --k1 2 --k2 2 \
 | `--balance-coef` | float | 0.01 | 负载均衡辅助损失系数；跨 `k1/k2/top-k` 比较时应按 `balance_coef × 有效路由宽度` 不变折算 |
 | `--residual-scaling` | `paper\|global` | `paper` | `paper`：循环区域子层残差按 1/r 缩放；`global`：全局作用于所有区域 |
 | `--residual-scale` | float | 1.0 | 残差缩放系数（与 `--residual-scaling` 口径配合使用） |
-| `--lr` | float | 1e-4 | 学习率（基线调参选出 winner 后填入） |
+| `--lr` | float | 3e-4 | 学习率（基线调参选出 winner 后填入） |
 | `--lr-schedule` | 字符串 | cosine | 学习率调度策略（论文复现用 `--paper-protocol` 时为 wsd） |
-| `--batch-size` | int | 8 | 批大小 |
+| `--batch-size` | int | 32 | 批大小 |
 | `--grad-clip` | float | 1.0 | 梯度裁剪阈值 |
-| `--weight-decay` | float | 0.01 | 权重衰减 |
+| `--weight-decay` | float | 0.1 | 权重衰减 |
 | `--warmup-steps` | int | 100 | warmup 步数 |
-| `--early-stop-patience` | int | 5 | 早停容忍度 |
-| `--early-stop-min-delta` | float | 1e-4 | 早停最小改善量 |
+| `--early-stop-patience` | int | 0（关闭早停） | 早停容忍度：连续 N 次周期验证无改善后提前结束 |
+| `--early-stop-min-delta` | float | 0.0 | 早停最小改善量：验证损失需下降超过该值才算改善（0 = 任何下降都算） |
 | `--save-interval` | int | 500 | 检查点保存间隔（步数）；`last.pt`/`best.pt` 的常规落盘节奏 |
 | `--sanity-batch-size` | int | 4 | 训练前过拟合检查批次数 |
 | `--sanity-loss-threshold` | float | 0.1 | 训练损失阈值 |
@@ -151,7 +151,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 |------|------|------|------|
 | `--compare` | 运行目录列表 | 无 | 受控变量检查 + Mean ± Std 显著性检验 + 等价性检验 (TOST) + 脆弱性分析 (属性/脱落界) + 收敛速度对比。默认要求声明因子 (`mode,k1,k2,balance_coef,seed,dense_fnn_hidden`) 之外的设置逐项一致；任何优化器、学习率、步数、AMP/设备、final 指标口径或数据协议的差异都会被明确列出，避免把调参收益误当成方法本身的收益。声明因子之外的差异会在报告中标记 `[violation]` 并中止统计判定。
 | `--compare-baseline` | 模式名 | 无 | 指定基线模式（需先用 `--suite-baseline-tuning` 调强并记录来源，通过 `config.json` 的 `baseline_tuning` 字段证明已调参）。若基线未调强，对比报告会标记 `[straw-man]`：战胜未调参的弱基线不能证明复杂模型的收益。基线主指标必须强于无上下文 unigram 参考；不劣于调优好的字节级 n-gram 统计基线；种子数 ≥3；且带有调参证据。未通过时不再打印无条件的 OK，而是显式警告「不能证明基线在该指标上被调强」。
-| `--compare-metric` | 指标名 | `val_loss_at_common_step` | 对比判定指标 |
+| `--compare-metric` | 指标名 | `val_loss` | 对比判定指标（默认 `val_loss`；它来自验证集选中的 checkpoint，跨运行比较有选型偏差，建议改用 `val_loss_at_common_step` 等不经过选型的口径） |
 | `--compare-factors` | 因子列表 | `mode,k1,k2,balance_coef,seed,dense_fnn_hidden` | 声明因子，之外的设置在 `--compare` 时必须逐项一致。声明的因子会从 `comparison_protocol` 中剥离，仅用于区分有意的实验差异与意外的协议偏差。默认值 `mode,k1,k2,balance_coef,seed,dense_fnn_hidden` 涵盖了主要的模式切换、路由宽度、均衡系数、随机种子与 FFN 容量差异。如需对比除这些因子外的任意设置，必须显式声明，否则设置不一致会被列为协议违规。
 | `--compare-csv` | 路径 | 无 | 导出对比表与聚合表为 CSV（列名只增不改） |
 | `--compare-report` | 路径 | 无 | 导出完整分析为 JSON（含 fragility_summary、window 两层 bootstrap、方差分解） |
@@ -193,12 +193,12 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
 | `--baseline-tuning-dense-hiddens` | int 列表 | 空 | 基线调参的容量轴候选（dense 模式的 FFN 隐藏宽度），只对 dense 模式生效 |
 | `--suite-cleaning-ablation` | 标志 | 否 | 清洗消融套件：对当前命令行启用的训练集清洗运行坐标式单因子消融（noclean 参照 / full 处理 / 每种清洗的 `*_only` 单因子臂），报告写 `<out>/cleaning_ablation.json`。处理即清洗开关，不适用 `--preregistration`（设计冻结由 `design_plan.json` 承担）；需要 `--seeds` ≥3、至少启用一种清洗，与其它套件互斥 |
 | `--cleaning-ablation-kinds` | kind 列表 | 全部已启用 | 配合 `--suite-cleaning-ablation`：声明本轮必须覆盖的清洗类型（`dedup` / `shared_chunks` / `near_dup` / `corrupt_groups` / `corrupt_bytes` / `degenerate_groups` / `degenerate_runs`）；声明集未覆盖实际启用的清洗时报错 |
-| `--baseline-tuning-mode` | 模式名 | 无 | 基线调参的目标模式，必须与后续基线训练一致 |
+| `--baseline-tuning-mode` | 模式名 | `dense` | 基线调参的目标模式，必须与后续基线训练一致（默认 `dense`：最简单的神经基线，先调强简单基线再谈复杂模型） |
 | `--baseline-tuning-lrs` | float 列表 | `1e-4 3e-4 1e-3` | 学习率网格候选 |
 | `--baseline-tuning-from` | 路径 | 无 | 用 winner 报告核对后续基线训练协议逐项一致 |
 | `--plan-design` | 标志 | 否 | 设计预检，不加载数据、不训练，只生成/打印 `design_plan.json`。预注册声明 `power` 与 `compute_budget` 时写入 `budget_design` 块：申报预算内最多支撑多少种子区组、该设计的 MDE 能否支撑 `min_effect`、按预注册功效完成原设计需要多少小时；冲突时 `[design][budget-feasible][warn]` 给出三条合法出路（申报更多算力 / 重新设计 / 新预注册中显式承认功效不足），不允许砍种子后沿用同一份预注册 |
 | `--budget-planning-overhead` | float | 1.5 | 预算协商的规划余量系数（[1.0, 20.0]）：墙钟估计只含前向+反向，规划按申报小时 / FACTOR 折算有效预算（余量覆盖评估、优化器更新、checkpoint I/O 与排队）。进入 `budget_design` 块并被 `plan_id` 冻结 |
-| `--run-order` | `grouped\|blocked\|randomized\|counterbalanced\|williams` | `randomized` | 运行顺序方案，`randomized` 默认完整区组随机化 |
+| `--run-order` | `grouped\|blocked\|randomized\|counterbalanced\|williams` | 未指定（按 `randomized`） | 运行顺序方案，`randomized` 默认完整区组随机化 |
 | `--run-order-seed` | int | 0 | 确定性洗牌种子，同一计划必须同种子复现顺序 |
 | `--sweep-stop-on-failure` | 标志 | 否 | 训练期失败后立即停止（fail-fast）。默认 `continue` 保留完整区组（首个数值失败就停止会让后续区组整体缺失，失败率与脱落界无法按计划分母计算）；该策略写入 `design_plan.json` 的 `failure_policy` 并随 `plan_id` 冻结。注意基线调参必须跑完整网格，固定为 `stop` |
 | `--allow-underpowered` | 标志 | 否 | 显式允许套件在少于 3 个随机种子下运行（低统计功效，仅用于冒烟/调试；关键结论不得据此做显著性主张，豁免会记录进报告） |
@@ -252,7 +252,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --routing-in
 |------|------|------|------|
 | `--paper-cell` | `SCALE:SPARSITY` | 无 | 附录 A 网格单元预设（如 `200M:95`），取 H/L/专家总数/top-8 |
 | `--paper-protocol` | 标志 | 否 | 套用 3.1 节协议（WSD 调度、全局 batch 256、稳定期 196075 步、4096 packed context 文档级 segment attention mask、六个分支点） |
-| `--paper-arch` | `smelt\|base` | `smelt` | 论文架构 |
+| `--paper-arch` | `smelt\|base` | 未指定（沿用 `--mode`；`--mode` 非 base/smelt 时为 `smelt`） | 论文架构 |
 | `--n-kv-heads` | int | `n_heads` (MHA) | GQA KV 头数，非整除时按 floor(i·n_kv/n_heads) 均匀映射 |
 | `--document-masks` | 标志 | 否 | 4096 packed context 的文档级 segment attention mask（由 `--group-separator` 标注文档边界） |
 | `--wsd-stable-steps` | int | 无 | WSD 稳定期步数（分支点续跑） |
@@ -404,7 +404,7 @@ python scripts/plot_compare.py --contrasts out/contrasts.csv \
 |------|------|------|------|
 | `--design-pilot-runs` | 运行目录列表 | 无 | 试点运行目录，按共同 seed 估计配对差值 sd 与脱落率，观测值更大时单向上调功效输入 |
 | `--design-simulate` | int (100~200000) | 无 | 蒙特卡洛模拟 N 次伪实验，交叉验证解析功效（经验 FWER、经验功效、经验 MDE） |
-| `--design-simulation-seed` | int | 13 | 模拟确定性种子 |
+| `--design-simulation-seed` | int | 0 | 模拟确定性种子（默认 0；同一设计必须用同一种子复现模拟结果，换种子 = 换设计计划指纹） |
 | `--design-readiness` | 标志 | 否 | 不训练：只读聚合设计就绪度预检（hypothesis/preregistration/data/statistical_design/compute_budget/pilot_calibration/source_and_environment 七道门），每道门复用训练入口的同一批检查函数；fail 表示按当前参数启动会被既有硬门拒绝，以非零状态码退出 |
 | `--readiness-report` | 路径 | 无 | 配合 `--design-readiness`：把完整就绪度报告写入指定 JSON 文件（默认只打印），可作为「开跑前已就绪」的证据随设计材料归档 |
 | `--plan-evaluation-windows` | 标志 | 否 | 不训练：只读评估窗口功效规划——按 AR(1) 有效样本量模型由目标 CI 半宽反解达标所需的最少评估窗口数并换算 `--eval-batches`；输出可直接粘进预注册 `data.evaluation_design` 块。需配合 `--data` 与 `--eval-design-*` 声明输入 |

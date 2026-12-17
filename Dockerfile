@@ -47,17 +47,22 @@ ENV VIRTUAL_ENV=/opt/venv \
 WORKDIR /workspace
 
 # 复制依赖文件（利用 Docker 缓存层）
-COPY requirements-ci.txt pyproject.toml ./
+# 使用完整锁文件而不是 requirements-ci.txt：镜像里的 Python 环境必须与
+# requirements-lock.txt 逐包一致（含传递依赖与质量门工具链），否则
+# 「同一 commit 的镜像」与「同一 commit 的锁文件」会解出不同的依赖树。
+COPY requirements-lock.txt pyproject.toml ./
 
-# 安装运行时依赖（CPU wheel）
-RUN /opt/uv-bootstrap/bin/uv pip install --python /opt/venv/bin/python -r requirements-ci.txt \
+# 安装锁定依赖（CPU wheel；torch 的 +cpu 本地版本号需要该源）
+RUN /opt/uv-bootstrap/bin/uv pip install --python /opt/venv/bin/python -r requirements-lock.txt \
     --extra-index-url https://download.pytorch.org/whl/cpu
 
 # 复制源码
 COPY . .
 
-# 安装开发依赖
-RUN /opt/uv-bootstrap/bin/uv pip install --python /opt/venv/bin/python -e ".[dev]"
+# 以可编辑模式安装本项目：--no-deps 避免解析器重新挑选依赖版本，
+# 依赖只由上面的锁文件决定（否则 pip/uv 可能把 jsonschema、numpy 等
+# 升到与锁文件不同的版本，镜像就不再可复现）。
+RUN /opt/uv-bootstrap/bin/uv pip install --python /opt/venv/bin/python --no-deps -e .
 
 # 设置环境变量（可被运行时覆盖）
 ENV TORCH_CUDA_ALLOC_CONF="expandable_segments:True" \

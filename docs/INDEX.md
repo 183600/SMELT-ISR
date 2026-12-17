@@ -54,11 +54,24 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
   生成）；pre-commit 的 ruff/mypy 为 local hook，直接调用该环境的
   `python3 -m ruff` / `python3 -m mypy`，不单独锁 rev。
 - 复跑实验产出请用完整锁文件重建环境（用法见锁文件头注释），
-  `requirements-ci.txt` 只保证 CI 的直接依赖。
-- **`requirements/` 目录组织依赖层级**：
-  - `requirements/ci.txt` → CI 依赖（numpy/torch pin 精确版本）
-  - `requirements/lock.txt` → 完整锁定文件（含传递依赖）
-  - `requirements/dev.txt` → 开发依赖（同 ci.txt）
+  `requirements-ci.txt` 只保证 CI 的直接依赖（numpy/torch/jsonschema）。
+- **`requirements/` 目录组织依赖层级**（三个文件都是指向根目录规范文件的
+  薄别名，避免同一份依赖出现第二份手抄副本后漂移）：
+  - `requirements/ci.txt` → 指向根目录 `requirements-ci.txt`
+  - `requirements/lock.txt` → 指向根目录 `requirements-lock.txt`
+  - `requirements/dev.txt` → 指向根目录 `requirements-lock.txt`（含质量门工具链）
+- **覆盖率门是棘轮，不是固定阈值**：`make test-cov` 跑 pytest 并生成
+  `coverage.xml`，随后由 `scripts/check_coverage_ratchet.py` 核对总覆盖率
+  **不得低于** `docs/coverage_baseline.json` 记录的基线（当前 58.19%）；
+  80% 是持续逼近的目标值，`make coverage-target` 按目标严格判定（当前
+  会失败）。历史说明：此前 `make test-cov` 直接用 `--cov-fail-under=80`
+  作硬门，但该门在基线提交上实测仅 58.08%、从未通过，等于没有门；
+  改为棘轮后覆盖率回退会被真正拦住，补测试即可抬高基线。
+- **预注册 schema 有两把尺子，必须一致**：JSON Schema
+  （`schemas/preregistration.v1.json`）与 Python 校验器
+  （`exp.preregistration_schema_error`）。`make preregistration-consistency`
+  逐项核对二者对同一文件的判定；`make check` 同时包含该门与
+  `check-schemas`（Draft-07 语法与 `$id` 唯一性）。
 - 评审/审计产物不进入仓库（不留存过程性记录文件）；`exp/part_*.py`
   等机械拆分文件不要追加新代码，新代码写到
   拆分文件之外（见 [architecture/index.md](architecture/index.md) 与

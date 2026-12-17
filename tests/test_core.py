@@ -90,7 +90,13 @@ from _core_ResultAnalysisTests import (
     RoutingSpecializationFdrTests,
     WindowSizeSensitivityTests,
 )
-from _core_SchemaTests import SchemaStructureTests, ExampleConsistencyTests
+from _core_CliDocsTests import CliDocsConsistencyTests, ConfigDocsConsistencyTests
+from _core_SchemaTests import (
+    ExampleConsistencyTests,
+    SchemaCodeConsistencyTests,
+    SchemaStructureTests,
+)
+from _core_StatisticalConstantsTests import StatisticalConstantsTests
 from _core_ArtifactManifestTests import ArtifactManifestTests
 from _core_EnvironmentSnapshotTests import EnvironmentSnapshotTests
 from _core_EdgeCaseRegressionTests_00 import EdgeCaseRegressionTests
@@ -215,8 +221,10 @@ __all__ = [
     "CleaningAblationFactorKeysTests",
     "CleaningAblationPlanTests",
     "CleaningDeletionRecordTests",
+    "CliDocsConsistencyTests",
     "CliWiringTests",
     "ComparisonAnalysisExtensionTests",
+    "ConfigDocsConsistencyTests",
     "CoreModelTests",
     "CoreTestCollectionTests",
     "CostEfficiencyTests",
@@ -264,6 +272,7 @@ __all__ = [
     "RoutingSpecializationFdrTests",
     "RoutingTests",
     "RunAuditTests",
+    "SchemaCodeConsistencyTests",
     "SchemaStructureTests",
     "SeedSetGuardTests",
     "SelectionInflationCoverageDimensionTests",
@@ -273,6 +282,7 @@ __all__ = [
     "SelectionPlotScriptTests",
     "SelectionPosthocScriptTests",
     "SequentialAnalysisTests",
+    "StatisticalConstantsTests",
     "StatisticsTests",
     "StripSweepArgsExtraFlagsTests",
     "TestLedgerEnvironmentTests",

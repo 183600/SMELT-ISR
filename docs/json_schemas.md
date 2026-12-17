@@ -213,26 +213,39 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `frozen_source_tree_sha256` | 字符串 | 否 | 完整源码树指纹（建议同时提供） |
 | `primary_metric` | 字符串 | 是 | 必须是评估管线真正计算的指标 |
 | `common_step` | int | 是 | 正整数且不超过 `steps` |
-| `steps` | int | 是 | 总训练步数 |
+| `steps` | int | 否 | 总训练步数；未声明时取 `common_step`（须 ≥ `common_step`） |
 | `min_effect` | float (0,1] | 是 | 相对 `baseline_mode` 均值的比例 |
 | `direction` | `decrease\|increase` | 是 | 改善方向 |
 | `baseline_mode` | 字符串 | 是 | 对照基线模式，必须出现在至少一个对比中 |
 | `comparisons` | 列表 | 是 | 声明的对照臂，覆盖实际展开的全部模式，无重复/自比较 |
 | `seeds` | int 列表 | 是 | ≥3 个不重复种子；3~5 个只能做 t 检验，稳健主张至少 6 个 |
 | `budget_match` | 字符串\|null | 否 | 模式名或 null，非 null 时完整计算图硬门 |
-| `equivalence_margin` | float | 否 | `plan_equivalence=true` 时必填，且 ≤ `min_effect` |
-| `plan_equivalence` | 布尔 | 否 | 是否主张等价性，为 true 时 TOST 功效也须达标 |
-| `power` | 对象 | 否 | 先验功效块（见 design_plan `power` 字段） |
+| `equivalence_margin` | float | 否 | `power.plan_equivalence=true` 时必填，且 ≤ `min_effect` |
+| `power` | 对象 | 否 | 先验功效块（见 design_plan `power` 字段）；一旦声明，`expected_seed_sd_relative`/`target_power`/`alpha` 三项**必填** |
+| `power.plan_equivalence` | 布尔 | 否 | 是否主张等价性，为 true 时 TOST 功效也须达标（该字段在 `power` 块内，不是顶层字段） |
 | `power.planned_contrasts` | 列表 | 否 | 对比类型数组，默认 `["pairwise"]`；消融应含 `interaction` |
 | `power.expected_attrition_rate` | float [0,1) | 否 | 预期脱落率 |
 | `power.underpowered_acknowledged` | 布尔 | 否 | 功效不足是否承认 |
-| `power.justification` | 字符串 | 条件 | 承认功效不足时必填 |
+| `power.justification` | 字符串 | 条件 | 承认功效不足时必填（非空） |
 | `run_order` | 对象 | 否 | `{scheme, seed}`，命令行冲突拒绝启动 |
-| `data` | 对象 | 是 | `sha256`、`split_policy`、`val_fraction`、`test_fraction`、可选 `group_separator`/`cleaning`（含 `near_duplicate_threshold`、`near_duplicate_shingle_bytes`） |
+| `data` | 对象 | 是 | `sha256`、`split_policy`、`val_fraction`、`test_fraction`、可选 `group_separator`/`cleaning`（含 `near_duplicate_threshold`、`near_duplicate_shingle_bytes`）/`processing`/`methodology_extensions`/`evaluation_design`/`entity_manifest_sha256`/`time_order_manifest_sha256` |
 | `data.cleaning.near_duplicate_threshold` | float (0,1] | 否 | 近重复清洗阈值，未声明时按默认 0.8 核对 |
 | `data.cleaning.near_duplicate_shingle_bytes` | int (1~64) | 否 | 近重复清洗 shingle 字节数，未声明时按默认 8 核对 |
 | `data.cleaning.allow_eval_content_for_cleaning` | 布尔 | 否 | test 内容是否参与清洗，默认 false |
+| `data.processing` | 对象 | 否 | 数据处理指纹块（`smelt-isr/data-processing/v1`）：必填 `schema`/`statistical_fit_scope`（固定 `train_only`）/`sample_selection_dependencies`/`raw_train_bytes`/`effective_train_bytes`/`effective_train_sha256`/`split_sha256`（train/val/test 三份）/`cleaning_kinds`；声明后训练入口逐项核对实际处理结果 |
 | `data.evaluation_design` | 对象 | 否 | 评估窗口功效设计（`smelt-isr/evaluation-design/v1`，`--plan-evaluation-windows` 生成）：必填 `target_ci_width`/`pilot_window_sd_relative`/`pilot_lag1_autocorrelation`，可选 `confidence`/`min_effective_windows`/`planned_eval_batches`/`pilot_source`/`note`；训练入口按实际 val 切分重算规划，窗口不足或 `planned_eval_batches` 与 `--eval-batches` 不一致时拒绝启动 |
+
+顶层与 `data` 都拒绝未知字段。可选块（`group_separator`、`cleaning`、
+`methodology_extensions`、`evaluation_design`、两个清单指纹）允许显式写
+`null`，语义与「未声明」相同。
+
+**两把尺子必须一致**：JSON Schema（`schemas/preregistration.v1.json`）与
+Python 校验器（`exp.preregistration_schema_error`，训练入口实际执行的那把）
+对同一份文件的判定必须相同。`make preregistration-consistency`
+（`scripts/check_preregistration_consistency.py`）逐项核对字段集合、显式
+null 口径与条件约束（`plan_equivalence` → 顶层 `equivalence_margin`；
+`underpowered_acknowledged` → 非空 `justification`），任一漂移都失败；
+`tests/_core_SchemaTests.py` 把同一检查固化为回归测试。
 | `stopping_rules` | 对象 | 否 | `max_total_runs`、`interim_look_steps`、`extension_requires_new_preregistration` |
 | `exclusion_criteria` | 对象 | 否 | `attrition_definition`（必填非空）、`exclusion_rules`（逐条预声明规则） |
 | `min_effect_justification` | 字符串 | 否 | 最小效应依据（空白占位被 schema 拒绝） |

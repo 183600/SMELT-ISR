@@ -21,7 +21,8 @@ class Config:
     top_k: int = 2
     k1: int = 2
     k2: int = 2
-    mode: str = "B"  # smelt/base/local_base/A/B/B_early/dense/ngram
+    mode: str = "B"  # base/smelt/local_base/local_base_k2/A/B/B_early/dense
+                      # （ngram 不是 Config 模式：字节级 n-gram 统计基线走 --statistical-baseline）
     dense_fnn_hidden: Optional[int] = None
 
     # 训练相关
@@ -31,6 +32,10 @@ class Config:
     document_masks: bool = False
     document_separator: Optional[List[int]] = None
     init_scheme: str = "module_order"  # "module_order" | "name_hash"
+                                      # 注：Config 数据类的默认是 module_order；
+                                      # 命令行 --init-scheme 的默认是 name_hash
+                                      # （按种子派生独立随机流，配对对比不混入
+                                      # 初始化差异），详见 docs/config_defaults.md
 
     # 验证
     def validate(self) -> None: ...

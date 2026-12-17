@@ -1,1 +1,1 @@
-../requirements-ci.txt
+../requirements-lock.txt

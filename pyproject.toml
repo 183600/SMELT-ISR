@@ -32,6 +32,11 @@ dev = [
     "mypy>=1.15",
     "pre-commit>=4",
     "pip-audit>=2.7",
+    # 预注册 JSON Schema 的结构校验（scripts/validate_preregistration.py、
+    # scripts/check_schemas.py 与 tests/_core_SchemaTests.py 都依赖它）。
+    # 不声明会让 `make check`/`make preregistration-validate` 在干净环境里
+    # 直接因缺依赖退出，schema 门形同虚设。
+    "jsonschema>=4.23",
 ]
 
 [tool.setuptools]

@@ -34,7 +34,7 @@
 |---|---|
 | `pyproject.toml` | 运行依赖声明（`pip install -e .` 安装 numpy/torch） |
 | `requirements-lock.txt` | 完整环境锁文件（直接依赖 + 全部传递依赖 + 质量门工具链，`make freeze` 重新生成）；**复跑实验产出请用它重建环境** |
-| `requirements-ci.txt` | CI 预热的直接依赖 pin（仅 numpy/torch 精确版本，不是完整锁） |
+| `requirements-ci.txt` | CI 预热的直接依赖 pin（numpy/torch/jsonschema 精确版本，不是完整锁）；`requirements/` 目录下的 `ci.txt`/`dev.txt`/`lock.txt` 是指向根目录规范文件的符号链接，不是副本 |
 | `Dockerfile` | 容器化构建模板 |
 
 ### 2.1 容器构建

@@ -1,8 +1,15 @@
 # 配置默认值参考手册
 
-本文档列出 `Config` 数据类的常用字段及其默认值（完整字段以
+本文档列出 `Config` 数据类的字段及其默认值（完整字段以
 `exp/part_000_config.py` 与 `python experiment.py --help` 为准），
 说明变更的后果，便于实验可解释性与可复现性。
+
+> **两套默认值，别混用**：`Config` 数据类默认值（直接构造
+> `Config(...)` 时生效）与**命令行默认值**（`experiment.py` 的 argparse
+> 默认值）不是同一套。两处不一致的字段已在下表标出；确证实验请以
+> **命令行实际生效值**为准（`config.json` 会落盘最终生效值）。
+> `docs/cli_reference.md` 记录的是命令行默认值，并由
+> `tests/_core_CliDocsTests.py` 逐项核对二者不漂移。
 
 ## 声明建议（非代码强制必填）
 
@@ -10,7 +17,7 @@
 
 | 字段 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
-| `mode` | `str` | `"B"` | 运行架构模式；未声明时回退 `B`，正式实验应在预注册中固定。 |
+| `mode` | `str` | `"B"` | 运行架构模式；未声明时回退 `B`，正式实验应在预注册中固定。可选值不含 `ngram`（n-gram 统计基线走 `--statistical-baseline`）。 |
 | `seed` | `int` | `42`（命令行） | 随机种子；Config 类本身不设默认，命令行 `--seed` 缺省为 `42`，同一套运行的不同 seed 应在预注册中声明。 |
 
 ## 模型结构字段
@@ -19,7 +26,7 @@
 |---|---|---|
 | `vocab_size` | 256 | 字节级 tokenizer；变更会影响嵌入层参数量。 |
 | `seq_len` | 128 | 上下文长度；变更需在 `data_manifest.json` 中同步更新。 |
-| `d_model` | 128 | 隐藏维度；变更会影响所有线性层参数。 |
+| `d_model` | 128 | 隐藏维度；变更会影响所有线性层参数量。 |
 | `n_heads` | 4 | 注意力头数；变更需满足 `d_model % n_heads == 0`。 |
 | `n_kv_heads` | `None` (等于 `n_heads`) | GQA 的 KV 头数；变更会影响 KV cache 大小。 |
 | `n_layers` | 8 | Transformer 层数；变更会影响 FLOPs 与显存。 |
@@ -28,6 +35,7 @@
 | `top_k` | 2 | 单轮路由的 expert 数。 |
 | `k1` | 2 | 延迟合并第一轮路由数。 |
 | `k2` | 2 | 延迟合并第二轮路由数。 |
+| `dense_fnn_hidden` | `None`（等于 `top_k × expert_hidden`） | dense 基线的 FFN 隐藏宽度；`None` 时按等**计算量**口径对齐 MoE 单次前向激活参数量，显式给值则改为等**参数量**对照。 |
 
 ## 训练超参数
 
@@ -37,6 +45,15 @@
 | `residual_scale` | 1.0 | 残差缩放因子；变更影响优化稳定性。 |
 | `residual_scaling` | `"paper"` | 残差缩放方式；`"paper"` 按 1/r 缩放，`"global"` 全局缩放。变更需在 `comparison_protocol` 中声明。 |
 | `document_masks` | `False` | 是否启用文档级 segment attention mask；启用需提供 `document_separator`。 |
+| `document_separator` | `None` | 文档分隔符字节序列；与命令行 `--group-separator`（字符串，支持 `\n`/`\xHH`/`\uXXXX` 转义）对应，启用文档级 mask 时必须提供。 |
+| `init_scheme` | `"module_order"`（Config）/ `"name_hash"`（命令行） | 参数初始化方案。**两套默认值不同**：`Config` 默认 `module_order`（按模块构造顺序消耗全局 RNG，跨 mode 对比时共享层初始化不同）；命令行默认 `name_hash`（按运行种子与参数名派生独立随机流，同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异）。方法学比较应使用命令行默认的 `name_hash`。 |
+
+## 不在 `Config` 内的训练超参
+
+以下超参只在命令行层存在（`Config` 不承载它们，`config.json` 会单独落盘），
+其默认值以 `docs/cli_reference.md` 为准：学习率 `--lr`（3e-4）、批大小
+`--batch-size`（32）、权重衰减 `--weight-decay`（0.1）、早停
+`--early-stop-patience`（0 = 关闭）与 `--early-stop-min-delta`（0.0）。
 
 ## 变更政策
 

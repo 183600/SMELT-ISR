@@ -5,8 +5,8 @@ import json
 from typing import Dict, List, Optional, Tuple
 
 from ._helpers import _json_safe, inference_p_value
+from .part_022_comparison_protocol import _SIGNIFICANCE_LEVEL
 
-_SIGNIFICANCE_LEVEL = 0.05
 _FAMILY_REGISTRY: Dict[str, Dict[str, object]] = {}
 
 

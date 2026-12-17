@@ -4,6 +4,7 @@ import numpy as np
 from typing import Dict, List, Tuple
 
 from .part_019_diagnostics import _is_deterministic_run
+from .part_022_comparison_protocol import _MIN_SEEDS_FOR_STATS
 
 # 本 part 不再重复定义以下共享名字，统一复用共享命名空间里的
 # 权威实现（重复定义会在 exec 组合时静默覆盖权威版本）：
@@ -18,7 +19,8 @@ from .part_019_diagnostics import _is_deterministic_run
 #     unverifiable 把 jaccard 等误判为不可判定、aggregate_runs
 #     默认不再聚合路由指标）。
 
-_MIN_SEEDS_FOR_STATS = 3
+# 最小可检验种子数复用 part_022_comparison_protocol 的权威定义
+# （由上方 import 引入），避免在这里重复定义后与统计/功效口径漂移。
 
 
 def metric_higher_is_better(metric: str) -> bool:

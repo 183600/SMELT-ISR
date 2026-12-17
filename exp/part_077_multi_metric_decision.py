@@ -3,8 +3,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 
 from ._helpers import _finite_float, _json_safe
-
-_SIGNIFICANCE_LEVEL = 0.05
+from .part_022_comparison_protocol import _SIGNIFICANCE_LEVEL
 
 # 指标族：用于判定「次要指标显著回退」时，哪些指标属于同一评价
 # 维度，避免把不相关的指标（如路由诊断 vs 端到端 loss）混在一起否决。

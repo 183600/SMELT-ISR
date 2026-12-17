@@ -4,15 +4,21 @@ import math
 import functools
 from typing import List, Tuple, Optional, Sequence, Dict
 
+from .part_022_comparison_protocol import (
+    _MIN_SEEDS_FOR_STATS,
+    _SIGNIFICANCE_LEVEL,
+    _TARGET_POWER,
+)
 from .part_023_factorial_helpers import _two_sided_t_p_value
 
 import numpy as np
 import sys
 import torch
 
-_SIGNIFICANCE_LEVEL = 0.05
-_TARGET_POWER = 0.80
-_MIN_SEEDS_FOR_STATS = 3
+# 显著性水平、目标功效与最小可检验种子数只在 part_022_comparison_protocol
+# 定义一次（权威来源）：统计检验、功效规划与家族判定必须用同一套口径，
+# 否则「分析按 α=0.05 判定、功效按 α=0.01 规划」这类漂移会让预注册
+# 的功效承诺与最终判定口径对不上。
 
 # 跨指标一致性分析用的「同源指标族」划分。族内指标互相高度
 # 相关（例如 val_loss / val_ppl / val_bits_per_byte 互为单调

@@ -4,7 +4,14 @@
 # experiment.py 的第三方依赖只有
 #   - torch（torch / torch.nn / torch.nn.functional，训练与自测都靠它）
 #   - numpy（随机种子状态存档、--self-test 的逐位复现校验会用到）
-# 因此这里只固定这两个包（CI 保留精确 pin），不引入仓库里没有用到的依赖。
+#
+# 质量门工具链不在本文件里（pytest 由 workflow 单独安装，ruff/mypy/
+# pre-commit/pip-audit 走 requirements-lock.txt），但**预注册 schema 门**
+# 需要 jsonschema：scripts/validate_preregistration.py、
+# scripts/check_schemas.py 与 tests/_core_SchemaTests.py 都用它校验
+# schemas/preregistration.v1.json。缺失时 CI 只能跳过 schema 检查，
+# 预注册与 schema 的一致性回归就失去守门人，因此这里连同其传递依赖
+# 一并精确 pin。
 #
 # 该文件的两个用途：
 #   1. continuous-loop.yml 里 actions/setup-python 的 pip 缓存键
@@ -22,3 +29,8 @@
 #     --extra-index-url https://download.pytorch.org/whl/cpu
 numpy==2.5.4
 torch==2.14.1
+attrs==26.1.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.9.1

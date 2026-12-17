@@ -178,6 +178,22 @@
   `cleaning` 中冻结 `near_duplicate_threshold`（(0,1]）与
   `near_duplicate_shingle_bytes`（1~64）。未声明这两个数值
   时按默认 0.8 / 8 核对，看到结果后再改阈值同样会被拒绝。
+  可选块允许显式写 `null`（语义等同「未声明」）。
+- `data.processing`（可选，`smelt-isr/data-processing/v1`）冻结
+  **实际参与训练的数据指纹**：`statistical_fit_scope` 固定为
+  `train_only`（验证/测试数据不得参与任何拟合或统计量估计）、
+  `raw_train_bytes`/`effective_train_bytes`/`effective_train_sha256`、
+  逐 split 的 `split_sha256` 与生效的 `cleaning_kinds`。声明后
+  训练入口逐项核对实际处理结果：清洗后字节、切分指纹与声明不一致
+  即拒绝启动，避免「协议里写的清洗口径」与「真正训练的数据」不是
+  同一份。
+- 预注册有两把尺子：`schemas/preregistration.v1.json`（JSON Schema，
+  给审稿人/外部工具复算）与 Python 校验器
+  `exp.preregistration_schema_error`（训练入口实际执行的那把）。二者
+  必须给出相同判定；`make preregistration-consistency` 会逐项核对
+  字段集合、显式 `null` 口径与条件约束（`plan_equivalence` → 顶层
+  `equivalence_margin`；`underpowered_acknowledged` → 非空
+  `justification`），任一漂移都失败。
 - 顶层与 `data` 都拒绝未知字段：拼写错误（如把 `seeds`
   写成 `seed`）会让协议静默失效，不能当作「多写了一个
   备注」放行；要写备注请用 `notes` / `metadata`。
@@ -330,6 +346,32 @@ python experiment.py --data corpus.txt --out runs/confirm \
   RQ4 的功能证据。
 
 ## 4. 分析
+
+### 4.0 估计目标与独立单位（先说清楚在估计什么）
+
+预注册里的字段（指标、共同步数、最小效应、对照臂、种子集合）最终只
+支撑**一个**估计量。写报告前必须能一句话说清它，否则数字与结论之间
+的映射只能靠事后解释：
+
+- **估计对象（estimand）**：在预注册的同一训练配方下，把实验臂换成
+  对照臂后，`primary_metric` 在**预注册的共同步数**上的**平均配对差值**
+  （相对基线均值）。方向由 `direction` 固定，最小有意义效应由
+  `min_effect` 固定。
+- **推断总体**：预注册的种子集合所代表的那一套训练随机性（换种子、
+  不换数据/超参/代码）。因此**独立单位是训练种子**，不是评估窗口、
+  不是文档、也不是 token。评估窗口是同一模型上的重复测量，用于估计
+  该模型在固定评估集上的不确定性，不能当独立重复计入 n。
+- **不可外推的部分**：结论只对「当前语料 + 当前切分 + 当前超参 +
+  当前代码版本」成立。换文档、换来源、换切分比例或换评估窗口集合都
+  超出该估计目标；窗口级 bootstrap 区间也只条件于当前固定窗口。
+- **缺失与失败的处理**：数值失败/缺指标的运行**不插补**，按预注册的
+  `exclusion_criteria` 与 `failure_policy` 计入脱落率，并给出
+  `attrition_bounds`（部分识别界）；完整案例的显著结论在界跨 0 时只能
+  写成「对缺失机制不稳健」。事后新增排除规则等于换协议。
+- **多重性**：家族 m>1 时，判定以 Holm 校正后的结果为准；逐检验 95% CI
+  只描述效应量，不构成显著性证据。
+
+### 4.1 判定与诊断
 
 - 主检验：同种子配对 t（双侧）+ 对称性假设下的符号翻转；两者
   都做 Holm 校正。报告效应量、95% CI、MDE、门槛检验与 TOST。

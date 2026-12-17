@@ -43,6 +43,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from exp._helpers import _finite_float, _format_factor_value, _mean, _stable_factor_key
+from exp.part_022_comparison_protocol import (
+    _MIN_SEEDS_FOR_STATS,
+    _SIGNIFICANCE_LEVEL,
+)
 from exp.part_026_equivalence import _attach_power_equivalence
 from exp.part_027_aggregation import metric_higher_is_better
 from exp.part_028_contrasts import (
@@ -52,9 +56,10 @@ from exp.part_028_contrasts import (
 
 MECHANISM_FACTORIAL_SCHEMA = "smelt-isr/mechanism-factorial/v1"
 
-# 配对 t 检验的最小观测数口径，与主统计管线一致。
-_MIN_SEEDS_FOR_STATS = 3
-_ALPHA = 0.05
+# 配对 t 检验的最小观测数与显著性水平复用主统计管线的权威定义
+# （part_022_comparison_protocol）：机制对照与主对比必须用同一套口径，
+# 否则机制 verdict 会按另一套阈值判定，与预注册的功效规划对不上。
+_ALPHA = _SIGNIFICANCE_LEVEL
 
 # 机制 2×2 的四个单元别名：C=机制对照，M=延迟合并方案，
 # off/on=均衡损失关闭/开启档。
