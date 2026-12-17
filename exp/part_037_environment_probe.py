@@ -1318,7 +1318,9 @@ def _cpu_model_name() -> Optional[str]:
         with open("/proc/cpuinfo", encoding="utf-8") as handle:
             for line in handle:
                 if line.lower().startswith("model name"):
-                    return line.split(":", 1)[1].strip()
+                    _key, _sep, _value = line.partition(":")
+                    if _sep:
+                        return _value.strip()
     except (OSError, UnicodeDecodeError):
         import logging as _logging; _logging.warning("Suppressed exception in part_037_environment_probe.py:1326")
 
