@@ -15,6 +15,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 | 复现论文（SMELT 附录 A） | [paper_reproduction.md](paper_reproduction.md) | [reproducibility/index.md](reproducibility/index.md) |
 | 改数据管线 / 查数据口径 | [config_defaults.md](config_defaults.md) | [design_notes.md](design_notes.md) |
 | 解读 --compare 统计报告 | [comparative_ablation_guide.md](comparative_ablation_guide.md) | [cli_reference.md](cli_reference.md) |
+| 复核「区间证据是否依赖 percentile 口径」 | [bca_bootstrap.md](bca_bootstrap.md) | [cli_reference.md](cli_reference.md) §12.1 |
 | 核对「换一批种子/加大重分次数结论是否还成立」 | [reproducibility/index.md](reproducibility/index.md) | [design_preparation.md](design_preparation.md) |
 | 量化清洗对下游指标的因果效应 | [comparative_ablation_guide.md](comparative_ablation_guide.md) §2.5 | [config_defaults.md](config_defaults.md) |
 | 规划评估窗口数 / 冻结评估精度设计 | [json_schemas.md](json_schemas.md) | [design_preparation.md](design_preparation.md) |
@@ -36,6 +37,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 - [config_defaults.md](config_defaults.md) — 默认配置表与预注册期间的修改禁令
 
 ### 数据方法
+- [bca_bootstrap.md](bca_bootstrap.md) — BCa（偏差校正 + 加速）bootstrap 区间的事后敏感性对照（`scripts/bca_sensitivity.py`）；percentile 区间对偏态分布系统偏差这一已声明缺口的补齐记录
 - [json_schemas.md](json_schemas.md) — data_plan / data_manifest / preregistration 等 JSON schema 说明
 
 ### 代码与工程

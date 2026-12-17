@@ -378,6 +378,7 @@ python experiment.py --compare runs/rq1/* \
 |------|------|----------|
 | `scripts/analyze_selection.py` | **跨臂择优选择膨胀审计**：「跑 K 个变体挑最好的报告」会把效应系统性抬高（selection-induced winner's curse）；本脚本用 Westfall–Young maxT 整行符号翻转（种子区组内，与 `--negative-controls` 的受限置换同一假设家族）给出选择校正 p（`p_select`，回答「最优臂是否超出纯择优能制造的范围」）、膨胀因子（观测最优 / 纯择优期望）与赢家稳定性（种子 bootstrap 下最优臂频率）。按基线分组，需要 ≥2 个变体共享同一基线、每臂 ≥2 个共同种子。产出可注入分析副本（`--augmented-analysis`）供 `analysis_plan_coverage` 的 `selection_inflation` 维度复核 | `--from-json`（必填）、`--out`、`--metric`、`--higher-is-better auto\|true\|false`、`--alpha`、`--n-permutations`、`--n-bootstrap`、`--seed` |
 | `scripts/meta_sensitivity.py` | **REML 敏感性事后补算**：对全部可用对比重算 DL + Egger + REML（`reml_sensitivity` 块），核对 `--meta-analysis` 的 DL 矩估计 τ² 在小 k 时是否偏乐观；headline 口径仍是 DL。对比不足（<2 个非混杂、带效应量与标准误）时写出带原因的报告并以退出码 1 结束 | `--from-json`（必填）、`--out` |
+| `scripts/bca_sensitivity.py` | **BCa（偏差校正 + 加速）bootstrap 区间事后补算**：仓库全部 bootstrap/置换区间都是 percentile 口径，对偏态/有偏分布存在与 B 无关的系统偏差（`seed_stability` 口径声明记载的缺口）；本脚本对全部携带逐种子配对差值的对比重算 Efron (1987) BCa 区间，与主管线 95% CI 做 0 覆盖对照（`zero_crossing` 四类：两侧都含/都不含、仅一侧含 0），并报告偏差校正 z0、jackknife 加速 a 与退化回退原因。headline 判定不变（仍是配对 t + 符号翻转 + Holm），本报告只作为区间构造敏感性证据归档；`level≠0.95` 时不做对照。无可分析对比时仍写出带原因的报告并以退出码 0 结束 | `--from-json`（必填）、`--out`、`--n-resamples`（默认 10000）、`--level`（默认 0.95）、`--seed`（默认 0） |
 | `scripts/plot_compare.py` | **结果图渲染**（需 `pip install matplotlib`）：对比森林图（点估计 + 95% CI，按 family 着色，显著实心）、聚合图（单元均值 + CI 误差条）、择优零分布图（直方图 + 观测最优标线 + 赢家频率条形图）。标签用英文避免字体缺字 | `--contrasts`、`--aggregates`、`--selection`（至少一个）、`--out-dir`、`--metric`、`--format png\|pdf` |
 
 示例：
@@ -390,6 +391,10 @@ python scripts/analyze_selection.py --from-json out/comparison_analysis.json \
 
 # 2) REML 敏感性（--meta-analysis 之外的第二估计器）
 python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json
+
+# 2b) BCa 区间敏感性（percentile 区间的偏差校正对照，见 docs/bca_bootstrap.md）
+python scripts/bca_sensitivity.py --from-json out/comparison_analysis.json \
+  --out out/bca_sensitivity.json --n-resamples 20000
 
 # 3) 论文出图（森林图 + 聚合图 + 择优零分布）
 python scripts/plot_compare.py --contrasts out/contrasts.csv \

@@ -152,6 +152,12 @@ from _core_SelectionInflationTests import (
     SelectionPlotScriptTests,
     SelectionPosthocScriptTests,
 )
+from _core_BcaBootstrapTests import (
+    BcaBootstrapIntervalTests,
+    BcaContrastSensitivityTests,
+    BcaPosthocScriptTests,
+    BcaZeroCrossingVerdictTests,
+)
 from _core_ReproPackageTests import ReproPackageTests
 from _core_ResearchLedgerTests import (
     DesignHistoryLedgerTests,
@@ -210,6 +216,10 @@ __all__ = [
     "AnalysisPlanCoverageTests",
     "ApplyBlindLabelsTests",
     "ArtifactManifestTests",
+    "BcaBootstrapIntervalTests",
+    "BcaContrastSensitivityTests",
+    "BcaPosthocScriptTests",
+    "BcaZeroCrossingVerdictTests",
     "BlindAnalysisPlanTests",
     "BlindMappingLoadTests",
     "BlindingRoundTripTests",

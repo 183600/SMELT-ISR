@@ -37,6 +37,9 @@ pytest + unittest + ``--self-test`` 的运行时门兜底），新增结果的
 - ``bayesian``：JZS（Jeffreys-Zellner-Siow）Cauchy 先验的贝叶斯
   补充分析——BF10、P(H1\|D)、P(δ>0\|D)、后验均值与 95% HDI，
   作为频率论 p 值/TOST 的互补证据。
+- ``bca_bootstrap``：BCa（偏差校正 + 加速）bootstrap 区间——补齐
+  percentile 区间对偏态分布与 B 无关的系统偏差这一已声明缺口，
+  作为主管线区间的事后敏感性对照（不改判定）。
 - ``pcurve``：p-curve 分析——对可见的显著结果建立 p 值分布，
   做右偏/平坦/30%/90% 检验，评估证据价值并检测选择性汇报。
 - ``mechanism_factorial``：机制对照的因子效应与保守判定——估计
@@ -54,6 +57,15 @@ from .bayesian import (
     format_bayesian_summary,
     run_bayesian_analysis,
     validate_bayesian_options,
+)
+from .bca_bootstrap import (
+    BCA_BOOTSTRAP_SCHEMA,
+    BCA_CONTRAST_SENSITIVITY_SCHEMA,
+    bca_bootstrap_interval,
+    format_bca_bootstrap_summary,
+    format_bca_sensitivity_summary,
+    run_bca_contrast_sensitivity,
+    validate_bca_bootstrap_options,
 )
 from .blinding import apply_blind_analysis, unblind_and_record
 from .curve_phenotype import (
@@ -167,6 +179,8 @@ from .type_errors import (
 __all__ = [
     "ANALYSIS_COVERAGE_SCHEMA",
     "BAYESIAN_SCHEMA",
+    "BCA_BOOTSTRAP_SCHEMA",
+    "BCA_CONTRAST_SENSITIVITY_SCHEMA",
     "BOOTSTRAP_ADEQUACY_SCHEMA",
     "CURVE_PHENOTYPE_SCHEMA",
     "EFFECT_CALIBRATION_SCHEMA",
@@ -189,6 +203,7 @@ __all__ = [
     "alpha_spending_boundaries",
     "analysis_plan_coverage",
     "apply_blind_analysis",
+    "bca_bootstrap_interval",
     "boundary_shape_values",
     "compute_sequential_boundaries",
     "compute_type_sm_error",
@@ -196,6 +211,8 @@ __all__ = [
     "exact_shape_boundaries",
     "first_passage_step",
     "format_bayesian_summary",
+    "format_bca_bootstrap_summary",
+    "format_bca_sensitivity_summary",
     "format_bootstrap_adequacy_summary",
     "format_coverage_summary",
     "format_curve_phenotype_summary",
@@ -223,6 +240,7 @@ __all__ = [
     "reml_tau_squared",
     "resolve_run_targets",
     "run_bayesian_analysis",
+    "run_bca_contrast_sensitivity",
     "run_bootstrap_adequacy_analysis",
     "run_curve_phenotype_analysis",
     "run_effect_size_calibration",
@@ -240,6 +258,7 @@ __all__ = [
     "time_to_quality_metric_is_lower_better",
     "unblind_and_record",
     "validate_bayesian_options",
+    "validate_bca_bootstrap_options",
     "validate_bootstrap_adequacy_options",
     "validate_curve_phenotype_options",
     "validate_multiverse_options",
