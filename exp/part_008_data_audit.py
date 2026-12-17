@@ -105,6 +105,8 @@ def _content_chunk_duplicate_audit(
         for digest in sorted(common):
             left_occurrences = left_index[digest]
             right_occurrences = right_index[digest]
+            if not left_occurrences or not right_occurrences:
+                continue
             matched = min(
                 len(left_occurrences),
                 len(right_occurrences),

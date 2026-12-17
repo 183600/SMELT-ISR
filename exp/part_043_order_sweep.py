@@ -652,7 +652,7 @@ def _regularized_incomplete_gamma_upper(
 ) -> Optional[float]:
     """正则化上不完全 Gamma 函数 Q(a, x)，无 SciPy 依赖。"""
     parts = _regularized_incomplete_gamma_parts(a, x)
-    return None if parts is None else parts[1]
+    return None if parts is None or len(parts) < 2 else parts[1]
 
 
 

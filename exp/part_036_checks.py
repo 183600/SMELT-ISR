@@ -1098,6 +1098,14 @@ def equivalence_margin_preregistration(
         )
         return report
 
+    if not values:
+        report["status"] = "unverifiable"
+        report["ok"] = False
+        report["advisories"].append(
+            "没有运行预注册等价界，无法核对当前 --equivalence-margin"
+        )
+        return report
+
     declared_value = values[0]
     if current is None:
         report["status"] = "unverifiable"
@@ -1226,6 +1234,15 @@ def resolve_preregistered_baseline(
                 else "当前对比集合的分组，"
             )
             + "但请先统一训练前声明并重跑，避免事后挑基线"
+        )
+        return report
+
+    if not declared_modes:
+        report["consistent"] = False
+        report["ok"] = False
+        report["advisories"].append(
+            "没有运行预注册对照基线，无法自动裁决；"
+            "请显式传 --compare-baseline 指定基线模式"
         )
         return report
 

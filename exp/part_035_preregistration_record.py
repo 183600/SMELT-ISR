@@ -881,7 +881,9 @@ def hypothesis_alignment(
             )
             continue
 
-        direction = next(iter(directions))
+        direction = next(iter(directions)) if directions else None
+        if direction is None:
+            continue
         entry["expected_direction"] = direction
         delta = float(contrast["delta"])
         baseline_mean = contrast.get("mean_baseline")
