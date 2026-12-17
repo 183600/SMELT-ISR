@@ -1261,7 +1261,7 @@ def paper_preset(
             "top_k": int(cell.active_experts),
             "context_length": int(cfg.seq_len),
             "loop_span_layers": (
-                cfg.middle_start + 1,
+                cfg.middle_start,
                 cfg.middle_end,
             ),
         },
