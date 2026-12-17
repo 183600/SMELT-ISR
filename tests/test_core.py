@@ -15,6 +15,12 @@ from _core_DesignPreparationTests_05 import DesignPreparationTestsPart6
 from _core_DesignPreparationTests_06 import DesignPreparationTestsPart7
 from _core_DesignPreparationTests_base import _DesignPreparationTestsBase
 from _core_DesignPreflightTests import DesignPreflightTests
+from _core_DesignToolsTests import (
+    DeviceAllocationTests,
+    DeviceAllocationVerifyTests,
+    PreregistrationRegistryStampTests,
+    PreregistrationRegistryVerifyTests,
+)
 from _core_RoutingTests import RoutingTests
 from _core_ReproducibilityTests import ReproducibilityTests
 from _core_RunAuditTests import RunAuditTests
@@ -252,6 +258,8 @@ __all__ = [
     "DesignPreparationTestsPart5",
     "DesignPreparationTestsPart6",
     "DesignPreparationTestsPart7",
+    "DeviceAllocationTests",
+    "DeviceAllocationVerifyTests",
     "DocWeightingTests",
     "EdgeCaseRegressionTests",
     "EdgeCaseRegressionTestsPart2",
@@ -272,6 +280,8 @@ __all__ = [
     "ParetoFrontierTests",
     "PeekLedgerTests",
     "PreregistrationCoverageTests",
+    "PreregistrationRegistryStampTests",
+    "PreregistrationRegistryVerifyTests",
     "PreregistrationTests",
     "ProcessTests",
     "ReportIntegrationTests",

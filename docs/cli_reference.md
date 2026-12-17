@@ -404,6 +404,39 @@ python scripts/plot_compare.py --contrasts out/contrasts.csv \
   --out-dir out/figures --metric val_loss
 ```
 
+### 12.2 设计与准备阶段工具（只读脚本，不训练、不改协议）
+
+以下脚本作用于**设计-准备阶段**的产物（`design_plan.json`、
+已冻结的 `preregistration.json`），全部只读：不训练、不修改输入
+文件，产出独立 JSON 随设计材料归档。差距分析与后续路线见
+[design_improvements.md](design_improvements.md)。
+
+| 脚本 | 作用 | 关键参数 |
+|------|------|----------|
+| `scripts/device_allocation.py` | **多设备区组分配与核对**：`--run-order` 平衡的是时间位置（区组 = 种子），把设计计划拆到多台设备并行时「哪台设备跑哪些运行」需要单独设计，否则设备差异与臂混杂。`allocate` 以种子区组为分配单元（同一区组的全部臂在同一设备执行，配对差值不跨设备），`round_robin`/`lpt` 两种确定性策略，输出逐设备 × 模式计数矩阵、极差与区组粒度下界（`smelt-isr/device-allocation/v1`，含源计划 SHA-256 与 `allocation_id` 指纹）；`verify` 在运行结束后从各运行目录 `environment.json` 自学习「别名 → 物理设备身份」映射（`device_uuid` 优先，缺 UUID 回退 hostname + device_name），检测错位运行、身份种类冲突与别名共用物理设备。退出码 0/1/2 = 通过/核对失败/输入错误 | `allocate`：`--from-plan`（必填）、`--devices`（必填，互不相同）、`--strategy round_robin\|lpt`、`--allocation-seed`（默认 0）、`--out`；`verify`：`--allocation`（必填）、`--runs`（必填，单个 label 目录或其父目录）、`--out` |
+| `scripts/preregistration_registry.py` | **预注册外部注册锚点**：预注册的时间性证明目前只有 git 提交历史（自证）；本工具对已冻结的 `preregistration.json` 生成**伴随锚点文件**（`smelt-isr/preregistration-registry/v1`：文件 SHA-256、`frozen_commit`、`study_id`、UTC 时间戳、可选 DOI/URL），不修改预注册文件本身。`verify` 重算文件 SHA-256 与锚点比对（盖章后被改动即失败）、核对 `frozen_commit`/`study_id`、校验时间戳；`--expect-anchor-id` 把锚点自身指纹纳入外部归档记录（与 `--verify-manifest --expect-manifest-sha256` 同语义）。未带外部标识（`registry.kind=local`）时警告：时间戳仍由研究者自证，上传 OSF/Zenodo 后回填标识重新盖章。期望流程：冻结并提交预注册 → 上传注册平台 → 用平台标识盖章 → 锚点与预注册文件一起归档 | `stamp`：`--preregistration`（必填）、`--identifier`、`--url`、`--note`、`--out`；`verify`：`--preregistration`（必填）、`--registry`（必填）、`--expect-anchor-id`、`--out` |
+
+示例：
+
+```bash
+# 1) 把设计计划拆到 3 台设备并行执行，并保留分配证据
+python scripts/device_allocation.py allocate \
+  --from-plan runs/confirm/design_plan.json \
+  --devices hostA/gpu0 hostA/gpu1 hostB/gpu0 \
+  --allocation-seed 20261217 --out runs/confirm/device_allocation.json
+python scripts/device_allocation.py verify \
+  --allocation runs/confirm/device_allocation.json --runs runs/confirm
+
+# 2) 冻结并提交预注册、上传注册平台后，生成外部锚点并归档
+python scripts/preregistration_registry.py stamp \
+  --preregistration preregistration.json \
+  --identifier 10.5281/zenodo.XXXXXXX \
+  --out archive/preregistration_registry.json
+python scripts/preregistration_registry.py verify \
+  --preregistration archive/preregistration.json \
+  --registry archive/preregistration_registry.json
+```
+
 ## 13. 设计准备参数
 
 | 参数 | 类型 | 默认 | 说明 |

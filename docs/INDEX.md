@@ -10,6 +10,8 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 |---|---|---|
 | 第一次跑通实验 | [../README.md](../README.md) 快速开始 | [cli_reference.md](cli_reference.md) |
 | 设计一个正式实验（对照/种子/功效） | [experiment_protocol.md](experiment_protocol.md) | [design_preparation.md](design_preparation.md)、[experiment_decision_tree.md](experiment_decision_tree.md) |
+| 复核设计-准备阶段的方法学差距与改进路线 | [design_improvements.md](design_improvements.md) | [experiment_protocol.md](experiment_protocol.md) |
+| 把设计计划拆到多台设备并行执行 | [design_improvements.md](design_improvements.md) G2 | [design_preparation.md](design_preparation.md) §3 |
 | 预注册 / 冻结 / 归档一次运行 | [experiment_protocol.md](experiment_protocol.md) | [json_schemas.md](json_schemas.md) |
 | 复跑或核对历史结果 | [reproducibility/index.md](reproducibility/index.md) | [environment_determinism.md](environment_determinism.md) |
 | 复现论文（SMELT 附录 A） | [paper_reproduction.md](paper_reproduction.md) | [reproducibility/index.md](reproducibility/index.md) |
@@ -32,6 +34,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 ### 实验设计与协议
 - [experiment_protocol.md](experiment_protocol.md) — 冻结 → 预注册 → 运行 → 解盲 → 归档 的完整协议；**做确证实验前必读**
 - [design_preparation.md](design_preparation.md) — 设计准备与预检（`--design-readiness`）
+- [design_improvements.md](design_improvements.md) — 设计-准备阶段的方法学差距分析与改进路线（含多设备分配、注册锚点等已落地工具）
 - [experiment_decision_tree.md](experiment_decision_tree.md) — 选哪种实验设计的决策树
 - [comparative_ablation_guide.md](comparative_ablation_guide.md) — 全因子消融（`--suite-ablation`）与机制对照
 - [config_defaults.md](config_defaults.md) — 默认配置表与预注册期间的修改禁令

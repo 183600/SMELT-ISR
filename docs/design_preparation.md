@@ -776,9 +776,15 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
   必须重新预注册的新研究阶段。
 - `interim_look_steps`（可选，无重复正整数列表）：允许做中期
   汇总的训练步数，声明步数不得超过 `steps`。未声明的步数上
-  做中期结论属于序贯偷看；在每个观察点报告结论时必须写明
-  「中期观察，未做多 look alpha 校正」（框架目前不自动做
-  Pocock/O'Brien-Fleming 校正）。
+  做中期结论属于序贯偷看。若最终分析前已多次查看中间结果，
+  必须用 `--sequential-testing` 做多 look α 花费校正（O'Brien-
+  Fleming / Pocock 边界，查看次数 K 来自 `--peek-ledger` 哈希链
+  账本或 `--sequential-looks` 自报，见 docs/cli_reference.md）；
+  每个中期观察点的报告都要写明「中期观察」与所用校正，
+  不能把未校正的中期 p 值当作最终结论。把 boundary 形状与
+  look 计划随预注册冻结目前尚未支持（见
+  docs/design_improvements.md G5），当前口径是事后按实际查看
+  次数校正。
 - `extension_requires_new_preregistration`（可选布尔，默认
   true）：超出预注册计划的扩展是否必须重新预注册。
 
