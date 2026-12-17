@@ -102,6 +102,19 @@ class CausalSelfAttention(nn.Module):
     """
 
     def __init__(self, cfg: Config):
+        """Causal self-attention with grouped-query attention (GQA).
+
+        Parameters
+        ----------
+        cfg : Config
+            Experiment configuration containing ``n_heads``, ``n_kv_heads``,
+            ``d_model``, and other model hyperparameters.
+
+        Sets up Q/K/V projection(s) and output projection. For standard MHA
+        (``n_kv_heads == n_heads``) a single fused qkv Linear is used; for
+        GQA (``n_kv_heads < n_heads``) separate Q, K, V projection layers are
+        created and routing is handled in ``core()``.
+        """
         super().__init__()
 
         self.n_heads = cfg.n_heads
@@ -226,6 +239,21 @@ class CausalSelfAttention(nn.Module):
         x: torch.Tensor,
         attn_mask: Optional[SegmentAttentionMask] = None,
     ) -> torch.Tensor:
+        """Run causal self-attention forward.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Input tensor of shape ``[batch, length, d_model]``.
+        attn_mask : Optional[SegmentAttentionMask], optional
+            Document-segment attention mask restricting attention within documents.
+            If ``None``, a standard causal mask is used.
+
+        Returns
+        -------
+        torch.Tensor
+            Output tensor of shape ``[batch, length, d_model]``.
+        """
         return F.linear(
             self.core(x, attn_mask), self.out.weight
         )

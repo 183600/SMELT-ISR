@@ -44,7 +44,6 @@ from pathlib import Path, PurePosixPath
 
 from typing import Dict, List, Optional, Sequence, Tuple
 
-
 import torch
 
 import torch.nn as nn
@@ -80,6 +79,45 @@ os.environ.setdefault(
 )
 
 
+def _check_positive_int(name: str, value: object) -> None:
+    """检查值为正整数。
+
+    参数:
+        name: 字段名称，用于错误信息。
+        value: 要检查的值。
+
+    异常:
+        ValueError: 如果值为布尔值、非整数或 <= 0。
+    """
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value <= 0
+    ):
+        raise ValueError(f"{name} 必须为正整数")
+
+
+def _check_finite_nonnegative(name: str, value: object) -> None:
+    """检查值为有限非负数。
+
+    参数:
+        name: 字段名称，用于错误信息。
+        value: 要检查的值。
+
+    异常:
+        ValueError: 如果值为布尔值、非有限值或负数。
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"{name} 必须是有限非负数")
+    try:
+        finite = math.isfinite(value)
+        negative = value < 0.0
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} 必须是有限非负数") from None
+    if not finite or negative:
+        raise ValueError(f"{name} 必须是有限非负数")
+
+
 # 进程启动时的 PYTHONHASHSEED（在 set_seed 里被 setdefault 之前
 # 捕获）：当前解释器的哈希种子在启动时已经确定，set_seed 事后
 # 设置的环境变量只影响之后启动的子进程。此处的捕获值随运行
@@ -107,6 +145,13 @@ _LAST_SEED_MANIFEST: Optional[Dict[str, object]] = None
 
 @dataclass
 class Config:
+    """SMELT-ISR 实验配置 dataclass。
+
+    包含所有超参数、模式标志、数据管道设置与审计字段。
+    字段只增不改（向后兼容），所有字段的默认值与受控变量约定
+    见 pyproject.toml 与 docs/config_defaults.md。
+    """
+
     vocab_size: int = 256
     seq_len: int = 128
 
@@ -136,7 +181,7 @@ class Config:
 
     # dense 模式的 FFN 隐藏宽度。None 时默认取 top_k * expert_hidden，
     # 即与 MoE 模式单次前向激活的专家参数量对齐（等计算口径）；
-    # 要做等参数口径对比时可显式设为 n_experts * expert_hidden。
+    # 要做等参数量对比时可显式设为 n_experts * expert_hidden。
     dense_fnn_hidden: Optional[int] = None
 
     balance_coef: float = 0.01
@@ -237,34 +282,37 @@ class Config:
         return self.top_k * self.expert_hidden
 
     @torch.no_grad()
-    def validate(self):
+    def validate(self) -> None:
+        """Validate all Config fields.
+
+        Checks are performed in the following order:
+        1. mode is a valid string in ALL_MODES
+        2. All positive-integer fields are > 0
+        3. d_model is divisible by n_heads
+        4. n_kv_heads (effective) <= n_heads
+        5. n_layers >= 4
+        6. top_k, k1, k2 in [1, n_experts]
+        7. balance_coef and residual_scale are finite and non-negative
+        8. residual_scaling is one of RESIDUAL_SCALINGS
+        9. document_masks consistency with document_separator
+        10. Additional mode-specific checks
+        """
         if (
             not isinstance(self.mode, str)
             or self.mode not in self.ALL_MODES
         ):
             raise ValueError(f"未知 mode: {self.mode}")
 
-        def _check_positive_int(name: str, value: object) -> None:
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, int)
-                or value <= 0
-            ):
-                raise ValueError(f"{name} 必须为正整数")
-
-        for name, value in (
-            ("vocab_size", self.vocab_size),
-            ("seq_len", self.seq_len),
-            ("d_model", self.d_model),
-            ("n_heads", self.n_heads),
-            ("n_layers", self.n_layers),
-            ("n_experts", self.n_experts),
-            ("expert_hidden", self.expert_hidden),
-            ("top_k", self.top_k),
-            ("k1", self.k1),
-            ("k2", self.k2),
-        ):
-            _check_positive_int(name, value)
+        _check_positive_int("vocab_size", self.vocab_size)
+        _check_positive_int("seq_len", self.seq_len)
+        _check_positive_int("d_model", self.d_model)
+        _check_positive_int("n_heads", self.n_heads)
+        _check_positive_int("n_layers", self.n_layers)
+        _check_positive_int("n_experts", self.n_experts)
+        _check_positive_int("expert_hidden", self.expert_hidden)
+        _check_positive_int("top_k", self.top_k)
+        _check_positive_int("k1", self.k1)
+        _check_positive_int("k2", self.k2)
         _check_positive_int(
             "n_kv_heads",
             self.effective_n_kv_heads,
@@ -293,19 +341,6 @@ class Config:
             raise ValueError("k1 必须满足 1 <= k1 <= n_experts")
         if not 1 <= self.k2 <= self.n_experts:
             raise ValueError("k2 必须满足 1 <= k2 <= n_experts")
-        def _check_finite_nonnegative(name: str, value: object) -> None:
-            if isinstance(value, bool):
-                raise ValueError(f"{name} 必须是有限非负数")
-            try:
-                finite = math.isfinite(value)
-                negative = value < 0.0
-            except (TypeError, ValueError):
-                raise ValueError(
-                    f"{name} 必须是有限非负数"
-                ) from None
-            if not finite or negative:
-                raise ValueError(f"{name} 必须是有限非负数")
-
         _check_finite_nonnegative("balance_coef", self.balance_coef)
         _check_finite_nonnegative("residual_scale", self.residual_scale)
         if (

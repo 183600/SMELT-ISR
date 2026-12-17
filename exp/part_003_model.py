@@ -28,6 +28,22 @@ class SparseMoE(nn.Module):
     """
 
     def __init__(self, cfg: Config):
+        """Initialize SparseMoE module.
+
+        Parameters
+        ----------
+        cfg : Config
+            Experiment configuration. Required fields:
+            - ``n_experts``: number of MoE experts
+            - ``balance_coef``: load-balancing auxiliary loss coefficient
+            - ``d_model``: transformer hidden dimension
+            - ``n_heads``, ``n_kv_heads``: attention heads (for routing)
+            - ``expert_hidden``: expert intermediate dimension
+
+        Sets up the router linear layer, ModuleList of Expert modules,
+        routing diagnostic probes (RQ3/RQ4), zero-padded inference buffers,
+        weight-stack invalidation counters, and dispatch arange caches.
+        """
         super().__init__()
 
         self.n_experts = cfg.n_experts
@@ -851,6 +867,22 @@ class SparseMoE(nn.Module):
         x: torch.Tensor,
         top_k: int,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Run token-level top-k MoE forward.
+
+        Parameters
+        ----------
+        x : torch.Tensor
+            Input tensor of shape ``[batch, time, d_model]``.
+        top_k : int
+            Number of top experts to route each token to.
+
+        Returns
+        -------
+        Tuple[torch.Tensor, torch.Tensor]
+            ``(merged, aux_loss)`` where ``merged`` is the MoE output
+            ``[batch, time, d_model]`` and ``aux_loss`` is the load-balancing
+            auxiliary loss scalar.
+        """
         expert_outputs, top_weights, _, aux_loss = self.unmerged(
             x,
             top_k,

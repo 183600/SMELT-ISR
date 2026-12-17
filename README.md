@@ -400,12 +400,30 @@ python experiment.py \
 
 本项目旨在通过以下维度验证“延迟合并”的有效性：
 
-- **RQ1**: 延迟合并是否优于原始 SMELT？（比较 validation loss 和收敛速度；收敛速度用共同训练窗口内的时均验证损失 `val_loss_curve_mean_to_common_step` 判定，窗口终点必须用 `--common-step` 训练前固定，且该指标需与共同步数单点、`final` 一起报告，不能单独解释为最终质量）
-- **RQ2**: 第一轮分支数 ($k_1$) 与第二轮专家数 ($k_2$) 的分配比例如何影响结果？**不能只用 $k_1k_2 \approx 2k$ 做预算匹配**：A 的每 token 专家执行次数是 $k_1 + k_1k_2$（不是 $k_1k_2$），B 还要计入分支创建后的 Attention/MoE；请用 `--budget-match smelt` 按完整计算图核对每 token FLOPs，并报告实测/解析比例
-- **RQ3**: 第二轮是否会选择与第一轮不同的专家？（分析专家重合度与 Jaccard 相似度）
-- **RQ4**: 延迟合并是否改善专家专门化？（分析专家负载分布与路由熵）
+- **RQ1**: 延迟合并是否优于原始 SMELT？
+  比较验证损失与收敛速度；收敛速度用共同训练窗口内的时均验证损失
+  `val_loss_curve_mean_to_common_step` 判定，窗口终点必须在训练前固定
+  via `--common-step`，且该指标需与 `val_loss_at_common_step`、`final`
+  一起报告，不能单独解释为最终质量。
+- **RQ2**: 第一轮分支数 ($k_1$) 与第二轮专家数 ($k_2$) 的分配比例如何影响结果？
+  **不能只用 $k_1k_2 \approx 2k$ 做预算匹配**：A 的每 token 专家执行次数是
+  $k_1 + k_1k_2$（不是 $k_1k_2$），B 还要计入分支创建后的 Attention/MoE。
+  请用 `--budget-match smelt` 按完整计算图核对每 token FLOPs，并报告
+  实测/解析比例，避免把额外计算误解释为路由机制本身的收益。
+- **RQ3**: 第二轮是否会选择与第一轮不同的专家？
+  分析专家重合度与 Jaccard 相似度。
+- **RQ4**: 延迟合并是否改善专家专门化？
+  分析专家负载分布与路由熵。
 
-RQ3/RQ4 的路由诊断（第二轮 Jaccard / slot 复用 / 分支自复用、**均匀随机与边际负载保持的机会水平、lift 与 adjusted 重合度**、第一二轮负载熵与路由熵、死专家数、分支余弦）随每次运行写入 `config.json` 的 `routing_analysis`。低 Jaccard 必须与机会水平一起读；`--routing-interventions` 额外做路由打乱与逐专家屏蔽，用功能干预验证专门化，而不是只看利用率，并在 `--compare` 中按运行展示、按种子聚合（Mean ± Std）；它们同样进入可对比指标集（`--compare-metric routing_jaccard_branch` 等），因此路由结论可以带跨种子统计与显著性检验，而不是只靠单次运行的定性描述。
+RQ3/RQ4 的路由诊断（第二轮 Jaccard / slot 复用 / 分支自复用、
+**均匀随机与边际负载保持的机会水平、lift 与 adjusted 重合度**、
+第一二轮负载熵与路由熵、死专家数、分支余弦）随每次运行写入
+`config.json` 的 `routing_analysis`。低 Jaccard 必须与机会水平一起读；
+`--routing-interventions` 额外做路由打乱与逐专家屏蔽，用功能干预验证
+专门化，而不是只看利用率，并在 `--compare` 中按运行展示、按种子聚合
+（Mean ± Std）；它们同样进入可对比指标集
+（`--compare-metric routing_jaccard_branch` 等），因此路由结论可以带跨种子
+统计与显著性检验，而不是只靠单次运行的定性描述。
 
 ### 对照口径与可复现性
 
@@ -601,13 +619,16 @@ python experiment.py --compare runs/rq1/*_seed42 --compare-factors mode \
 每次实验运行会生成以下目录结构：
 ```text
 runs/<exp_name>/
-├── config.json      # 完整配置、参数量、随机种子、数据指纹、数据审计、选型口径、代码版本/环境、sanity check 结果
-├── metrics.jsonl    # 逐行记录训练/验证指标及最终评估 (loss, ppl, lr, grad_norm等)，--evaluate-test 时含 {"step": "test", ...} 唯一一次测试集结果
-├── best.pt          # 验证集选定的模型权重（final / test 评估使用；原子写入）
-├── last.pt          # 模型权重、优化器、学习率调度器及随机种子状态（断点恢复用；原子写入）
-├── routing.json     # RQ3/RQ4 路由诊断（含机会水平与分支语义）
+├── config.json              # 完整配置、参数量、随机种子、数据指纹、数据审计、
+│                            # 选型口径、代码版本/环境、sanity check 结果
+├── metrics.jsonl            # 逐行记录训练/验证指标与最终评估 (loss, ppl, lr, grad_norm等)；
+│                            # --evaluate-test 时含 {"step": "test", ...} 唯一一次测试集结果
+├── best.pt                  # 验证集选定的模型权重（final / test 评估使用；原子写入）
+├── last.pt                  # 模型权重、优化器、学习率调度器及随机种子状态（断点恢复用；原子写入）
+├── routing.json             # RQ3/RQ4 路由诊断（含机会水平与分支语义）
 ├── routing_interventions.json  # 可选：路由打乱/专家屏蔽干预（--routing-interventions）
-└── test_access_ledger.jsonl    # 可选：测试集访问账本（--test-ledger）
+└── test_access_ledger.jsonl   # 可选：测试集访问账本（--test-ledger），记录每次解封
+                              # 的 test split 指纹与合规性检查结果
 ```
 
 ## 📝 注意事项与免责声明

@@ -343,12 +343,36 @@ python experiment.py \
 
 ## 🧪 Experimental design and research questions
 
-- **RQ1**: Does delayed merge beat the original SMELT? (validation loss & convergence speed; convergence is quantified by the time-averaged validation loss over a common training window, `val_loss_curve_mean_to_common_step`, with the window end fixed before training via `--common-step`; report it together with the common-step point and `final`, never as final quality alone)
-- **RQ2**: How does the split between round-1 branches ($k_1$) and round-2 experts ($k_2$) affect results? Matching only $k_1k_2 \approx 2k$ is **not** a sufficient compute budget: A executes $k_1 + k_1k_2$ expert assignments per token (not $k_1k_2$), and B additionally executes Attention/MoE after branch creation. Use `--budget-match smelt` to check per-token FLOPs against the full compute graph and report measured vs analytic ratios.
-- **RQ3**: Does round 2 choose different experts than round 1? (expert overlap & Jaccard similarity)
-- **RQ4**: Does delayed merging improve expert specialization? (expert load distribution & routing entropy)
+- **RQ1**: Does delayed merge beat the original SMELT?
+  Compare validation loss and convergence speed; convergence is quantified by the
+  time-averaged validation loss over a common training window,
+  `val_loss_curve_mean_to_common_step`, with the window end fixed before training
+  via `--common-step`; report it together with the common-step point and `final`,
+  never as final quality alone.
+- **RQ2**: How does the split between round-1 branches ($k_1$) and round-2 experts
+  ($k_2$) affect results? Matching only $k_1k_2 \approx 2k$ is **not** a sufficient
+  compute budget: A executes $k_1 + k_1k_2$ expert assignments per token (not
+  $k_1k_2$), and B additionally executes Attention/MoE after branch creation.
+  Use `--budget-match smelt` to check per-token FLOPs against the full compute
+  graph and report measured vs analytic ratios, avoiding misattribution of extra
+  compute to the routing mechanism.
+- **RQ3**: Does round 2 choose different experts than round 1?
+  Analyze expert overlap and Jaccard similarity.
+- **RQ4**: Does delayed merging improve expert specialization?
+  Analyze expert load distribution and routing entropy.
 
-The routing diagnostics behind RQ3/RQ4 (round-2 Jaccard / slot reuse / branch self-reuse, **chance levels under uniform-random and marginal-load-preserving nulls, lift and adjusted overlap**, round-1/2 load and router entropy, dead experts, branch cosine) are stored per run in `config.json` under `routing_analysis`; a low Jaccard must be read together with its chance level. `--routing-interventions` additionally performs routing shuffles and per-expert masking, verifying specialization through functional interventions rather than utilization alone; both are printed per run and aggregated across seeds (Mean ± Std) by `--compare`, and they are part of the comparable metric set (`--compare-metric routing_jaccard_branch`, etc.). Routing conclusions therefore carry across-seed statistics and significance tests instead of relying on a single run's qualitative description.
+The routing diagnostics behind RQ3/RQ4 (round-2 Jaccard / slot reuse / branch
+self-reuse, **chance levels under uniform-random and marginal-load-preserving
+nulls, lift and adjusted overlap**, round-1/2 load and router entropy, dead
+experts, branch cosine) are stored per run in `config.json` under
+`routing_analysis`; a low Jaccard must be read together with its chance level.
+`--routing-interventions` additionally performs routing shuffles and per-expert
+masking, verifying specialization through functional interventions rather than
+utilization alone; both are printed per run and aggregated across seeds (Mean ±
+Std) by `--compare`, and they are part of the comparable metric set
+(`--compare-metric routing_jaccard_branch`, etc.). Routing conclusions therefore
+carry across-seed statistics and significance tests instead of relying on a
+single run's qualitative description.
 
 ### Controlled-comparison conventions and reproducibility
 
@@ -780,16 +804,37 @@ python experiment.py --compare runs/rq1/*_seed42 --compare-factors mode \
 
 ## 📂 Output layout
 
-Each run produces:
+Each run produces the following directory structure under ``runs/<exp_name>/``:
+
+- ``config.json`` — full experiment configuration, parameter counts, random seeds,
+  data fingerprints (SHA-256), data audit results, model-selection policy, code and
+  environment versions, and sanity-check results.
+- ``metrics.jsonl`` — one line per training cycle, recording metrics such as
+  ``loss``, ``ppl``, ``lr``, ``grad_norm``, and periodic validation results.
+  When ``--evaluate-test`` is passed, the final line is ``{"step": "test", ...}``,
+  containing the single unique test-set evaluation.
+- ``best.pt`` — model weights selected by the best validation loss; used for
+  ``final`` and test evaluation (atomic write).
+- ``last.pt`` — model weights, optimizer state, learning-rate scheduler state,
+  and RNG state for checkpoint resumption (atomic write).
+- ``routing.json`` — RQ3/RQ4 routing diagnostics, including Jaccard overlap,
+  slot reuse, branch self-reuse, and chance-level information.
+- ``routing_interventions.json`` — optional; recorded when
+  ``--routing-interventions`` is passed, containing routing-shuffle and
+  expert-mask counterfactual data.
+- ``test_access_ledger.jsonl`` — optional; recorded when
+  ``--test-ledger`` is passed, logging each test-set unsealing keyed by the
+  data split fingerprint, with compliance checks to prevent repeated unsealing.
+
 ```text
 runs/<exp_name>/
-├── config.json      # full config, parameter count, seeds, data fingerprint, data audit, model-selection policy, code/env info, sanity-check result
-├── metrics.jsonl    # per-line train/val metrics and final eval (loss, ppl, lr, grad_norm, ...); includes the single {"step": "test", ...} record when --evaluate-test is used
-├── best.pt          # validation-selected weights used by final/test evaluation (atomic write)
-├── last.pt          # weights, optimizer, LR scheduler and RNG states for resume (atomic write)
-├── routing.json     # RQ3/RQ4 routing diagnostics (chance levels and branch semantics)
-├── routing_interventions.json  # optional routing-shuffle/expert-mask interventions (--routing-interventions)
-└── test_access_ledger.jsonl    # optional test-access ledger (--test-ledger)
+├── config.json
+├── metrics.jsonl
+├── best.pt
+├── last.pt
+├── routing.json
+├── routing_interventions.json    # optional
+└── test_access_ledger.jsonl      # optional
 ```
 
 ## 📝 Notes and disclaimer
