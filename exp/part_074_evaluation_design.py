@@ -785,7 +785,8 @@ def preregistration_evaluation_design_error(
     schema_error = evaluation_design_schema_error(block)
     if schema_error is not None:
         return schema_error
-    assert isinstance(block, dict)
+    if not isinstance(block, dict):
+        return "evaluation_design 块必须是对象（dict）"
     val_bytes = int(len(getattr(dataset, "val")))
     seq_len = int(getattr(dataset, "seq_len"))
     batch_size = int(getattr(args, "batch_size", 0) or 0)

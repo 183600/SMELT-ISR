@@ -127,7 +127,7 @@ def run_experiment_sweep(args: argparse.Namespace) -> None:
                 snapshot = json.load(f)
             # 检查 environment_id 是否为全零（表示不匹配）
             env_id = snapshot.get("environment_id", "")
-            if env_id == "0" * 64:
+            if str(env_id) == "0" * 64:
                 raise SystemExit(1)
             print("[env] OK")
         except (json.JSONDecodeError, OSError):
