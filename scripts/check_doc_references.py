@@ -122,10 +122,12 @@ def referenced_targets(text: str) -> list[tuple[str, str]]:
     """提取 (引用形式, 目标) 列表：form 为 link / code-span。"""
     targets: list[tuple[str, str]] = []
     for line in active_lines(text):
-        for match in LINK_PATTERN.finditer(line):
-            targets.append(("link", match.group(1)))
-        for match in CODE_SPAN_PATTERN.finditer(line):
-            targets.append(("code-span", match.group(1).strip()))
+        targets.extend(
+            ("link", match.group(1)) for match in LINK_PATTERN.finditer(line)
+        )
+        targets.extend(
+            ("code-span", match.group(1).strip()) for match in CODE_SPAN_PATTERN.finditer(line)
+        )
     return targets
 
 
@@ -149,13 +151,13 @@ def resolve_target(target: str, form: str, doc: Path, root: Path) -> Path | None
         # 通配符模式或命令行片段不是单一路径，不核对。
         return None
     first = normalized.split("/", 1)[0]
+    result: Path | None = None
     if "/" in normalized and first in RECOGNIZED_DIRS:
-        if not normalized.endswith(KNOWN_EXTENSIONS):
-            return None
-        return root / normalized
-    if "/" not in normalized and normalized in KNOWN_ROOT_FILES:
-        return root / normalized
-    return None
+        if normalized.endswith(KNOWN_EXTENSIONS):
+            result = root / normalized
+    elif "/" not in normalized and normalized in KNOWN_ROOT_FILES:
+        result = root / normalized
+    return result
 
 
 def dangling_references(doc: Path, root: Path) -> list[str]:
