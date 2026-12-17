@@ -12,12 +12,12 @@ from pathlib import Path
 class _ReturnSignal(Exception):
     """Internal signal used to emulate ``return`` across split parts."""
 
-    def __init__(self, value=None):
+    def __init__(self, value: object = None) -> None:
         super().__init__("split return")
         self.value = value
 
 
-class _IsolatedNamespace(dict):
+class _IsolatedNamespace(dict[str, object]):
     """A function-local namespace that reads live module globals.
 
     Names assigned by the original function (``owned``) stay in this dict.
@@ -27,20 +27,20 @@ class _IsolatedNamespace(dict):
     non-owned name are redirected back to the module globals.
     """
 
-    def __init__(self, base, owned):
+    def __init__(self, base: dict[str, object], owned: set[str]) -> None:
         super().__init__()
-        self._base = base
-        self._owned = set(owned)
+        self._base: dict[str, object] = base
+        self._owned: set[str] = set(owned)
         self._owned.update({"_SC_BASE", "_SC_RETURN"})
-        self._loading = True
+        self._loading: bool = True
         self["__name__"] = "exp._isolated"
         self["_SC_BASE"] = base
         self["_SC_RETURN"] = _ReturnSignal
 
-    def __missing__(self, key):
+    def __missing__(self, key: str) -> object:
         return self._base[key]
 
-    def __setitem__(self, key, value):
+    def __setitem__(self, key: str, value: object) -> None:
         if self._loading or key in self._owned or key.startswith("__") or key.startswith("_SC_"):
             dict.__setitem__(self, key, value)
         else:
@@ -48,7 +48,7 @@ class _IsolatedNamespace(dict):
             # because called helpers read their own global namespace.
             self._base[key] = value
 
-    def finish_loading(self):
+    def finish_loading(self) -> None:
         self._loading = False
 
 
@@ -67,7 +67,13 @@ def _read(path: str) -> str:
         return handle.read()
 
 
-def run_isolated(part_paths, base_globals, owned_names, entry_calls, initial=None):
+def run_isolated(
+    part_paths: list[str],
+    base_globals: dict[str, object],
+    owned_names: set[str],
+    entry_calls: list[str],
+    initial: dict[str, object] | None = None,
+) -> object | None:
     """Execute ``entry_calls`` in a fresh namespace for one invocation."""
 
     namespace = _IsolatedNamespace(base_globals, owned_names)
@@ -99,7 +105,7 @@ def run_isolated(part_paths, base_globals, owned_names, entry_calls, initial=Non
 
     try:
         for name in entry_calls:
-            namespace[name]()
+            namespace[name]()  # type: ignore[operator]
     except _ReturnSignal as signal:
         return signal.value
     return None

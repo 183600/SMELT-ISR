@@ -793,10 +793,10 @@ class EdgeCaseRegressionTestsPart2(unittest.TestCase):
                     _tiny_config(document_masks=value).validate()
         for separator in (b"\n", 10, [True], [256], [1.5]):
             with self.subTest(document_separator=separator), self.assertRaises(ValueError):
-                    _tiny_config(
-                        document_masks=True,
-                        document_separator=separator,
-                    ).validate()
+                _tiny_config(
+                    document_masks=True,
+                    document_separator=separator,
+                ).validate()
         _tiny_config(
             document_masks=True,
             document_separator=[10, 0],

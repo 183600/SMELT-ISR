@@ -1066,7 +1066,7 @@ class PreregistrationCoverageTests(unittest.TestCase):
                 "--allow-preregistration-coverage-deviation",
             ]
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
-                    experiment.main()
+                experiment.main()
             self.assertEqual(raised.exception.code, 2)
         finally:
             sys.argv = old_argv

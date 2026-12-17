@@ -497,26 +497,26 @@ class RunAuditTests(unittest.TestCase):
             },
         ):
             with self.subTest(step=step_record["step"]), tempfile.TemporaryDirectory() as tmp:
-                    root = Path(tmp) / "run"
-                    self._build_run(root)
-                    metrics_path = root / "metrics.jsonl"
-                    records = [
-                        json.loads(line)
-                        for line in metrics_path.read_text(encoding="utf-8").splitlines()
-                    ]
-                    records.append(step_record)
-                    metrics_path.write_text(
-                        "".join(json.dumps(record) + "\n" for record in records),
-                        encoding="utf-8",
-                    )
-                    report = experiment.audit_run_directory(root)
-                    warning_codes = self._codes(report, "warnings")
-                    self.assertIn("test_seal_missing", warning_codes)
-                    self.assertIn(
-                        "test_started_without_summary",
-                        warning_codes,
-                    )
-                    self.assertIn("test_ledger_missing", warning_codes)
+                root = Path(tmp) / "run"
+                self._build_run(root)
+                metrics_path = root / "metrics.jsonl"
+                records = [
+                    json.loads(line)
+                    for line in metrics_path.read_text(encoding="utf-8").splitlines()
+                ]
+                records.append(step_record)
+                metrics_path.write_text(
+                    "".join(json.dumps(record) + "\n" for record in records),
+                    encoding="utf-8",
+                )
+                report = experiment.audit_run_directory(root)
+                warning_codes = self._codes(report, "warnings")
+                self.assertIn("test_seal_missing", warning_codes)
+                self.assertIn(
+                    "test_started_without_summary",
+                    warning_codes,
+                )
+                self.assertIn("test_ledger_missing", warning_codes)
 
     def test_audit_detects_repeated_test_unsealing(self):
         for step_record, expected_code in (

@@ -293,14 +293,17 @@ def _trapezoid_mean(x: list[float], y: list[float]) -> float | None:
     return area / span
 
 
-def _common_step_interpolate(runs, target_step):
+def _common_step_interpolate(
+    runs: list[tuple[list[float], list[float]]],
+    target_step: float,
+) -> list[tuple[int, float]]:
     """Linear interpolation of each run's validation curve at the common step target_step.
 
     runs: list of (steps, values), steps strictly monotonically increasing.
     Returns list of (run_idx, interpolated_value); runs outside range or where
     interpolation is not possible are skipped.
     """
-    out = []
+    out: list[tuple[int, float]] = []
     for idx, (steps, values) in enumerate(runs):
         if not steps or not values or len(steps) != len(values):
             continue
@@ -529,7 +532,7 @@ def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
     filtered sequence is empty the result is None.
     """
 
-    def _filter_finite(seq):
+    def _filter_finite(seq: list[float]) -> list[float]:
         return [v for v in seq if isinstance(v, (int, float)) and math.isfinite(v)]
 
     xf = _filter_finite(x)
@@ -646,7 +649,7 @@ def _bh_correction(p_values: list[float]) -> list[float]:
 # ============================================================
 
 
-def _json_safe(obj, _seen=None) -> object:
+def _json_safe(obj: object, _seen: set[int] | None = None) -> object:
     """把对象递归转成 JSON 可序列化形式（处理 set、numpy、NaN/Inf 等）。
 
     对于 JSON，NaN/Inf 不能序列化；这里统一转成 null 保持字段可见，
@@ -679,7 +682,7 @@ def _json_safe(obj, _seen=None) -> object:
         _seen.discard(obj_id)
 
 
-def _json_safe_numpy(obj) -> object:
+def _json_safe_numpy(obj: object) -> object:
     """把 numpy 标量/数组转成 JSON 原生类型；非 numpy 对象回退为字符串。"""
     if np is not None:
         if isinstance(obj, np.ndarray):
@@ -696,19 +699,19 @@ def _json_safe_numpy(obj) -> object:
 # ============================================================
 
 
-def _normalize_numpy(value) -> tuple[str, object] | None:
+def _normalize_numpy(value: object) -> tuple[str, object] | None:
     """归一化 numpy 标量（按类型名判断，未安装 numpy 时同样可用）。"""
     vname = type(value).__name__
     if vname.startswith("int") or vname.startswith("uint"):
-        return ("number", int(value))
+        return ("number", int(value))  # type: ignore[call-overload]
     if vname.startswith("float"):
-        return _normalize_finite_number(float(value))
+        return _normalize_finite_number(float(value))  # type: ignore[arg-type]
     if vname == "bool":
         return ("bool", bool(value))
     return None
 
 
-def _normalize_number(value) -> tuple[str, object] | None:
+def _normalize_number(value: object) -> tuple[str, object] | None:
     """归一化 Python 内建数值；bool 按 int 处理（调用方需先排除 bool）。"""
     if isinstance(value, int):
         return ("number", value)
@@ -717,7 +720,9 @@ def _normalize_number(value) -> tuple[str, object] | None:
     return None
 
 
-def _stable_factor_key(value):
+def _stable_factor_key(
+    value: object,
+) -> tuple[str, object] | tuple[str, object, object] | tuple[str, tuple[object, ...]]:
     """把因子值转换成可哈希、可比较的稳定表示。
 
     正常因子值来自 JSON（标量、列表、字典），但旧配置/手工
@@ -727,7 +732,7 @@ def _stable_factor_key(value):
     且确定性的表示。
     """
     if isinstance(value, (list, tuple)):
-        return tuple(_stable_factor_key(item) for item in value)
+        return tuple(_stable_factor_key(item) for item in value)  # type: ignore[return-value]
     if isinstance(value, (set, frozenset)):
         return (
             "set",
@@ -744,11 +749,13 @@ def _stable_factor_key(value):
                 ((key, _stable_factor_key(item)) for key, item in value.items()),
                 key=lambda pair: repr(pair[0]),
             )
-        )
+        )  # type: ignore[return-value]
     if isinstance(value, bool):
         return ("bool", value)
 
-    result = None
+    result: (
+        tuple[str, object] | tuple[str, object, object] | tuple[str, tuple[object, ...]] | None
+    ) = None
     if type(value).__module__ == "numpy":
         result = _normalize_numpy(value)
     if result is None:
@@ -768,7 +775,7 @@ def _stable_factor_key(value):
 def _row_factor_value(
     row: dict[str, object],
     key: str,
-):
+) -> object | None:
     """读取因子值：优先行级字段（mode/k1/k2/seed/...），
     回退到受控变量协议（lr/batch_size/...）。
     """
@@ -782,7 +789,7 @@ def _row_factor_value(
     return None
 
 
-def _format_factor_value(value) -> str:
+def _format_factor_value(value: object) -> str:
     """把因子值格式化成表格里的一格文本。"""
     if value is None:
         return "None"

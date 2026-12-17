@@ -11,7 +11,7 @@ from exp._runner import run_isolated
 from . import _manifest
 
 
-def run_self_test(base_globals):
+def run_self_test(base_globals: dict[str, object]) -> object | None:
     here = Path(__file__).resolve().parent
     selfcheck_paths = [str(here / name) for name in _manifest.PARTS]
 
