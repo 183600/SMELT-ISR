@@ -1358,7 +1358,6 @@ def parse_factor_spec(spec: str) -> List[str]:
         raise ValueError("对比因子列表不能为空")
 
     candidates = set(COMPARISON_PROTOCOL_KEYS) | {
-        "mode",
         "k1",
         "k2",
         "top_k",
