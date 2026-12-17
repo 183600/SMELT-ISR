@@ -8,6 +8,7 @@
 
 - [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
 - [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
+- [复制阶梯](replication_ladder.md) —— 试点 → 确证 → 复制的升级判据与冻结前核对工具
 - [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
 
 ## 1. 冻结

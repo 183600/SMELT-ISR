@@ -23,6 +23,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 | 检查外部评测基准是否混进训练语料 | [benchmark_contamination.md](benchmark_contamination.md) | [cli_reference.md](cli_reference.md) §12.3 |
 | 把 train 内部重复读成有效数据量 / MDE / 种子数 | [effective_train_data.md](effective_train_data.md) | [cli_reference.md](cli_reference.md) §12.3 |
 | 规划评估窗口数 / 冻结评估精度设计 | [json_schemas.md](json_schemas.md) | [design_preparation.md](design_preparation.md) |
+| 规划试点 → 确证 → 复制的升级路径 | [replication_ladder.md](replication_ladder.md) | [design_improvements.md](design_improvements.md) G6 |
 | 看代码结构 / 找实现位置 | [architecture/index.md](architecture/index.md) | [api/index.md](api/index.md) |
 | 修改质量门 / 工程流程 | [../Makefile](../Makefile)、[../pyproject.toml](../pyproject.toml) | 本文件「质量门与 CI 现状」 |
 
@@ -38,6 +39,7 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 - [design_preparation.md](design_preparation.md) — 设计准备与预检（`--design-readiness`）
 - [design_improvements.md](design_improvements.md) — 设计-准备阶段的方法学差距分析与改进路线（含多设备分配、注册锚点等已落地工具）
 - [experiment_decision_tree.md](experiment_decision_tree.md) — 选哪种实验设计的决策树
+- [replication_ladder.md](replication_ladder.md) — 试点 → 确证 → 复制的升级判据（`scripts/replication_ladder.py` 冻结前只读核对：study_id/种子/方向翻转/跨轮合并/试点校准承接）
 - [comparative_ablation_guide.md](comparative_ablation_guide.md) — 全因子消融（`--suite-ablation`）与机制对照
 - [config_defaults.md](config_defaults.md) — 默认配置表与预注册期间的修改禁令
 

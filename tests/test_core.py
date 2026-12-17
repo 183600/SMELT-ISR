@@ -21,6 +21,11 @@ from _core_DesignToolsTests import (
     PreregistrationRegistryStampTests,
     PreregistrationRegistryVerifyTests,
 )
+from _core_ReplicationLadderTests import (
+    ReplicationLadderConfirmatoryTests,
+    ReplicationLadderPilotAndInputTests,
+    ReplicationLadderReplicationTests,
+)
 from _core_RoutingTests import RoutingTests
 from _core_ReproducibilityTests import ReproducibilityTests
 from _core_RunAuditTests import RunAuditTests
