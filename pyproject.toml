@@ -136,11 +136,14 @@ unfixable = [
 # exp/analysis/* 是手写方法学模块：使用局部 import 避免循环依赖，
 # 类型注解与其余代库保持一致（Dict/List/Optional 等），阈值与魔法
 # 数为领域常量。静态检查由运行时门（pytest + unittest + --self-test）
-# 兜底，与 tests/*.py 同策略。
+# 兜底，与 tests/*.py 同策略。TRY004 关闭与 TRY003 同理：本仓库
+# 校验函数统一 raise ValueError(长中文说明)（全仓 58 处、无
+# TypeError），为类型错单独引入第二种异常反而分散审计注意力。
 "exp/analysis/*.py" = [
     "F401", "F403", "F405", "I001",
     "PLR2004", "PLR0913", "PLR0917", "PLR0912", "PLC0415",
     "PERF401", "UP035", "UP006", "UP045", "F841", "SIM108", "PERF102",
+    "TRY004",
 ]
 
 [tool.ruff.lint.isort]

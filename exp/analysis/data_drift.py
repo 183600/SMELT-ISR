@@ -95,9 +95,7 @@ def _split_full_distributions(
             pairs = left * 256 + right
             bigram_counts += torch.bincount(pairs, minlength=256 * 256)
 
-    conditional_counts = (
-        bigram_counts.view(256, 256).to(torch.float64)
-    )
+    conditional_counts = bigram_counts.view(256, 256).to(torch.float64)
     row_sums = conditional_counts.sum(dim=1, keepdim=True).clamp_min(1)
     conditional_counts = (conditional_counts / row_sums).view(-1)
     return byte_counts, bigram_counts, conditional_counts
@@ -227,9 +225,7 @@ def monitor_data_drift(
             6,
         )
         # 条件分布 P(y\|x)：对二元组计数按行归一化，再比较。
-        agg_cond = (
-            agg_cond_bigram.view(256, 256).to(torch.float64)
-        )
+        agg_cond = agg_cond_bigram.view(256, 256).to(torch.float64)
         agg_row_sums = agg_cond.sum(dim=1, keepdim=True).clamp_min(1)
         agg_cond = (agg_cond / agg_row_sums).view(-1)
         cond_js = round(

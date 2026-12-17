@@ -437,6 +437,36 @@ python scripts/preregistration_registry.py verify \
   --registry archive/preregistration_registry.json
 ```
 
+### 12.3 数据准备审计工具（只读脚本，不训练、不改数据）
+
+以下脚本作用于**数据准备与事后解读**阶段：前者在冻结 data plan
+之前检查外部基准污染，后者从已落盘运行的 `data_audit` 推导
+train 有效唯一数据量。全部只读、无随机性，产出独立 JSON 归档。
+方法学与解读限制见
+[benchmark_contamination.md](benchmark_contamination.md) 与
+[effective_train_data.md](effective_train_data.md)。
+
+| 脚本 | 作用 | 关键参数 |
+|------|------|----------|
+| `scripts/check_benchmark_contamination.py` | **外部基准污染审计**：仓库泄露硬门只覆盖语料内部 train/val/test 之间的重复；本脚本检查「外部评测基准（held-out 测试文本、其他评测语料）的内容是否混进训练语料」。对语料与基准分别计算字节 n-gram 的 64 位多项式滚动哈希（默认 64B，归一化模式 casefold+空白折叠捕获大小写/空白变体），报告每个基准 × 每个 split 的 n-gram 命中数、基准字节覆盖率（命中窗口合并后）与可人工核验的 train 侧命中片段；split 归因与 `ByteDataset` 连续前缀切分逐位一致（群组吸附的边界差异见文档）。建议在 `--write-data-plan` 之前运行并把 JSON 随数据准备材料归档；语料指纹变化后必须重跑。退出码 0/1/2 = 完成/train 覆盖率超阈值/输入错误 | `--corpus`（必填）、`--benchmark`（必填，可重复）、`--out`、`--ngram`（默认 64）、`--no-normalize`、`--val-fraction`/`--test-fraction`（默认 0.05，与训练保持一致）、`--top-spans`（默认 20）、`--min-span-bytes`、`--max-corpus-bytes`、`--fail-above-train-coverage`（可选硬门，默认不启用） |
+| `scripts/summarize_effective_train_data.py` | **train 有效唯一数据量推导**：数据受限 scaling 表明重复 token 边际收益递减，train 内部重复率不可忽略时「训练字节数」高估有效数据量、基于总字节数的 MDE/种子规划偏乐观。本脚本从运行目录 config.json 的 `data_audit` 段把分块（穷尽）/群组（精确）/窗口（抽样）三口径的 train 内部重复计数统一推导成有效唯一占比、重复因子（1/fraction）、MDE 膨胀（√(1/fraction)，与清洗统计影响同公式）与同功效种子数（ceil(seeds/fraction)）；主口径按穷尽度自动选择，抽样/群组口径带残余风险提示。val/test 同口径统计单独给出（评估 split 重复会把重复窗口当独立抽样单位，bootstrap 区间可能偏窄）。只读、不重新扫描语料；退出码 0/1/2 = 完成/无可用运行或低于阈值/输入错误 | `runs...`（位置参数，运行目录或 config.json）、`--out`（默认 effective_train_data.json）、`--seeds`（当前种子数，给同时输出所需种子数）、`--fail-below-unique-fraction`（可选硬门，默认不启用） |
+
+示例：
+
+```bash
+# 1) 数据准备期（冻结 data plan 前）：检查评测基准是否混进语料，
+#    并在 train 覆盖率超过 1% 时让预检脚本失败
+python scripts/check_benchmark_contamination.py \
+  --corpus corpus.txt \
+  --benchmark eval/task_a_test.txt --benchmark eval/task_b_test.txt \
+  --out runs/preparation/benchmark_contamination.json \
+  --fail-above-train-coverage 0.01
+
+# 2) 多种子运行汇总后：把 train 内部重复读成有效数据量与功效含义
+python scripts/summarize_effective_train_data.py runs/rq1/smelt_seed42 \
+  runs/rq1/A_seed42 --seeds 6 --out analysis/effective_data.json
+```
+
 ## 13. 设计准备参数
 
 | 参数 | 类型 | 默认 | 说明 |

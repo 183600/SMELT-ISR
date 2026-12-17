@@ -20,6 +20,8 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 | 复核「区间证据是否依赖 percentile 口径」 | [bca_bootstrap.md](bca_bootstrap.md) | [cli_reference.md](cli_reference.md) §12.1 |
 | 核对「换一批种子/加大重分次数结论是否还成立」 | [reproducibility/index.md](reproducibility/index.md) | [design_preparation.md](design_preparation.md) |
 | 量化清洗对下游指标的因果效应 | [comparative_ablation_guide.md](comparative_ablation_guide.md) §2.5 | [config_defaults.md](config_defaults.md) |
+| 检查外部评测基准是否混进训练语料 | [benchmark_contamination.md](benchmark_contamination.md) | [cli_reference.md](cli_reference.md) §12.3 |
+| 把 train 内部重复读成有效数据量 / MDE / 种子数 | [effective_train_data.md](effective_train_data.md) | [cli_reference.md](cli_reference.md) §12.3 |
 | 规划评估窗口数 / 冻结评估精度设计 | [json_schemas.md](json_schemas.md) | [design_preparation.md](design_preparation.md) |
 | 看代码结构 / 找实现位置 | [architecture/index.md](architecture/index.md) | [api/index.md](api/index.md) |
 | 修改质量门 / 工程流程 | [../Makefile](../Makefile)、[../pyproject.toml](../pyproject.toml) | 本文件「质量门与 CI 现状」 |
@@ -41,6 +43,8 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 
 ### 数据方法
 - [bca_bootstrap.md](bca_bootstrap.md) — BCa（偏差校正 + 加速）bootstrap 区间的事后敏感性对照（`scripts/bca_sensitivity.py`）；percentile 区间对偏态分布系统偏差这一已声明缺口的补齐记录
+- [benchmark_contamination.md](benchmark_contamination.md) — 外部评测基准污染审计（`scripts/check_benchmark_contamination.py`）：字节 n-gram 碰撞、逐基准 × 逐 split 归因、基准字节覆盖率与人工核验片段；仓库泄露硬门管不到的「基准内容混进语料」检查
+- [effective_train_data.md](effective_train_data.md) — train 有效唯一数据量推导（`scripts/summarize_effective_train_data.py`）：把分块/群组/窗口三口径的 train 内部重复计数读成有效唯一占比、重复因子、MDE 膨胀与同功效种子数
 - [json_schemas.md](json_schemas.md) — data_plan / data_manifest / preregistration 等 JSON schema 说明
 
 ### 代码与工程

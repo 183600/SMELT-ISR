@@ -50,6 +50,14 @@ pytest + unittest + ``--self-test`` 的运行时门兜底），新增结果的
   操作本身的选择校正 p 值、膨胀因子与赢家稳定性；与 Holm（固定
   家族的 FWER）、Type S/M（显著性过滤）、多宇宙（口径选择）互补，
   量化「臂间择优」这一最常见报告方式的 winner's curse。
+- ``contamination``：外部基准污染审计——用字节 n-gram 碰撞检查
+  「外部评测基准内容是否混进训练语料」这一仓库泄露硬门管不到的
+  数据准备问题；给出逐基准 × 逐 split 命中数、基准字节覆盖率与
+  可人工核验的命中片段（只读、无随机性、独立可导入）。
+- ``effective_data``：train 有效唯一数据量推导——把既有审计的
+  train 内部重复计数（分块/群组/窗口三口径）转换成有效唯一占比、
+  重复因子、MDE 膨胀倍数与同功效种子数补偿，回应「重复 token
+  边际收益递减」下的数据规模与功效解读（只读纯函数）。
 """
 
 from .bayesian import (
@@ -66,6 +74,18 @@ from .bca_bootstrap import (
     format_bca_sensitivity_summary,
     run_bca_contrast_sensitivity,
     validate_bca_bootstrap_options,
+)
+from .contamination import (
+    CONTAMINATION_SCHEMA,
+    audit_benchmark_contamination,
+    format_contamination_summary,
+    split_bounds_for_total,
+    validate_contamination_options,
+)
+from .effective_data import (
+    EFFECTIVE_DATA_SCHEMA,
+    derive_effective_train_data,
+    format_effective_train_data_summary,
 )
 from .blinding import apply_blind_analysis, unblind_and_record
 from .curve_phenotype import (
@@ -182,7 +202,9 @@ __all__ = [
     "BCA_BOOTSTRAP_SCHEMA",
     "BCA_CONTRAST_SENSITIVITY_SCHEMA",
     "BOOTSTRAP_ADEQUACY_SCHEMA",
+    "CONTAMINATION_SCHEMA",
     "CURVE_PHENOTYPE_SCHEMA",
+    "EFFECTIVE_DATA_SCHEMA",
     "EFFECT_CALIBRATION_SCHEMA",
     "MAX_EXACT_SEEDS",
     "MECHANISM_FACTORIAL_SCHEMA",
@@ -203,20 +225,24 @@ __all__ = [
     "alpha_spending_boundaries",
     "analysis_plan_coverage",
     "apply_blind_analysis",
+    "audit_benchmark_contamination",
     "bca_bootstrap_interval",
     "boundary_shape_values",
     "compute_sequential_boundaries",
     "compute_type_sm_error",
     "crossing_probability",
+    "derive_effective_train_data",
     "exact_shape_boundaries",
     "first_passage_step",
     "format_bayesian_summary",
     "format_bca_bootstrap_summary",
     "format_bca_sensitivity_summary",
     "format_bootstrap_adequacy_summary",
+    "format_contamination_summary",
     "format_coverage_summary",
     "format_curve_phenotype_summary",
     "format_effect_calibration_summary",
+    "format_effective_train_data_summary",
     "format_mechanism_factorial_summary",
     "format_meta_summary",
     "format_multiverse_summary",
@@ -255,11 +281,13 @@ __all__ = [
     "run_trajectory_analysis",
     "run_type_sm_analysis",
     "spending_function",
+    "split_bounds_for_total",
     "time_to_quality_metric_is_lower_better",
     "unblind_and_record",
     "validate_bayesian_options",
     "validate_bca_bootstrap_options",
     "validate_bootstrap_adequacy_options",
+    "validate_contamination_options",
     "validate_curve_phenotype_options",
     "validate_multiverse_options",
     "validate_pcurve_options",

@@ -122,9 +122,7 @@ def referenced_targets(text: str) -> list[tuple[str, str]]:
     """提取 (引用形式, 目标) 列表：form 为 link / code-span。"""
     targets: list[tuple[str, str]] = []
     for line in active_lines(text):
-        targets.extend(
-            ("link", match.group(1)) for match in LINK_PATTERN.finditer(line)
-        )
+        targets.extend(("link", match.group(1)) for match in LINK_PATTERN.finditer(line))
         targets.extend(
             ("code-span", match.group(1).strip()) for match in CODE_SPAN_PATTERN.finditer(line)
         )
