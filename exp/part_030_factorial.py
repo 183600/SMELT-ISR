@@ -1129,24 +1129,20 @@ def compare_cells_to_baseline(
             "paired_diagnostics": result.get(
                 "paired_diagnostics"
             ),
+            # Wilcoxon 符号秩检验结果：原始 p 值未经多重检验校正。
+            # 当同一因子家族内存在多个对比时，消费方应自行施加
+            # Bonferroni / Holm / BH-FDR 等校正（与主管线 t 检验的
+            # Holm 校正口径一致）。
             "wilcoxon_p_value": result.get("wilcoxon_p_value"),
-            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             "wilcoxon_method": result.get("wilcoxon_method"),
-            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             "wilcoxon_rank_biserial": result.get(
-            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "wilcoxon_rank_biserial"
-                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             ),
             "wilcoxon_min_attainable_p": result.get(
-            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "wilcoxon_min_attainable_p"
-                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             ),
             "wilcoxon_can_reach_significance": result.get(
-            # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
                 "wilcoxon_can_reach_significance"
-                # TODO: Consider multiple testing correction (e.g., Bonferroni, FDR) if running multiple comparisons
             ),
             "cliffs_delta": result.get("cliffs_delta"),
             "cliffs_delta_ci95": result.get("cliffs_delta_ci95"),
