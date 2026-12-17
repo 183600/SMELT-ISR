@@ -508,6 +508,13 @@ class SelectionPlotScriptTests(unittest.TestCase):
     def setUpClass(cls):
         cls.has_matplotlib = importlib.util.find_spec("matplotlib") is not None
 
+    @staticmethod
+    def _contrasts() -> list[dict]:
+        return [
+            _contrast("A", (-0.5, -0.52, -0.48, -0.51, -0.49, -0.53)),
+            _contrast("B", (-0.05, 0.05, -0.04, 0.04, -0.02, 0.02)),
+        ]
+
     def test_plot_script_produces_figures(self):
         if not self.has_matplotlib:
             self.skipTest("matplotlib 未安装（可选依赖）")
