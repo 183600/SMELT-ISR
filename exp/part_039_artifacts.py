@@ -194,6 +194,56 @@ def write_artifact_manifest(root: Path) -> Path:
 
 
 
+def _path_has_symlink_loop(path: Path, root: Path) -> bool:
+    """沿路径逐分量前进，检测是否穿过符号链接环。
+
+    某些平台（如现代 Linux 的 ``os.path.realpath``）对符号链接环
+    不抛异常，而是静默返回未解析的路径。``verify_artifact_manifest``
+    需要用它显式检测此类情况，避免把穿过环的路径误判为"文件缺失"
+    而不是"路径解析失败"。
+
+    算法：从 ``root`` 开始逐分量拼接并 ``lstat``；若当前分量是
+    符号链接，把其 (inode, device) 加入已访问集合；若同一
+    (inode, device) 被访问两次，则为环。非链接的普通目录不进入
+    集合（它们不会形成环）。
+    """
+    import os as _os
+    import stat as _stat
+    try:
+        current = root
+        seen = set()
+        try:
+            parts = path.relative_to(root).parts
+        except ValueError:
+            return False
+        for part in parts:
+            current = current / part
+            try:
+                st = current.lstat()
+            except OSError as exc:
+                # 在逐分量遍历过程中，如果 lstat 抛 OSError（典型
+                # 如 ELOOP "Too many levels of symbolic links"），
+                # 说明内核已检测到路径中的符号链接环。
+                import errno as _errno
+                if getattr(exc, "errno", None) == _errno.ELOOP:
+                    return True
+                return False
+            if _stat.S_ISLNK(st.st_mode):
+                ident = (st.st_dev, st.st_ino)
+                if ident in seen:
+                    return True
+                seen.add(ident)
+                target = _os.readlink(current)
+                if not _os.path.isabs(target):
+                    current = current.parent / target
+                else:
+                    current = Path(target)
+            # 非符号链接分量（包括目录）不加入 seen，继续前进
+    except Exception:
+        return False
+    return False
+
+
 def verify_artifact_manifest(
     root: Path,
     *,
@@ -309,6 +359,18 @@ def verify_artifact_manifest(
                 relative,
                 "path_resolution_error",
                 error=str(error),
+            )
+            continue
+        # resolve(strict=False) 在某些平台（如现代 Linux 的
+        # os.path.realpath）上对符号链接环不抛异常，而是静默
+        # 返回未解析的路径。显式检测环：沿路径逐分量前进，
+        # 跟踪已访问的 symlink 真实路径，若同一 symlink 被
+        # 跟随两次则为环。
+        if _path_has_symlink_loop(check_path, root):
+            fail(
+                relative,
+                "path_resolution_error",
+                error="symlink loop detected",
             )
             continue
         try:
