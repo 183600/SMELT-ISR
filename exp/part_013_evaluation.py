@@ -258,7 +258,11 @@ def evaluate(
                 # 是精确升位，不改变数值与并列顺序）；AUC 的
                 # softmax 仍在 fp32 下统计，避免半精度数值噪声
                 # 影响逐类指标。
-                raw_logits = result.pop("logits")
+                raw_logits = result.pop("logits", None)
+                if raw_logits is None:
+                    raise ValueError(
+                        f"模型输出缺少 'logits' 键，实际键: {sorted(result.keys()) if isinstance(result, dict) else type(result).__name__}"
+                    )
 
                 # 坏案例收集复用同一次前向（仅最终评估传入）；
                 # 不影响下面任何指标的计算与数值。

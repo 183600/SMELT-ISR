@@ -407,7 +407,7 @@ def build_pilot_power_evidence(
     for key in sorted(cells, key=repr):
         cell = cells[key]
         cell["label"] = _pilot_cell_label(cell)
-        seed_entries = cell.pop("_seeds")
+        seed_entries = cell.pop("_seeds", {})
         values_by_seed: Dict[int, float] = {}
         duplicates = []
         for seed, entry in seed_entries.items():

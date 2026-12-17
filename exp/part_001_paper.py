@@ -160,7 +160,7 @@ def _paper_protocol_checks(
     if branch_run:
         # 分支运行本身不包含稳定期；稳定期由它的父运行负责，
         # 不能把「这条分支没跑稳定期」记成协议偏离。
-        checks.pop("protocol_stable_phase")
+        checks.pop("protocol_stable_phase", None)
     return checks
 
 
