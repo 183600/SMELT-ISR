@@ -329,8 +329,8 @@ def _memory_available_bytes(
                     "cuda_probe",
                     {"device_name": str(props.name)},
                 )
-except (TypeError, ValueError, OverflowError, KeyError):
-             pass
+        except (TypeError, ValueError, OverflowError, KeyError):
+                        pass
         return (
             None,
             None,
