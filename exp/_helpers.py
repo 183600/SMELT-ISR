@@ -407,17 +407,20 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     if st is not None:
         return float(st.beta.ppf(1.0 - alpha, k + 1, n - k))
     # Fallback: normal approximation to binomial (Wilson score interval upper bound)
-    # This is an approximation; exact Clopper-Pearson requires scipy
+    # This is an approximation; exact Clopper-Pearson requires scipy.
+    # 契约是**单侧**上界（置信水平 1-alpha），因此用单侧分位数
+    # z_{1-alpha}（双侧区间的 z_{1-alpha/2} 会把界系统性放宽）。
     p_hat = k / n
-    z = _Z_975  # approximate 97.5% quantile for two-sided 95%
-    if alpha != _DEFAULT_ALPHA:
-        # Very rough approximation for common alpha values
-        if alpha == _ALPHA_01:
-            z = _Z_995  # 99.5%
-        elif alpha == _ALPHA_10:
-            z = _Z_95  # 95%
-        else:
-            z = _Z_975  # default to 95%
+    if alpha == _DEFAULT_ALPHA:
+        z = 1.645  # one-sided 95%
+    elif alpha == _ALPHA_01:
+        z = 2.326  # one-sided 99%
+    elif alpha == _ALPHA_10:
+        z = 1.282  # one-sided 90%
+    else:
+        # 未知 alpha 无法可靠回退，按契约显式返回 None（不静默
+        # 用默认 z 伪造一个名义置信水平的界）。
+        return None
     denominator = 1 + z**2 / n
     centre = p_hat + z**2 / (2 * n)
     adjustment = z * math.sqrt(p_hat * (1 - p_hat) / n + z**2 / (4 * n**2))
