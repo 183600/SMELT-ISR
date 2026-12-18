@@ -171,10 +171,14 @@ def _jackknife_values(
 
 
 def _acceleration(jackknife: list[float]) -> tuple[float, list[str]]:
-    """jackknife 加速 a；分母为 0 时返回 0（退化为 BC）。"""
+    """jackknife 加速 a；分母为 0 时返回 0（退化为 BC）。
+
+    Efron (1987) 的约定：分子为 Σ(θ̄ − θ̂₍ᵢ₎)³（均值减留一值），
+    符号与「统计量对单点扰动的敏感度偏度」一致。
+    """
     notes: list[str] = []
     mean = math.fsum(jackknife) / float(len(jackknife))
-    deviations = [value - mean for value in jackknife]
+    deviations = [mean - value for value in jackknife]
     sum_sq = math.fsum(dev * dev for dev in deviations)
     if sum_sq <= 0.0:
         notes.append("zero_jackknife_dispersion")
