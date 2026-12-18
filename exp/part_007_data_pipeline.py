@@ -1442,7 +1442,13 @@ def quantify_cleaning_statistical_impact(
         seed_sd_relative = 0.005
 
     # 有效样本比例：按字节比例近似，假设字节密度均匀。
-    effective_sample_ratio = kept_fraction
+    # 直接按字节比计算（1 - drop_fraction 的两次舍入会让恰为整数
+    # 倍数的比例带出 ceil 偏差，如 0.9 → 1-0.9 = 0.0999…98）。
+    effective_sample_ratio = (
+        effective_train_bytes / raw_train_bytes
+        if raw_train_bytes > 0
+        else kept_fraction
+    )
 
     # MDE 膨胀因子：样本量按比例缩减时，标准误按 1/sqrt(n) 变化，
     # 因此 MDE 按 1/sqrt(effective_sample_ratio) 膨胀。
@@ -1456,25 +1462,20 @@ def quantify_cleaning_statistical_impact(
     mde_relative_uncleaned = seed_sd_relative * _T_CRIT_80POWER_TWO_SIDED
     mde_relative_cleaned = mde_relative_uncleaned * mde_inflation_factor
 
-    # 所需种子数近似：n ≈ (t_crit × seed_sd / target_effect)^2。
-    # 以清洗后的 MDE 作为目标效应，反推所需种子数。
-    target_effect = mde_relative_cleaned
-    if target_effect > 0:
+    # 所需种子数：维持 80% 功效检测**同一目标效应**（未清洗口径的
+    # MDE）。清洗后每种子信息量按 effective_sample_ratio 缩减，
+    # 标准误按 1/sqrt(ratio) 膨胀，方差按 1/ratio 膨胀，所需种子数
+    # 按 1/ratio 放大（与 exp/analysis/effective_data.py 的
+    # seeds_needed_same_power = ceil(n / fraction) 同一口径）。
+    # 此前把「清洗后的 MDE」本身当作目标效应回代，膨胀因子在
+    # 分子分母自我抵消，extra_seeds 结构性恒为 0。
+    seeds_needed_uncleaned = 1
+    if effective_sample_ratio > 0:
         seeds_needed_cleaned = int(
-            math.ceil(
-                (_T_CRIT_80POWER_TWO_SIDED * seed_sd_relative
-                 / target_effect) ** 2
-            )
-        )
-        seeds_needed_uncleaned = int(
-            math.ceil(
-                (_T_CRIT_80POWER_TWO_SIDED * seed_sd_relative
-                 / mde_relative_uncleaned) ** 2
-            )
+            math.ceil(seeds_needed_uncleaned / effective_sample_ratio)
         )
     else:
         seeds_needed_cleaned = 0
-        seeds_needed_uncleaned = 0
     extra_seeds = max(0, seeds_needed_cleaned - seeds_needed_uncleaned)
 
     warnings: List[str] = []
