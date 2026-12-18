@@ -393,9 +393,10 @@ def _contrast_seed_stability(
         payload["verdict"] = "confounded"
         payload["reasons"].append("混杂对比不可归因：种子稳定性诊断只对单因子对比有意义")
         return payload
-    if n < _MIN_SEEDS_FOR_SPLIT:
+    if n < min_seeds:
         payload["split_half_reason"] = (
-            f"配对差值少于 {_MIN_SEEDS_FOR_SPLIT} 个，平衡对半切分没有意义"
+            f"配对差值少于 {min_seeds} 个，平衡对半切分没有意义"
+            "（--seed-stability-min-seeds 口径）"
         )
     elif len(set(values)) == 1:
         payload["split_half_reason"] = "全部配对差值相同，方向/显著性不随切分变化（确定性）"
