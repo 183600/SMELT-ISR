@@ -19,6 +19,7 @@ from .part_023_factorial_helpers import (
 )
 from .part_028_contrasts import _apply_multiple_comparison_correction
 from .part_021_comparison import compare_runs
+from .part_060_cross_metric import _primary_evidence_entry
 from .part_030_factorial import (
     _DELAYED_MERGE_MODES,
     _ABLATION_STRUCTURAL_KEYS,
@@ -172,6 +173,16 @@ def run_multi_scale_ablation(
 
     # Analyze results
     rows = compare_runs(run_paths)
+    # compare_runs 的行不携带 scale（scale 只在计划条目与运行目录
+    # 名上）：按 label -> scale 映射回填，否则每个 scale 的行集
+    # 恒为空，整套多尺度分析静默输出空报告。
+    scale_by_label = {
+        str(spec["label"]): str(spec["scale"]) for spec in plan
+    }
+    for row in rows:
+        label_scale = scale_by_label.get(str(row.get("run")))
+        if label_scale is not None:
+            row["scale"] = label_scale
     analysis = analyze_multi_scale_ablation(
         rows,
         scales=scales,
@@ -203,6 +214,28 @@ def analyze_multi_scale_ablation(
 
     factors = list(DEFAULT_COMPARISON_FACTORS) + ["scale"]
     scale_names = [s.get("name", "unknown") for s in scales]
+
+    # 直接调用（未经 run_multi_scale_ablation 回填）的行没有
+    # scale 键：按规模配置签名（d_model/n_layers/n_experts/top_k）
+    # 匹配回填，匹配不上的行保持无 scale（会进入 advisories）。
+    signature_to_scale: Dict[tuple, object] = {}
+    for scale in scales:
+        signature = tuple(
+            sorted(
+                (key, scale.get(key)) for key in SCALE_FACTOR_KEYS
+            )
+        )
+        signature_to_scale[signature] = scale.get("name", "unknown")
+    for row in rows:
+        if row.get("scale") is None:
+            signature = tuple(
+                sorted(
+                    (key, row.get(key)) for key in SCALE_FACTOR_KEYS
+                )
+            )
+            matched = signature_to_scale.get(signature)
+            if matched is not None:
+                row["scale"] = matched
 
     report: Dict[str, object] = {
         "scales": scale_names,
@@ -253,11 +286,28 @@ def analyze_multi_scale_ablation(
         # Component verdicts
         verdicts = ablation_component_verdicts(factorial, coverage, mechanism=mechanism)
 
+        # 逐 mode 的绝对指标均值（balance=off 单元，跨种子平均）：
+        # 缩放律拟合需要绝对量（loss ~ compute^alpha），因子效应
+        # 里只有差值。metric 缺失/非有限的运行不计入。
+        mode_metric_values: Dict[str, List[float]] = defaultdict(list)
+        for row in scale_rows:
+            if row.get("balance_coef") != 0.0 and row.get("balance_coef") != 0:
+                continue
+            value = _finite_float(row.get(metric))
+            if value is not None:
+                mode_metric_values[str(row.get("mode"))].append(value)
+        mode_metric_means = {
+            mode: sum(values) / len(values)
+            for mode, values in sorted(mode_metric_values.items())
+            if values
+        }
+
         report["per_scale"][scale_name] = {
             "coverage": coverage,
             "factorial": factorial,
             "mechanism": mechanism,
             "verdicts": verdicts,
+            "mode_metric_means": mode_metric_means,
             "n_runs": len(scale_rows),
         }
 
@@ -267,12 +317,14 @@ def analyze_multi_scale_ablation(
         scales,
         ablation_modes,
         equivalence_margin,
+        metric=metric,
     )
 
     # Scaling law analysis
     report["scaling_laws"] = analyze_scaling_laws(
         report["per_scale"],
         scales,
+        metric=metric,
     )
 
     # Overall component stability verdict
@@ -280,9 +332,25 @@ def analyze_multi_scale_ablation(
         report["per_scale"],
         scales,
         ablation_modes,
+        metric=metric,
     )
 
     return report
+
+
+def _component_direction(
+    mean_effect: Optional[float],
+    metric: str,
+) -> Optional[str]:
+    """把带符号效应量映射成 improvement/regression（按指标方向）。"""
+    if mean_effect is None:
+        return None
+    higher_better = metric_higher_is_better(metric)
+    return (
+        "improvement"
+        if (mean_effect > 0.0) == higher_better
+        else "regression"
+    )
 
 
 def analyze_cross_scale_stability(
@@ -290,6 +358,7 @@ def analyze_cross_scale_stability(
     scales: List[Dict[str, object]],
     ablation_modes: Optional[List[str]] = None,
     equivalence_margin: Optional[float] = None,
+    metric: str = "val_loss",
 ) -> Dict[str, object]:
     """
     Analyze whether component effects are consistent across scales.
@@ -317,12 +386,27 @@ def analyze_cross_scale_stability(
                 continue
             for comp in verdicts.get("components", []):
                 if comp.get("component") == component:
-                    primary = comp.get("primary", {})
+                    # primary 是 _component_evidence_summary 的输出
+                    # （status/reason/evidence），效应量与显著性在
+                    # evidence 列表里，不在顶层。
+                    entry = _primary_evidence_entry(comp.get("primary"))
+                    mean_effect = (
+                        entry.get("mean_effect") if entry else None
+                    )
                     scale_effects[scale_name] = {
                         "status": comp.get("status"),
-                        "mean_effect": primary.get("mean_effect"),
-                        "significant": primary.get("significant", False),
-                        "direction": primary.get("direction") if "direction" in primary else None,
+                        "mean_effect": mean_effect,
+                        "significant": bool(
+                            entry.get("significant", False)
+                            if entry is not None
+                            else False
+                        ),
+                        "direction": _component_direction(
+                            mean_effect
+                            if isinstance(mean_effect, (int, float))
+                            else None,
+                            metric,
+                        ),
                     }
                     break
 
@@ -333,7 +417,11 @@ def analyze_cross_scale_stability(
         directions = [e.get("direction") for e in scale_effects.values() if e.get("direction")]
         statuses = [e.get("status") for e in scale_effects.values()]
 
-        direction_consistent = len(set(directions)) <= 1 if directions else False
+        # 方向数据缺失（所有 scale 都拿不到效应量）时记为未知，
+        # 不能当成「方向不一致」——那是与事实相反的裁决。
+        direction_consistent: Optional[bool] = (
+            len(set(directions)) <= 1 if directions else None
+        )
         all_supported = all(s == "supported" for s in statuses) if statuses else False
 
         cross_scale["components"][component] = {
@@ -430,11 +518,14 @@ def fit_scaling_law(
 def analyze_scaling_laws(
     per_scale: Dict[str, Dict[str, object]],
     scales: List[Dict[str, object]],
+    metric: str = "val_loss",
 ) -> Dict[str, object]:
     """
     Analyze scaling laws for overall performance metrics.
 
-    Fits loss ~ compute^alpha for each mode across scales.
+    Fits metric ~ compute^alpha for each mode across scales
+    （x = log compute proxy，y = 指标绝对值；每 mode 取
+    balance=off 单元的跨种子均值）。
     """
     import math
 
@@ -459,15 +550,18 @@ def analyze_scaling_laws(
         all_modes.add("local_base")
 
     for mode in all_modes:
-        # Collect loss at each scale
+        # Collect metric value at each scale（balance=off 单元的
+        # mode_metric_means；此前该循环只枚举 present_cells 后
+        # break，points 从不 append，scaling_laws 恒为空）
         points = []
         for scale_name, scale_data in per_scale.items():
-            aggregates = scale_data.get("factorial", {}).get("effects", [])
-            # Find the cell for this mode at balance=off
-            for agg in scale_data.get("coverage", {}).get("present_cells", []):
-                if agg.startswith(f"{mode}/b=off"):
-                    # Need to get actual loss from rows
-                    break
+            compute = scale_to_compute.get(str(scale_name))
+            if not compute:
+                continue
+            means = scale_data.get("mode_metric_means", {})
+            value = _finite_float(means.get(mode))
+            if value is not None:
+                points.append((math.log(compute), value))
 
         if len(points) >= 3:
             x_vals = [p[0] for p in points]
@@ -479,9 +573,22 @@ def analyze_scaling_laws(
             if x_var > 0:
                 xy_cov = sum((x - x_mean) * (y - y_mean) for x, y in zip(x_vals, y_vals))
                 alpha = xy_cov / x_var
+                y_var_total = sum((y - y_mean) ** 2 for y in y_vals)
                 scaling_laws[mode] = {
+                    "metric": metric,
                     "scaling_exponent": alpha,
-                    "r_squared": 1 - (sum((y - (y_mean + alpha * (x - x_mean))) ** 2 for x, y in zip(x_vals, y_vals)) / sum((y - y_mean) ** 2 for y in y_vals)) if sum((y - y_mean) ** 2 for y in y_vals) > 0 else 0,
+                    "r_squared": (
+                        1
+                        - (
+                            sum(
+                                (y - (y_mean + alpha * (x - x_mean))) ** 2
+                                for x, y in zip(x_vals, y_vals)
+                            )
+                            / y_var_total
+                        )
+                        if y_var_total > 0
+                        else 0,
+                    ),
                     "n_scales": n,
                 }
 
@@ -492,6 +599,7 @@ def compute_component_stability(
     per_scale: Dict[str, Dict[str, object]],
     scales: List[Dict[str, object]],
     ablation_modes: Optional[List[str]] = None,
+    metric: str = "val_loss",
 ) -> Dict[str, object]:
     """
     Compute overall component stability verdict across scales.
@@ -511,34 +619,52 @@ def compute_component_stability(
     }
 
     for component in components:
-        statuses = []
+        scale_statuses: Dict[str, Optional[str]] = {}
         directions = []
         for scale_name, scale_data in per_scale.items():
             verdicts = scale_data.get("verdicts", {})
             for comp in verdicts.get("components", []):
                 if comp.get("component") == component:
-                    statuses.append(comp.get("status"))
-                    primary = comp.get("primary", {})
-                    # Determine direction from mean_effect
-                    effect = primary.get("mean_effect")
-                    if effect is not None:
-                        higher_better = metric_higher_is_better("val_loss")  # Default
-                        directions.append("improvement" if (effect > 0) == higher_better else "regression")
+                    scale_statuses[str(scale_name)] = comp.get("status")
+                    # primary 是 _component_evidence_summary 的输出，
+                    # 效应量在 evidence 列表里，不在顶层。
+                    entry = _primary_evidence_entry(comp.get("primary"))
+                    effect = (
+                        entry.get("mean_effect")
+                        if entry is not None
+                        else None
+                    )
+                    if isinstance(effect, (int, float)):
+                        directions.append(
+                            _component_direction(
+                                float(effect), metric
+                            )
+                        )
                     break
 
-        if not statuses:
+        if not scale_statuses:
             stability["components"][component] = {"status": "missing", "reason": "No data across scales"}
             continue
 
         # Check if all supported
-        all_supported = all(s == "supported" for s in statuses)
-        direction_consistent = len(set(directions)) <= 1 if directions else False
+        statuses = [s for s in scale_statuses.values() if s is not None]
+        all_supported = bool(statuses) and all(s == "supported" for s in statuses)
+        # 方向数据缺失时记为未知（None）：没有任何方向证据不能
+        # 裁决「方向跨规模翻转」——那是与事实相反的 blocker。
+        direction_consistent: Optional[bool] = (
+            len(set(directions)) <= 1 if directions else None
+        )
 
-        if all_supported and direction_consistent:
+        if all_supported and direction_consistent is True:
             comp_status = "stable"
-        elif all_supported and not direction_consistent:
+        elif all_supported and direction_consistent is False:
             comp_status = "direction_inconsistent"
             stability["blockers"].append(f"{component}: direction flips across scales")
+        elif all_supported:
+            comp_status = "stable"
+            stability["blockers"].append(
+                f"{component}: 方向数据缺失，无法核对跨规模方向一致性"
+            )
         elif any(s == "supported" for s in statuses):
             comp_status = "partially_stable"
         else:
@@ -546,8 +672,9 @@ def compute_component_stability(
 
         stability["components"][component] = {
             "status": comp_status,
-            "scale_statuses": dict(zip([s.get("name") for s in scales], statuses)),
+            "scale_statuses": scale_statuses,
             "directions": directions,
+            "direction_consistent": direction_consistent,
         }
 
     if all(c.get("status") == "stable" for c in stability["components"].values()):
