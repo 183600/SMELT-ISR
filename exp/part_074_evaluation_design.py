@@ -271,8 +271,13 @@ def _solve_required_windows(
         int(available_starts),
         int(_EVALUATION_DESIGN_MAX_EFFECTIVE_WINDOWS),
     )
+    # 与分析层 _ar1_effective_windows 同一阈值：ρ̂1 低于
+    # _EVAL_WINDOW_AUTOCORRELATION 时按无调整规划（样本 ρ̂ 的
+    # 抽样噪声与调整量同量级，调整只会引入随机扰动）。
     ratio = (
-        (1.0 + rho1) / (1.0 - rho1) if rho1 > 0.0 else 1.0
+        (1.0 + rho1) / (1.0 - rho1)
+        if rho1 >= _EVAL_WINDOW_AUTOCORRELATION
+        else 1.0
     )
     lower_eff = max(float(min_effective_windows), 1.0 + 1e-9)
     upper_eff = _evaluation_design_n_eff(max_windows, rho1)
