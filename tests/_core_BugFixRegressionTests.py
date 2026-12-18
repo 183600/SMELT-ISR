@@ -17,8 +17,10 @@
 
 from __future__ import annotations
 
+
 import json
 import math
+from typing import ClassVar
 import tempfile
 import unittest
 from pathlib import Path
@@ -285,10 +287,10 @@ class TrajectoryEffectTests(unittest.TestCase):
 class CleaningImpactTests(unittest.TestCase):
     class _FakeDataset:
         train = bytes(1000)
-        train_cleaning: dict = {}
 
         def __init__(self, effective):
             self.effective_train_bytes = effective
+            self.train_cleaning: dict = {}
 
     def _impact(self, effective):
         from exp.part_007_data_pipeline import (
@@ -395,7 +397,7 @@ def _verdict_component(component, status, mean_effect, se=0.02):
 
 
 class MultiScaleAblationTests(unittest.TestCase):
-    _SCALES = [
+    _SCALES: ClassVar[list[dict[str, object]]] = [
         {"name": "S1", "d_model": 100, "n_layers": 4, "n_experts": 8, "top_k": 2},
         {"name": "S2", "d_model": 200, "n_layers": 8, "n_experts": 8, "top_k": 2},
         {"name": "S3", "d_model": 400, "n_layers": 16, "n_experts": 8, "top_k": 2},
@@ -433,7 +435,7 @@ class MultiScaleAblationTests(unittest.TestCase):
 
     def test_scaling_laws_are_fitted(self):
         per_scale = {}
-        for scale, loss in zip(self._SCALES, (5.0, 4.0, 3.0)):
+        for scale, loss in zip(self._SCALES, (5.0, 4.0, 3.0), strict=True):
             per_scale[scale["name"]] = {
                 "coverage": {"expected_delayed_modes": ["A"]},
                 "verdicts": {"applicable": True, "components": []},
