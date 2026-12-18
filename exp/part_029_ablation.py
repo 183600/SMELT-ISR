@@ -1714,6 +1714,7 @@ def _component_evidence_summary(
             "delayed_mode": effect.get("delayed_mode"),
             "claim": effect.get("claim"),
             "mean_effect": effect.get("mean_effect"),
+            "se": effect.get("se"),
             "p_value_holm": effect.get("p_value_holm"),
             "significant": effect.get("significant"),
             "equivalent": effect.get("equivalent"),

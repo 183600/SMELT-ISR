@@ -6,6 +6,7 @@ import math
 
 from .part_021_comparison import compare_runs
 from .part_027_aggregation import aggregate_runs
+from .part_060_cross_metric import _primary_evidence_entry
 from .part_029_ablation import (
     factorial_effects,
     mechanism_control_report,
@@ -41,14 +42,18 @@ def run_cross_dataset_validation(
     import sys
 
     all_run_paths = []
-    dataset_names = [d.get("name", f"dataset_{i}") for i, d in enumerate(datasets)]
+    # 名称默认值只在这里算一次：运行循环与分析循环必须用同一份
+    # 名字（此前运行侧默认 "unknown"、分析侧默认 "dataset_i"，
+    # 清单项缺 name 时两边对不上，每个数据集都报 No runs found）。
+    dataset_names = [
+        str(d.get("name", f"dataset_{i}")) for i, d in enumerate(datasets)
+    ]
     # 运行目录名 → 数据集名的映射：compare_runs 的行只带目录名，
     # 不带数据集标签；不做这个映射，逐数据集的单因子检查
     # （覆盖/受控变量/机制对照）会因为过滤结果恒为空而静默失效。
     dataset_by_run: Dict[str, str] = {}
 
-    for dataset in datasets:
-        dataset_name = dataset.get("name", "unknown")
+    for dataset, dataset_name in zip(datasets, dataset_names):
         dataset_path = dataset.get("path")
         if not dataset_path:
             continue
@@ -251,22 +256,46 @@ def run_meta_analysis(
 
     for comp in components:
         # Collect effect sizes and standard errors from each dataset
+        # primary 是 _component_evidence_summary 的输出（status/
+        # reason/evidence），效应量与 se 在 evidence 列表里，不在
+        # 顶层——直接读顶层会恒拿不到，元分析恒 insufficient。
         effects = []
         for dataset, data in per_dataset.items():
             verdicts = data.get("verdicts", {})
             for c in verdicts.get("components", []):
                 if c.get("component") == comp:
-                    primary = c.get("primary", {})
-                    mean_effect = primary.get("mean_effect")
-                    se = primary.get("se")
-                    n = primary.get("n_pairs", 0)
-                    if mean_effect is not None and se is not None and se > 0:
+                    entry = _primary_evidence_entry(c.get("primary"))
+                    mean_effect = (
+                        entry.get("mean_effect") if entry else None
+                    )
+                    se = entry.get("se") if entry else None
+                    n = (
+                        entry.get("n_pairs", 0)
+                        if entry is not None
+                        else 0
+                    )
+                    se_value = (
+                        float(se)
+                        if isinstance(se, (int, float)) and math.isfinite(float(se))
+                        else None
+                    )
+                    effect_value = (
+                        float(mean_effect)
+                        if isinstance(mean_effect, (int, float))
+                        and math.isfinite(float(mean_effect))
+                        else None
+                    )
+                    if (
+                        effect_value is not None
+                        and se_value is not None
+                        and se_value > 0
+                    ):
                         effects.append({
                             "dataset": dataset,
-                            "effect": mean_effect,
-                            "se": se,
+                            "effect": effect_value,
+                            "se": se_value,
                             "n": n,
-                            "weight": 1.0 / (se ** 2),  # Inverse variance weight
+                            "weight": 1.0 / (se_value ** 2),  # Inverse variance weight
                         })
                     break
 
@@ -363,10 +392,15 @@ def analyze_heterogeneity(
             verdicts = data.get("verdicts", {})
             for c in verdicts.get("components", []):
                 if c.get("component") == comp:
-                    primary = c.get("primary", {})
-                    mean_effect = primary.get("mean_effect")
-                    if mean_effect is not None:
-                        effects.append((dataset, mean_effect))
+                    # 效应量在 primary.evidence 里（见 run_meta_analysis）
+                    entry = _primary_evidence_entry(c.get("primary"))
+                    mean_effect = (
+                        entry.get("mean_effect") if entry else None
+                    )
+                    if isinstance(mean_effect, (int, float)) and math.isfinite(
+                        float(mean_effect)
+                    ):
+                        effects.append((dataset, float(mean_effect)))
                     break
 
         if len(effects) < 2:
