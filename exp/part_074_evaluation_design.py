@@ -249,8 +249,10 @@ def _solve_required_windows(
 
     达标条件 hw(n_eff) = t_{1-α/2, n_eff-1} * s_rel / sqrt(n_eff)
     ≤ target 对 n_eff 单调递减，直接在连续 n_eff 上二分求最小
-    可行值，再映射回整数窗口数 n = ceil(n_eff*(1+ρ)/(1-ρ))
-    （ρ 低于调整阈值时 n = ceil(n_eff)）。整数化只会让有效
+    可行值，再按 AR(1) 有效窗口映射的精确逆映射回整数窗口数
+    n = ceil(n_eff*(1+ρ)/(1-ρ))——任何 ρ>0 都要做该逆映射（与
+    达标校验的 n_eff = n·(1-ρ)/(1+ρ) 互逆）；0.3 阈值只门控对
+    外披露的方差膨胀因子，不影响映射本身。整数化只会让有效
     窗口数不变或更大，因此整数解必然仍达标；达标校验保留作
     数值边界的显式披露。
     """
@@ -271,13 +273,15 @@ def _solve_required_windows(
         int(available_starts),
         int(_EVALUATION_DESIGN_MAX_EFFECTIVE_WINDOWS),
     )
-    # 与分析层 _ar1_effective_windows 同一阈值：ρ̂1 低于
-    # _EVAL_WINDOW_AUTOCORRELATION 时按无调整规划（样本 ρ̂ 的
-    # 抽样噪声与调整量同量级，调整只会引入随机扰动）。
+    # AR(1) 有效窗口映射 n_eff = n·(1-ρ)/(1+ρ) 的精确逆：规划
+    # n = ceil(n_eff·(1+ρ)/(1-ρ)) 后，同一 ρ 下的有效窗口数恰为
+    # n_eff，达标校验必然通过。0.3 阈值只门控对外的「方差膨胀
+    # 因子」披露（与分析层 _ar1_effective_windows 的 inflation
+    # 同一口径），不改变这里的映射——任何 ρ>0 都必须做逆映射，
+    # 否则达标校验（用同一 AR(1) 公式折算有效窗口）会误报
+    # integer_rounding_unresolved。
     ratio = (
-        (1.0 + rho1) / (1.0 - rho1)
-        if rho1 >= _EVAL_WINDOW_AUTOCORRELATION
-        else 1.0
+        (1.0 + rho1) / (1.0 - rho1) if rho1 > 0.0 else 1.0
     )
     lower_eff = max(float(min_effective_windows), 1.0 + 1e-9)
     upper_eff = _evaluation_design_n_eff(max_windows, rho1)
