@@ -149,7 +149,7 @@ def _selfcheck_top_51618_0003():
         block.moe.route = record_route
 
 def _selfcheck_top_51755_0004():
-    global _, aux_moe, common, identical_metrics, middle_count, name, overlap_metrics, uniform_aux, local_probe, x
+    global _, aux_moe, common, identical_metrics, local_probe, local_widths, middle_count, name, overlap_metrics, uniform_aux, x
     with torch.no_grad():
         local_probe(x)
     middle_count = len(local_probe.middle_blocks)
