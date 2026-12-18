@@ -635,7 +635,7 @@ def _sequential_dimension(
             "序贯检验与选择性停止",
             STATUS_APPLIED,
             SEVERITY_INFO,
-            "已按查看次数做 α 花费校正（union bound，FWER ≤ α）",
+            "已按查看次数做 α 花费校正（Armitage–McPherson 精确标定，FWER = α）",
             evidence={
                 "n_looks": report.get("n_looks"),
                 "boundary": report.get("boundary"),
