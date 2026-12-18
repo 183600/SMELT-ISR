@@ -1650,6 +1650,8 @@ def _MAIN_part_003():
                 print('[data] [warn] ' + message)
             else:
                 parser.error(message + '。请重新切分/剔除跨界实体，或显式加 --allow-entity-overlap（会写入配置）')
+        elif not entity_audit.get('coverage_complete', True):
+            print(f"[data] [warn] 实体审计不完整：{entity_audit.get('uncovered_groups')} 个群组落在全部 split 区间之外，其中涉及 {entity_audit.get('entities_with_uncovered_groups')} 个实体的归属无法判定；请核对 split_bounds 与实际切分")
         else:
             print(f'''[data] 实体审计通过：{entity_audit.get('entities')} 个实体均未跨 split''')
     data_change_error = resume_data_change_error(saved_data_sha256, dataset.data_sha256)

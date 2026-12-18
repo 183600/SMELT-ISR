@@ -1268,12 +1268,18 @@ def audit_entity_manifest(
     ordered = sorted(
         split_bounds.items(), key=lambda item: item[1][0]
     )
+    uncovered = []
     for index, (start, _end) in enumerate(spans):
         split_name = None
         for name, (begin, finish) in ordered:
             if begin <= start < finish:
                 split_name = name
                 break
+        if split_name is None:
+            # 群组起点落在全部 split 区间之外（split_bounds 与实际
+            # 切分不一致，或右端没有延伸到文件末尾）：该群组归属
+            # 无法判定，必须显式上报而不是静默当作干净。
+            uncovered.append(index)
         split_of[index] = split_name
     entities: Dict[str, set] = {}
     for index, entity in enumerate(values):
@@ -1288,6 +1294,22 @@ def audit_entity_manifest(
         for entity, splits in entities.items()
         if len([split for split in splits if split is not None]) > 1
     }
+    uncovered_entities = {
+        entity
+        for entity, splits in entities.items()
+        if None in splits
+    }
+    note = (
+        "实体 ID 来自外部清单；分隔符本身不提供实体隔离。"
+        "跨 split 实体是泄露级问题，应重新切分或剔除，"
+        "而不是声称「群组不跨界」已足够"
+    )
+    if uncovered:
+        note += (
+            f"；{len(uncovered)} 个群组落在全部 split 区间之外，"
+            "其实体归属无法判定（请核对 split_bounds 与实际切分），"
+            "跨 split 审计对它们不完整"
+        )
     return {
         "available": True,
         "manifest": manifest_path,
@@ -1295,9 +1317,9 @@ def audit_entity_manifest(
         "entities": len(entities),
         "cross_split_entities": len(crossing),
         "examples": list(crossing.items())[:20],
-        "note": (
-            "实体 ID 来自外部清单；分隔符本身不提供实体隔离。"
-            "跨 split 实体是泄露级问题，应重新切分或剔除，"
-            "而不是声称「群组不跨界」已足够"
-        ),
+        "uncovered_groups": len(uncovered),
+        "uncovered_group_indices": uncovered[:20],
+        "entities_with_uncovered_groups": len(uncovered_entities),
+        "coverage_complete": not uncovered,
+        "note": note,
     }
