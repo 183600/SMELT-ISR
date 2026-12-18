@@ -38,22 +38,30 @@ def _pareto_frontier(
     # 将性能和成本统一为“越小越好”方向
     # 如果是要最大化（如效应量），则取相反数
     perf = [
-        p if minimize_performance else -p for p in performances
+        (p if minimize_performance else -p) if p is not None else None
+        for p in performances
     ]
     cost = [
-        c if minimize_cost else -c for c in costs
+        (c if minimize_cost else -c) if c is not None else None
+        for c in costs
     ]
 
     # 找出帕累托前沿点：点 i 满足没有其他点 j 统治 i
     # 对于最小化问题：点 j 统治 i 的条件是
     #   perf[j] <= perf[i] 且 cost[j] <= cost[i] 且 (perf[j] < perf[i] 或 cost[j] < cost[i])
     # 即：j 在 both 维度上不比 i 差，且至少在 one 维度上严格优于 i
+    # 任一维缺失（None）的点不参与支配判定（None 比较会 TypeError，
+    # 且「缺测量」不等于「劣于全部点」）。
     frontier_indices: List[int] = []
 
     for i in range(n):
+        if perf[i] is None or cost[i] is None:
+            continue
         is_pareto = True
         for j in range(n):
             if i == j:
+                continue
+            if perf[j] is None or cost[j] is None:
                 continue
             # 如果点 j 在性能和成本上都不比 i 差（更小/更好），
             # 并且至少在 one 维度上严格优于 i，则 j 统治 i
@@ -171,27 +179,49 @@ def pareto_frontier_analysis(
             "pareto_frontier": [],
         }
 
-    # 收集性能与成本值
+    # 收集性能与成本值；任一维缺失/非有限的对比不能进入前沿与
+    # 超体积计算（None 比较会 TypeError 崩溃），只登记排除。
     performances: List[Optional[float]] = []
     costs: List[Optional[float]] = []
+    excluded_indices: List[int] = []
 
     for i, contrast in enumerate(contrasts):
         perf = _finite_float(contrast.get(perf_metric))
         cost = _finite_float(contrast.get(cost_metric))
+        if perf is None or cost is None:
+            excluded_indices.append(i)
+            performances.append(None)
+            costs.append(None)
+            continue
         performances.append(perf)
         costs.append(cost)
 
-    # 确定参考点：性能取最小（越小越好），成本取最大（作为基准）
-    # 如果有 reference 参数则使用，否则从数据中推导
+    valid_points = [
+        i
+        for i in range(n)
+        if performances[i] is not None and costs[i] is not None
+    ]
+
+    # 确定参考点：最小化问题的参考点必须劣于全部前沿点（两维都
+    # 不小于任何点），否则劣于参考点的点贡献为 0、min ≤ 0 时
+    # HV 恒为 0。成本取最大值放大（劣于全部）；性能此前取最小值
+    # 放大——小于部分前沿点，是方向性错误，同样取最大值放大。
+    # 放大系数对负值用 |max| 口径，保证严格劣于最差点。
     if reference_performance is None:
-        valid_perfs = [p for p in performances if p is not None]
-        reference_performance = min(valid_perfs) * 1.5 if valid_perfs else 1.0
+        valid_perfs = [performances[i] for i in valid_points]
+        if valid_perfs:
+            worst_perf = max(valid_perfs)
+            reference_performance = worst_perf + 0.5 * abs(worst_perf) + 0.5 * (
+                worst_perf - min(valid_perfs)
+            )
+        else:
+            reference_performance = 1.0
 
     if reference_cost is None:
-        valid_costs = [c for c in costs if c is not None]
+        valid_costs = [costs[i] for i in valid_points]
         reference_cost = max(valid_costs) * 1.5 if valid_costs else 100.0
 
-    # 计算帕累托前沿
+    # 计算帕累托前沿（只在有效点内比较）
     frontier_indices = _pareto_frontier(
         performances, costs, minimize_performance=True, minimize_cost=True
     )
@@ -208,12 +238,20 @@ def pareto_frontier_analysis(
     # 构建前沿详情
     frontier_detail: List[Dict[str, object]] = []
     for idx in frontier_indices:
+        # factor_contrasts 的条目键是 factor（family 不存在）；
+        # 依次回退 factor/label/family。
+        label = (
+            contrasts[idx].get("factor")
+            or contrasts[idx].get("label")
+            or contrasts[idx].get("family")
+            or f"contrast_{idx}"
+        )
         frontier_detail.append(
             {
                 "front_idx": idx,
                 "performance": performances[idx],
                 "cost": costs[idx],
-                "contrast_label": contrasts[idx].get("family", f"contrast_{idx}"),
+                "contrast_label": label,
             }
         )
 
