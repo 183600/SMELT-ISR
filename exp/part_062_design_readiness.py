@@ -1268,9 +1268,23 @@ def build_design_readiness_report(
     design_gate, plan = _readiness_design_gate(args, report_state)
     gates.append(design_gate)
     if plan is not None:
+        # 功效建议（_format_power_recommendations）从 context 读
+        # power_status/n_seeds/binding_contrast/power_adequate：
+        # 这些值只写在 design gate 的 details 里，不回填
+        # report_state 的话 context 恒为 None，建议功能永不产出；
+        # 且 n_seeds 取到 None 时 `n_seeds < 3` 会 TypeError。
+        design_details = design_gate.get("details", {})
         report_state["planned_comparisons"] = (
-            design_gate.get("details", {}).get("planned_comparisons")
+            design_details.get("planned_comparisons")
         )
+        for key in (
+            "power_status",
+            "n_seeds",
+            "binding_contrast",
+            "power_adequate",
+        ):
+            if key in design_details:
+                report_state[key] = design_details[key]
     budget_gate, design = _readiness_budget_gate(
         args, report_state, plan
     )
@@ -1360,9 +1374,15 @@ def _format_power_recommendations(
 ) -> List[str]:
     """根据功效门状态生成功效相关的建议。"""
     context = report.get("context", {}) or {}
-    power_status = context.get("power_status", "not_declared")
-    n_seeds = context.get("n_seeds", 0)
-    planned_comparisons = context.get("planned_comparisons", 0)
+    power_status = context.get("power_status") or "not_declared"
+    # 键存在但值为 None（门未执行/计划未构造）时不能拿去比较：
+    # `None < 3` 会 TypeError。
+    n_seeds_raw = context.get("n_seeds")
+    n_seeds = n_seeds_raw if isinstance(n_seeds_raw, (int, float)) else 0
+    planned_raw = context.get("planned_comparisons")
+    planned_comparisons = (
+        planned_raw if isinstance(planned_raw, (int, float)) else 0
+    )
     binding_contrast = context.get("binding_contrast")
     power_adequate = context.get("power_adequate")
 
