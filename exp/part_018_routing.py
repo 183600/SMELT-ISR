@@ -1608,12 +1608,21 @@ def analyze_routing_interventions(
         variance = sum(
             (value - mean_delta) ** 2 for value in finite_deltas
         ) / max(len(finite_deltas), 1)
+        # 极值只在有限值里选：max/min 与 NaN 比较恒为 False，NaN
+        # 混入后 max 会停在 NaN 上（首个 NaN 之后的所有有限值都
+        # 「不大于」它），max/min 专家与其 CI、specialization 证据
+        # 全部被非有限值决定。
+        finite_indices = [
+            index
+            for index, value in enumerate(drop_deltas)
+            if math.isfinite(value)
+        ]
         max_index = max(
-            range(len(drop_deltas)),
+            finite_indices,
             key=lambda index: drop_deltas[index],
         )
         min_index = min(
-            range(len(drop_deltas)),
+            finite_indices,
             key=lambda index: drop_deltas[index],
         )
         max_delta = drop_deltas[max_index]
