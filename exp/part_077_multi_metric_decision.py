@@ -4,6 +4,7 @@ from typing import Dict, List, Optional, Tuple
 
 from ._helpers import _finite_float, _json_safe
 from .part_022_comparison_protocol import _SIGNIFICANCE_LEVEL
+from .part_027_aggregation import metric_higher_is_better
 
 # 指标族：用于判定「次要指标显著回退」时，哪些指标属于同一评价
 # 维度，避免把不相关的指标（如路由诊断 vs 端到端 loss）混在一起否决。
@@ -44,6 +45,12 @@ METRIC_FAMILIES: Dict[str, List[str]] = {
 }
 
 # 指标改善方向：True 表示数值越大越好；False 表示越小越好。
+# 方向判定统一委托 part_027 的 metric_higher_is_better（权威表
+# _LOWER_IS_BETTER_METRICS 覆盖全部 *_at_common_step 派生指标）：
+# 此前的本地表漏掉派生指标，未知指标按 higher-is-better 处理，
+# lower-is-better 的改善（如 val_macro_nll_at_common_step 下降）
+# 会被误判成「显著回退」并错误否决主指标主张。METRIC_DIRECTION
+# 仅保留为兼容导出（不再被读取）。
 METRIC_DIRECTION: Dict[str, bool] = {
     "val_loss": False,
     "val_loss_at_common_step": False,
@@ -79,7 +86,7 @@ def _improvement_sign(delta: Optional[float], metric: str) -> Optional[int]:
     """返回 1（改善）/ -1（回退）/ 0（持平）/ None（缺值），按 metric 方向。"""
     if delta is None:
         return None
-    higher_is_better = METRIC_DIRECTION.get(metric, True)
+    higher_is_better = metric_higher_is_better(metric)
     if delta > 0.0:
         return 1 if higher_is_better else -1
     if delta < 0.0:
