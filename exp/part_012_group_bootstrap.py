@@ -73,6 +73,8 @@ def _group_cluster_paired_comparison(
     for group_id in common:
         tokens_a, loss_a, correct_a = mapping_a[group_id]
         tokens_b, loss_b, correct_b = mapping_b[group_id]
+        if tokens_a <= 0.0 or tokens_b <= 0.0:
+            continue
         if not math.isclose(
             tokens_a,
             tokens_b,
@@ -93,6 +95,12 @@ def _group_cluster_paired_comparison(
             correct_b / tokens_b - correct_a / tokens_a
         )
         tokens.append(tokens_a)
+    if not loss_differences:
+        return {
+            "available": False,
+            "reason": "all_groups_zero_tokens",
+            "n_common_groups": len(common),
+        }
     weight_tensor = torch.tensor(
         tokens,
         dtype=torch.float64,
