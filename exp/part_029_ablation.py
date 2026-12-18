@@ -493,7 +493,15 @@ def factorial_effects(
                         and bl_abs > 0
                     ):
                         alpha = _SIGNIFICANCE_LEVEL
-                        t_crit = _t_critical(df_v, alpha)
+                        # TOST 判定是 (1-2α) 置信区间整体落在
+                        # ±margin 内：margin_needed = |Δ̂| +
+                        # t_{1-α}·se。_t_critical 的 alpha 是双侧
+                        # 口径，必须传 2α 取单侧 t_{1-α}（与
+                        # part_026 _attach_power_equivalence 的
+                        # 同名字段同一公式；传 α 会取到双侧
+                        # t_{1-α/2}，界被系统性放宽，小 df 时
+                        # 偏大 40%+，并覆盖掉上面已写入的正确值）。
+                        t_crit = _t_critical(df_v, 2.0 * alpha)
                         if t_crit is not None:
                             contrast_mag = abs(effect_value)
                             equivalence_margin_needed = (
@@ -502,9 +510,22 @@ def factorial_effects(
                             effect_record["equivalence_margin_needed"] = (
                                 equivalence_margin_needed
                             )
-                            margin_rel = float(equivalence_margin)
-                            margin_abs = margin_rel * baseline_abs
-                            if not math.isfinite(margin_abs):
+                            try:
+                                margin_rel = float(equivalence_margin)
+                            except (TypeError, ValueError, OverflowError):
+                                margin_rel = None
+                            margin_abs = (
+                                margin_rel * baseline_abs
+                                if margin_rel is not None
+                                else None
+                            )
+                            if margin_abs is None:
+                                # 等价界不是可解析数值：不能套用任何
+                                # 判定，显式登记而不是崩溃。
+                                effect_record["equivalence_blocker"] = (
+                                    "invalid_margin"
+                                )
+                            elif not math.isfinite(margin_abs):
                                 effect_record["equivalence_blocker"] = (
                                     "margin_abs_infinite"
                                 )
