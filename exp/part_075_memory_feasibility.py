@@ -329,8 +329,8 @@ def _memory_available_bytes(
                     "cuda_probe",
                     {"device_name": str(props.name)},
                 )
-        except Exception:  # pragma: no cover - 探测失败按缺失处理
-            pass
+except (TypeError, ValueError, OverflowError, KeyError):
+             pass
         return (
             None,
             None,
