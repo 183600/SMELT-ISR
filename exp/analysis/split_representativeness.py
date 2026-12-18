@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Dict, List, Optional, Tuple
 
 import torch
@@ -157,22 +158,28 @@ def _length_distribution_tv(
     train_lengths: list[int],
     eval_lengths: list[int],
 ) -> float:
-    """计算两个长度分布的总变差距离（0~1）。"""
+    """计算两个长度分布的总变差距离（0~1）。
+
+    按出现过的长度值建稀疏计数（Counter），避免按 max_len+1 分配
+    致密直方图——群组长度上界等于群组字节数，极端超长群组会把
+    OOM 风险引入审计路径（TV 只需要对出现过的取值求和）。
+    """
     if not train_lengths or not eval_lengths:
         return 0.0
-    max_len = max(*train_lengths, *eval_lengths)
-    if max_len <= 0:
-        return 0.0
-    bins = max_len + 1
-    train_hist = torch.zeros(bins, dtype=torch.float64)
-    eval_hist = torch.zeros(bins, dtype=torch.float64)
-    for length in train_lengths:
-        train_hist[length] += 1
-    for length in eval_lengths:
-        eval_hist[length] += 1
-    train_hist = train_hist / max(train_hist.sum(), 1)
-    eval_hist = eval_hist / max(eval_hist.sum(), 1)
-    return round(float(0.5 * (train_hist - eval_hist).abs().sum()), 6)
+    train_counts = Counter(train_lengths)
+    eval_counts = Counter(eval_lengths)
+    all_lengths = set(train_counts) | set(eval_counts)
+    train_total = float(sum(train_counts.values()))
+    eval_total = float(sum(eval_counts.values()))
+    tv = 0.0
+    for length in all_lengths:
+        if length <= 0:
+            continue
+        tv += abs(
+            train_counts.get(length, 0) / train_total
+            - eval_counts.get(length, 0) / eval_total
+        )
+    return round(0.5 * tv, 6)
 
 
 def _unseen_label_share(
