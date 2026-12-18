@@ -1736,9 +1736,16 @@ def preregistration_analysis_coverage(
             for key, default in (
                 _DATA_METHODOLOGY_SETTING_DEFAULTS.items()
             ):
-                if key == "shift_null_seed" and not int(
-                    protocol.get("shift_null_permutations") or 0
+                if key == "shift_null_seed" and not (
+                    _coverage_seed(
+                        protocol.get("shift_null_permutations")
+                    )
+                    or 0
                 ):
+                    # 覆盖核对审计的是可能被手工篡改的运行
+                    # protocol：list/dict 型损坏值没有 int() 可用，
+                    # 与其它字段一样宽松折叠为 0（该 key 不核对），
+                    # 不让原生异常炸掉整份覆盖核对。
                     continue
                 if key == (
                     "near_dup_sensitivity_margin"
