@@ -28,8 +28,6 @@ from typing import TYPE_CHECKING, Any, cast
 
 from exp.analysis._coerce import as_finite_float
 from exp.part_020_curve_metrics import _val_step_curve_points
-from exp.part_023_factorial_helpers import _two_sided_t_p_value as _pval
-from exp.part_025_statistics import hedges_g as _hedges_g
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -80,38 +78,29 @@ def _compute_per_seed_effect_size(
     return delta
 
 
-def _compute_pairwise_hedges_g(
-    baseline_values: Sequence[float],
-    variant_values: Sequence[float],
-) -> float | None:
-    """使用公共 hedges_g 从两组观测值计算效应量。
+def _paired_standardized_effect(per_seed_effects: Sequence[float]) -> float | None:
+    """配对设计的标准化效应 d_z = mean(d) / sd(d)（跨种子）。
 
-    期望 baseline_values 和 variant_values 为同一步骤下的
-    多个种子的 loss 值（已按 seed 对齐）。
+    单步只有「逐种子差值」这一种观测：与主管线配对 t 检验同口径的
+    标准化量是均值除以差值标准差。sd 为 0 且均值非 0 时所有种子
+    完全一致地指向同方向（确定性差异），返回按方向放大的大效应；
+    观测不足 2 个或 sd 非有限时返回 None。
     """
-    n = len(baseline_values)
-    if n < _MIN_PAIRWISE_SEEDS or n != len(variant_values):
+    values = [value for value in per_seed_effects if math.isfinite(value)]
+    n = len(values)
+    if n < _MIN_PAIRWISE_SEEDS:
         return None
-    try:
-        return float(_hedges_g(list(baseline_values), list(variant_values)))
-    except Exception:
+    mean = math.fsum(values) / n
+    variance = math.fsum((value - mean) ** 2 for value in values) / (n - 1)
+    if not math.isfinite(variance) or variance < 0.0:
         return None
-
-
-def _two_sided_p_from_t(t_stat: float, df: float) -> float | None:
-    """从 t 统计量得到双侧 p 值。"""
-    # 使用已有的 t 检验口径
-    return _pval(abs(t_stat), df)
-
-
-def _t_stat_from_g(g: float, n: int) -> float | None:
-    """从 Hedges' g 反推 t 统计量，便于 p 值计算。"""
-    if n <= 1 or g is None or not math.isfinite(g):
-        return None
-    # 配对设计下 t = g * sqrt(n) 精确成立（非近似）
-    if g == 0.0:
-        return 0.0
-    return g * math.sqrt(n)
+    sd = math.sqrt(variance)
+    if sd <= 0.0:
+        if mean == 0.0:
+            return 0.0
+        # 所有种子的差值完全相同且非零：无噪声可分离，按方向放大
+        return math.copysign(1e6, mean)
+    return mean / sd
 
 
 def _binomial_two_sided_p(k: int, n_trials: int) -> float:
@@ -300,7 +289,10 @@ def _curve_values_by_seed(
         step_vals: dict[int, float] = {}
         for step, value in points:
             step_val = as_finite_float(value)
-            if step_val is not None and step_val > 0:
+            # 只要求有限：本模块接受任意 metric（默认 val_loss，
+            # 但 val_pr_auc_macro_lift 等指标可取负值），按 >0 过滤
+            # 会把非正值指标的合法观测整步丢掉、使轨迹失真。
+            if step_val is not None:
                 step_vals[int(step)] = step_val
         values_by_seed[seed] = step_vals
     return values_by_seed
@@ -455,6 +447,7 @@ def _trajectory_advisories(
     mean_effect_per_step: Sequence[float | None],
     first_significant_step: int | None,
     common_steps: Sequence[int],
+    final_step_effects: Sequence[float] | None = None,
 ) -> list[str]:
     advisories: list[str] = []
     if first_significant_step is not None and first_significant_step in common_steps:
@@ -465,12 +458,35 @@ def _trajectory_advisories(
 
     final_mean_effect = mean_effect_per_step[-1] if mean_effect_per_step else None
     if final_mean_effect is not None:
-        if abs(final_mean_effect) > _LARGE_EFFECT_THRESHOLD:
-            advisories.append(f"最终效应较大 (Δ={final_mean_effect:.2f})：延迟合并优势持久")
-        elif abs(final_mean_effect) > _MODERATE_EFFECT_THRESHOLD:
-            advisories.append(f"最终效应中等 (Δ={final_mean_effect:.2f})：优势部分持久")
+        # 分级用标准化效应（配对口径 d_z，与主管线配对 t 检验同一
+        # 观测结构），阈值 0.5/0.2 才有统计含义；原始 Δ 的量纲随
+        # metric 变化（val_loss 与 acc 型指标差几个数量级），不能
+        # 直接套 Cohen 阈值。
+        standardized = (
+            _paired_standardized_effect(final_step_effects)
+            if final_step_effects is not None
+            else None
+        )
+        if standardized is None:
+            advisories.append(
+                f"最终平均效应 Δ={final_mean_effect:.2f}"
+                "（种子数不足或无离散度，不做效应量分级）"
+            )
+        elif abs(standardized) > _LARGE_EFFECT_THRESHOLD:
+            advisories.append(
+                f"最终效应较大 (Δ={final_mean_effect:.2f}，"
+                f"d_z={standardized:.2f})：延迟合并优势持久"
+            )
+        elif abs(standardized) > _MODERATE_EFFECT_THRESHOLD:
+            advisories.append(
+                f"最终效应中等 (Δ={final_mean_effect:.2f}，"
+                f"d_z={standardized:.2f})：优势部分持久"
+            )
         else:
-            advisories.append(f"最终效应较小 (Δ={final_mean_effect:.2f})：优势可能随训练消退")
+            advisories.append(
+                f"最终效应较小 (Δ={final_mean_effect:.2f}，"
+                f"d_z={standardized:.2f})：优势可能随训练消退"
+            )
     return advisories
 
 
@@ -584,10 +600,17 @@ def run_trajectory_analysis(
         "alpha": alpha,
         "seed_reports": cell_reports,
     }
+    final_index = n_steps - 1
+    final_step_effects = [
+        trajectory["effect_per_step"][final_index]
+        for trajectory in seed_trajectories
+        if trajectory["effect_per_step"][final_index] is not None
+    ]
     advisories = _trajectory_advisories(
         mean_effect_per_step,
         agg_first_step,
         common_steps,
+        final_step_effects=final_step_effects,
     )
 
     return {
