@@ -397,10 +397,17 @@ def run_robustness_check(
     """
     Check if main experimental conclusions are robust to hyperparameter perturbations.
 
-    A conclusion is robust if:
-    1. Effect direction doesn't flip across reasonable perturbations
-    2. Effect size remains practically significant
-    3. Statistical significance is maintained
+    扰动扫描测的是「指标随超参的漂移」（逐因子的非配对均值），
+    不是配对效应量。本检查实际执行的是：
+
+    1. 漂移方向一致性：各扰动点的指标相对基准（factor=1.0）
+       的偏移方向是否一致；跨扰动点正负号互相矛盾说明结论
+       对该超参不稳定（计为不稳健）；
+    2. 敏感度类别：扫描层判为 high 的超参计为不稳健。
+
+    配对效应量层面（与 base_effect 同符号、统计显著性保持、
+    实际显著性保持）需要逐因子配对运行数据，扰动扫描不提供，
+    显式登记为 not_evaluated 而不是静默声称已检查。
     """
     # Get base effect from experimental results
     base_effect = None
@@ -414,8 +421,14 @@ def run_robustness_check(
 
     robustness: Dict[str, object] = {
         "base_effect": base_effect,
+        "metric": metric,
         "hyperparameters": {},
         "overall_robust": True,
+        "not_evaluated": [
+            "paired_effect_direction",
+            "practical_significance_maintained",
+            "statistical_significance_maintained",
+        ],
         "advisories": [],
     }
 
@@ -423,16 +436,45 @@ def run_robustness_check(
         if "results" not in data:
             continue
 
-        # Check effect at each perturbation
-        flips = []
-        for r in data["results"]:
-            # We'd need paired results to check this properly
-            # For now, check if metric deviates substantially
-            pass
+        results = [
+            r
+            for r in data["results"]
+            if isinstance(r, dict)
+            and isinstance(r.get("mean"), (int, float))
+            and math.isfinite(float(r["mean"]))
+            and isinstance(r.get("factor"), (int, float))
+        ]
+        direction_consistent: Optional[bool] = None
+        if results:
+            base_rows = [
+                float(r["mean"]) for r in results if float(r["factor"]) == 1.0
+            ]
+            base_mean = (
+                base_rows[0]
+                if base_rows
+                else float(
+                    sorted(float(r["mean"]) for r in results)[
+                        len(results) // 2
+                    ]
+                )
+            )
+            deviations = [float(r["mean"]) - base_mean for r in results]
+            signs = {1 if d > 0 else -1 for d in deviations if d != 0}
+            # 无任何非零偏移（对超参完全不敏感）时无从谈方向，
+            # 记 None；有偏移时符号一致才算通过。
+            direction_consistent = len(signs) <= 1 if signs else None
+            if direction_consistent is False:
+                robustness["overall_robust"] = False
+                robustness["advisories"].append(
+                    f"{hp}: metric deviation direction flips across "
+                    "perturbation factors (conclusion sensitive to "
+                    f"{hp} choice)"
+                )
 
         robustness["hyperparameters"][hp] = {
             "sensitivity_class": data.get("sensitivity_class", "unknown"),
             "relative_range": data.get("relative_range", 0),
+            "direction_consistent": direction_consistent,
         }
 
         if data.get("sensitivity_class") == "high":
