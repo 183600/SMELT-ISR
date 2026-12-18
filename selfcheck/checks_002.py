@@ -1147,7 +1147,7 @@ def _selfcheck_body_65099_0112():
     try:
         load_baseline_tuning(bogus_source)
     except ValueError:
-        import logging as _logging; _logging.warning("Suppressed exception in checks_002.py:1135")
+        import logging as _logging; _logging.warning("Suppressed exception in checks_002.py:load_baseline_tuning_bogus")
     else:
         raise AssertionError('缺少 winner 的调参报告必须被拒绝')
     tuned_row = next((row for row in compare_runs([smelt_path]) if row.get('run') == 'smelt_seed1'))
@@ -1412,7 +1412,7 @@ def _selfcheck_top_65866_0122():
         try:
             parse_factor_spec(unknown_spec)
         except ValueError:
-            import logging as _logging; _logging.warning("Suppressed exception in checks_002.py:1400")
+            import logging as _logging; _logging.warning(f"Suppressed exception in checks_002.py:parse_factor_spec({unknown_spec!r})")
         else:
             raise AssertionError('非法对比因子必须被拒绝: ' + repr(unknown_spec))
     assert suite_factor_error(parse_factor_spec('mode,balance_coef,seed'), None, True) is None
