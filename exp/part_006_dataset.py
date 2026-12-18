@@ -2095,7 +2095,7 @@ def build_data_processing_record(
         ),
         "text_integrity": text_integrity,
         "boundary_shift": boundary_shift,
-        # ---- 新增：数据处理科研方法改进段 ----
+        # ---- 数据处理科研方法改进段 ----
         # 群组级数据质量评分与软权重（仅 group_separator 非 None 时可用）。
         "data_quality": _build_data_quality_section(dataset),
         # 切分代表性验证（val/test 与 train 的分布一致性）。
@@ -2125,7 +2125,8 @@ def _build_split_representativeness_section(
         assess_split_representativeness,
     )
 
-    return assess_split_representativeness(dataset, include_test=False)
+    include_test = dataset.has_test and dataset.test_fraction > 0.0
+    return assess_split_representativeness(dataset, include_test=include_test)
 
 
 def _build_data_provenance_section(
