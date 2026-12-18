@@ -257,15 +257,17 @@ def _shape_descriptor(curve: Sequence[float]) -> dict[str, Any]:
     if oscillatory:
         label += "_oscillatory"
     # 基于 early_share 的二级细分（可选）：
-    # early_share 接近 0 → 极早降；接近 1 → 极晚降；中间 → 中等
+    # early_drop_share 是总降幅在中点前完成的比例，接近 1 → 极早降；
+    # 接近 0 → 极晚降；中间 → 中等（与主标签 early_drop/late_drop
+    # 的判据同向）
     if early_share is not None:
-        if early_share < 0.2:
+        if early_share > 0.8:
             early_category = "very_early"
-        elif early_share < 0.4:
-            early_category = "early"
         elif early_share > 0.6:
+            early_category = "early"
+        elif early_share < 0.2:
             early_category = "very_late"
-        elif early_share > 0.4:
+        elif early_share < 0.4:
             early_category = "late"
         else:
             early_category = "medium"
