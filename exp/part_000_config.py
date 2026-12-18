@@ -112,7 +112,10 @@ def _check_finite_nonnegative(name: str, value: object) -> None:
     try:
         finite = math.isfinite(value)
         negative = value < 0.0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        # OverflowError：超大 int（JSON 支持任意精度整数）转 float
+        # 时溢出，与 TypeError/ValueError 一样属于「非法值」，
+        # 统一折叠成干净的 ValueError。
         raise ValueError(f"{name} 必须是有限非负数") from None
     if not finite or negative:
         raise ValueError(f"{name} 必须是有限非负数")
