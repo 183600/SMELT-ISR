@@ -614,7 +614,11 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
         args.allow_underpowered,
         planned_comparisons=1,
     )
-    report["design"] = {
+    # design 是设计模式枚举（"single_axis"/"coordinate"，分析层
+    # 写入、来源核对按 == "coordinate" 判定）：设计计划指针不能
+    # 覆写它，否则紧凑来源记录落盘 dict、两处 coordinate 判定
+    # 变成死代码。指针存独立键 design_plan。
+    report["design_plan"] = {
         key: design.get(key)
         for key in (
             "path",
