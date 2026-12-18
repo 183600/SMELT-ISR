@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple, Any, Set
 from collections import defaultdict
 import itertools
+import math
 
 from .part_021_comparison import compare_runs
 from .part_027_aggregation import aggregate_runs
@@ -12,6 +13,7 @@ from .part_029_ablation import (
     _DELAYED_MERGE_MECHANISM_CONTROLS,
 )
 from .part_031_ablation_coverage import ablation_coverage
+from .part_060_cross_metric import _primary_evidence_entry
 from .part_030_factorial import (
     _DELAYED_MERGE_MODES,
     _ABLATION_STRUCTURAL_KEYS,
@@ -397,14 +399,17 @@ def analyze_extended_factor_effects(
             mode_marginal = {l: sum(v)/len(v) for l, v in mode_level_means.items() if l in marginal_means}
             if len(mode_marginal) >= 2:
                 mode_range = max(mode_marginal.values()) - min(mode_marginal.values())
-                # Determine direction: positive means extended factor improves
-                # the metric relative to baseline across all modes
+                # 方向标签：水平间存在差异 → 存在更优水平
+                # （improvement）；完全无差异 → none。max>min 在有
+                # 任何差异时恒真，此前把「无效应」判成 regression、
+                # 有差异一律 improvement 且与指标方向无关的语义
+                # 没有判读价值。
                 mode_interactions[mode] = {
                     "marginal_means": mode_marginal,
                     "range": mode_range,
-                    "effect_direction": "improvement"
-                    if max(mode_marginal.values()) > min(mode_marginal.values())
-                    else "regression",
+                    "effect_direction": (
+                        "improvement" if mode_range > 0.0 else "none"
+                    ),
                 }
 
         effects[ext_factor] = {
@@ -444,10 +449,16 @@ def analyze_cross_extended_verdicts(
         verdicts = data.get("verdicts", {})
         for comp in verdicts.get("components", []):
             comp_name = comp.get("component")
+            # primary 是 _component_evidence_summary 的输出，效应量
+            # 在 evidence 列表里，不在顶层——直接读顶层恒为 None，
+            # 方向一致性检查形同虚设。
+            entry = _primary_evidence_entry(comp.get("primary"))
             verdicts_by_component[comp_name].append({
                 "extended_condition": ext_label,
                 "status": comp.get("status"),
-                "mean_effect": comp.get("primary", {}).get("mean_effect"),
+                "mean_effect": (
+                    entry.get("mean_effect") if entry else None
+                ),
                 "confidence": comp.get("primary", {}).get("confidence"),
                 "n_cells_tested": comp.get("n_cells_tested", 0),
             })
@@ -459,7 +470,12 @@ def analyze_cross_extended_verdicts(
             continue
 
         statuses = [v["status"] for v in vlist]
-        mean_effects = [v["mean_effect"] for v in vlist if v["mean_effect"] is not None]
+        mean_effects = [
+            v["mean_effect"]
+            for v in vlist
+            if isinstance(v["mean_effect"], (int, float))
+            and math.isfinite(float(v["mean_effect"]))
+        ]
         n_cells = [v["n_cells_tested"] for v in vlist]
 
         all_supported = all(s == "supported" for s in statuses)
@@ -543,7 +559,6 @@ def print_extended_ablation_report(analysis: Dict[str, object]) -> None:
         print(f"    Overall statuses: {verdict.get('statuses')}")
         print(f"    Mean effects: {verdict.get('mean_effects')}")
         print(f"    Cell count range: {verdict.get('n_cells_range')}")
-        print(f"    Consistent direction: {verdict.get('consistent_direction')}")
         print(f"    Consistent direction: {verdict.get('consistent_direction')}")
 
     # Advisories
