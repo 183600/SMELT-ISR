@@ -262,10 +262,13 @@ def _bootstrap_ci(
     hi_idx_f = hi_p * (n_stats - 1)
     lo_idx = math.floor(lo_idx_f)
     hi_idx = math.floor(hi_idx_f)
-    lo_frac = lo_idx_f - lo_idx
-    hi_frac = hi_idx_f - hi_idx
+    # 插值分数必须在索引夹取**之后**计算：alpha=0 等退化输入会把
+    # hi_idx_f 推到 n_stats-1，若先算 frac（为 0）再夹取索引，
+    # 上界会静默丢掉最大统计量（应为 stats[n_stats-1]）。
     lo_idx = max(0, min(lo_idx, n_stats - 2))
     hi_idx = max(0, min(hi_idx, n_stats - 2))
+    lo_frac = lo_idx_f - lo_idx
+    hi_frac = hi_idx_f - hi_idx
     low = stats[lo_idx] + lo_frac * (stats[lo_idx + 1] - stats[lo_idx])
     high = stats[hi_idx] + hi_frac * (stats[hi_idx + 1] - stats[hi_idx])
     return (low, high)
