@@ -26,6 +26,7 @@ from _core_ReplicationLadderTests import (
     ReplicationLadderPilotAndInputTests,
     ReplicationLadderReplicationTests,
 )
+from _core_DataDriftTests import DataDriftCompareTests, DataDriftMonitorTests
 from _core_RoutingTests import RoutingTests
 from _core_ReproducibilityTests import ReproducibilityTests
 from _core_RunAuditTests import RunAuditTests
@@ -285,6 +286,8 @@ __all__ = [
     "CrossMetricConsistencyTests",
     "CurveMeanMetricTests",
     "CurvePhenotypeCategoryTests",
+    "DataDriftCompareTests",
+    "DataDriftMonitorTests",
     "DataMethodologyTests",
     "DataMethodologyWiringTests",
     "DataPlanTests",

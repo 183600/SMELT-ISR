@@ -1,6 +1,6 @@
 {
   "schema": "smelt-isr/coverage-baseline/v1",
-  "measured_percent": 59.61,
+  "measured_percent": 59.95,
   "target_percent": 80.0,
   "measured_at": "2026-12-18",
   "measurement_command": "make test-cov",

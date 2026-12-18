@@ -26,7 +26,9 @@ pre-commit run --all-files
 make check
 ```
 
-`make check` 包含：`lint`（ruff）、`typecheck`（mypy）、`test-cov`（pytest，覆盖率 ≥80%）、`self-test`（`--self-test` 逐位复现检查）、`security`（pip-audit）、`preregistration-validate`（预注册 Schema 校验）、`readme-consistency`（中英文 README 一致性）。
+`make check` 包含：`lint`（ruff）、`typecheck`（mypy）、`test-cov`（pytest + 覆盖率棘轮门：不得低于 `docs/coverage_baseline.json` 记录的基线，目标 80% 由 `make coverage-target` 单独逼近）、`self-test`（`--self-test` 逐位复现检查）、`security`（pip-audit）、`preregistration-validate`（预注册 Schema 校验）、`preregistration-consistency`（Schema 与 Python 校验器一致）、`check-schemas`（schemas/ 自身有效性）、`readme-consistency`（中英文 README 一致性）、`doc-references`（文档引用不悬空）。
+
+提交前若新增/修改了 `docs/`、根目录 Markdown 或代码内被文档引用的路径，注意 `doc-references` 门会核对手写 Markdown 的链接与反引号路径引用；新增公共测试类必须汇入 `tests/test_core.py`（`CoreTestCollectionTests` 会拦截漏汇）。提高覆盖率基线时同步更新 `docs/coverage_baseline.json` 的 `measured_percent` 与 `measured_at`。
 
 ## 4. 可复现性义务
 
@@ -36,7 +38,7 @@ make check
 |---|---|
 | `exp/part_000_config.py` Config 字段 | `config_defaults.md`、预注册 schema、默认值文档 |
 | `exp/part_0xx_*.py` 训练/评估逻辑 | `docs/cli_reference.md`、测试用例、`--self-test` |
-| `schemas/*.json` | `preregestation.example.json`、验证脚本 |
+| `schemas/*.json` | `preregistration.example.json`、验证脚本 |
 | 依赖版本 | `requirements-lock.txt`（`make freeze` 重新生成）、`Dockerfile` |
 | CLI 参数 | `docs/cli_reference.md`、`README.md`（如涉及用户可见行为） |
 
