@@ -114,9 +114,9 @@ def _sweep_one_contrast(
         entry["reason"] = "confounded_contrast"
         entry["verdict_reason"] = "混杂对比无法归因，不做等价界扫描"
         return entry
-    if delta is None or se is None or df is None or df <= 0.0:
+    if delta is None or se is None or se < 0.0 or df is None or df <= 0.0:
         entry["reason"] = "missing_or_invalid_effect_se_df"
-        entry["verdict_reason"] = "缺少 delta/se/df，无法重算 TOST"
+        entry["verdict_reason"] = "缺少 delta/se/df（或 se 为负），无法重算 TOST"
         return entry
     if margin is None or margin <= 0.0:
         entry["reason"] = "missing_preregistered_margin"
