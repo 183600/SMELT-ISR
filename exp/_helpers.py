@@ -545,9 +545,7 @@ def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
         return [
             v
             for v in seq
-            if isinstance(v, (int, float))
-            and not isinstance(v, bool)
-            and math.isfinite(v)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
         ]
 
     xf = _filter_finite(x)

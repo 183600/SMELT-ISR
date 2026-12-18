@@ -73,9 +73,7 @@ class BcaAccelerationSignTests(unittest.TestCase):
         acceleration, notes = _acceleration(jackknife)
         mean = sum(jackknife) / len(jackknife)
         numerator = sum((mean - value) ** 3 for value in jackknife)
-        denominator = 6.0 * sum(
-            (mean - value) ** 2 for value in jackknife
-        ) ** 1.5
+        denominator = 6.0 * sum((mean - value) ** 2 for value in jackknife) ** 1.5
         expected = numerator / denominator
         self.assertEqual(notes, [])
         self.assertAlmostEqual(acceleration, expected, places=12)
@@ -161,9 +159,7 @@ class SwiGLUMixedFreezeTests(unittest.TestCase):
         weight = torch.nn.Parameter(torch.randn(2, 4, 5))
         out = _SwiGLUDown.apply(gate_up, weight)
         gate, up = gate_up.chunk(2, dim=-1)
-        reference = torch.bmm(
-            torch.nn.functional.silu(gate) * up, weight
-        )
+        reference = torch.bmm(torch.nn.functional.silu(gate) * up, weight)
         self.assertTrue(torch.allclose(out, reference, atol=1e-6))
 
 
@@ -193,13 +189,9 @@ class CurvePhenotypeCategoryTests(unittest.TestCase):
         early_shape = _shape_descriptor(early)
         late_shape = _shape_descriptor(late)
         self.assertTrue(early_shape["label"].startswith("early_drop"))
-        self.assertIn(
-            early_shape["early_category"], ("very_early", "early")
-        )
+        self.assertIn(early_shape["early_category"], ("very_early", "early"))
         self.assertTrue(late_shape["label"].startswith("late_drop"))
-        self.assertIn(
-            late_shape["early_category"], ("very_late", "late")
-        )
+        self.assertIn(late_shape["early_category"], ("very_late", "late"))
 
 
 class MarginSensitivityNegativeSeTests(unittest.TestCase):
@@ -215,9 +207,7 @@ class MarginSensitivityNegativeSeTests(unittest.TestCase):
         }
         report = run_margin_sensitivity_analysis([contrast])
         entry = report["entries"][0]
-        self.assertEqual(
-            entry["reason"], "missing_or_invalid_effect_se_df"
-        )
+        self.assertEqual(entry["reason"], "missing_or_invalid_effect_se_df")
         self.assertEqual(entry["verdict"], "not_evaluable")
 
     def test_zero_se_still_evaluable(self):
@@ -231,9 +221,7 @@ class MarginSensitivityNegativeSeTests(unittest.TestCase):
             "tost_margin": 0.3,
         }
         report = run_margin_sensitivity_analysis([contrast])
-        self.assertNotEqual(
-            report["entries"][0]["verdict"], "not_evaluable"
-        )
+        self.assertNotEqual(report["entries"][0]["verdict"], "not_evaluable")
 
 
 class TrajectoryEffectTests(unittest.TestCase):
@@ -259,13 +247,7 @@ class TrajectoryEffectTests(unittest.TestCase):
         self.assertAlmostEqual(
             _paired_standardized_effect([1.0, 1.2, 0.8, 1.1]),
             (sum([1.0, 1.2, 0.8, 1.1]) / 4)
-            / (
-                sum(
-                    (v - 1.025) ** 2 for v in [1.0, 1.2, 0.8, 1.1]
-                )
-                / 3
-            )
-            ** 0.5,
+            / (sum((v - 1.025) ** 2 for v in [1.0, 1.2, 0.8, 1.1]) / 3) ** 0.5,
             places=6,
         )
         self.assertIsNone(_paired_standardized_effect([0.3]))
@@ -274,13 +256,9 @@ class TrajectoryEffectTests(unittest.TestCase):
         # 原始 Δ 极小但跨种子完全一致：d_z 极大 → 「较大」；
         # 原始 Δ 大但噪声大：d_z 小 → 「较小」。Cohen 阈值必须
         # 作用在标准化量上。
-        tiny = _trajectory_advisories(
-            [0.002], None, [10], final_step_effects=[0.002] * 5
-        )
+        tiny = _trajectory_advisories([0.002], None, [10], final_step_effects=[0.002] * 5)
         self.assertTrue(any("较大" in line for line in tiny))
-        noisy = _trajectory_advisories(
-            [0.6], None, [10], final_step_effects=[2.0, -1.0, 1.5, -1.4]
-        )
+        noisy = _trajectory_advisories([0.6], None, [10], final_step_effects=[2.0, -1.0, 1.5, -1.4])
         self.assertTrue(any("较小" in line for line in noisy))
 
 
@@ -297,9 +275,7 @@ class CleaningImpactTests(unittest.TestCase):
             quantify_cleaning_statistical_impact,
         )
 
-        return quantify_cleaning_statistical_impact(
-            self._FakeDataset(effective)
-        )
+        return quantify_cleaning_statistical_impact(self._FakeDataset(effective))
 
     def test_extra_seeds_scale_with_inflation(self):
         report = self._impact(500)
@@ -323,12 +299,8 @@ class SubpopulationIndexTests(unittest.TestCase):
         raw = bytearray(b"aa\nbb\ncc\ndd\nee\n")
         separator = b"\n"
         domains = ["d0", "d1", "d2", "d3", "d4"]
-        train_spans, _, _ = _subpop_split_domain_bytes(
-            raw, separator, 0, 9, domains
-        )
-        val_spans, _, _ = _subpop_split_domain_bytes(
-            raw, separator, 9, len(raw), domains
-        )
+        train_spans, _, _ = _subpop_split_domain_bytes(raw, separator, 0, 9, domains)
+        val_spans, _, _ = _subpop_split_domain_bytes(raw, separator, 9, len(raw), domains)
         self.assertEqual(
             train_spans,
             {"d0": [0, 2], "d1": [3, 5], "d2": [6, 8]},
@@ -357,9 +329,7 @@ class EntityManifestCoverageTests(unittest.TestCase):
         self.assertFalse(report["coverage_complete"])
         self.assertEqual(report["uncovered_groups"], 1)
         self.assertEqual(report["uncovered_group_indices"], [2])
-        self.assertEqual(
-            report["entities_with_uncovered_groups"], 1
-        )
+        self.assertEqual(report["entities_with_uncovered_groups"], 1)
 
     def test_full_coverage_passes(self):
         from exp.part_004_model_data import audit_entity_manifest
@@ -426,9 +396,7 @@ class MultiScaleAblationTests(unittest.TestCase):
         )
         # 旧实现：行没有 scale 键 → 每个 scale 都报 No runs found。
         scale_advisories = [
-            advisory
-            for advisory in report["advisories"]
-            if "No runs found" in advisory
+            advisory for advisory in report["advisories"] if "No runs found" in advisory
         ]
         self.assertEqual(scale_advisories, [])
         self.assertEqual(set(report["per_scale"]), {"S1", "S2", "S3"})
@@ -450,16 +418,12 @@ class MultiScaleAblationTests(unittest.TestCase):
             scale["name"]: {
                 "verdicts": {
                     "applicable": True,
-                    "components": [
-                        _verdict_component("delayed_merge_A", "supported", None)
-                    ],
+                    "components": [_verdict_component("delayed_merge_A", "supported", None)],
                 }
             }
             for scale in self._SCALES
         }
-        stability = compute_component_stability(
-            per_scale, self._SCALES, ["A"], metric="val_loss"
-        )
+        stability = compute_component_stability(per_scale, self._SCALES, ["A"], metric="val_loss")
         component = stability["components"]["delayed_merge_A"]
         self.assertEqual(component["status"], "stable")
         self.assertIsNone(component["direction_consistent"])
@@ -474,23 +438,19 @@ class MultiScaleAblationTests(unittest.TestCase):
             name: {
                 "verdicts": {
                     "applicable": True,
-                    "components": [
-                        _verdict_component(
-                            "delayed_merge_A", "supported", effect
-                        )
-                    ],
+                    "components": [_verdict_component("delayed_merge_A", "supported", effect)],
                 }
             }
             for name, effect in effects.items()
         }
-        stability = compute_component_stability(
-            per_scale, self._SCALES, ["A"], metric="val_loss"
-        )
+        stability = compute_component_stability(per_scale, self._SCALES, ["A"], metric="val_loss")
         self.assertEqual(
             stability["components"]["delayed_merge_A"]["status"],
             "direction_inconsistent",
         )
-        self.assertEqual(set(stability["components"]["delayed_merge_A"]["scale_statuses"]), {"S1", "S2", "S3"})
+        self.assertEqual(
+            set(stability["components"]["delayed_merge_A"]["scale_statuses"]), {"S1", "S2", "S3"}
+        )
 
 
 class CrossDatasetEvidenceTests(unittest.TestCase):
@@ -499,11 +459,7 @@ class CrossDatasetEvidenceTests(unittest.TestCase):
             name: {
                 "verdicts": {
                     "applicable": True,
-                    "components": [
-                        _verdict_component(
-                            "delayed_merge_A", "supported", effect, se
-                        )
-                    ],
+                    "components": [_verdict_component("delayed_merge_A", "supported", effect, se)],
                 }
             }
             for name, effect, se in (
@@ -515,20 +471,14 @@ class CrossDatasetEvidenceTests(unittest.TestCase):
         meta = run_meta_analysis(per_dataset, "val_loss")
         component = meta["components"]["delayed_merge_A"]
         self.assertEqual(component["n_datasets"], 3)
-        self.assertEqual(
-            component["verdict"], "significant_fixed"
-        )
+        self.assertEqual(component["verdict"], "significant_fixed")
 
     def test_heterogeneity_reads_evidence_entries(self):
         per_dataset = {
             name: {
                 "verdicts": {
                     "applicable": True,
-                    "components": [
-                        _verdict_component(
-                            "balance_loss", "supported", effect
-                        )
-                    ],
+                    "components": [_verdict_component("balance_loss", "supported", effect)],
                 }
             }
             for name, effect in (
@@ -551,9 +501,7 @@ class ParetoAnalysisTests(unittest.TestCase):
         ]
         report = pareto_frontier_analysis(contrasts)
         self.assertEqual(report["pareto_indices"], [0, 2])
-        self.assertEqual(
-            report["pareto_frontier"][0]["contrast_label"], "A"
-        )
+        self.assertEqual(report["pareto_frontier"][0]["contrast_label"], "A")
 
     def test_reference_point_dominates_all_points(self):
         # min ≤ 0 时旧参考点（min×1.5）不劣于任何点 → HV 恒 0。
@@ -574,12 +522,8 @@ class ParetoAnalysisTests(unittest.TestCase):
 class MultiMetricDirectionTests(unittest.TestCase):
     def test_derived_lower_is_better_metrics(self):
         # 派生指标不在本地表里：下降必须是改善（+1）而不是回退。
-        self.assertEqual(
-            _improvement_sign(-0.1, "val_macro_nll_at_common_step"), 1
-        )
-        self.assertEqual(
-            _improvement_sign(0.1, "val_macro_nll_at_common_step"), -1
-        )
+        self.assertEqual(_improvement_sign(-0.1, "val_macro_nll_at_common_step"), 1)
+        self.assertEqual(_improvement_sign(0.1, "val_macro_nll_at_common_step"), -1)
         self.assertEqual(_improvement_sign(-0.1, "val_loss"), 1)
         self.assertEqual(_improvement_sign(0.1, "val_macro_f1"), 1)
 
@@ -597,9 +541,7 @@ class RunOrderCorruptSeedTests(unittest.TestCase):
         self.assertIn(report["scheme"], ("randomized", "counterbalanced", "williams"))
 
     def test_two_treatments_two_seeds_counterbalanced(self):
-        report = recommend_run_order(
-            [{"mode": "A", "seed": 1}, {"mode": "B", "seed": 1}]
-        )
+        report = recommend_run_order([{"mode": "A", "seed": 1}, {"mode": "B", "seed": 1}])
         self.assertEqual(report["scheme"], "counterbalanced")
 
 
@@ -625,9 +567,7 @@ class RoutingSetBoolTests(unittest.TestCase):
         # [5, -1]：专家 5 必须计入集合（与 usage/slot_reuse 同
         # 口径），而不是整行清零。
         flags = _routing_set_bool(torch.tensor([[5, -1]]), 6)
-        self.assertEqual(
-            flags.tolist(), [[False] * 5 + [True]]
-        )
+        self.assertEqual(flags.tolist(), [[False] * 5 + [True]])
 
     def test_all_negative_is_empty_set(self):
         flags = _routing_set_bool(torch.tensor([[-1, -1]]), 4)
@@ -753,9 +693,7 @@ class DesignReadinessPowerAdviceTests(unittest.TestCase):
             }
         }
         recommendations = _format_power_recommendations(report)
-        self.assertTrue(
-            any("先验功效不足" in line for line in recommendations)
-        )
+        self.assertTrue(any("先验功效不足" in line for line in recommendations))
 
 
 class PreregistrationCorruptProtocolTests(unittest.TestCase):

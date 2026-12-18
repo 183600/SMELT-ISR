@@ -395,8 +395,7 @@ def _contrast_seed_stability(
         return payload
     if n < min_seeds:
         payload["split_half_reason"] = (
-            f"配对差值少于 {min_seeds} 个，平衡对半切分没有意义"
-            "（--seed-stability-min-seeds 口径）"
+            f"配对差值少于 {min_seeds} 个，平衡对半切分没有意义（--seed-stability-min-seeds 口径）"
         )
     elif len(set(values)) == 1:
         payload["split_half_reason"] = "全部配对差值相同，方向/显著性不随切分变化（确定性）"

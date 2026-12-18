@@ -176,8 +176,7 @@ def _length_distribution_tv(
         if length <= 0:
             continue
         tv += abs(
-            train_counts.get(length, 0) / train_total
-            - eval_counts.get(length, 0) / eval_total
+            train_counts.get(length, 0) / train_total - eval_counts.get(length, 0) / eval_total
         )
     return round(0.5 * tv, 6)
 

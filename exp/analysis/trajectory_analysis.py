@@ -469,8 +469,7 @@ def _trajectory_advisories(
         )
         if standardized is None:
             advisories.append(
-                f"最终平均效应 Δ={final_mean_effect:.2f}"
-                "（种子数不足或无离散度，不做效应量分级）"
+                f"最终平均效应 Δ={final_mean_effect:.2f}（种子数不足或无离散度，不做效应量分级）"
             )
         elif abs(standardized) > _LARGE_EFFECT_THRESHOLD:
             advisories.append(
@@ -479,8 +478,7 @@ def _trajectory_advisories(
             )
         elif abs(standardized) > _MODERATE_EFFECT_THRESHOLD:
             advisories.append(
-                f"最终效应中等 (Δ={final_mean_effect:.2f}，"
-                f"d_z={standardized:.2f})：优势部分持久"
+                f"最终效应中等 (Δ={final_mean_effect:.2f}，d_z={standardized:.2f})：优势部分持久"
             )
         else:
             advisories.append(

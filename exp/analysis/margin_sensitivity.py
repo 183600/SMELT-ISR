@@ -159,13 +159,9 @@ def _sweep_one_contrast(
         entry["largest_equivalent_ratio"] = max(equivalent_ratios)
 
     if not flips:
-        entry["verdict"] = (
-            "equivalent_throughout" if reference_equivalent else "never_equivalent"
-        )
+        entry["verdict"] = "equivalent_throughout" if reference_equivalent else "never_equivalent"
         entry["verdict_reason"] = (
-            "整个扫描范围内等价判定不变"
-            if reference_equivalent
-            else "整个扫描范围内都不等价"
+            "整个扫描范围内等价判定不变" if reference_equivalent else "整个扫描范围内都不等价"
         )
     elif _NEIGHBORHOOD_LOW <= reference_ratio["ratio"] <= _NEIGHBORHOOD_HIGH and any(
         _NEIGHBORHOOD_LOW <= ratio <= _NEIGHBORHOOD_HIGH for ratio in flips
@@ -251,7 +247,9 @@ def run_margin_sensitivity_analysis(
 def format_margin_sensitivity_summary(report: Mapping[str, Any]) -> list[str]:
     """把等价界敏感性分析渲染成终端可打印的多行文本。"""
     ratios = as_sequence(report.get("ratios"))
-    ratio_text = ", ".join(f"{as_finite_float(ratio):g}" for ratio in ratios if as_finite_float(ratio) is not None)
+    ratio_text = ", ".join(
+        f"{as_finite_float(ratio):g}" for ratio in ratios if as_finite_float(ratio) is not None
+    )
     lines = [
         "[margin-sensitivity] TOST 等价界敏感性扫描（倍率 "
         f"{ratio_text}，可评估 {report.get('n_evaluable')}/{report.get('n_contrasts')} 个对比）"
