@@ -40,8 +40,8 @@ MODEL_MODES = {
     "B",
     "B_early",
     "dense",
-    "ngram",
 }
+ALL_MODES = MODEL_MODES | {"ngram"}
 RUN_ORDER_SCHEMES = (
     "grouped",
     "blocked",
@@ -112,10 +112,15 @@ class SchemaStructureTests(unittest.TestCase):
         )
         self.assertEqual(
             set(schema["properties"]["baseline_mode"]["enum"]),
-            MODEL_MODES,
+            ALL_MODES,
         )
         comp_item = schema["properties"]["comparisons"]["items"]["items"]
-        self.assertEqual(set(comp_item["enum"]), MODEL_MODES)
+        self.assertEqual(set(comp_item["enum"]), ALL_MODES)
+        budget_match_enum = schema["properties"]["budget_match"]["enum"]
+        self.assertEqual(
+            {x for x in budget_match_enum if x is not None}, MODEL_MODES,
+            "budget_match enum should contain null plus MODEL_MODES only (not ngram)"
+        )
         self.assertEqual(
             set(schema["properties"]["run_order"]["properties"]["scheme"]["enum"]),
             set(RUN_ORDER_SCHEMES),

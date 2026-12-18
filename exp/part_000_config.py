@@ -252,7 +252,7 @@ class Config:
         Returns 1 for `base` and `dense` modes (single pass), and 2 for all
         other modes (SMELT, A, B, local_base*, B_early, dense variants).
         """
-        return 1 if self.mode in {"base", "dense"} else 2
+        return 1 if self.mode in {"base", "dense", "ngram"} else 2
 
     @property
     def loop_residual_scale(self) -> float:
@@ -499,6 +499,13 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
             + middle * k1 * k2
         )
         router_calls = moe_passes
+    elif mode == "ngram":
+        # ngram 统计基线：没有 MoE、没有优化器、没有训练循环。
+        # 它是确定性的计数统计，不进行前向传递。
+        attention_executions = 0
+        moe_passes = 0
+        expert_assignments = 0
+        router_calls = 0
     else:
         # A / local_base / local_base_k2：Attention 由所有分支
         # 共享（每层一次），MoE 两阶段。
@@ -576,17 +583,23 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     # 直接拿物理层数乘 loop_count 会把 pre/post 也算成两次访问，
     # 高估容量。
     kv_bytes_per_layer = 2 * 2 * kv_dim  # K+V × fp16 bytes
-    kv_cache_layers = (
-        pre + post + 1 + (2 * middle - 1) * branch_factor
-        if mode in ("B", "B_early")
-        else layers
-    )
-    kv_bytes_physical = int(
-        kv_cache_layers * kv_bytes_per_layer
-    )
-    kv_bytes_per_visit = int(
-        attention_executions * kv_bytes_per_layer
-    )
+    if mode == "ngram":
+        # ngram 统计基线不使用 KV cache
+        kv_cache_layers = 0
+        kv_bytes_physical = 0
+        kv_bytes_per_visit = 0
+    else:
+        kv_cache_layers = (
+            pre + post + 1 + (2 * middle - 1) * branch_factor
+            if mode in ("B", "B_early")
+            else layers
+        )
+        kv_bytes_physical = int(
+            kv_cache_layers * kv_bytes_per_layer
+        )
+        kv_bytes_per_visit = int(
+            attention_executions * kv_bytes_per_layer
+        )
     return {
         "mode": mode,
         "n_layers": layers,
@@ -626,6 +639,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
                 ),
                 "base": "top_k * n_layers",
                 "dense": "0（无 MoE）",
+                "ngram": "0（统计基线，无前向计算）",
             }.get(mode, "n/a"),
             "attention_executions": {
                 "smelt": "pre + 2*middle + post",
@@ -638,6 +652,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
                 ),
                 "base": "n_layers",
                 "dense": "n_layers",
+                "ngram": "0（统计基线，无 Attention）",
             }.get(
                 mode,
                 "n_layers (Attention 跨分支共享)",
@@ -666,6 +681,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
             "per_visit 口径为每个 token 实际执行的 Attention "
             "次数（含循环与分支），不是物理层数乘循环次数。"
             "增量解码尚未实现，这里只是容量估计/口径说明"
+            + ("；ngram 为统计基线，无 KV cache / Attention / MoE" if mode == "ngram" else "")
         ),
     }
 
