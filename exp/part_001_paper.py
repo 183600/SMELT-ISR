@@ -1332,14 +1332,19 @@ class SegmentAttentionMask:
             * int(self.length)
             * int(self.length)
         )
-        if needed > self.DENSE_LIMIT_BYTES:
+        # 护栏按单份 [B,T,T] bool 计，但物化瞬间 same_doc
+        # [B,1,T,T] 与 & 结果同时存活（causal [T,T] 广播项可忽
+        # 略），峰值 ≈ 2 份多。按 2.5 倍峰值系数判定，否则边界
+        # 规模（needed 略低于 1 GiB）实际分配可到 ~2.2 GiB，与
+        # 报错文案「超过 1 GiB」不符。
+        if needed * 2.5 > self.DENSE_LIMIT_BYTES:
             raise RuntimeError(
                 "文档级 segment mask 需要物化 "
                 f"{self.batch}x{self.length}x{self.length} 的布尔"
-                "掩码（超过 1 GiB）；CPU 上无法运行该规模的"
-                "论文协议。请在 CUDA 上运行（走 flex_attention "
-                "BlockMask 的稀疏路径），或减小 --batch-size / "
-                "--seq-len"
+                "掩码（物化峰值约 2.5 份，超过 1 GiB 护栏）；CPU "
+                "上无法运行该规模的论文协议。请在 CUDA 上运行"
+                "（走 flex_attention BlockMask 的稀疏路径），或"
+                "减小 --batch-size / --seq-len"
             )
         segment = self.segment_ids
         causal = torch.ones(
