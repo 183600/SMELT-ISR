@@ -1235,15 +1235,24 @@ def _routing_set_bool(
     # 视图则直接抛「multiple elements refer to single memory」。
     # 关键修复：保留负索引信息，避免 clamp min=0 将 -1 等 sentinel
     # 值错误转换为 0，从而错误地标记 expert 0 为被选中。
-    # 对负索引位置，散布时将被忽略（保持为 False），语义上 -1 表示“该 token 没有选专家”。
+    # 逐 slot 口径（与 record() 的 usage 计数、_routing_set_metrics
+    # 的 slot_reuse 一致）：-1 表示「该 slot 没有选专家」，散布时
+    # 忽略该 slot，同行的有效专家照常计入集合——整行清零会让
+    # [5, -1] 的 token 在 usage 里计入专家 5、在 jaccard/exact_match
+    # 里却是空集，两处诊断自相矛盾。
     indices_int = indices.to(torch.int64)
     valid = indices_int.ge(0)
     clamped = indices_int.clamp(min=0, max=n_experts - 1)
     out = torch.zeros(indices.size(0), n_experts, dtype=torch.bool, device=indices.device)
-    out.scatter_(1, clamped, True)
-    # 如果原始索引有负值，该行语义为“无专家”，将整行重置为 False
-    neg_rows = (indices_int < 0).any(dim=1)
-    out[neg_rows, :] = False
+    if bool(valid.all()):
+        out.scatter_(1, clamped, True)
+    else:
+        safe = torch.where(
+            valid,
+            clamped,
+            torch.zeros_like(clamped),
+        )
+        out.scatter_(1, safe, valid)
     return out
 
 
