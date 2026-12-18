@@ -1,8 +1,8 @@
 {
   "schema": "smelt-isr/coverage-baseline/v1",
-  "measured_percent": 58.67,
+  "measured_percent": 59.61,
   "target_percent": 80.0,
-  "measured_at": "2026-12-17",
+  "measured_at": "2026-12-18",
   "measurement_command": "make test-cov",
   "scope": "exp + selfcheck + experiment（与 make test-cov 的 --cov 范围一致）",
   "note": "覆盖率棘轮基线：强制门为「不得低于本值」，80% 为持续逼近的目标值（make coverage-target）。历史说明：此前 make test-cov 直接用 --cov-fail-under=80 作硬门，但该门在基线提交上实测仅 58.08%，从未通过，因而无法拦住覆盖率回退；改为棘轮语义后补测试即可抬高本值。提高基线时请同步更新 measured_percent 与 measured_at。"
