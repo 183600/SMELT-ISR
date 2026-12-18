@@ -126,7 +126,6 @@ def run_multi_scale_ablation(
 
     # Execute each run
     run_paths = []
-    base_argv = [a for a in sys.argv[1:] if not a.startswith("--")]
 
     for run_spec in plan:
         run_label = run_spec["label"]

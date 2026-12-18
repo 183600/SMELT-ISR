@@ -63,36 +63,6 @@ METRIC_CATEGORIES: Dict[str, List[str]] = {
     ],
 }
 
-# Metric direction: higher_is_better for each metric
-METRIC_DIRECTION: Dict[str, bool] = {
-    "val_loss": False,
-    "val_loss_at_matched_flops": False,
-    "val_loss_at_common_step": False,
-    "val_ppl": False,
-    "val_bits_per_byte": False,
-    "val_macro_nll": False,
-    "_curve_mean_metric": False,
-    "val_token_accuracy": True,
-    "val_micro_f1": True,
-    "val_macro_f1": True,
-    "val_weighted_f1": True,
-    "val_pr_auc_macro": True,
-    "val_pr_auc_macro_lift": True,
-    "val_roc_auc_macro": True,
-    "val_precision_macro": True,
-    "val_precision_weighted": True,
-    "val_recall_macro": True,
-    "val_recall_weighted": True,
-    "routing_jaccard_branch": False,  # Lower = more independent
-    "routing_slot_reuse_branch": False,
-    "routing_jaccard_token": False,
-    "routing_branch_self_reuse": False,
-    "routing_r1_load_entropy": True,
-    "routing_r2_load_entropy": True,
-    "routing_r2_dead_experts": False,
-    "routing_r2_router_entropy": True,
-    "routing_branch_cosine": False,
-}
 
 
 def run_cross_metric_validation(
@@ -581,7 +551,6 @@ def run_metric_prioritization(
     ]
 
     # Run cross-metric analysis
-    rows = compare_runs([])  # Would need actual runs
     # Placeholder for design
     return {
         "applicable": False,
