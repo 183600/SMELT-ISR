@@ -56,7 +56,7 @@ def _selfcheck_top_51350_0001():
     set_seed(123)
 
 def _selfcheck_top_51483_0002():
-    global _BatchProbe, _batch_confound, _randomness_ok, _randomness_unverified, _rows_batch, _rows_ok, _rows_other_seed, _rows_unverified, _seed_split, _trace, _trace_a, _trace_b, _trace_c, named_moe, ordered_dense, ordered_moe, x
+    global _batch_confound, _randomness_ok, _randomness_unverified, _rows_batch, _rows_ok, _rows_other_seed, _rows_unverified, _seed_split, _trace, _trace_a, _trace_b, _trace_c, common, named_moe, ordered_dense, ordered_moe, x
     ordered_dense = LanguageModel(Config(**common, mode='dense', init_scheme='module_order'))
     ordered_shared = set(ordered_moe.state_dict()) & set(ordered_dense.state_dict())
     assert any((not torch.equal(ordered_moe.state_dict()[key], ordered_dense.state_dict()[key]) for key in ordered_shared)), 'module_order 下 MoE 与 dense 的共享层初始化应当不同（自测用于证明该历史方案确实存在初始化混杂）'
