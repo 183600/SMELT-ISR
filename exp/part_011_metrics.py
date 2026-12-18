@@ -1208,16 +1208,34 @@ def _group_cluster_eval_intervals(
             "reason": "fewer_than_two_document_groups",
             "n_groups": len(group_ids),
         }
+    # 过滤掉 token 数 <= 0 的群组：这类群组无意义（没有评估
+    # 单位），且除以 0 会产生 inf/nan 污染后续 bootstrap 计算。
+    valid_group_ids = [
+        group_id
+        for group_id in group_ids
+        if isinstance(mapping[group_id], (list, tuple))
+        and len(mapping[group_id]) >= 1
+        and isinstance(mapping[group_id][0], (int, float))
+        and not isinstance(mapping[group_id][0], bool)
+        and float(mapping[group_id][0]) > 0.0
+    ]
+    if len(valid_group_ids) < 2:
+        return {
+            "available": False,
+            "reason": "fewer_than_two_positive_token_groups",
+            "n_groups": len(group_ids),
+            "n_valid_groups": len(valid_group_ids),
+        }
     tokens = torch.tensor(
-        [mapping[group_id][0] for group_id in group_ids],
+        [mapping[group_id][0] for group_id in valid_group_ids],
         dtype=torch.float64,
     )
     loss_sums = torch.tensor(
-        [mapping[group_id][1] for group_id in group_ids],
+        [mapping[group_id][1] for group_id in valid_group_ids],
         dtype=torch.float64,
     )
     correct = torch.tensor(
-        [mapping[group_id][2] for group_id in group_ids],
+        [mapping[group_id][2] for group_id in valid_group_ids],
         dtype=torch.float64,
     )
     loss_point = loss_sums / tokens
