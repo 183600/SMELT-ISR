@@ -539,7 +539,16 @@ def _cliffs_delta(x: list[float], y: list[float]) -> float | None:
     """
 
     def _filter_finite(seq: list[float]) -> list[float]:
-        return [v for v in seq if isinstance(v, (int, float)) and math.isfinite(v)]
+        # 显式排除 bool：与模块统一窄化入口 _finite_float 的口径
+        # 一致（isinstance(True, int) 为真，不排除的话外部 JSON
+        # 指标里的布尔字段会被当成 1.0/0.0 混入序比较）。
+        return [
+            v
+            for v in seq
+            if isinstance(v, (int, float))
+            and not isinstance(v, bool)
+            and math.isfinite(v)
+        ]
 
     xf = _filter_finite(x)
     yf = _filter_finite(y)
