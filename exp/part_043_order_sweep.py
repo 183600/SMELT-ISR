@@ -1565,9 +1565,19 @@ def recommend_run_order(plan: List[Dict[str, object]]) -> Dict[str, str]:
                 treatment_identifiers.add(key)
 
     n_treatments = len(treatment_identifiers)
-    n_seeds = len(
-        {int(item.get("seed", 0)) for item in plan if item.get("seed") is not None}
-    )
+    # seed 归一化与 _order_block_seed/_pilot_seed_int 同口径：
+    # 损坏/手工编辑的计划里 seed 可能是 list/dict（int() 抛
+    # TypeError）或 "7.5" 这类数字字符串（int() 抛 ValueError）；
+    # 模块口径是「损坏计划不崩溃」，无法归一化的条目跳过。
+    seed_values = set()
+    for item in plan:
+        seed_value = item.get("seed") if isinstance(item, dict) else None
+        if seed_value is None:
+            continue
+        normalized = _pilot_seed_int(seed_value)
+        if normalized is not None:
+            seed_values.add(normalized)
+    n_seeds = len(seed_values)
 
     # 收集模式信息 - 使用 mode 字段实际计数不同的治疗
     modes = {item.get("mode") for item in plan if item.get("mode") is not None}
