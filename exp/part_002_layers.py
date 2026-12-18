@@ -328,9 +328,13 @@ class _SwiGLUDown(torch.autograd.Function):
         # gate and up are views of gate_up's two halves; saving gate_up
         # enables hidden recomputation in backward. forward runs in
         # no_grad by default, so use requires_grad to decide what to save.
+        # backward 需要对两个输入都回传梯度：只要任一输入参与训练
+        # （例如冻结 gate_up、只训 down 投影的部分微调）就必须保存，
+        # 否则 backward 里 ctx.saved_tensors 为空、以难懂的
+        # ValueError 崩溃。
         gate, up = gate_up.chunk(2, dim=-1)
 
-        if gate_up.requires_grad:
+        if gate_up.requires_grad or down_weight.requires_grad:
             ctx.save_for_backward(gate_up, down_weight)
 
         # SiLU of gate, then element-wise multiply by up.
