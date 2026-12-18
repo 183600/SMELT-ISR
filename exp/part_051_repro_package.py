@@ -444,6 +444,22 @@ def export_reproducibility_package(
     if not run_dirs:
         raise ValueError("run_dirs 不能为空：至少需要一个运行目录")
 
+    # 归档内的 runs/<run_name> 以目录名为键：不同父目录下的同名
+    # 运行目录（如 --export-repro-package a/runs/baseline
+    # b/runs/baseline）会在第二次 mkdir 时 FileExistsError、若改
+    # 成 exist_ok 又会静默把第二个运行的证据覆盖进第一个的目录。
+    # 只读归档不静默改写：显式拒绝重复目录名。
+    seen_run_names: set[str] = set()
+    for directory in run_dirs:
+        name = directory.name
+        if name in seen_run_names:
+            raise ValueError(
+                f"运行目录重名: {name}（{directory}）。"
+                "归档按目录名组织 runs/<run_name>，同名目录会互相"
+                "覆盖；请先重命名运行目录或分两次导出"
+            )
+        seen_run_names.add(name)
+
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
