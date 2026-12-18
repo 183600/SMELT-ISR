@@ -27,6 +27,8 @@
 # group_id 为语料群组序号（从 0 起，按分隔符切分顺序），
 # 必须覆盖 0..N-1 且不重复；domain 为非空字符串。
 
+import bisect
+
 
 # 欠代表告警线：域在 val 占比 >= 该值而 train 占比 < 1% 时，
 # 该子群的泛化在训练分布里几乎没有支撑。
@@ -191,7 +193,22 @@ def _subpop_split_domain_bytes(
     domain_spans: Dict[str, List[int]] = {}
     lengths: List[int] = []
     skipped_excluded = 0
-    for index, (span_start, span_end) in enumerate(
+    # 清单的 group_id 是全语料群组序号（0 基，与
+    # groups_per_split 的总和对齐）；split 内迭代的 enumerate
+    # 序号在每个 split 都从 0 重计，必须换算成全语料序号——
+    # 直接用 split 内序号会把 val/test 的群组标成 train 开头的
+    # 域序列（val_begin>0 时必然错位）。全语料群组起点按字节
+    # 排序，span 的序号 = 起点 <= span_start 的群组数 - 1
+    # （跨 split 边界的群组归属其真实起点所在的群组）。
+    global_starts = [
+        span_start
+        for span_start, _ in _iter_group_spans(raw, separator, 0, len(raw))
+    ]
+
+    def _global_group_index(span_start: int) -> int:
+        return bisect.bisect_right(global_starts, span_start) - 1
+
+    for _span_index, (span_start, span_end) in enumerate(
         _iter_group_spans(raw, separator, begin, end)
     ):
         lengths.append(span_end - span_start)
@@ -205,7 +222,8 @@ def _subpop_split_domain_bytes(
             if span_start >= ex_start and span_end <= ex_end:
                 skipped_excluded += 1
                 continue
-        if index >= len(domains):
+        index = _global_group_index(span_start)
+        if index < 0 or index >= len(domains):
             continue
         domain = domains[index]
         domain_spans.setdefault(domain, []).extend(
