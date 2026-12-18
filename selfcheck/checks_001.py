@@ -1042,6 +1042,12 @@ def _selfcheck_top_58664_0063():
     assert 'eval_bootstrap' in _CROSS_FAMILY_PROTOCOL_KEYS
     assert 'periodic_auc' in COMPARISON_PROTOCOL_KEYS
     assert 'periodic_auc' not in _CROSS_FAMILY_PROTOCOL_KEYS
+    # 文档级加权采样指纹（--doc-weights / --mixture-spec）：
+    # 加权与未加权运行不是同一数据协议，必须能声明为实验因子
+    # （配比实验的单因子就是采样分布），未声明时按受控变量拦下。
+    assert 'doc_weighting_sha256' in COMPARISON_PROTOCOL_KEYS
+    assert 'doc_weighting_sha256' not in _CROSS_FAMILY_PROTOCOL_KEYS
+    assert 'doc_weighting_sha256' in parse_factor_spec('doc_weighting_sha256')
     for controlled_key in SINGLE_FACTOR_DESIGN_KEYS:
         assert controlled_key in COMPARISON_PROTOCOL_KEYS
     for cross_family_key in ('split_policy', 'allow_eval_content_for_cleaning', 'allow_entity_overlap'):

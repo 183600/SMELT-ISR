@@ -42,6 +42,10 @@ def run_cross_dataset_validation(
 
     all_run_paths = []
     dataset_names = [d.get("name", f"dataset_{i}") for i, d in enumerate(datasets)]
+    # 运行目录名 → 数据集名的映射：compare_runs 的行只带目录名，
+    # 不带数据集标签；不做这个映射，逐数据集的单因子检查
+    # （覆盖/受控变量/机制对照）会因为过滤结果恒为空而静默失效。
+    dataset_by_run: Dict[str, str] = {}
 
     for dataset in datasets:
         dataset_name = dataset.get("name", "unknown")
@@ -59,9 +63,15 @@ def run_cross_dataset_validation(
             n_seeds=n_seeds,
         )
         all_run_paths.extend(run_paths)
+        for run_path in run_paths:
+            dataset_by_run[Path(run_path).name] = dataset_name
 
     # Analyze cross-dataset results
     rows = compare_runs(all_run_paths)
+    for row in rows:
+        dataset_name = dataset_by_run.get(str(row.get("run")))
+        if dataset_name is not None:
+            row["dataset"] = dataset_name
     analysis = analyze_cross_dataset_results(rows, dataset_names, metric, ablation_modes)
 
     return analysis
@@ -110,11 +120,20 @@ def run_ablation_on_dataset(
                     "--steps", str(base_config.get("steps", 1000)),
                 ]
 
-                # Add other config
+                # Add other config。这份透传清单必须覆盖受控变量
+                # 协议里会改变实验单元口径的键：漏掉 dense_fnn_hidden
+                # 等键时，子运行会静默回退到 CLI 默认值——各数据集
+                # 的「同一配置」臂实际上结构不同，跨数据集对比就
+                # 同时改变了数据集与结构两个因子。
                 for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
                             "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
                             "expert_hidden", "top_k", "k1", "k2", "residual_scale", "residual_scaling",
-                            "n_kv_heads", "init_scheme"]:
+                            "n_kv_heads", "init_scheme", "dense_fnn_hidden",
+                            "document_masks", "group_separator",
+                            "eval_interval", "eval_batches",
+                            "early_stop_patience", "early_stop_min_delta",
+                            "amp_dtype", "device", "allow_tf32",
+                            "grad_checkpoint", "compile"]:
                     if key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -146,12 +165,19 @@ def analyze_cross_dataset_results(
     from .part_027_aggregation import aggregate_runs
 
     delayed_modes = ablation_modes or list(_DELAYED_MERGE_MODES)
-    factors = ["dataset", "mode", "balance_coef"]
 
     report: Dict[str, object] = {
         "metric": metric,
         "datasets": dataset_names,
         "ablation_modes": delayed_modes,
+        # 数据集是声明因子：跨数据集直接汇总是 dataset × mode ×
+        # balance 的多因素对比，组件归因只在逐数据集分析内做
+        # （每个数据集内部仍是 mode × balance 的单因子设计），
+        # 元分析只合并逐数据集的组件效应，不跨数据集聚合原始格。
+        "factors_note": (
+            "dataset 是声明因子：跨数据集汇总是多因素对比，"
+            "组件归因以逐数据集的 mode × balance 单因子分析为准"
+        ),
         "per_dataset": {},
         "cross_dataset": {},
         "meta_analysis": {},

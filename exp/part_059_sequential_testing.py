@@ -188,7 +188,12 @@ def run_sequential_ablation(
                 for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
                             "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
                             "expert_hidden", "top_k", "k1", "k2", "residual_scale", "residual_scaling",
-                            "n_kv_heads", "init_scheme"]:
+                            "n_kv_heads", "init_scheme", "dense_fnn_hidden",
+                            "document_masks", "group_separator",
+                            "eval_interval", "eval_batches",
+                            "early_stop_patience", "early_stop_min_delta",
+                            "amp_dtype", "device", "allow_tf32",
+                            "grad_checkpoint", "compile"]:
                     if key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
                 for option, key in (
@@ -220,6 +225,12 @@ def run_sequential_ablation(
         # Analyze after each seed (or batch)
         if completed_seeds >= min_seeds:
             rows = compare_runs(all_run_paths)
+            # 逐次查看也必须核对受控变量：中期功效停机同样是在
+            # 下结论，如果臂间协议（除 mode/balance_coef 外）不一致，
+            # 停机依据本身就是混杂对比，不能作为早期成功的证据。
+            controlled = check_controlled_variables(
+                rows, ["mode", "balance_coef"]
+            )
             look_result = analyze_sequential_look(
                 rows=rows,
                 look_number=completed_seeds - min_seeds + 1,
@@ -232,6 +243,7 @@ def run_sequential_ablation(
                 futility_threshold=futility_threshold,
                 metric=metric,
                 ablation_modes=ablation_modes,
+                controlled_variables=controlled,
             )
             completed_looks += 1
             decision_boundary = look_result.get("boundary")
@@ -294,9 +306,15 @@ def analyze_sequential_look(
     ablation_modes: Optional[List[str]] = None,
     boundary_type: str = "obrien_fleming",
     futility_threshold: float = 0.1,
+    controlled_variables: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     """
     Analyze a single sequential look.
+
+    ``controlled_variables`` 是当次查看的受控变量检查结果：
+    臂间协议不一致时，本次查看的效应差异无法归因到声明的因子，
+    功效/等价停机被抑制（继续收集种子），futility 停机保留
+    （它是保守方向，不会把混杂误判成早期成功）。
     """
     from .part_027_aggregation import aggregate_runs
 
@@ -359,6 +377,31 @@ def analyze_sequential_look(
         "stop_for_equivalence": False,
     }
 
+    # 受控变量门：协议违规时本次查看的对比不是单因子差异，
+    # 不能作为停机依据。功效/等价停机被抑制并点名违规键；
+    # futility 停机保留（放弃收集种子不会产生假阳性结论）。
+    protocol_violations: List[str] = []
+    if isinstance(controlled_variables, dict):
+        violations = controlled_variables.get("violations") or []
+        protocol_violations = sorted(
+            {
+                str(violation.get("key"))
+                for violation in violations
+                if isinstance(violation, dict)
+                and violation.get("key") is not None
+            }
+        )
+        result["protocol_ok"] = not protocol_violations
+        result["protocol_violation_keys"] = protocol_violations
+        if protocol_violations:
+            result["advisories"] = [
+                "受控变量检查未通过（"
+                + ", ".join(protocol_violations)
+                + "）：本次查看的效应差异无法归因到声明因子，"
+                "功效/等价停机被抑制；请统一协议后重跑或把该键"
+                "显式声明为实验因子"
+            ]
+
     if factorial.get("applicable"):
         for effect in effects:
             comp_name = str(effect.get("effect_name"))
@@ -377,7 +420,11 @@ def analyze_sequential_look(
                 and se > 0.0
                 else None
             )
-            if significant and p_val <= critical_p:
+            if (
+                significant
+                and p_val <= critical_p
+                and not protocol_violations
+            ):
                 result["stop_for_efficacy"] = True
                 result["components"][comp_name] = {
                     "z": observed_z,
@@ -441,6 +488,7 @@ def analyze_sequential_look(
                 if (
                     entry["equivalence_check"]
                     and abs(mean_effect) < equivalence_margin
+                    and not protocol_violations
                 ):
                     result["stop_for_equivalence"] = True
 

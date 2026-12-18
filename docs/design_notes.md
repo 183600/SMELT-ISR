@@ -562,8 +562,11 @@ SMELT-ISR 基于 SMELT（中间层循环两次的稀疏 MoE Transformer）架构
   学习率与调度、warmup、训练步数、weight decay、梯度裁剪、
   batch size、数据增强（当前为无增强，显式记录）、整体数据指纹
   `data_sha256`、逐 split 内容指纹 `split_sha256`、清洗后有效
-  训练集指纹 `effective_train_sha256` 与时序隔离记录
-  `split_isolation`、
+  训练集指纹 `effective_train_sha256`、文档级加权采样指纹
+  `doc_weighting_sha256`（加权与未加权、或不同权重清单/领域
+  配比的运行不是同一数据协议；以采样分布为处理变量的配比
+  实验应把它声明为实验因子，未声明时按受控变量拦下）与时序
+  隔离记录 `split_isolation`、
   模型结构（含分支几何 `k1/k2`、路由宽度 `top_k`、均衡损失
   系数 `balance_coef`、`dense_fnn_hidden`、`residual_scale`）、
   评估协议与选型口径（`model_selection` 与 `selection_metric`：

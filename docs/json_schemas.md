@@ -16,7 +16,7 @@
 | `source_tree_sha256` | 字符串 | 完整源码树（`experiment.py + exp/ + selfcheck/`）指纹 |
 | `environment` | 对象 | `{environment_id, environment_file, environment_file_sha256, environment_changed_since_start, resume_environment_id?}` |
 | `environment_id` | 字符串 | 环境快照规范化 SHA-256（python/platform/cpu/torch/device/driver/determinism + critical packages） |
-| `comparison_protocol` | 对象 | 受控变量协议：优化器、学习率与调度、warmup、训练步数、weight decay、梯度裁剪、batch size、数据增强、数据指纹、逐 split 内容指纹 `split_sha256`、模型结构、评估协议、选型口径、有效训练长度与数值设置（早停/AMP/设备/梯度检查点/torch.compile） |
+| `comparison_protocol` | 对象 | 受控变量协议：优化器、学习率与调度、warmup、训练步数、weight decay、梯度裁剪、batch size、数据增强、数据指纹、逐 split 内容指纹 `split_sha256`、文档级加权采样指纹 `doc_weighting_sha256`、模型结构、评估协议、选型口径、有效训练长度与数值设置（早停/AMP/设备/梯度检查点/torch.compile） |
 | `comparison_protocol_sha256` | 字符串 | 协议内容指纹，写入 artifact_manifest |
 | `preregistration` | 对象 | 预注册核对结果：文件 SHA-256、study_id、冻结提交、补齐字段、实际数据指纹、运行模式/种子；resume 时保留 |
 | `data` | 对象 | 数据配置：sha256、split_policy、val_fraction、test_fraction、group_separator、cleaning 开关、实体/时间清单指纹、`train_cleaning`（含 `deletion_bias`）、`label_coverage`、`effective_bytes`/`effective_windows`、`time_order_evidence` |

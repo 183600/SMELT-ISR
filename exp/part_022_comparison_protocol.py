@@ -1299,6 +1299,19 @@ def experiment_protocol_from_payload(
             data.get("split_isolation"),
             run_args.get("data_split_isolation"),
         ),
+        # 文档级加权采样指纹：旧运行没有 comparison_protocol 时
+        # 从 args 存档或 data.processing.doc_weighting 回填，让
+        # 加权与未加权（或不同权重清单/配比）的运行能被受控
+        # 变量检查区分；两者都缺时保持 None（检查器标为缺记录，
+        # 不默认成「均匀采样」掩盖真实差异）。
+        "doc_weighting_sha256": _pick(
+            run_args.get("data_doc_weighting_sha256"),
+            dict(_as_dict(
+                _as_dict(data.get("processing")).get(
+                    "doc_weighting"
+                )
+            )).get("effective_weights_sha256"),
+        ),
         # 旧运行没有选型记录，其 final/test 一律基于最后一步
         # 参数；显式回退为 "last_step"，与新版选型协议混用时
         # 会被受控变量检查标记出来。

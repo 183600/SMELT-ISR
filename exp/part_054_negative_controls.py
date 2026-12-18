@@ -198,10 +198,15 @@ def run_random_initialization_control(
     n_inits: int = 10,
 ) -> Dict[str, object]:
     """
-    Random initialization control: train same architecture with different random seeds
-    but identical data/order to quantify initialization variance.
+    Random initialization control: train the same configuration with
+    different random seeds to quantify seed-level variance ("noise floor").
 
-    This establishes the "noise floor" for seed-to-seed variation.
+    注意口径：本管线里训练种子同时控制初始化与训练窗口的采样
+    顺序（以及其它种子派生的随机性），CLI 未暴露「固定数据顺序、
+    只换初始化」的开关，所以本对照改变的是完整种子，而不是
+    「只改初始化」的单因子实验。测得的是种子层面的噪声下限
+    （初始化 + 数据顺序 + 全部种子随机性的合成波动），解读时
+    不能把它当作纯初始化方差。
     """
     from pathlib import Path
     import subprocess
@@ -217,16 +222,27 @@ def run_random_initialization_control(
             sys.executable, "experiment.py",
             "--data", str(base_config["data"]),
             "--mode", base_config["mode"],
-            "--seed", str(init_seed),  # This seed controls both init and data order
+            # 种子同时改变初始化与数据顺序：这是「种子层面」的
+            # 对照，不是「只改初始化」的单因子实验（见 docstring）。
+            "--seed", str(init_seed),
             "--out", str(run_dir),
             "--steps", str(base_config.get("steps", 1000)),
-            "--init-scheme", "name_hash",  # Use name_hash for consistent init across modes
         ]
+
+        # init_scheme 继承基线配置：硬编码 name_hash 会让对照臂
+        # 与参照运行的初始化协议不同，测得的波动就不再是参照
+        # 配置的噪声下限。未声明时省略该旗标，走 CLI 默认值。
+        if base_config.get("init_scheme"):
+            cmd.extend([
+                "--init-scheme",
+                str(base_config["init_scheme"]),
+            ])
 
         for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
                     "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
                     "expert_hidden", "top_k", "k1", "k2", "balance_coef",
-                    "residual_scale", "residual_scaling"]:
+                    "residual_scale", "residual_scaling",
+                    "n_kv_heads", "dense_fnn_hidden"]:
             if key in base_config:
                 cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -255,10 +271,14 @@ def run_random_initialization_control(
         "min": min(results),
         "max": max(results),
         "range": max(results) - min(results),
+        "variance_scope": "seed_level",
         "interpretation": (
-            "This quantifies the variance due to random initialization alone. "
-            "Any experimental effect smaller than this range may not be distinguishable "
-            "from initialization noise. CV > 0.1 suggests high initialization sensitivity."
+            "This quantifies seed-level variance: with this pipeline the training "
+            "seed controls initialization AND data sampling order (and all other "
+            "seed-derived randomness), so this is a seed-level noise floor, not a "
+            "single-factor initialization-only measurement. Any experimental effect "
+            "smaller than this range may not be distinguishable from seed noise. "
+            "CV > 0.1 suggests high seed sensitivity."
         ),
     }
 
@@ -538,10 +558,11 @@ def run_negative_control_suite(
         elif control_name == "random_initialization":
             cv = result.get("cv", float('inf'))
             range_val = result.get("range", float('inf'))
-            if cv > 0.1 or range_val > 0.1:  # Threshold for "high" initialization variance
+            if cv > 0.1 or range_val > 0.1:  # Threshold for "high" seed-level variance
                 report["advisories"].append(
-                    f"{control_name}: high initialization variance (CV={cv:.3f}, range={range_val:.3f}) - "
-                    "effects smaller than this may be initialization noise"
+                    f"{control_name}: high seed-level variance (CV={cv:.3f}, range={range_val:.3f}) - "
+                    "effects smaller than this may be seed noise "
+                    "(initialization + data order, not initialization alone)"
                 )
 
     return report
@@ -645,6 +666,7 @@ def print_negative_control_report(report: Dict[str, object]) -> None:
             print(f"  Std: {result.get('std'):.6f}")
             print(f"  CV: {result.get('cv'):.6f}")
             print(f"  Range: {result.get('range'):.6f}")
+            print("  Scope: seed-level (init + data order), not init-only")
 
     if report.get("advisories"):
         print("\n--- Advisories ---")

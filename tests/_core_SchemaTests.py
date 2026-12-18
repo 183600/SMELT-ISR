@@ -118,8 +118,9 @@ class SchemaStructureTests(unittest.TestCase):
         self.assertEqual(set(comp_item["enum"]), ALL_MODES)
         budget_match_enum = schema["properties"]["budget_match"]["enum"]
         self.assertEqual(
-            {x for x in budget_match_enum if x is not None}, MODEL_MODES,
-            "budget_match enum should contain null plus MODEL_MODES only (not ngram)"
+            {x for x in budget_match_enum if x is not None},
+            MODEL_MODES,
+            "budget_match enum should contain null plus MODEL_MODES only (not ngram)",
         )
         self.assertEqual(
             set(schema["properties"]["run_order"]["properties"]["scheme"]["enum"]),

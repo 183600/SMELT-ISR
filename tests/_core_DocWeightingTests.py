@@ -424,6 +424,121 @@ class DocWeightingTests(unittest.TestCase):
         protocol = experiment.build_comparison_protocol(cfg, args)
         self.assertIsNone(protocol["doc_weighting_sha256"])
 
+    def test_doc_weighting_sha_is_controlled_variable_and_factor(self):
+        # 加权与未加权（或不同权重清单/配比）的运行看到的是不同
+        # 训练分布：采样分布指纹必须既是受控变量（未声明因子时
+        # 拦下混杂对比），又能显式声明为实验因子（配比实验的
+        # 「单因子 = 采样分布」对比才成立）。
+        self.assertIn(
+            "doc_weighting_sha256",
+            experiment.COMPARISON_PROTOCOL_KEYS,
+        )
+        self.assertEqual(
+            ["doc_weighting_sha256"],
+            experiment.parse_factor_spec("doc_weighting_sha256"),
+        )
+
+        def _row(name: str, sha: object) -> dict:
+            protocol = {
+                "comparison_family": "neural",
+                "mode": "A",
+                "doc_weighting_sha256": sha,
+            }
+            return {
+                "run": name,
+                "protocol": protocol,
+                "protocol_recorded_keys": list(protocol),
+            }
+
+        # 未声明因子：指纹不同 → 违规，不能当单因子对比。
+        report = experiment.check_controlled_variables(
+            [_row("a", "d" * 64), _row("b", None)],
+            ["mode"],
+        )
+        self.assertIn("doc_weighting_sha256", report["checked_keys"])
+        self.assertTrue(
+            any(v["key"] == "doc_weighting_sha256" for v in report["violations"]),
+            report["violations"],
+        )
+        self.assertFalse(report["ok"])
+
+        # 声明为因子（配比实验的处理本身就是采样分布）：允许不同。
+        report = experiment.check_controlled_variables(
+            [_row("a", "d" * 64), _row("b", None)],
+            ["mode", "doc_weighting_sha256"],
+        )
+        self.assertFalse(
+            any(v["key"] == "doc_weighting_sha256" for v in report["violations"]),
+            report["violations"],
+        )
+        self.assertTrue(report["ok"])
+
+        # 两条运行都缺记录：无法判定，列「未核对」而不是虚报一致。
+        report = experiment.check_controlled_variables(
+            [
+                {
+                    "run": "a",
+                    "protocol": {"comparison_family": "neural"},
+                    "protocol_recorded_keys": None,
+                },
+                {
+                    "run": "b",
+                    "protocol": {"comparison_family": "neural"},
+                    "protocol_recorded_keys": None,
+                },
+            ],
+            ["mode"],
+        )
+        self.assertIn("doc_weighting_sha256", report["unchecked_keys"])
+
+    def test_protocol_fallback_backfills_doc_weighting_sha(self):
+        # 旧运行没有 comparison_protocol 时，加权指纹从 args 存档
+        # 或 data.processing.doc_weighting 回填；两者都缺时保持
+        # None（检查器标为缺记录，不默认成「均匀采样」）。
+        protocol = experiment.experiment_protocol_from_payload(
+            {
+                "config": {"mode": "A"},
+                "args": {
+                    "lr": 1e-3,
+                    "data_doc_weighting_sha256": "d" * 64,
+                },
+            }
+        )
+        self.assertEqual(protocol["doc_weighting_sha256"], "d" * 64)
+
+        protocol = experiment.experiment_protocol_from_payload(
+            {
+                "config": {"mode": "A"},
+                "args": {"lr": 1e-3},
+                "data": {
+                    "processing": {
+                        "doc_weighting": {
+                            "effective_weights_sha256": "e" * 64,
+                        },
+                    },
+                },
+            }
+        )
+        self.assertEqual(protocol["doc_weighting_sha256"], "e" * 64)
+
+        protocol = experiment.experiment_protocol_from_payload(
+            {
+                "config": {"mode": "A"},
+                "args": {"lr": 1e-3},
+            }
+        )
+        self.assertIsNone(protocol["doc_weighting_sha256"])
+
+        # 损坏的 processing 字段不能让回填崩溃。
+        protocol = experiment.experiment_protocol_from_payload(
+            {
+                "config": {"mode": "A"},
+                "args": {"lr": 1e-3},
+                "data": {"processing": "corrupt"},
+            }
+        )
+        self.assertIsNone(protocol["doc_weighting_sha256"])
+
 
 class TestLedgerEnvironmentTests(unittest.TestCase):
     """测试集访问账本的环境变量入口（SMELT_ISR_TEST_LEDGER）。"""
