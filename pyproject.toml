@@ -146,6 +146,12 @@ unfixable = [
     "TRY004",
 ]
 
+# scripts/design_summary.py: 复杂度较高的渲染函数，静态检查由
+# 运行时门（pytest + --self-test）兜底，忽略复杂度规则。
+"scripts/design_summary.py" = [
+    "PLR0912", "PLR0915",
+]
+
 [tool.ruff.lint.isort]
 known-first-party = ["exp", "selfcheck", "experiment"]
 force-sort-within-sections = true

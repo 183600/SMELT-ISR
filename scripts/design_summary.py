@@ -538,7 +538,7 @@ def render_design_summary(
     lines.append("## 9. 元分析前置声明")
     lines.append("")
     if meta:
-        lines.append(f"```json")
+        lines.append("```json")
         lines.append(json.dumps(meta, ensure_ascii=False, sort_keys=True, indent=2))
         lines.append("```")
     else:
