@@ -53,7 +53,7 @@ experiment = _load_experiment()
 def _tiny_config(**overrides):
     values = {
         "seq_len": 16,
-        "d_model": 32,
+        "d_model": 64,
         "n_heads": 4,
         "n_kv_heads": 2,
         "n_layers": 4,
