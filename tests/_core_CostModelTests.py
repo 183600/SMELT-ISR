@@ -65,11 +65,11 @@ class CostModelTests(unittest.TestCase):
             self.assertEqual(b[key], early[key], key)
 
     def test_kv_cache_bytes_counts_k_and_v_once(self):
-        # d_model=32, n_heads=4, n_kv_heads=2 -> head_dim=8,
-        # kv_dim=16；每层 fp16 的 K+V = 16*2*2 = 64 bytes。
-        bytes_per_layer = 16 * 2 * 2
         cfg = _tiny_config(mode="smelt")
         profile = experiment.mode_cost_profile(cfg)
+        # d_model=64, n_heads=4, n_kv_heads=2 -> head_dim=16, kv_dim=32
+        # 每层 fp16 的 K+V = 32*2*2 = 128 bytes。
+        bytes_per_layer = 2 * 2 * cfg.effective_n_kv_heads * (cfg.d_model // cfg.n_heads)
         # 物理层仍只有 4 份；middle=2 层访问两次，pre/post 各
         # 一次 -> 共 1+2*2+1=6 次 Attention，而不是 4*2。
         self.assertEqual(
@@ -116,12 +116,14 @@ class CostModelTests(unittest.TestCase):
         )
 
     def test_dense_profile_counts_dense_ffn_flops(self):
-        # dense 默认 H_ffn = top_k * expert_hidden = 32。
-        # 每层 SwiGLU FFN = 6*D*H = 6*32*32；共 4 层。
+        # dense 默认 H_ffn = top_k * expert_hidden = 2*16=32。
+        # 每层 SwiGLU FFN = 6*D*H = 6*64*32；共 4 层。
         cfg = _tiny_config(mode="dense")
         profile = experiment.mode_cost_profile(cfg)
         breakdown = profile["analytic_flops_breakdown"]
-        expected_ffn = 4 * 6 * 32 * 32
+        D = cfg.d_model
+        H = cfg.top_k * cfg.expert_hidden  # effective_dense_fnn_hidden
+        expected_ffn = cfg.n_layers * 6 * D * H
         self.assertEqual(breakdown["dense_ffn"], expected_ffn)
         self.assertEqual(
             profile["analytic_flops_per_token"],

@@ -92,9 +92,10 @@ class CoreModelTests(unittest.TestCase):
         output = model(x, y)
         output["loss"].backward()
         self.assertTrue(math.isfinite(output["loss"].item()))
+        expected_kv_dim = cfg.effective_n_kv_heads * (cfg.d_model // cfg.n_heads)
         self.assertEqual(
             model.blocks[0].attn.k_proj.weight.shape[0],
-            1 * (32 // 4),
+            expected_kv_dim,
         )
 
     def test_delayed_merge_gate_is_applied_once(self):

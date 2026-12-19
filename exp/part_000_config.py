@@ -917,7 +917,6 @@ _PAPER_SMELT_ROWS = (
     ("1.6B", 85, 1848, 30, 96, 8, 1.081, 10.45, 0.846, 1.000, 0.984),
     ("1.6B", 95, 1848, 30, 288, 8, 1.091, 30.90, 0.948, 1.004, 0.984),
     ("1.6B", 97, 1848, 30, 504, 8, 1.103, 53.90, 0.970, 1.008, 0.984),
-    ("100M", 0, 64, 4, 4, 2, 0.030, 0.060, 0.0, 1.0, 1.0),
 )
 
 
@@ -1302,10 +1301,14 @@ def paper_preset(
 
 
 def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:
-    """Map a run config back to a paper Appendix A grid cell (raises ValueError if no match)."""
+    """Map a run config back to a paper Appendix A grid cell (returns None if no match).
+    
+    Returns None when the config doesn't correspond to any paper grid cell,
+    allowing paper_fidelity_report to record the deviation rather than raising.
+    """
     
     if cfg.mode not in PAPER_ARCHS:
-        raise ValueError(f"Mode {cfg.mode!r} is not a paper architecture (available: {PAPER_ARCHS})")
+        return None
     for cell in PAPER_CELLS.values():
         if cell.arch != cfg.mode:
             continue
@@ -1316,5 +1319,4 @@ def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:
             and cell.active_experts == int(cfg.top_k)
         ):
             return cell
-    raise ValueError(f"No paper cell matches config mode {cfg.mode!r} (d_model={cfg.d_model}, n_layers={cfg.n_layers}, "
-                     f"n_experts={cfg.n_experts}, top_k={cfg.top_k})")
+    return None
