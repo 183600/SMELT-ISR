@@ -1301,10 +1301,10 @@ def paper_preset(
 
 
 def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:
-    """Map a run config back to a paper Appendix A grid cell (returns None if no match)."""
-
+    """Map a run config back to a paper Appendix A grid cell (raises ValueError if no match)."""
+    
     if cfg.mode not in PAPER_ARCHS:
-        return None
+        raise ValueError(f"Mode {cfg.mode!r} is not a paper architecture (available: {PAPER_ARCHS})")
     for cell in PAPER_CELLS.values():
         if cell.arch != cfg.mode:
             continue
@@ -1315,4 +1315,5 @@ def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:
             and cell.active_experts == int(cfg.top_k)
         ):
             return cell
-    return None
+    raise ValueError(f"No paper cell matches config mode {cfg.mode!r} (d_model={cfg.d_model}, n_layers={cfg.n_layers}, "
+                     f"n_experts={cfg.n_experts}, top_k={cfg.top_k})")
