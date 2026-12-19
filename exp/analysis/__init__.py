@@ -50,6 +50,10 @@ pytest + unittest + ``--self-test`` 的运行时门兜底），新增结果的
   操作本身的选择校正 p 值、膨胀因子与赢家稳定性；与 Holm（固定
   家族的 FWER）、Type S/M（显著性过滤）、多宇宙（口径选择）互补，
   量化「臂间择优」这一最常见报告方式的 winner's curse。
+- ``sobol_sensitivity``：基于 Saltelli 采样的 Sobol 全局灵敏度分析——
+  给出各超参数的一阶指数 S1（主效应）与总效应指数 ST（含交互），
+  ST − S1 为交互贡献，用于识别「结论仅在极窄超参数区间成立」的
+  脆弱发现，并超越 part_055 的一因一扰动扫描（仅线性回归/弹性）。
 - ``contamination``：外部基准污染审计——用字节 n-gram 碰撞检查
   「外部评测基准内容是否混进训练语料」这一仓库泄露硬门管不到的
   数据准备问题；给出逐基准 × 逐 split 命中数、基准字节覆盖率与
@@ -173,6 +177,12 @@ from .selection_inflation import (
     run_selection_inflation_analysis,
     validate_selection_inflation_options,
 )
+from .sobol_sensitivity import (
+    SOBOL_SCHEMA,
+    format_sobol_sensitivity_summary,
+    sobol_indices,
+    validate_sobol_options,
+)
 from .time_to_quality import DERIVED_METRIC as TIME_TO_QUALITY_DERIVED_METRIC
 from .time_to_quality import (
     TIME_TO_QUALITY_SCHEMA,
@@ -218,6 +228,7 @@ __all__ = [
     "SELECTION_INFLATION_SCHEMA",
     "SEQUENTIAL_BOUNDARY_SCHEMA",
     "SEQUENTIAL_SCHEMA",
+    "SOBOL_SCHEMA",
     "TIME_TO_QUALITY_DERIVED_METRIC",
     "TIME_TO_QUALITY_SCHEMA",
     "TRAJECTORY_SCHEMA",
@@ -252,6 +263,7 @@ __all__ = [
     "format_seed_stability_summary",
     "format_selection_inflation_summary",
     "format_sequential_summary",
+    "format_sobol_sensitivity_summary",
     "format_time_to_quality_summary",
     "format_trajectory_summary",
     "format_type_sm_summary",
@@ -280,6 +292,7 @@ __all__ = [
     "run_time_to_quality_analysis",
     "run_trajectory_analysis",
     "run_type_sm_analysis",
+    "sobol_indices",
     "spending_function",
     "split_bounds_for_total",
     "time_to_quality_metric_is_lower_better",
@@ -293,6 +306,7 @@ __all__ = [
     "validate_pcurve_options",
     "validate_seed_stability_options",
     "validate_selection_inflation_options",
+    "validate_sobol_options",
     "validate_time_to_quality_options",
     "validate_trajectory_options",
 ]
