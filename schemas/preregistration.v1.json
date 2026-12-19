@@ -715,6 +715,70 @@
       },
       "description": "元分析前置声明：计划跨研究元分析时在训练前冻结汇总口径（效应量标准与随机效应模型）。声明该块后子研究 config.json 写入 meta_analyze_eligible=true；--compare --meta-analysis 会点名未声明的运行，其对比只能作探索性汇总证据。"
     },
+    "analysis_degrees_of_freedom": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "declared_metrics": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "允许作为判定指标的指标名集合；--compare-metric 必须是其子集，超出集合的指标只能作探索性证据并标记 [exploratory]"
+        },
+        "declared_comparisons": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "description": "允许的两两对比列表，必须与预注册 comparisons 的子集一致"
+        },
+        "window_policy": {
+          "type": "string",
+          "enum": [
+            "fixed_window",
+            "common_step_window",
+            "result_driven_prohibited"
+          ],
+          "description": "评估窗口选择口径；result_driven_prohibited 表示禁止按结果挑选窗口"
+        },
+        "exclusion_policy": {
+          "type": "string",
+          "enum": [
+            "predeclared_only",
+            "result_driven_prohibited"
+          ],
+          "description": "允许剔除运行的条件；predeclared_only 表示仅限预声明的 exclusion_criteria.exclusion_rules"
+        },
+        "subgroup_analysis": {
+          "type": "boolean",
+          "description": "是否允许子组/亚群分析；true 时必须在 subgroup_definitions 中预声明子组"
+        },
+        "subgroup_definitions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "预声明的子组定义，subgroup_analysis=true 时必须非空"
+        }
+      },
+      "description": "研究者自由度登记：训练前冻结分析侧的选择点（指标选择、对比挑选、窗口选择、排除规则、子组分析），防止事后选择性报告（p-hacking）"
+    },
     "time_to_quality": {
       "type": "object",
       "additionalProperties": false,
@@ -816,6 +880,38 @@
                 "minLength": 1
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "analysis_degrees_of_freedom"
+        ],
+        "properties": {
+          "analysis_degrees_of_freedom": {
+            "type": "object",
+            "required": [
+              "subgroup_analysis"
+            ],
+            "properties": {
+              "subgroup_analysis": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "subgroup_definitions"
+        ],
+        "properties": {
+          "subgroup_definitions": {
+            "type": "array",
+            "minItems": 1
           }
         }
       }

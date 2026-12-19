@@ -869,6 +869,114 @@ def preregistration_schema_error(
         if t2q_note is not None and not isinstance(t2q_note, str):
             return "time_to_quality.note 必须是字符串"
 
+    # 研究者自由度登记：训练前冻结分析侧的选择点（指标选择、
+    # 对比挑选、窗口选择、排除规则、子组分析），防止看到结果
+    # 后再挑指标/对比/窗口（p-hacking）。
+    adof = payload.get(
+        "analysis_degrees_of_freedom", _PREREGISTRATION_MISSING
+    )
+    if adof is not _PREREGISTRATION_MISSING:
+        if not isinstance(adof, dict):
+            return "analysis_degrees_of_freedom 必须是对象"
+        unknown_adof = sorted(
+            set(adof) - set(_ANALYSIS_DEGREES_OF_FREEDOM_KEYS)
+        )
+        if unknown_adof:
+            return (
+                "analysis_degrees_of_freedom 含未知字段: "
+                + ", ".join(unknown_adof)
+            )
+        declared_metrics = adof.get("declared_metrics")
+        if declared_metrics is not None:
+            if (
+                not isinstance(declared_metrics, list)
+                or not declared_metrics
+                or not all(
+                    isinstance(m, str) and m for m in declared_metrics
+                )
+                or len(set(declared_metrics)) != len(declared_metrics)
+            ):
+                return (
+                    "analysis_degrees_of_freedom.declared_metrics "
+                    "必须是非空且不重复的非空字符串列表"
+                )
+        declared_comparisons = adof.get("declared_comparisons")
+        if declared_comparisons is not None:
+            if not isinstance(declared_comparisons, list):
+                return (
+                    "analysis_degrees_of_freedom.declared_comparisons "
+                    "必须是 [arm_a, arm_b] 列表"
+                )
+            seen = set()
+            for index, pair in enumerate(declared_comparisons):
+                if (
+                    not isinstance(pair, (list, tuple))
+                    or len(pair) != 2
+                    or not all(
+                        isinstance(arm, str) and arm for arm in pair
+                    )
+                ):
+                    return (
+                        f"analysis_degrees_of_freedom.declared_comparisons[{index}] "
+                        "必须是长度为 2 的模式名列表"
+                    )
+                canonical = tuple(
+                    sorted((str(pair[0]), str(pair[1])))
+                )
+                if canonical in seen:
+                    return (
+                        "analysis_degrees_of_freedom.declared_comparisons "
+                        f"存在重复对比: {pair[0]} vs {pair[1]}"
+                    )
+                seen.add(canonical)
+        window_policy = adof.get("window_policy")
+        if window_policy is not None and window_policy not in (
+            _ANALYSIS_DEGREES_OF_FREEDOM_WINDOW_POLICIES
+        ):
+            return (
+                "analysis_degrees_of_freedom.window_policy 必须是 "
+                + " / ".join(
+                    _ANALYSIS_DEGREES_OF_FREEDOM_WINDOW_POLICIES
+                )
+            )
+        exclusion_policy = adof.get("exclusion_policy")
+        if exclusion_policy is not None and exclusion_policy not in (
+            _ANALYSIS_DEGREES_OF_FREEDOM_EXCLUSION_POLICIES
+        ):
+            return (
+                "analysis_degrees_of_freedom.exclusion_policy 必须是 "
+                + " / ".join(
+                    _ANALYSIS_DEGREES_OF_FREEDOM_EXCLUSION_POLICIES
+                )
+            )
+        subgroup_analysis = adof.get("subgroup_analysis")
+        if subgroup_analysis is not None and not isinstance(
+            subgroup_analysis, bool
+        ):
+            return (
+                "analysis_degrees_of_freedom.subgroup_analysis 必须是布尔值"
+            )
+        subgroup_definitions = adof.get("subgroup_definitions")
+        if subgroup_definitions is not None:
+            if (
+                not isinstance(subgroup_definitions, list)
+                or not all(
+                    isinstance(d, str) and d
+                    for d in subgroup_definitions
+                )
+                or len(set(subgroup_definitions))
+                != len(subgroup_definitions)
+            ):
+                return (
+                    "analysis_degrees_of_freedom.subgroup_definitions "
+                    "必须是不重复的非空字符串列表"
+                )
+        if subgroup_analysis and not subgroup_definitions:
+            return (
+                "analysis_degrees_of_freedom.subgroup_analysis=true 时"
+                " 必须在 subgroup_definitions 中预声明子组"
+            )
+
     # 最小有意义效应的论证：min_effect 决定「多小的差异算
     # 没有实际意义」，是预注册里最容易事后反向拟合的声明。
     # 不强制（旧协议不受影响），但声明时必须是实质性内容，

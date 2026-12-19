@@ -96,6 +96,7 @@ _PREREGISTRATION_OPTIONAL_FIELDS = (
     "exclusion_criteria",
     "meta_analysis",
     "time_to_quality",
+    "analysis_degrees_of_freedom",
     "min_effect_justification",
     "notes",
     "metadata",
@@ -112,6 +113,30 @@ _PREREGISTRATION_OPTIONAL_FIELDS = (
 _TIME_TO_QUALITY_KEYS = ("basis", "value", "note")
 
 _TIME_TO_QUALITY_BASES = ("absolute", "unigram_relative")
+
+
+# 预注册的**研究者自由度登记**（analysis_degrees_of_freedom）。训练前
+# 冻结分析侧的选择点（指标选择、对比挑选、窗口选择、排除规则、
+# 子组分析），防止看到结果后再挑指标/对比/窗口（p-hacking）。
+_ANALYSIS_DEGREES_OF_FREEDOM_KEYS = (
+    "declared_metrics",
+    "declared_comparisons",
+    "window_policy",
+    "exclusion_policy",
+    "subgroup_analysis",
+    "subgroup_definitions",
+)
+
+_ANALYSIS_DEGREES_OF_FREEDOM_WINDOW_POLICIES = (
+    "fixed_window",
+    "common_step_window",
+    "result_driven_prohibited",
+)
+
+_ANALYSIS_DEGREES_OF_FREEDOM_EXCLUSION_POLICIES = (
+    "predeclared_only",
+    "result_driven_prohibited",
+)
 
 
 # 预注册的**元分析前置声明**（meta_analysis）。跨研究元分析的

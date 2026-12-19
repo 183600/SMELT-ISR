@@ -61,6 +61,20 @@
     "alpha": 0.05,
     "note": "计划与后续同规模研究做跨研究随机效应汇总；只纳入预注册了同一主指标与共同步数的子研究"
   },
+  "analysis_degrees_of_freedom": {
+    "declared_metrics": [
+      "val_loss_at_common_step",
+      "val_loss"
+    ],
+    "declared_comparisons": [
+      ["smelt", "B"],
+      ["smelt", "A"]
+    ],
+    "window_policy": "common_step_window",
+    "exclusion_policy": "predeclared_only",
+    "subgroup_analysis": false,
+    "subgroup_definitions": []
+  },
   "time_to_quality": {
     "basis": "absolute",
     "value": 3.4,
