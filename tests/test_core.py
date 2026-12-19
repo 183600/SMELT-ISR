@@ -156,6 +156,11 @@ from _core_NegativeControlTests import (
     ZeroWeightControlTests,
 )
 from _core_ParetoTests import ParetoFrontierTests
+from _core_SobolSensitivityTests import (
+    SobolFormatTests,
+    SobolIndicesTests,
+    SobolOptionsTests,
+)
 from _core_SelectionInflationTests import (
     SelectionInflationCoverageDimensionTests,
     SelectionInflationOptionTests,
@@ -356,6 +361,9 @@ __all__ = [
     "SelectionPosthocScriptTests",
     "SensitivityRobustnessTests",
     "SequentialAnalysisTests",
+    "SobolFormatTests",
+    "SobolIndicesTests",
+    "SobolOptionsTests",
     "StatisticalConstantsTests",
     "StatisticsTests",
     "StripSweepArgsExtraFlagsTests",
