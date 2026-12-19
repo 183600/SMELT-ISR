@@ -50,10 +50,11 @@ from .analysis.extensions import compute_sequential_boundaries as compute_sequen
 
 # Define complete __all__ for star imports.
 # All names from exec'd part files should be exported.
-# Filter out private names (starting with _) and the module's own names.
+# Filter out private names (starting with _) and the module's own names
+# (__name__, __doc__, __file__, etc. are not public API).
 this_module = sys.modules[__name__]
 __all__ = [
     name
     for name in vars(this_module)
-    if not name.startswith("_") or (name.startswith("__") and name.endswith("__"))
+    if not name.startswith("_")
 ]
