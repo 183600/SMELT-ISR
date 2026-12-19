@@ -342,7 +342,7 @@ def plan_budget_design(
             [
                 "申报更多算力：把预注册 compute_budget."
                 "max_total_training_hours 提高到 "
-                "required_budget_hours_for_declared_design 后"
+                '"required_budget_hours_for_declared_design" 后'
                 "重新冻结（算力申请材料同步更新）",
                 "或重新设计以缩小每区组成本：减少处理臂/对比类型"
                 "（planned_comparisons 同步下调）、减少 steps，"
