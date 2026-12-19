@@ -21,9 +21,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 
@@ -111,50 +113,15 @@ def _model_outputs(
     return outputs
 
 
-def sobol_indices(
-    model: Callable[[Mapping[str, float]], float],
-    param_bounds: Mapping[str, tuple[float, float]],
-    *,
-    n_base_samples: int = 1024,
-    seed: int = 42,
-    calc_second_order: bool = False,
-) -> dict[str, Any]:
-    """基于 Saltelli 方案的 Sobol 一阶 / 总效应 /（可选）二阶指数。
-
-    参数
-    ----
-    model:
-        将 ``{参数名: 取值}`` 映射到标量 metric 的可调用对象。所有输出
-        必须是有限标量。
-    param_bounds:
-        ``{参数名: (min, max)}``，min < max；决定采样空间与边缘分布。
-    n_base_samples:
-        Saltelli 基础样本数 N，总模型评估次数为 ``N * (k + 2)``
-       （``k`` 为参数数；计算二阶时再加 ``N * k`` 的 B_A^i 矩阵）。
-    seed:
-        随机种子，保证同一配置下逐位复现。
-    calc_second_order:
-        是否额外计算成对二阶指数 S2_{i,j}；会构建 B_A^i 矩阵，模型
-        评估次数增加 ``N * k``。
-
-    返回
-    ----
-    带以下字段的字典：
-    - ``schema``、``method``、``n_base_samples``、``n_params``、
-      ``n_model_evals``、``seed``、``param_names``、``param_bounds``；
-    - ``S1``、``ST``：各为 ``{参数名: float}``（一阶、总效应指数）；
-    - ``S1_conf``、``ST_conf``：基于 jackknife 的近似标准误（可选，N
-      较大时更稳健）；
-    - ``S2``：仅在 ``calc_second_order=True`` 时存在，键为
-      ``"name_i x name_j"``；
-    - ``diagnostics``：输出方差、是否退化、各参数 S1>ST 的违例计数
-      （数值噪声导致的轻微超范围会被裁剪到 [0, 1] 并记录）。
-    """
-    bounds = as_mapping(param_bounds)
+def _validate_param_bounds(
+    bounds: Mapping[str, object],
+) -> tuple[list[str], list[tuple[float, float]], int]:
+    """校验并规范化超参数边界，返回 (参数名列表, 边界列表, 参数数)。"""
     names = list(bounds.keys())
     k = len(names)
     if k == 0:
         raise ValueError("param_bounds 不能为空：至少需要一个超参数。")
+    bound_list: list[tuple[float, float]] = []
     for name in names:
         interval = bounds[name]
         if (
@@ -170,27 +137,26 @@ def sobol_indices(
             raise ValueError(
                 f"参数 {name!r} 的边界必须是两个有限数且 min<max：{interval!r}"
             )
-    n = int(n_base_samples)
-    if n < _MIN_BASE_SAMPLES:
-        n = _MIN_BASE_SAMPLES
+        bound_list.append((lo_v, hi_v))
+    return names, bound_list, k
 
-    bound_list = [tuple(bounds[name]) for name in names]
-    a, b, ab_matrices = _saltelli_matrices(bound_list, n, seed)
-    matrices = [a, b, *ab_matrices]
 
-    outputs = _model_outputs(model, names, matrices)
-    f_a = outputs[0]
-    f_b = outputs[1]
-    f_ab = outputs[2:2 + k]
-    all_outputs = np.concatenate(outputs)
-    total_var = float(np.var(all_outputs))
-    mean_all = float(np.mean(all_outputs))
-
-    n_model_evals = len(matrices) * n
-    if calc_second_order:
-        n_model_evals += (k * (k - 1) // 2) * n
-
-    degenerate = total_var <= _VARIANCE_EPS
+def _compute_s1_st(
+    f_a: np.ndarray,
+    f_b: np.ndarray,
+    f_ab: list[np.ndarray],
+    names: list[str],
+    total_var: float,
+    degenerate: bool,
+) -> tuple[
+    dict[str, float],
+    dict[str, float],
+    dict[str, float],
+    dict[str, float],
+    int,
+    int,
+]:
+    """Saltelli 一阶 / 总效应估计器，返回 (S1, ST, S1分子, ST分子, S1违例, ST违例)。"""
     s1: dict[str, float] = {}
     st: dict[str, float] = {}
     s1_num: dict[str, float] = {}
@@ -219,36 +185,121 @@ def sobol_indices(
             st_violations += 1
         s1[name] = float(min(1.0, max(0.0, s1[name])))
         st[name] = float(min(1.0, max(0.0, st[name])))
+    return s1, st, s1_num, st_num, s1_violations, st_violations
 
-    s2: dict[str, float] | None = None
-    if calc_second_order and not degenerate:
-        s2 = {}
-        for i in range(k):
-            for j in range(i + 1, k):
-                # Saltelli 二阶估计器：
-                # S2_ij = mean(f(A) * (f(A_B^{i,j}) - f(A_B^i) - f(A_B^j) + f(A))) / Var(Y)
-                # A_B^{i,j} 为第 i、j 列从 B 取、其余从 A 取。
-                ab_ij = a.copy()
-                ab_ij[:, i] = b[:, i]
-                ab_ij[:, j] = b[:, j]
-                f_ab_ij = np.empty(n, dtype=float)
-                for row in range(n):
-                    params = {
-                        str(names[col]): float(ab_ij[row, col]) for col in range(k)
-                    }
-                    fv = as_finite_float(model(params))
-                    if fv is None:
-                        raise ValueError("二阶采样点模型输出非有限。")
-                    f_ab_ij[row] = fv
-                s2_num = float(
-                    np.mean(f_a * (f_ab_ij - f_ab[i] - f_ab[j] + f_a))
+
+def _compute_s2(
+    a: np.ndarray,
+    b: np.ndarray,
+    f_a: np.ndarray,
+    f_ab: list[np.ndarray],
+    names: list[str],
+    total_var: float,
+    n: int,
+    model: Callable[[Mapping[str, float]], float],
+    calc_second_order: bool,
+    degenerate: bool,
+) -> dict[str, float] | None:
+    """Saltelli 二阶指数 S2_{i,j}；未启用或退化时返回 None。"""
+    if not calc_second_order or degenerate:
+        return None
+    s2: dict[str, float] = {}
+    k = len(names)
+    for i in range(k):
+        for j in range(i + 1, k):
+            # Saltelli 二阶估计器：
+            # S2_ij = mean(f(A) * (f(A_B^{i,j}) - f(A_B^i) - f(A_B^j) + f(A))) / Var(Y)
+            # A_B^{i,j} 为第 i、j 列从 B 取、其余从 A 取。
+            ab_ij = a.copy()
+            ab_ij[:, i] = b[:, i]
+            ab_ij[:, j] = b[:, j]
+            f_ab_ij = np.empty(n, dtype=float)
+            for row in range(n):
+                params = {
+                    str(names[col]): float(ab_ij[row, col]) for col in range(k)
+                }
+                fv = as_finite_float(model(params))
+                if fv is None:
+                    raise ValueError("二阶采样点模型输出非有限。")
+                f_ab_ij[row] = fv
+            s2_num = float(
+                np.mean(f_a * (f_ab_ij - f_ab[i] - f_ab[j] + f_a))
+            )
+            s2[f"{names[i]} × {names[j]}"] = s2_num / total_var
+            val = s2[f"{names[i]} × {names[j]}"]
+            if val < 0.0 or val > 1.0:
+                s2[f"{names[i]} × {names[j]}"] = float(
+                    min(1.0, max(0.0, val))
                 )
-                s2[f"{names[i]} × {names[j]}"] = s2_num / total_var
-                val = s2[f"{names[i]} × {names[j]}"]
-                if val < 0.0 or val > 1.0:
-                    s2[f"{names[i]} × {names[j]}"] = float(
-                        min(1.0, max(0.0, val))
-                    )
+    return s2
+
+
+def sobol_indices(
+    model: Callable[[Mapping[str, float]], float],
+    param_bounds: Mapping[str, tuple[float, float]],
+    *,
+    n_base_samples: int = 1024,
+    seed: int = 42,
+    calc_second_order: bool = False,
+) -> dict[str, Any]:
+    """基于 Saltelli 方案的 Sobol 一阶 / 总效应 /（可选）二阶指数。
+
+    参数
+    ----
+    model:
+        将 ``{参数名: 取值}`` 映射到标量 metric 的可调用对象。所有输出
+        必须是有限标量。
+    param_bounds:
+        ``{参数名: (min, max)}``，min < max；决定采样空间与边缘分布。
+    n_base_samples:
+        Saltelli 基础样本数 N，总模型评估次数为 ``N * (k + 2)``
+        （``k`` 为参数数；计算二阶时再加 ``N * k`` 的 B_A^i 矩阵）。
+    seed:
+        随机种子，保证同一配置下逐位复现。
+    calc_second_order:
+        是否额外计算成对二阶指数 S2_{i,j}；会构建 B_A^i 矩阵，模型
+        评估次数增加 ``N * k``。
+
+    返回
+    ----
+    带以下字段的字典：
+    - ``schema``、``method``、``n_base_samples``、``n_params``、
+      ``n_model_evals``、``seed``、``param_names``、``param_bounds``；
+    - ``S1``、``ST``：各为 ``{参数名: float}``（一阶、总效应指数）；
+    - ``S1_conf``、``ST_conf``：基于 jackknife 的近似标准误（可选，N
+      较大时更稳健）；
+    - ``S2``：仅在 ``calc_second_order=True`` 时存在，键为
+      ``"name_i x name_j"``；
+    - ``diagnostics``：输出方差、是否退化、各参数 S1>ST 的违例计数
+      （数值噪声导致的轻微超范围会被裁剪到 [0, 1] 并记录）。
+    """
+    bounds = as_mapping(param_bounds)
+    names, bound_list, k = _validate_param_bounds(bounds)
+    n = max(_MIN_BASE_SAMPLES, int(n_base_samples))
+
+    a, b, ab_matrices = _saltelli_matrices(bound_list, n, seed)
+    matrices = [a, b, *ab_matrices]
+
+    outputs = _model_outputs(model, names, matrices)
+    f_a = outputs[0]
+    f_b = outputs[1]
+    f_ab = outputs[2:2 + k]
+    all_outputs = np.concatenate(outputs)
+    total_var = float(np.var(all_outputs))
+    mean_all = float(np.mean(all_outputs))
+
+    n_model_evals = len(matrices) * n
+    if calc_second_order:
+        n_model_evals += (k * (k - 1) // 2) * n
+
+    degenerate = total_var <= _VARIANCE_EPS
+    s1, st, s1_num, st_num, s1_violations, st_violations = _compute_s1_st(
+        f_a, f_b, f_ab, names, total_var, degenerate
+    )
+
+    s2 = _compute_s2(
+        a, b, f_a, f_ab, names, total_var, n, model, calc_second_order, degenerate
+    )
 
     return {
         "schema": SOBOL_SCHEMA,
@@ -285,7 +336,7 @@ def validate_sobol_options(
     n = as_finite_float(n_base_samples)
     if n is None or n <= 0:
         n = 1024.0
-    n = max(_MIN_BASE_SAMPLES, int(round(n)))
+    n = max(_MIN_BASE_SAMPLES, round(n))
     s = as_finite_float(seed)
     if s is None:
         s = 42.0
