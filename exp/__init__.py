@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import types as _types
+
 from pathlib import Path
 import sys
 
@@ -51,10 +53,12 @@ from .analysis.extensions import compute_sequential_boundaries as compute_sequen
 # Define complete __all__ for star imports.
 # All names from exec'd part files should be exported.
 # Filter out private names (starting with _) and the module's own names
-# (__name__, __doc__, __file__, etc. are not public API).
+# (__name__, __doc__, __file__, etc. are not public API).  还要排除导入的
+# 模块对象（sys / torch / np / Path / json / math …），否则
+# ``from exp import *`` 会把实现细节带进调用方命名空间。
 this_module = sys.modules[__name__]
 __all__ = [
     name
-    for name in vars(this_module)
-    if not name.startswith("_")
+    for name, value in vars(this_module).items()
+    if not name.startswith("_") and not isinstance(value, _types.ModuleType)
 ]
