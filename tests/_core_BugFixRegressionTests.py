@@ -607,7 +607,6 @@ class SensitivityRobustnessTests(unittest.TestCase):
         }
         robustness = run_robustness_check([{"delta": -0.1}], report)
         self.assertFalse(robustness["overall_robust"])
-        self.assertIsFalse = None
         self.assertIs(
             robustness["hyperparameters"]["lr"]["direction_consistent"],
             False,
