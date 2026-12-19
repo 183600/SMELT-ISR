@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import types as _types
-
 from pathlib import Path
 import sys
+import types as _types
 
 from . import _manifest as _manifest
 from . import _runner as _runner
