@@ -130,7 +130,7 @@ unfixable = [
 # 测试夹具没有收益）。
 "tests/*.py" = [
     "F401", "F403", "F405", "I001",
-    "PLR2004", "PLR0913", "PLC0415",
+    "PLR2004", "PLR0913", "PLR0917", "PLC0415",
     "PERF401",
 ]
 # exp/analysis/* 是手写方法学模块：使用局部 import 避免循环依赖，
