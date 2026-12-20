@@ -13,6 +13,7 @@
 | `--top-k` | int | 2 | 基线路由宽度（MoE 单次前向 Top-k） |
 | `--k1` | int | 2 | 第一轮路由专家数（A/B/局部延迟合并） |
 | `--k2` | int | 2 | 第二轮路由专家数 |
+| `--loop-depth` | int | 2 | smelt 模式 middle 区域的循环次数 r（论文 3.1 节 r=2；`r=1` 与 `base` 未循环基线数值等价，`r>2` 用于循环深度剂量-响应消融，须配合 `--budget-match` 核对等计算量）。仅 smelt 模式可改，其它模式必须保持默认 2；`--paper-cell` 预设固定 r=2 并拒绝显式覆盖 |
 | `--seq-len` | int | 128 | 上下文长度 |
 | `--d-model` | int | 128 | 隐藏维度 |
 | `--n-heads` | int | 4 | 注意力头数 |
@@ -152,7 +153,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 | `--compare` | 运行目录列表 | 无 | 受控变量检查 + Mean ± Std 显著性检验 + 等价性检验 (TOST) + 脆弱性分析 (属性/脱落界) + 收敛速度对比。默认要求声明因子 (`mode,k1,k2,balance_coef,seed,dense_fnn_hidden`) 之外的设置逐项一致；任何优化器、学习率、步数、AMP/设备、final 指标口径或数据协议的差异都会被明确列出，避免把调参收益误当成方法本身的收益。声明因子之外的差异会在报告中标记 `[violation]` 并中止统计判定。
 | `--compare-baseline` | 模式名 | 无 | 指定基线模式（需先用 `--suite-baseline-tuning` 调强并记录来源，通过 `config.json` 的 `baseline_tuning` 字段证明已调参）。若基线未调强，对比报告会标记 `[straw-man]`：战胜未调参的弱基线不能证明复杂模型的收益。基线主指标必须强于无上下文 unigram 参考；不劣于调优好的字节级 n-gram 统计基线；种子数 ≥3；且带有调参证据。未通过时不再打印无条件的 OK，而是显式警告「不能证明基线在该指标上被调强」。
 | `--compare-metric` | 指标名 | `val_loss` | 对比判定指标（默认 `val_loss`；它来自验证集选中的 checkpoint，跨运行比较有选型偏差，建议改用 `val_loss_at_common_step` 等不经过选型的口径） |
-| `--compare-factors` | 因子列表 | `mode,k1,k2,balance_coef,seed,dense_fnn_hidden` | 声明因子，之外的设置在 `--compare` 时必须逐项一致。声明的因子会从 `comparison_protocol` 中剥离，仅用于区分有意的实验差异与意外的协议偏差。默认值 `mode,k1,k2,balance_coef,seed,dense_fnn_hidden` 涵盖了主要的模式切换、路由宽度、均衡系数、随机种子与 FFN 容量差异。如需对比除这些因子外的任意设置，必须显式声明，否则设置不一致会被列为协议违规。
+| `--compare-factors` | 因子列表 | `mode,k1,k2,loop_depth,balance_coef,seed,dense_fnn_hidden` | 声明因子，之外的设置在 `--compare` 时必须逐项一致。声明的因子会从 `comparison_protocol` 中剥离，仅用于区分有意的实验差异与意外的协议偏差。默认值 `mode,k1,k2,loop_depth,balance_coef,seed,dense_fnn_hidden` 涵盖了主要的模式切换、路由宽度、smelt 循环深度、均衡系数、随机种子与 FFN 容量差异。如需对比除这些因子外的任意设置，必须显式声明，否则设置不一致会被列为协议违规。
 | `--compare-csv` | 路径 | 无 | 导出对比表与聚合表为 CSV（列名只增不改） |
 | `--compare-report` | 路径 | 无 | 导出完整分析为 JSON（含 fragility_summary、window 两层 bootstrap、方差分解） |
 | `--compare-preregistration` | 路径 | 无 | 核对分析集合是否覆盖预注册声明的全部模式/种子，偏离则非零退出 |

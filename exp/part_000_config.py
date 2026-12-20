@@ -134,6 +134,11 @@ _PYTHONHASHSEED_WARNED = False
 
 _MIN_LAYERS = 4
 
+# smelt 循环深度 r 的上限：剂量-响应消融（r=1..8）足够刻画
+# 单调/饱和/反转，超过后每 token FLOPs 线性放大 4 倍以上，
+# 与等计算量对照的可比性丧失。
+_MAX_LOOP_DEPTH = 8
+
 
 # 最近一次 set_seed 实际播种的随机源与种子。写入
 # run_metadata，供实验追踪核对「参数里的 --seed 是否真的
@@ -175,6 +180,15 @@ class Config:
     # 延迟合并模型
     k1: int = 2
     k2: int = 2
+
+    # smelt 模式 middle 区域的循环次数 r（论文 3.1 节 r=2）。
+    # 它是循环深度的剂量-响应消融因子：r=1 时 smelt 与 base 的
+    # 未循环 MoE 基线数值等价（可在测试中逐位核对），r>2 检验
+    # 「循环更多次是否继续改善」。仅 smelt 模式可以偏离默认值；
+    # 其它模式的循环结构由机制本身决定（base/dense=1、A/B 家族
+    # =2），不允许用该字段改写。1/r 残差口径下循环区域残差按
+    # loop_residual_scale = residual_scale / r 缩放。
+    loop_depth: int = 2
 
     # smelt / local_base / A / B / dense / ngram。
     # dense：无 MoE、无循环的纯稠密 Transformer 基线；
@@ -252,10 +266,16 @@ class Config:
     def loop_count(self) -> int:
         """Number of times each middle-layer sublayer is executed in a full forward pass.
 
-        Returns 1 for `base` and `dense` modes (single pass), and 2 for all
-        other modes (SMELT, A, B, local_base*, B_early, dense variants).
+        Returns 1 for `base` and `dense` modes (single pass), the
+        configured ``loop_depth`` for `smelt` (paper default 2), and 2
+        for the delayed-merge family (A, B, local_base*, B_early),
+        whose two rounds are part of the merge mechanism itself.
         """
-        return 1 if self.mode in {"base", "dense", "ngram"} else 2
+        if self.mode == "smelt":
+            return int(self.loop_depth)
+        if self.mode in {"base", "dense", "ngram"}:
+            return 1
+        return 2
 
     @property
     def loop_residual_scale(self) -> float:
@@ -263,12 +283,16 @@ class Config:
 
         - `paper` convention (default): each sublayer's residual update inside
           the looped span is divided by the loop count r (r=2 → 1/2 per
-          SMELT paper §3.1). Sublayers outside the looped span use only
-          ``residual_scale``.
+          SMELT paper §3.1; for `smelt` the loop count is ``loop_depth``).
+          Sublayers outside the looped span use only ``residual_scale``.
         - `global` convention: ``residual_scale`` is applied uniformly to all
           sublayers, both inside and outside the looped span. This preserves
           the historical behavior and is distinguishable via
-          ``comparison_protocol``.
+          ``comparison_protocol``. Note that under `global` the total loop
+          contribution grows linearly with ``loop_depth``, while `paper`
+          keeps it approximately constant — the two conventions therefore
+          answer different loop-depth ablation questions and must never be
+          compared across.
         """
         if self.residual_scaling == "paper":
             return self.residual_scale / float(self.loop_count)
@@ -298,7 +322,8 @@ class Config:
         7. balance_coef and residual_scale are finite and non-negative
         8. residual_scaling is one of RESIDUAL_SCALINGS
         9. document_masks consistency with document_separator
-        10. Additional mode-specific checks
+        10. loop_depth applicability (smelt-only, 1..MAX_LOOP_DEPTH)
+        11. Additional mode-specific checks
         """
         if (
             not isinstance(self.mode, str)
@@ -316,6 +341,22 @@ class Config:
         _check_positive_int("top_k", self.top_k)
         _check_positive_int("k1", self.k1)
         _check_positive_int("k2", self.k2)
+        _check_positive_int("loop_depth", self.loop_depth)
+        # 循环深度只对 smelt 有意义：其它模式的循环结构由机制
+        # 决定（base/dense 执行一次、A/B 家族两轮），不接受该
+        # 字段改写，避免「名义 base、实际循环 3 次」的口径漂移。
+        if self.mode == "smelt":
+            if self.loop_depth > _MAX_LOOP_DEPTH:
+                raise ValueError(
+                    f"loop_depth 最大为 {_MAX_LOOP_DEPTH}，"
+                    f"收到 {self.loop_depth}"
+                )
+        elif self.loop_depth != 2:
+            raise ValueError(
+                "loop_depth 仅适用于 smelt 模式（默认 2）；"
+                f"mode={self.mode} 的循环结构由机制决定，"
+                "不能通过 loop_depth 改写"
+            )
         _check_positive_int(
             "n_kv_heads",
             self.effective_n_kv_heads,
@@ -457,6 +498,11 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
 
     mode = cfg.mode
     branch_factor = 1
+    # smelt 的循环深度 r：base 是 r=1 的退化情形（middle 只执行
+    # 一次），r>1 时 middle 区域每个 Block 执行 r 次。
+    loop_depth = (
+        int(cfg.loop_depth) if mode == "smelt" else 1
+    )
     if mode == "dense":
         attention_executions = layers
         moe_passes = 0
@@ -468,9 +514,11 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
         expert_assignments = top_k * layers
         router_calls = layers
     elif mode == "smelt":
-        attention_executions = pre + 2 * middle + post
-        moe_passes = pre + 2 * middle + post
-        expert_assignments = top_k * (pre + 2 * middle + post)
+        attention_executions = pre + loop_depth * middle + post
+        moe_passes = pre + loop_depth * middle + post
+        expert_assignments = top_k * (
+            pre + loop_depth * middle + post
+        )
         router_calls = moe_passes
     elif mode == "B":
         branch_factor = k1
@@ -622,7 +670,9 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
         },
         "analytic_formula": {
             "expert_assignments": {
-                "smelt": "top_k * (pre + 2*middle + post)",
+                "smelt": (
+                    f"top_k * (pre + {loop_depth}*middle + post)"
+                ),
                 "A": "top_k*(pre+post) + middle*(k1 + k1*k2)",
                 "local_base": (
                     "top_k*(pre+post) + middle*(k1 + "
@@ -645,7 +695,9 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
                 "ngram": "0（统计基线，无前向计算）",
             }.get(mode, "n/a"),
             "attention_executions": {
-                "smelt": "pre + 2*middle + post",
+                "smelt": (
+                    f"pre + {loop_depth}*middle + post"
+                ),
                 "A": "n_layers (Attention 跨分支共享)",
                 "B": (
                     "pre + [1 + (middle-1)*k1 + middle*k1] + post"
@@ -695,6 +747,7 @@ def _budget_flops_ratio(
     baseline_mode: str,
     k1: Optional[int] = None,
     k2: Optional[int] = None,
+    dense_fnn_hidden: Optional[int] = None,
 ) -> float:
     """Analytic FLOPs ratio of candidate config vs. baseline mode (same dimensions)."""
     candidate = replace(
@@ -702,6 +755,11 @@ def _budget_flops_ratio(
         mode=cfg.mode,
         k1=cfg.k1 if k1 is None else int(k1),
         k2=cfg.k2 if k2 is None else int(k2),
+        dense_fnn_hidden=(
+            cfg.dense_fnn_hidden
+            if dense_fnn_hidden is None
+            else int(dense_fnn_hidden)
+        ),
     )
     baseline = replace(cfg, mode=baseline_mode)
     baseline_flops = int(
@@ -725,8 +783,9 @@ def budget_match_report(
     Compare candidate mode vs. baseline mode per-token FLOPs using full compute graph.
 
     Returns ratio, tolerance, match status, and for A/local_base*/local_base_k2
-    searches best k2; for B/B_early searches best (k1, k2) grid. Search is advisory
-    only and does not modify config.
+    searches best k2; for B/B_early searches best (k1, k2) grid; for dense
+    searches the FFN hidden width whose full-graph FLOPs match the baseline.
+    Search is advisory only and does not modify config.
     """
     profile = mode_cost_profile(cfg)
     baseline_profile = mode_cost_profile(
@@ -804,6 +863,31 @@ def budget_match_report(
                 "recommended_k2": int(best[2]),
                 "flops_ratio_at_recommendation": best[3],
                 "grid": "1..n_experts x 1..n_experts",
+            }
+    elif cfg.mode == "dense":
+        # dense 基线的等计算量对照：FFN 隐藏宽度是 dense 唯一
+        # 的成本旋钮。默认 top_k * expert_hidden 只对齐「MoE 单次
+        # 前向激活参数量」，与 smelt/base 的完整计算图（循环或
+        # 全层 MoE）通常并不相等；这里在 1..n_experts*expert_hidden
+        # 的整数网格上找解析 FLOPs 比值最接近 1 的宽度，搜索只是
+        # 建议，不修改 config。
+        best = None
+        grid_upper = int(cfg.n_experts) * int(cfg.expert_hidden)
+        for candidate_hidden in range(1, grid_upper + 1):
+            candidate_ratio = _budget_flops_ratio(
+                cfg,
+                baseline_mode,
+                dense_fnn_hidden=candidate_hidden,
+            )
+            score = abs(candidate_ratio - 1.0)
+            if best is None or score < best[0]:
+                best = (score, candidate_hidden, candidate_ratio)
+        if best is not None:
+            report["search"] = {
+                "kind": "dense_fnn_hidden",
+                "recommended_dense_fnn_hidden": int(best[1]),
+                "flops_ratio_at_recommendation": best[2],
+                "grid": f"1..{grid_upper}",
             }
     return report
 
@@ -1198,6 +1282,9 @@ def _paper_config_kwargs(
         "k1": int(cell.active_experts),
         "k2": int(cell.active_experts),
         "mode": cell.arch,
+        # 论文 3.1 节固定 middle 循环两次（r=2）；显式写死，
+        # 防止调用方传入非默认 loop_depth 后预设悄悄继承。
+        "loop_depth": 2,
         "residual_scaling": "paper",
         # Paper's 1/r loop residual semantics assumes global residual_scale=1.0;
         # explicit changes would multiply again, so reject in preset conflict

@@ -345,11 +345,12 @@ class LanguageModel(nn.Module):
                 aux_losses.append(aux)
 
         # ----------------------------------------------------
-        # Original SMELT：middle 循环两次，循环区域内每个子层
-        # 的残差更新按 1/r 缩放（paper 口径）。
+        # Original SMELT：middle 循环 r 次（论文 3.1 节 r=2，
+        # 即 Config.loop_depth 默认值；r=1 与 base 数值等价），
+        # 循环区域内每个子层的残差更新按 1/r 缩放（paper 口径）。
         # ----------------------------------------------------
         elif cfg.mode == "smelt":
-            for _ in range(2):
+            for _ in range(int(cfg.loop_depth)):
                 for block in middle:
                     x, aux = call(
                         block,

@@ -15,7 +15,7 @@ other documents.
 ## 1. 受控变量对比的硬门
 
 ### 1.1 必声明因子与禁止混淆因子
-- 默认可自由变化的实验因子：`mode, k1, k2, balance_coef, seed, dense_fnn_hidden`。
+- 默认可自由变化的实验因子：`mode, k1, k2, loop_depth, balance_coef, seed, dense_fnn_hidden`（`loop_depth` 只在 `mode=smelt` 下可偏离默认值 2）。
 - 其余任何协议项必须逐项一致：优化器（AdamW betas/eps）、学习率策略（schedule/warmup）、训练步数、warmup、weight decay、梯度裁剪、batch size、数据增强、数据指纹与逐 split 内容指纹、模型结构、评估窗口、模型选型口径、AMP dtype、设备类型、梯度检查点、torch.compile 等。
 - `--compare` 会自动核对 `comparison_protocol`；未在 `--compare-factors` 声明的差异会以 `[violation]` 标记并阻断主指数声称。
 
@@ -123,6 +123,66 @@ python experiment.py --data corpus.txt --out runs/cleaning_ablation \
   --hypothesis "近重复清洗在阈值 0.9 下改善验证损失" --rq RQ-data
 ```
 
+### 2.6 循环深度 r 的剂量-响应消融（`--loop-depth`）
+
+SMELT 的核心机制是「middle 区域循环 r 次、循环内残差按 1/r 缩放」，
+但论文只报告了 r=2。**没有 r 的剂量-响应数据，就无法回答「循环两次
+是甜点还是任意选择」**：收益可能随 r 单调增长、饱和，也可能反转。
+`Config.loop_depth`（CLI `--loop-depth`，默认 2，仅 `mode=smelt`
+可改，上限 8）把这个维度纳入消融空间，并配套三个硬门：
+
+- **r=1 位级对照**：`smelt @ r=1` 与 `base` 在同种子、同初始化下
+  **逐位相等**（middle 只执行一次、paper 口径下 1/1 缩放退化为
+  `residual_scale`）。它把「未循环基线」从另一个 mode 标签变成
+  同一模式的退化档位，排除 mode 标签本身携带的任何实现差异。
+  该等价性由自测与 `LoopDepthAblationTests` 逐位核对。
+- **预算匹配是硬门**：每 token FLOPs 随 r 线性放大
+  （`pre + r·middle + post`），跨 r 档比较前必须用
+  `--budget-match smelt` 核对，或对高 r 档缩小 `expert_hidden`/
+  `n_experts` 补偿。报告 `analytic_flops_breakdown` 会随 r 更新。
+- **1/r 残差口径 × r 的交互**：`residual_scaling=paper`（1/r）下
+  循环总贡献近似常数，r 的剂量响应回答「更多计算遍数」；
+  `residual_scaling=global` 下循环总贡献随 r 线性增长，r 的剂量
+  响应把「更多遍数」与「更强的有效残差」混在一起。两种口径下
+  同一条 r 曲线的含义不同，**不得跨口径合并或互推**；要归因
+  「循环深度本身」，至少跑 `r∈{2,3} × {paper, global}` 的 2×2，
+  交互显著时按档分别报告。
+
+执行方式：各 r 档是独立运行（同 seed 集、同 `residual_scaling`、
+同数据指纹），`--compare` 按 `loop_depth` 分组聚合（它已在
+默认 `--compare-factors` 中）：
+
+```bash
+# 每档一个 out 目录；r=1 档同时等价于 base，可作对照锚点
+python experiment.py --data corpus.txt --out runs/loop_r1 \
+  --mode smelt --loop-depth 1 --seeds 42 43 44 45 46 47 \
+  --steps 2000 --budget-match smelt --hypothesis "r=1 档位" --rq RQ-loop
+python experiment.py --data corpus.txt --out runs/loop_r2 \
+  --mode smelt --loop-depth 2 --seeds 42 43 44 45 46 47 \
+  --steps 2000 --budget-match smelt --hypothesis "r=2 档位" --rq RQ-loop
+python experiment.py --data corpus.txt --out runs/loop_r3 \
+  --mode smelt --loop-depth 3 --seeds 42 43 44 45 46 47 \
+  --steps 2000 --budget-match smelt --hypothesis "r=3 档位" --rq RQ-loop
+
+# 只读汇总：按 loop_depth 分组，受控变量核对其余协议项
+python experiment.py --compare runs/loop_r1/* runs/loop_r2/* runs/loop_r3/* \
+  --compare-baseline smelt --compare-metric val_loss_at_common_step \
+  --compare-report runs/loop_depth_analysis.json
+```
+
+报告口径：
+
+- `comparison_protocol` 记录 `loop_depth`（收窄
+  `--compare-factors` 时它退化为受控变量，两个 smelt 运行
+  只差 r 也会被点名）；
+- 档位间差异超过预注册 `--hypothesis-min-effect` 且 Holm 校正后
+  显著才可声称「r 增深有益/有害」；落在 TOST 等价界内的档位差
+  应报告「对 r 不敏感」，这是复现决策里有用的结论而不是失败；
+- RQ3/RQ4 路由诊断的两轮 Jaccard 只覆盖 round1/round2，
+  `routing.json` 在 r≠2 时会显式提示覆盖范围；
+- `--paper-cell` 预设固定 r=2 并拒绝显式 `--loop-depth` 覆盖，
+  保证论文复现配置不会被消融值静默替换。
+
 ## 3. 统计可靠性
 
 ### 3.1 种子与功效
@@ -193,6 +253,13 @@ python experiment.py --data corpus.txt --out runs/rq1 \
 python experiment.py --compare runs/rq1/* --compare-baseline smelt \
   --compare-metric val_loss_at_common_step \
   --compare-report runs/rq1/comparison_analysis.json
+
+# 5. 循环深度剂量-响应消融（可选，见 2.6 节；smelt @ r=1 与 base
+#    位级等价，r>2 档必须逐档 --budget-match 核对等计算量）
+python experiment.py --data corpus.txt --out runs/loop_r3 \
+  --mode smelt --loop-depth 3 --seeds 42 43 44 45 46 47 \
+  --steps 2000 --budget-match smelt \
+  --hypothesis "r=3 相对 r=2 的验证损失变化" --rq RQ-loop
 ```
 
 ## 6. 输出与审计

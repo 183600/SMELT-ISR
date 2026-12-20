@@ -1111,9 +1111,12 @@ COMPARISON_PROTOCOL_KEYS: Tuple[str, ...] = (
     # 结构/损失项：它们默认被声明为实验因子，但只要调用方把
     # --compare-factors 改成更窄的列表，就必须退化为受控变量
     # 逐项核对，否则「延迟合并」的对比会混入分支几何（k1/k2）
-    # 或均衡强度（balance_coef）的差异。
+    # 或均衡强度（balance_coef）的差异。loop_depth 同理：两个
+    # smelt 运行只改循环深度时 mode/residual_scaling 完全相同，
+    # 不核对它就发现不了循环剂量被改动。
     "k1",
     "k2",
+    "loop_depth",
     "balance_coef",
     # 注意：balance_width_normalization 依 mode 而变（只有
     # local_base 有折算问题），不能作为跨模式受控变量；
@@ -1310,12 +1313,15 @@ _REPRODUCIBILITY_INFO_KEYS: Tuple[str, ...] = (
 
 # 允许声明为实验因子（跨运行允许不同）的键：行级字段 +
 # 全部协议键。默认因子覆盖本项目的结构差异（模式、k1/k2、
-# 分支宽度、balance 系数、种子）；学习率、训练步数、数据增强、
-# 数据指纹等不在其中，因此默认就会被当作受控变量检查。
+# 分支宽度、balance 系数、smelt 循环深度、种子）；学习率、
+# 训练步数、数据增强、数据指纹等不在其中，因此默认就会被
+# 当作受控变量检查。loop_depth 只在 smelt 模式下可偏离默认
+# 值 2；历史运行全部是 2，加入默认因子不影响旧对比的分组。
 DEFAULT_COMPARISON_FACTORS = (
     "mode",
     "k1",
     "k2",
+    "loop_depth",
     "balance_coef",
     "seed",
     "dense_fnn_hidden",

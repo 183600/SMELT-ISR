@@ -632,6 +632,9 @@ class RoutingProbe:
             "k2": cfg.k2,
             "n_experts": cfg.n_experts,
             "events": len(self.events),
+            # smelt 循环深度决定 middle Block 的 route 调用次数；
+            # RQ3/RQ4 的两轮对比只覆盖 round1/round2。
+            "loop_depth": int(cfg.loop_depth),
             "round_semantics": (
                 "round = 同一 Block 内 route() 的调用序号："
                 "1=第一轮，2=第二轮"
@@ -656,6 +659,13 @@ class RoutingProbe:
                 "本身不证明路由更有效，需要干预实验验证。",
             ],
         }
+        if cfg.mode == "smelt" and int(cfg.loop_depth) != 2:
+            report["notes"].append(
+                f"当前 smelt 运行 loop_depth={int(cfg.loop_depth)}"
+                "（≠2）：round1/round2 摘要与两轮 Jaccard 只覆盖"
+                "前两次循环，第 3 轮及以后的 route 调用只计入"
+                " events/利用率，不进入两轮对比口径"
+            )
 
         if cfg.mode == "dense":
             report["skipped"] = (

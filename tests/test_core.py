@@ -207,6 +207,7 @@ from _core_BugFixRegressionTests import (
     SwiGLUMixedFreezeTests,
     TrajectoryEffectTests,
 )
+from _core_LoopDepthAblationTests import LoopDepthAblationTests
 
 import importlib
 import inspect

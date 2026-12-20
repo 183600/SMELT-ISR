@@ -35,7 +35,8 @@
 | `top_k` | 2 | 单轮路由的 expert 数。 |
 | `k1` | 2 | 延迟合并第一轮路由数。 |
 | `k2` | 2 | 延迟合并第二轮路由数。 |
-| `dense_fnn_hidden` | `None`（等于 `top_k × expert_hidden`） | dense 基线的 FFN 隐藏宽度；`None` 时按等**计算量**口径对齐 MoE 单次前向激活参数量，显式给值则改为等**参数量**对照。 |
+| `loop_depth` | 2 | smelt 模式 middle 区域的循环次数 r（论文 3.1 节固定 2）。`r=1` 时 smelt 与 `base` 未循环基线**数值等价**（可作位级对照），`r>2` 用于循环深度的剂量-响应消融（上限 8）；仅 `mode="smelt"` 可偏离默认值，其它模式的循环结构由机制决定，`validate()` 会拒绝。改变 r 会同比例改变每 token FLOPs，消融时必须用 `--budget-match` 核对等计算量口径。 |
+| `dense_fnn_hidden` | `None`（等于 `top_k × expert_hidden`） | dense 基线的 FFN 隐藏宽度；`None` 时按等**计算量**口径对齐 MoE 单次前向激活参数量，显式给值则改为等**参数量**对照。`--budget-match <基线>` 会给出完整计算图下匹配基线 FLOPs 的建议宽度。 |
 
 ## 训练超参数
 

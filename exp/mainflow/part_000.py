@@ -126,6 +126,7 @@ def _MAIN_part_000():
     parser.add_argument('--top-k', type=int, default=2)
     parser.add_argument('--k1', type=int, default=2)
     parser.add_argument('--k2', type=int, default=2)
+    parser.add_argument('--loop-depth', type=int, default=2, help='smelt 模式 middle 区域的循环次数 r（论文 3.1 节 r=2；r=1 与 base 未循环基线数值等价，r>2 用于循环深度的剂量-响应消融，须配合 --budget-match 核对等计算量）。仅 smelt 模式可改，其它模式必须保持默认 2')
     parser.add_argument('--balance-coef', type=float, default=0.01)
     parser.add_argument('--residual-scale', type=float, default=1.0)
     parser.add_argument('--residual-scaling', type=str, default='paper', choices=sorted(Config.RESIDUAL_SCALINGS), help='残差缩放口径：paper（默认）在循环区域内把子层残差更新除以循环次数 r（SMELT 论文 3.1 节，r=2 即 1/2）；global 为历史行为（residual_scale 全局统一作用于循环区域内外）。跨模式对比必须一致，且该口径进入 comparison_protocol')
@@ -1403,12 +1404,12 @@ def _MAIN_part_002():
         if dense_fnn_hidden is None and args.mode == 'dense':
             dense_fnn_hidden = args.top_k * args.expert_hidden
             print(f'dense 基线 FFN 隐藏宽度 = {dense_fnn_hidden}（等计算口径 top_k * expert_hidden；等参数口径可用 --dense-fnn-hidden 设为 n_experts * expert_hidden）')
-        cfg = Config(seq_len=args.seq_len, d_model=args.d_model, n_heads=args.n_heads, n_kv_heads=args.n_kv_heads, n_layers=args.n_layers, n_experts=args.n_experts, expert_hidden=args.expert_hidden, top_k=args.top_k, k1=args.k1, k2=args.k2, mode=args.mode, dense_fnn_hidden=dense_fnn_hidden, balance_coef=args.balance_coef, residual_scale=args.residual_scale, residual_scaling=args.residual_scaling, init_scheme=args.init_scheme, document_masks=bool(getattr(args, 'document_masks', False)), document_separator=list(parse_group_separator(args.group_separator)) if getattr(args, 'document_masks', False) and args.group_separator is not None else None)
+        cfg = Config(seq_len=args.seq_len, d_model=args.d_model, n_heads=args.n_heads, n_kv_heads=args.n_kv_heads, n_layers=args.n_layers, n_experts=args.n_experts, expert_hidden=args.expert_hidden, top_k=args.top_k, k1=args.k1, k2=args.k2, loop_depth=args.loop_depth, mode=args.mode, dense_fnn_hidden=dense_fnn_hidden, balance_coef=args.balance_coef, residual_scale=args.residual_scale, residual_scaling=args.residual_scaling, init_scheme=args.init_scheme, document_masks=bool(getattr(args, 'document_masks', False)), document_separator=list(parse_group_separator(args.group_separator)) if getattr(args, 'document_masks', False) and args.group_separator is not None else None)
 
 def _MAIN_part_003():
     global budget, budget_baseline, budget_report, cleaning_flags, config_fields, current_threshold, data_change_error, data_preregistration_error, dataset, doc_weighting_change_error, effective, effective_train_change_error, enabled_cleaning, entity_audit, error, fidelity, field, group_separator_bytes, hint, ignored, isolation_change_error, key, measured, message, protocol_state, provided, restored_mode_error, restored_seed_error, saved_allow_tf32, saved_clean_test, saved_corrupt_byte_drop, saved_corrupt_drop, saved_dedup, saved_degenerate_drop, saved_equivalence_margin, saved_group_separator, saved_run_drop, saved_seed, saved_selection_metric, saved_shared_drop, saved_shingle, saved_strict, saved_threads, saved_threshold, saved_value, search, shift_flag, shift_value, split_change_error, time_evidence
     if rng_payload is not None:
-        config_fields = {'seq_len', 'd_model', 'n_heads', 'n_kv_heads', 'n_layers', 'n_experts', 'expert_hidden', 'top_k', 'k1', 'k2', 'mode', 'dense_fnn_hidden', 'balance_coef', 'residual_scale', 'residual_scaling', 'init_scheme'}
+        config_fields = {'seq_len', 'd_model', 'n_heads', 'n_kv_heads', 'n_layers', 'n_experts', 'expert_hidden', 'top_k', 'k1', 'k2', 'loop_depth', 'mode', 'dense_fnn_hidden', 'balance_coef', 'residual_scale', 'residual_scaling', 'init_scheme'}
         ignored = {}
         for field in config_fields:
             effective = getattr(cfg, field)

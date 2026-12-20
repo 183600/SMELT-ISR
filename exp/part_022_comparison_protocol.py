@@ -726,6 +726,11 @@ def build_comparison_protocol(
         ),
         "dense_fnn_hidden": cfg.dense_fnn_hidden,
         "residual_scale": cfg.residual_scale,
+        # smelt 的循环深度是剂量-响应消融因子：两个 smelt 运行
+        # 只差 loop_depth 时 mode/residual_scaling 完全相同，若不
+        # 记录该字段，受控变量检查无法发现循环深度被改动。
+        # loop_residual_scale / loop_count 是派生值，不重复列入。
+        "loop_depth": cfg.loop_depth,
         # 循环区域残差缩放口径决定循环内子层的有效残差强度：
         # paper（1/r）与 global 是两种不同架构，不能跨口径比较。
         "residual_scaling": cfg.residual_scaling,
@@ -1157,6 +1162,13 @@ def experiment_protocol_from_payload(
         "loop_residual_scale": _pick(
             cfg.get("loop_residual_scale"),
             cfg.get("residual_scale") if has_training else None,
+        ),
+        # 旧运行没有 loop_depth 字段：历史 smelt 固定循环两次，
+        # 其它模式不消费该字段，统一按默认 2 回填，避免把旧
+        # 运行误报成「循环深度缺记录」。
+        "loop_depth": _pick(
+            cfg.get("loop_depth"),
+            2 if has_training else None,
         ),
         "loop_count": _pick(
             cfg.get("loop_count"),

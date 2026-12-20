@@ -14,6 +14,7 @@
 | **RQ2** | $k_1$ 与 $k_2$ 的分配比例如何影响结果？ | 按 `--budget-match smelt` 核对完整计算图后的验证损失 | 同一预算下的不同 $(k_1,k_2)$ 网格；不能只用 $k_1k_2 \approx 2k$ 做预算匹配 |
 | **RQ3** | 第二轮是否会选择与第一轮不同的专家？ | `routing_jaccard_branch`（含 `jaccard_chance_*` 机会水平） | 同一运行的 `routing_analysis`，结合 `--routing-interventions` 干预 |
 | **RQ4** | 延迟合并是否改善专家专门化？ | 路由熵、专家负载分布、`expert_drop` Δloss | `--routing-interventions`（`routing_shuffle` / `expert_drop`），BH FDR 校正 |
+| **RQ5** | 循环深度 r 的收益是单调、饱和还是反转？ | `val_loss_at_common_step`（逐 r 档，`--budget-match smelt` 核对） | `r∈{1,2,3}`（`smelt @ r=1` 与 `base` 位级等价，作对照锚点）；需要归因循环深度本身时补 `r∈{2,3} × residual_scaling∈{paper,global}` 的 2×2 |
 
 ---
 
@@ -88,6 +89,41 @@ python experiment.py --data corpus.txt --mode A --top-k 2 --k1 1 --k2 4 \
 **反模式（避免）：**
 - ❌ 只匹配 $k_1k_2 \approx 2 \cdot top_k$：漏掉第一阶段 $k_1$ 次执行成本
 - ❌ `base` 与 `smelt` 循环次数不同，不能用同一个预算门
+
+---
+
+### RQ5：循环深度 r 的剂量-响应如何？
+
+**为什么不能只跑 r=2：** 论文固定 r=2，但「循环两次是甜点还是任意
+选择」只有剂量-响应数据能回答。`Config.loop_depth`（CLI
+`--loop-depth`，仅 `mode=smelt` 可改，上限 8）把 r 纳入消融空间。
+
+**设计要点：**
+1. 档位：至少 `r∈{1,2,3}`；`smelt @ r=1` 与 `base` 在同种子同初始化
+   下**逐位相等**，是免训练的对照锚点（可只跑其一，另一档用位级
+   等价声明）
+2. 预算匹配硬门：每 token FLOPs 随 r 线性放大
+   （`pre + r·middle + post`），逐档用 `--budget-match smelt` 核对，
+   高 r 档需缩小 `expert_hidden`/`n_experts` 补偿
+3. 1/r 残差口径 × r 的交互：`paper`（1/r）与 `global` 口径下同一条
+   r 曲线含义不同；归因「循环深度本身」至少跑
+   `r∈{2,3} × {paper, global}` 的 2×2，交互显著时按档分别报告
+4. 同 seed 集、同数据指纹，`--compare` 按 `loop_depth` 分组聚合
+
+**命令示例：**
+```bash
+python experiment.py --data corpus.txt --mode smelt --loop-depth 3 \
+  --seeds 42 43 44 45 46 47 --steps 2000 --budget-match smelt \
+  --out runs/loop_r3 --hypothesis "r=3 相对 r=2 的验证损失变化" \
+  --hypothesis-baseline smelt --rq RQ5
+```
+
+**反模式（避免）：**
+- ❌ 跨 r 档直接比 val_loss 而不做预算匹配：r=3 比 r=2 多 50% 的
+  middle 计算，涨点可能只是多算
+- ❌ 用 `global` 口径跑 r 扫描后把结论套到 `paper` 口径：global 下
+  循环总贡献随 r 线性增长，混入了「更强有效残差」这个因子
+- ❌ 对 r≠2 的运行引用 `--paper-cell`：论文预设固定 r=2 并会拒绝
 
 ---
 
@@ -229,8 +265,8 @@ python experiment.py --data corpus.txt --out runs/baseline_dense \
 
 | 模式 | 合并时机 | 第二轮宽度 | Attention/MoE 执行次数 | 回答的问题 |
 |------|---------|-----------|----------------------|-----------|
-| `base` | 无（未循环） | 顶层一次 | 每层 1 次 | 论文未循环 MoE 基线 |
-| `smelt` | 第二轮后 | 每分支 k2 | 每层 1 次 Attention，MoE 两阶段 | 原始 SMELT 基线 |
+| `base` | 无（未循环） | 顶层一次 | 每层 1 次 | 论文未循环 MoE 基线；`smelt @ --loop-depth 1` 与其位级等价 |
+| `smelt` | 第二轮后 | 每分支 k2 | 每层 1 次 Attention，MoE 两阶段 | 原始 SMELT 基线；`--loop-depth` 控制循环次数 r（论文 2，消融可扫 1..8） |
 | `local_base_k2` | 第一轮后立即 | k2 | 与 A 相同 | **只改变合并时机**（机制对照） |
 | `local_base` | 第一轮后立即 | min(E, k1·k2) | 与 A 相同 | **等专家计算量**（性能对照） |
 | `A` | 第二轮后 | 每分支 k2 | 每层 1 次 Attention，MoE 两阶段 | 局部延迟合并 |
