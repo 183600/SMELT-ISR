@@ -66,7 +66,7 @@ test-cov:
 	$(PYTHON) scripts/check_coverage_ratchet.py --coverage coverage.xml --baseline docs/coverage_baseline.json
 
 # 覆盖率目标门：与棘轮门同一份 coverage.xml，按 80% 目标严格判定。
-# 当前实测 58.19%（见 docs/coverage_baseline.json），因此该门目前会失败；
+# 当前基线 59.95%（见 docs/coverage_baseline.json），因此该门目前会失败；
 # 它用于持续逼近目标值，棘轮门（test-cov 内）才是防回退的强制门。
 coverage-target:
 	$(PYTHON) scripts/check_coverage_ratchet.py --coverage coverage.xml --baseline docs/coverage_baseline.json --target 80 --strict-target

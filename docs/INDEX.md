@@ -60,7 +60,8 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
 - **CI（.github/workflows/tests.yml）只跑 `pytest tests/ -x -q`**，触发条件是
   push 到 main 与手动 dispatch（**不含 PR 触发**）；lint / typecheck / 覆盖率
   门不在 CI 中。因此合并前的静态检查依赖本地门：
-  `pre-commit run --all-files` 与 `make check`（ruff + mypy + pytest-cov ≥80%）。
+  `pre-commit run --all-files` 与 `make check`（ruff + mypy + 覆盖率棘轮 +
+  self-test + security + schema/预注册/README 一致性/文档引用门）。
 - **工具版本以 `requirements-lock.txt` 为唯一事实来源**（`make freeze` 重新
   生成）；pre-commit 的 ruff/mypy 为 local hook，直接调用该环境的
   `python3 -m ruff` / `python3 -m mypy`，不单独锁 rev。
@@ -73,7 +74,8 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
   - `requirements/dev.txt` → 指向根目录 `requirements-lock.txt`（含质量门工具链）
 - **覆盖率门是棘轮，不是固定阈值**：`make test-cov` 跑 pytest 并生成
   `coverage.xml`，随后由 `scripts/check_coverage_ratchet.py` 核对总覆盖率
-  **不得低于** `docs/coverage_baseline.json` 记录的基线（当前 58.19%）；
+  **不得低于** `docs/coverage_baseline.json` 记录的基线（当前 59.95%，
+  以基线文件的 `measured_percent` 为唯一事实来源）；
   80% 是持续逼近的目标值，`make coverage-target` 按目标严格判定（当前
   会失败）。历史说明：此前 `make test-cov` 直接用 `--cov-fail-under=80`
   作硬门，但该门在基线提交上实测仅 58.08%、从未通过，等于没有门；
