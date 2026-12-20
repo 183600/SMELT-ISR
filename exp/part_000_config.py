@@ -308,6 +308,40 @@ class Config:
         # for dense baseline when ``dense_fnn_hidden=None``).
         return self.top_k * self.expert_hidden
 
+    def __post_init__(self) -> None:
+        """构造期校验 loop_depth 因子的合法性。
+
+        loop_depth 是剂量-响应消融因子：非法值（非正整数、越界、
+        或在非 smelt 模式下偏离默认 2）会在构造时立即拒绝，避免
+        「名义 base、实际循环 3 次」的配置悄悄流入下游成本模型与
+        前向计算。其余字段的完整校验仍集中在 :meth:`validate`。
+        """
+        self._validate_loop_depth()
+
+    def _validate_loop_depth(self) -> None:
+        """校验 loop_depth：正整数、1..MAX_LOOP_DEPTH、仅 smelt 可偏离默认 2。
+
+        异常:
+            ValueError: 如果 loop_depth 为布尔值/非整数/非正值、
+                超过 smelt 模式上限，或其它模式试图改写默认值 2。
+        """
+        _check_positive_int("loop_depth", self.loop_depth)
+        # 循环深度只对 smelt 有意义：其它模式的循环结构由机制
+        # 决定（base/dense 执行一次、A/B 家族两轮），不接受该
+        # 字段改写，避免「名义 base、实际循环 3 次」的口径漂移。
+        if self.mode == "smelt":
+            if self.loop_depth > _MAX_LOOP_DEPTH:
+                raise ValueError(
+                    f"loop_depth 最大为 {_MAX_LOOP_DEPTH}，"
+                    f"收到 {self.loop_depth}"
+                )
+        elif self.loop_depth != 2:
+            raise ValueError(
+                "loop_depth 仅适用于 smelt 模式（默认 2）；"
+                f"mode={self.mode} 的循环结构由机制决定，"
+                "不能通过 loop_depth 改写"
+            )
+
     @torch.no_grad()
     def validate(self) -> None:
         """Validate all Config fields.
@@ -341,22 +375,7 @@ class Config:
         _check_positive_int("top_k", self.top_k)
         _check_positive_int("k1", self.k1)
         _check_positive_int("k2", self.k2)
-        _check_positive_int("loop_depth", self.loop_depth)
-        # 循环深度只对 smelt 有意义：其它模式的循环结构由机制
-        # 决定（base/dense 执行一次、A/B 家族两轮），不接受该
-        # 字段改写，避免「名义 base、实际循环 3 次」的口径漂移。
-        if self.mode == "smelt":
-            if self.loop_depth > _MAX_LOOP_DEPTH:
-                raise ValueError(
-                    f"loop_depth 最大为 {_MAX_LOOP_DEPTH}，"
-                    f"收到 {self.loop_depth}"
-                )
-        elif self.loop_depth != 2:
-            raise ValueError(
-                "loop_depth 仅适用于 smelt 模式（默认 2）；"
-                f"mode={self.mode} 的循环结构由机制决定，"
-                "不能通过 loop_depth 改写"
-            )
+        self._validate_loop_depth()
         _check_positive_int(
             "n_kv_heads",
             self.effective_n_kv_heads,
