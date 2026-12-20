@@ -643,6 +643,17 @@ def write_design_plan(
                     )
                 ),
             }
+            declared_boundary = prereg_stopping.get(
+                "boundary_shape"
+            )
+            if declared_boundary is not None:
+                # 边界形状进入设计计划并被 plan_id 覆盖：冻结后
+                # 换序贯检验边界 = 换分析协议，必须重新冻结。
+                # 只在声明时写入，避免旧计划的 plan_id 因新增
+                # null 键被误判成另一份设计。
+                stopping_rules_echo["boundary_shape"] = str(
+                    declared_boundary
+                )
     core: Dict[str, object] = {
         "schema_version": _DESIGN_PLAN_SCHEMA_VERSION,
         "kind": kind,

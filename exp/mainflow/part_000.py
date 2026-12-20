@@ -1007,6 +1007,22 @@ def _MAIN_part_002():
                 preregistration_payload, preregistration_sha256 = load_preregistration(args.compare_preregistration)
             except ValueError as error:
                 parser.error(f'--compare-preregistration 无法读取: {error}')
+            # 序贯检验边界形状的预注册核对：预注册声明了
+            # stopping_rules.boundary_shape 且本轮启用
+            # --sequential-testing 时，未显式给出的
+            # --sequential-boundary 由预注册值补齐（与训练入口
+            # preregistration_apply 同一语义）；显式给出冲突值
+            # 直接拒绝——看到结果后换更容易通过的边界形状，等价
+            # 于用 α 花费公式挑选 p 值。
+            _declared_stopping = preregistration_payload.get('stopping_rules')
+            _declared_boundary = _declared_stopping.get('boundary_shape') if isinstance(_declared_stopping, dict) else None
+            if _declared_boundary is not None and getattr(args, 'sequential_testing', False):
+                if _argv_has_flag('--sequential-boundary'):
+                    if str(getattr(args, 'sequential_boundary', '')) != str(_declared_boundary):
+                        parser.error(f'--sequential-boundary={getattr(args, "sequential_boundary", None)} 与预注册 stopping_rules.boundary_shape={_declared_boundary} 不一致：边界形状不能在看到数据后被命令行覆盖；如需新研究阶段，请重新冻结并写新的预注册文件')
+                else:
+                    args.sequential_boundary = str(_declared_boundary)
+                    print(f'[sequential] 边界形状取预注册 stopping_rules.boundary_shape={_declared_boundary}')
             baseline_info = compare_analysis.get('baseline_preregistration')
             if not isinstance(baseline_info, dict):
                 baseline_info = {}
@@ -1020,6 +1036,7 @@ def _MAIN_part_002():
                 baseline_mode=baseline_info.get('baseline_mode'),
                 common_step=common_step_info.get('target_step'),
                 common_step_data_dependent=bool(common_step_info.get('target_step_data_dependent')),
+                sequential_boundary=(str(getattr(args, 'sequential_boundary', 'obrien_fleming')) if getattr(args, 'sequential_testing', False) else None),
                 equivalence_margin=compare_analysis.get('equivalence_margin')
             )
             compare_analysis['preregistration_coverage'] = coverage

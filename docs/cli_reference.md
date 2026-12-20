@@ -329,7 +329,7 @@ python experiment.py --unblind-with blinding/mapping.json \
 | `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析：headline 为 DerSimonian-Laird（预注册唯一可声明的估计器），输出 τ²/I²/Cochran's Q、预测区间与 Egger 漏斗不对称检验（k≥3）。**REML 敏感性块不在本 CLI 输出内**：用 `scripts/meta_sensitivity.py` 对已落盘的 `comparison_analysis.json` 事后补算（DL + Egger + `reml_sensitivity`），或直接调用库入口 `exp.analysis.extensions.run_meta_analysis` |
 | `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出**精确群体序贯边界**（递归数值积分标定，FWER 恰好 = α，比 union bound 更紧）与机器可读裁决 |
 | `--sequential-looks` | int | 对比中出现过的不同种子数 | 配合 `--sequential-testing`：最终分析前查看过中间结果的次数 K（K 越大校正越严） |
-| `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`：边界形状；两种形状都经精确群体序贯标定（Armitage–McPherson–Rowe 递归积分），K 次查看下 FWER 恰好 = α |
+| `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`：边界形状；两种形状都经精确群体序贯标定（Armitage–McPherson–Rowe 递归积分），K 次查看下 FWER 恰好 = α。预注册声明 `stopping_rules.boundary_shape` 后该形状被冻结：`--compare-preregistration` 未显式给出时按预注册补齐、显式冲突拒绝启动，设计计划回显该字段并被 `plan_id` 覆盖 |
 | `--record-peek` | 路径 | 无 | 不训练：向查看账本（只追加 JSONL，SHA-256 哈希链）追加一条「查看过中间结果」的记录，需配合 `--peek-note` |
 | `--peek-note` | 字符串 | 无 | 配合 `--record-peek`：本次查看了什么（如「seed 45 完成后看了 A vs smelt 对比」） |
 | `--peek-ledger` | 路径 | 无 | 配合 `--sequential-testing`：从查看账本读取实际查看次数 K（账本缺失/为空/断链即报错），替代 `--sequential-looks` 的自报数字；两者互斥 |

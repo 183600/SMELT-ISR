@@ -194,7 +194,7 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `pilot_evidence` | 对象 | `--design-pilot-runs` 校准结果：`metric`、`cells`、`pairs`、`sd_check`、`attrition_check`、`arm_coverage`、`warnings` |
 | `design_simulation` | 对象 | `--design-simulate` 结果：`null_fwer_empirical`、`power_single_effect_empirical`、`power_all_effects_empirical`、`power_delta_vs_analytic`、`empirical_mde_relative`、`consistent` |
 | `budget_design` | 对象 | 预算约束下的设计协商（`smelt-isr/budget-design/v1`；预注册声明 `power` 与 `compute_budget` 时写入，随 `plan_id` 冻结）：`declared_max_total_training_hours`、`planning_overhead_factor`、`effective_budget_hours`、`hours_per_seed_block`、`affordable_seed_blocks`、`affordable_usable_seeds`、`required_seed_blocks`、`required_binding_contrast`、`equivalence_required_seed_blocks`、`feasible_within_budget`、`mde_at_affordable_seeds_relative`、`binding_mde_at_affordable_seeds_relative`、`min_effect_relative`、`supports_preregistered_min_effect`、`equivalence_margin_at_affordable_seeds_relative`、`supports_preregistered_equivalence_margin`、`required_budget_hours_for_declared_design`、`actions`；输入不足时 `available=false` + `unavailable_reason`（`no_power_block`/`no_declared_budget`/`no_wall_clock_estimate`）与补齐路径 |
-| `stopping_rules` | 对象 | `max_total_runs`、`interim_look_steps`、`extension_requires_new_preregistration` |
+| `stopping_rules` | 对象 | `max_total_runs`、`interim_look_steps`、`boundary_shape`（声明时回显）、`extension_requires_new_preregistration` |
 | `exclusion_criteria` | 对象 | `attrition_definition`、`exclusion_rules` |
 | `min_effect_justification` | 字符串 | 最小效应依据 |
 | `token_budget` | 对象 | 解析 token 预算（`steps × batch_size × seq_len × 运行数`） |
@@ -246,7 +246,7 @@ Python 校验器（`exp.preregistration_schema_error`，训练入口实际执行
 null 口径与条件约束（`plan_equivalence` → 顶层 `equivalence_margin`；
 `underpowered_acknowledged` → 非空 `justification`），任一漂移都失败；
 `tests/_core_SchemaTests.py` 把同一检查固化为回归测试。
-| `stopping_rules` | 对象 | 否 | `max_total_runs`、`interim_look_steps`、`extension_requires_new_preregistration` |
+| `stopping_rules` | 对象 | 否 | `max_total_runs`（必填）、`interim_look_steps`、`boundary_shape`（`obrien_fleming`/`pocock`，冻结 `--sequential-boundary`）、`extension_requires_new_preregistration` |
 | `exclusion_criteria` | 对象 | 否 | `attrition_definition`（必填非空）、`exclusion_rules`（逐条预声明规则） |
 | `min_effect_justification` | 字符串 | 否 | 最小效应依据（空白占位被 schema 拒绝） |
 | `notes` / `metadata` | 对象 | 否 | 备注字段，禁止将未知字段拼写错误当备注 |

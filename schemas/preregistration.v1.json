@@ -645,6 +645,14 @@
           },
           "description": "允许做中期汇总的训练步数（预声明观察点）。未声明的步数上做中期结论属于序贯偷看。"
         },
+        "boundary_shape": {
+          "type": "string",
+          "enum": [
+            "obrien_fleming",
+            "pocock"
+          ],
+          "description": "预注册的序贯检验边界形状（--sequential-boundary 的冻结值）：obrien_fleming 早期查看保守、末期宽松；pocock 各次查看同宽。声明后分析期必须使用同一形状，不能在看到结果后换更容易通过的边界。"
+        },
         "extension_requires_new_preregistration": {
           "type": "boolean",
           "description": "超出预注册计划的扩展（加种子/加臂/延长训练）是否必须重新预注册，默认 true。"

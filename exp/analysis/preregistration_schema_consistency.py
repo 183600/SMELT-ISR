@@ -194,6 +194,37 @@ def preregistration_schema_field_sets(
             f"Python={sorted(expected_power_required)}"
         )
 
+    stopping = _mapping_child(_mapping_child(schema, "properties"), "stopping_rules")
+    stopping_keys = set(exp._STOPPING_RULES_KEYS)
+    schema_stopping_required = _required_names(stopping)
+    schema_stopping_properties = _property_names(stopping)
+    if schema_stopping_properties != stopping_keys:
+        messages.append(
+            "stopping_rules.properties 与 Python 不一致："
+            f"schema 多出 {sorted(schema_stopping_properties - stopping_keys)}，"
+            f"Python 多出 {sorted(stopping_keys - schema_stopping_properties)}"
+        )
+    if schema_stopping_required != {"max_total_runs"}:
+        messages.append(
+            "stopping_rules.required 与 Python 不一致："
+            f"schema={sorted(schema_stopping_required)}，"
+            "Python={'max_total_runs'}"
+        )
+    boundary_node = _mapping_child(stopping, "boundary_shape")
+    enum_declared = boundary_node.get("enum")
+    enum_values = (
+        {str(item) for item in enum_declared}
+        if isinstance(enum_declared, Sequence)
+        and not isinstance(enum_declared, (str, bytes))
+        else set()
+    )
+    if boundary_node and enum_values != set(exp._STOPPING_RULES_BOUNDARY_SHAPES):
+        messages.append(
+            "stopping_rules.boundary_shape 的取值域与 Python 不一致："
+            f"schema={sorted(enum_values)}，"
+            f"Python={sorted(exp._STOPPING_RULES_BOUNDARY_SHAPES)}"
+        )
+
     for key in (
         "group_separator",
         "cleaning",
@@ -273,6 +304,11 @@ def _sample_payloads(
     data["sha256_typo"] = "0" * 64
     unknown_data_key["data"] = data
 
+    bad_boundary = copy.deepcopy(base)
+    stopping = dict(bad_boundary.get("stopping_rules") or {})
+    stopping["boundary_shape"] = "linear"
+    bad_boundary["stopping_rules"] = stopping
+
     return [
         ("power 缺少 alpha", missing_alpha, False),
         (
@@ -289,6 +325,11 @@ def _sample_payloads(
         ("data.processing 合法块", with_processing, True),
         ("data.evaluation_design 合法块", with_evaluation_design, True),
         ("data 含未知字段", unknown_data_key, False),
+        (
+            "stopping_rules.boundary_shape 取值域外",
+            bad_boundary,
+            False,
+        ),
     ]
 
 

@@ -764,6 +764,7 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
 "stopping_rules": {
   "max_total_runs": 24,
   "interim_look_steps": [2000],
+  "boundary_shape": "obrien_fleming",
   "extension_requires_new_preregistration": true
 }
 ```
@@ -781,10 +782,28 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
   Fleming / Pocock 边界，查看次数 K 来自 `--peek-ledger` 哈希链
   账本或 `--sequential-looks` 自报，见 docs/cli_reference.md）；
   每个中期观察点的报告都要写明「中期观察」与所用校正，
-  不能把未校正的中期 p 值当作最终结论。把 boundary 形状与
-  look 计划随预注册冻结目前尚未支持（见
-  docs/design_improvements.md G5），当前口径是事后按实际查看
-  次数校正。
+  不能把未校正的中期 p 值当作最终结论。
+- `boundary_shape`（可选，`obrien_fleming` 或 `pocock`）：冻结
+  `--sequential-testing` 的边界形状（docs/design_improvements.md
+  G5 已落地）。O'Brien–Fleming 早期查看保守、末期宽松；Pocock
+  各次查看同宽。两种形状在同样 K 次查看下都控制 FWER = α，
+  但对同一份数据可能给出不同的中期/最终判定——声明它是
+  分析协议的一部分，看到结果后再挑更容易通过的形状，等价
+  于用 α 花费公式挑选 p 值。声明后：
+  - 训练入口 `--preregistration` 的显式冲突 `--sequential-boundary`
+    拒绝启动，未显式给出时按预注册补齐；
+  - `--compare --compare-preregistration` 同一语义：未显式给出
+    时按预注册补齐并打印
+    `[sequential] 边界形状取预注册 stopping_rules.boundary_shape=…`，
+    显式冲突直接报错；覆盖核对（`sequential_boundary_check`）
+    另把「声明了形状但分析未运行序贯校正」记为 advisory，
+    「分析了别的形状」记为错误；
+  - `design_plan.json` 的 `stopping_rules` 回显该字段并被
+    `plan_id` 覆盖：冻结后换边界形状 = 换分析协议，必须
+    重新冻结。
+  未声明时保持旧行为：边界形状是分析期命令行选择，覆盖核对
+  会把「用了未声明形状的序贯校正」记为 advisory（结论只能作
+  探索性证据）。
 - `extension_requires_new_preregistration`（可选布尔，默认
   true）：超出预注册计划的扩展是否必须重新预注册。
 

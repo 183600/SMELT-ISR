@@ -692,6 +692,20 @@ def preregistration_schema_error(
                     "超过 steps 的步数：预算内取不到的中期"
                     "观察点没有意义"
                 )
+        boundary_shape = stopping_rules.get("boundary_shape")
+        if boundary_shape is not None:
+            if (
+                not isinstance(boundary_shape, str)
+                or boundary_shape
+                not in _STOPPING_RULES_BOUNDARY_SHAPES
+            ):
+                return (
+                    "stopping_rules.boundary_shape 必须是 "
+                    + " 或 ".join(_STOPPING_RULES_BOUNDARY_SHAPES)
+                    + "（预注册序贯检验的边界形状；看到结果后再"
+                    "换一个更容易通过的形状，等价于用 α 花费公式"
+                    "挑选 p 值）"
+                )
         extension_flag = stopping_rules.get(
             "extension_requires_new_preregistration"
         )
@@ -1674,6 +1688,24 @@ def preregistration_apply(
             )
             if error is not None:
                 return applied, error
+
+    # 序贯检验的边界形状同理：预注册声明了 boundary_shape 后，
+    # 分析期的 --sequential-boundary 必须一致。命令行默认值非
+    # None，只有显式给出时才与预注册比较，否则默认值会被误判
+    # 成冲突；未显式给出时由文件补齐（--compare 入口的覆盖
+    # 核对按同一口径核对分析实际使用的形状）。
+    declared_stopping = payload.get("stopping_rules")
+    if isinstance(declared_stopping, dict) and (
+        "boundary_shape" in declared_stopping
+    ):
+        error = assign(
+            "sequential_boundary",
+            "stopping_rules.boundary_shape",
+            declared_stopping["boundary_shape"],
+            respect_explicit=True,
+        )
+        if error is not None:
+            return applied, error
 
     common_step = int(payload["common_step"])
     if int(getattr(args, "steps", 0) or 0) < common_step:

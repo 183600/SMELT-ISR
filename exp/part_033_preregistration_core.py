@@ -172,12 +172,22 @@ _META_ANALYSIS_MODELS = ("der_simonian_laird",)
 # 偷看会让家族错误率失控。max_total_runs 是设计计划冻结与
 # 启动前的硬门（计划运行数超过上限直接拒绝）；中期观察步
 # （interim_look_steps）只声明「允许在哪些步数做中期汇总」，
-# 供报告与归档核对。
+# 供报告与归档核对；boundary_shape 冻结 --sequential-testing
+# 的边界形状（防事后挑选更容易通过的边界）。
 _STOPPING_RULES_KEYS = (
     "max_total_runs",
     "interim_look_steps",
+    "boundary_shape",
     "extension_requires_new_preregistration",
 )
+
+
+# 序贯检验边界形状的合法值域（--sequential-boundary 的 choices）。
+# 权威实现在 exp/analysis/sequential.py（BOUNDARY_SHAPES 与
+# SPENDING_FUNCTIONS）；拆分文件内使用字符串字面量（原因同
+# part_031 的字面量注释）。wang_tsiatis 只在分析层可用、CLI
+# 未开放，预注册值域必须与 CLI 一致，否则声明无法被执行。
+_STOPPING_RULES_BOUNDARY_SHAPES = ("obrien_fleming", "pocock")
 
 
 # 预注册的**排除标准**（exclusion_criteria）。数值失败的

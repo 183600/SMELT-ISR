@@ -45,6 +45,7 @@
   "stopping_rules": {
     "max_total_runs": 54,
     "interim_look_steps": [2000],
+    "boundary_shape": "obrien_fleming",
     "extension_requires_new_preregistration": true
   },
   "exclusion_criteria": {

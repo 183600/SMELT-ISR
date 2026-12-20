@@ -1313,6 +1313,7 @@ def preregistration_analysis_coverage(
     common_step: Optional[float] = None,
     common_step_data_dependent: bool = False,
     equivalence_margin: Optional[float] = None,
+    sequential_boundary: Optional[str] = None,
 ) -> Dict[str, object]:
     """
     核对对比分析是否覆盖训练前预注册的全部确证单元。
@@ -1324,6 +1325,11 @@ def preregistration_analysis_coverage(
     预注册文件指纹与 study_id 是否一致、数据协议与代码树指纹
     是否仍是被冻结的版本，以及分析指标、基线、共同步数与
     等价界是否就是预注册值。
+
+    ``sequential_boundary`` 是本轮序贯校正实际使用的边界形状
+    （未运行 ``--sequential-testing`` 时为 None）：预注册
+    ``stopping_rules.boundary_shape`` 声明了形状而分析用了
+    别的形状，或声明了形状却根本没做序贯校正，都会被记录。
 
     返回结构化结果；``ok`` 为 True 仅表示没有发现偏离。调用
     方仍应把 ``errors`` 原样展示，不能只报一个布尔值。
@@ -1903,6 +1909,42 @@ def preregistration_analysis_coverage(
             "分析，不能作为确证证据"
         )
 
+    # 序贯检验边界形状：预注册声明后，分析期使用的形状必须
+    # 一致。声明了却没运行序贯校正时只提示（与
+    # interim_look_steps 的声明性口径一致），但不能把「没
+    # 校正」说成「按声明边界校正过」。
+    declared_boundary: object = None
+    declared_stopping = payload.get("stopping_rules")
+    if isinstance(declared_stopping, dict):
+        declared_boundary = declared_stopping.get("boundary_shape")
+    boundary_check = {
+        "declared": declared_boundary,
+        "analyzed": sequential_boundary,
+        "ok": True,
+    }
+    if declared_boundary is not None:
+        if sequential_boundary is None:
+            advisories.append(
+                "预注册声明了序贯检验边界形状 "
+                f"stopping_rules.boundary_shape={declared_boundary}，"
+                "但本轮分析未运行 --sequential-testing："
+                "无法核对中期结论是否按声明边界做了 α 花费校正"
+            )
+        elif str(sequential_boundary) != str(declared_boundary):
+            boundary_check["ok"] = False
+            errors.append(
+                f"分析序贯边界 {sequential_boundary} 与预注册 "
+                f"stopping_rules.boundary_shape={declared_boundary}"
+                " 不一致：看到结果后换更容易通过的边界形状，"
+                "等价于用 α 花费公式挑选 p 值"
+            )
+    elif sequential_boundary is not None:
+        advisories.append(
+            "分析使用了预注册未声明的序贯边界形状 "
+            f"{sequential_boundary}：边界形状属于事后选择，"
+            "序贯校正后的结论只能作为探索性证据"
+        )
+
     failed_runs = sum(
         1
         for row, _mode, _seed, _deterministic in row_entries
@@ -1932,6 +1974,7 @@ def preregistration_analysis_coverage(
         "baseline_check": baseline_check,
         "common_step_check": common_step_check,
         "equivalence_margin_check": margin_check,
+        "sequential_boundary_check": boundary_check,
         "ok": not errors,
         "errors": errors,
         "advisories": advisories,
@@ -1969,7 +2012,16 @@ def print_preregistration_analysis_coverage(
     for message in coverage.get("advisories") or []:
         print("  [warn] " + str(message))
     if coverage.get("ok") is True:
+        boundary_check = coverage.get("sequential_boundary_check")
+        boundary_note = ""
+        if isinstance(boundary_check, dict):
+            declared = boundary_check.get("declared")
+            analyzed = boundary_check.get("analyzed")
+            if declared is not None:
+                boundary_note = (
+                    f"；序贯边界={analyzed}（预注册 {declared}）"
+                )
         print(
             "  OK：分析集合覆盖预注册的全部对比、种子单元与"
-            "数据/指标/基线/共同步数/等价界"
+            "数据/指标/基线/共同步数/等价界" + boundary_note
         )
