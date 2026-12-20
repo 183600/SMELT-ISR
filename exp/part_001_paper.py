@@ -1321,8 +1321,8 @@ class SegmentAttentionMask:
                 KV_LEN=int(self.length),
                 device=segment.device,
             )
-        except Exception:
-            return False
+        except Exception as e:
+            raise
         self.path = "flex"
         return True
 
