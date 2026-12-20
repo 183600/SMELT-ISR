@@ -90,6 +90,21 @@ def _type_allows_null(node: Mapping[str, Any]) -> bool:
     return False
 
 
+def _field_set_drift(
+    schema_names: set[str],
+    python_names: set[str],
+    label: str,
+) -> str | None:
+    """若 schema 字段集与 Python 声明不一致，返回漂移说明；否则返回 None。"""
+    if schema_names == python_names:
+        return None
+    return (
+        f"{label} 与 Python 不一致："
+        f"schema 多出 {sorted(schema_names - python_names)}，"
+        f"Python 多出 {sorted(python_names - schema_names)}"
+    )
+
+
 def preregistration_schema_field_sets(
     schema: Mapping[str, Any],
 ) -> list[str]:
@@ -100,88 +115,57 @@ def preregistration_schema_field_sets(
     exp = _exp_module()
     messages: list[str] = []
 
+    def _append(drift: str | None) -> None:
+        if drift is not None:
+            messages.append(drift)
+
     top_required = set(exp._PREREGISTRATION_REQUIRED_FIELDS)
     top_optional = set(exp._PREREGISTRATION_OPTIONAL_FIELDS)
-    schema_top_required = _required_names(schema)
-    schema_top_properties = _property_names(schema)
-
-    if schema_top_required != top_required:
-        messages.append(
-            "顶层 required 与 Python 不一致："
-            f"schema 多出 {sorted(schema_top_required - top_required)}，"
-            f"Python 多出 {sorted(top_required - schema_top_required)}"
-        )
-    if schema_top_properties != top_required | top_optional:
-        messages.append(
-            "顶层 properties 与 Python 不一致："
-            f"schema 多出 {sorted(schema_top_properties - (top_required | top_optional))}，"
-            f"Python 多出 {sorted((top_required | top_optional) - schema_top_properties)}"
-        )
+    _append(_field_set_drift(_required_names(schema), top_required, "顶层 required"))
+    _append(
+        _field_set_drift(_property_names(schema), top_required | top_optional, "顶层 properties")
+    )
 
     data = _mapping_child(_mapping_child(schema, "properties"), "data")
     data_required = set(exp._PREREGISTRATION_DATA_REQUIRED_FIELDS)
     data_optional = set(exp._PREREGISTRATION_DATA_OPTIONAL_FIELDS)
-    schema_data_required = _required_names(data)
-    schema_data_properties = _property_names(data)
-
-    if schema_data_required != data_required:
-        messages.append(
-            "data.required 与 Python 不一致："
-            f"schema 多出 {sorted(schema_data_required - data_required)}，"
-            f"Python 多出 {sorted(data_required - schema_data_required)}"
-        )
-    if schema_data_properties != data_required | data_optional:
-        messages.append(
-            "data.properties 与 Python 不一致："
-            f"schema 多出 {sorted(schema_data_properties - (data_required | data_optional))}，"
-            f"Python 多出 {sorted((data_required | data_optional) - schema_data_properties)}"
-        )
+    _append(_field_set_drift(_required_names(data), data_required, "data.required"))
+    _append(
+        _field_set_drift(_property_names(data), data_required | data_optional, "data.properties")
+    )
 
     processing = _mapping_child(_mapping_child(data, "properties"), "processing")
     processing_required = set(exp._PREREGISTRATION_PROCESSING_REQUIRED_FIELDS)
-    schema_processing_required = _required_names(processing)
-    schema_processing_properties = _property_names(processing)
-    if schema_processing_required != processing_required:
-        messages.append(
-            "data.processing.required 与 Python 不一致："
-            f"schema 多出 {sorted(schema_processing_required - processing_required)}，"
-            f"Python 多出 {sorted(processing_required - schema_processing_required)}"
+    _append(
+        _field_set_drift(
+            _required_names(processing), processing_required, "data.processing.required"
         )
-    if schema_processing_properties != processing_required:
-        messages.append(
-            "data.processing.properties 与 Python 不一致："
-            f"schema 多出 {sorted(schema_processing_properties - processing_required)}，"
-            f"Python 多出 {sorted(processing_required - schema_processing_properties)}"
+    )
+    _append(
+        _field_set_drift(
+            _property_names(processing), processing_required, "data.processing.properties"
         )
+    )
 
     evaluation_design = _mapping_child(_mapping_child(data, "properties"), "evaluation_design")
     design_required = set(exp._EVALUATION_DESIGN_REQUIRED_KEYS)
     design_keys = set(exp._EVALUATION_DESIGN_KEYS)
-    schema_design_required = _required_names(evaluation_design)
-    schema_design_properties = _property_names(evaluation_design)
-    if schema_design_required != design_required:
-        messages.append(
-            "data.evaluation_design.required 与 Python 不一致："
-            f"schema 多出 {sorted(schema_design_required - design_required)}，"
-            f"Python 多出 {sorted(design_required - schema_design_required)}"
+    _append(
+        _field_set_drift(
+            _required_names(evaluation_design), design_required, "data.evaluation_design.required"
         )
-    if schema_design_properties != design_keys:
-        messages.append(
-            "data.evaluation_design.properties 与 Python 不一致："
-            f"schema 多出 {sorted(schema_design_properties - design_keys)}，"
-            f"Python 多出 {sorted(design_keys - schema_design_properties)}"
+    )
+    _append(
+        _field_set_drift(
+            _property_names(evaluation_design), design_keys, "data.evaluation_design.properties"
         )
+    )
 
     power = _mapping_child(_mapping_child(schema, "properties"), "power")
     power_keys = set(exp._POWER_KEYS)
     schema_power_required = _required_names(power)
     schema_power_properties = _property_names(power)
-    if schema_power_properties != power_keys:
-        messages.append(
-            "power.properties 与 Python 不一致："
-            f"schema 多出 {sorted(schema_power_properties - power_keys)}，"
-            f"Python 多出 {sorted(power_keys - schema_power_properties)}"
-        )
+    _append(_field_set_drift(schema_power_properties, power_keys, "power.properties"))
     expected_power_required = {
         "expected_seed_sd_relative",
         "target_power",
@@ -198,12 +182,9 @@ def preregistration_schema_field_sets(
     stopping_keys = set(exp._STOPPING_RULES_KEYS)
     schema_stopping_required = _required_names(stopping)
     schema_stopping_properties = _property_names(stopping)
-    if schema_stopping_properties != stopping_keys:
-        messages.append(
-            "stopping_rules.properties 与 Python 不一致："
-            f"schema 多出 {sorted(schema_stopping_properties - stopping_keys)}，"
-            f"Python 多出 {sorted(stopping_keys - schema_stopping_properties)}"
-        )
+    _append(
+        _field_set_drift(schema_stopping_properties, stopping_keys, "stopping_rules.properties")
+    )
     if schema_stopping_required != {"max_total_runs"}:
         messages.append(
             "stopping_rules.required 与 Python 不一致："
@@ -214,8 +195,7 @@ def preregistration_schema_field_sets(
     enum_declared = boundary_node.get("enum")
     enum_values = (
         {str(item) for item in enum_declared}
-        if isinstance(enum_declared, Sequence)
-        and not isinstance(enum_declared, (str, bytes))
+        if isinstance(enum_declared, Sequence) and not isinstance(enum_declared, (str, bytes))
         else set()
     )
     if boundary_node and enum_values != set(exp._STOPPING_RULES_BOUNDARY_SHAPES):

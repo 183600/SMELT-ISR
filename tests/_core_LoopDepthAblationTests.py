@@ -126,19 +126,19 @@ class LoopDepthAblationTests(unittest.TestCase):
     def test_smelt_r1_forward_matches_base_bitwise(self):
         import torch
 
-        common = dict(
-            vocab_size=64,
-            seq_len=8,
-            d_model=32,
-            n_heads=4,
-            n_layers=4,
-            n_experts=4,
-            expert_hidden=16,
-            top_k=2,
-            k1=2,
-            k2=2,
-            init_scheme="name_hash",
-        )
+        common = {
+            "vocab_size": 64,
+            "seq_len": 8,
+            "d_model": 32,
+            "n_heads": 4,
+            "n_layers": 4,
+            "n_experts": 4,
+            "expert_hidden": 16,
+            "top_k": 2,
+            "k1": 2,
+            "k2": 2,
+            "init_scheme": "name_hash",
+        }
         x = torch.randint(0, 64, (2, 8))
         y = torch.randint(0, 64, (2, 8))
         experiment.set_seed(123)
@@ -160,19 +160,19 @@ class LoopDepthAblationTests(unittest.TestCase):
     def test_loop_depth_changes_forward_when_greater_than_one(self):
         import torch
 
-        common = dict(
-            vocab_size=64,
-            seq_len=8,
-            d_model=32,
-            n_heads=4,
-            n_layers=4,
-            n_experts=4,
-            expert_hidden=16,
-            top_k=2,
-            k1=2,
-            k2=2,
-            init_scheme="name_hash",
-        )
+        common = {
+            "vocab_size": 64,
+            "seq_len": 8,
+            "d_model": 32,
+            "n_heads": 4,
+            "n_layers": 4,
+            "n_experts": 4,
+            "expert_hidden": 16,
+            "top_k": 2,
+            "k1": 2,
+            "k2": 2,
+            "init_scheme": "name_hash",
+        }
         x = torch.randint(0, 64, (2, 8))
         y = torch.randint(0, 64, (2, 8))
         experiment.set_seed(123)
