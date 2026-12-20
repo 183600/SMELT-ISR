@@ -10,19 +10,20 @@ Current version: 0.1.0 (kept in sync with `pyproject.toml`, `CITATION.cff` and `
 
 See `算力申请.md` for the power allocation application materials. The document lists GPU/CPU/memory/storage specifications and time estimates for the experiment, and is a formal material for approval review. It is independent of the code implementation and experimental results in this repository. When reading, follow the resource specifications and time plan therein; before running experiments, ensure the resources used do not exceed the limits specified in the application.
 
-## 🚀 Quick Start
+## 🚀 Quick start
 
 ```bash
-# 1. Install dependencies
+# 1. Install runtime dependencies (PyTorch CPU build is sufficient for prototypes)
 pip install "torch>=2.2"
-# Or install in development mode (auto-installs numpy/torch runtime deps)
+# Or install this repository in development mode (auto-installs numpy/torch runtime deps)
 pip install -e .
 
 # 2. Prepare corpus (UTF-8 plain text)
 # Example: Wikipedia dump or other corpora
 # wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
 
-# 3. Run structural self-tests (recommended before first experiment)
+# 3. Run structural self-tests (recommended before first experiment;
+#    verifies gradient flow, autoregressive causality, branch isolation and equivalence)
 python experiment.py --self-test
 
 # 4. Train SMELT baseline
@@ -45,7 +46,7 @@ python experiment.py \
   --seed 42 \
   --out runs/B_seed42
 
-# 6. Evaluate test set after training (once only)
+# 6. Evaluate test set once after training (test stays sealed during training)
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
 ```
 

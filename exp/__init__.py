@@ -47,11 +47,11 @@ def main() -> object:
     return _runner.run_isolated(_paths, globals(), _manifest.MAIN_OWNED, _manifest.MAIN_ENTRY, {})
 
 
-from .analysis.extensions import compute_sequential_boundaries as compute_sequential_boundaries  # noqa: E402
+from .analysis.extensions import compute_sequential_boundaries  # noqa: E402, F401
 
 # Define complete __all__ for star imports.
 # All names from exec'd part files should be exported.
-# Filter out private names (starting with _) and the module's own names
+# Filter out private names (starting with _) and the module's own dunder names
 # (__name__, __doc__, __file__, etc. are not public API).  还要排除导入的
 # 模块对象（sys / torch / np / Path / json / math …），否则
 # ``from exp import *`` 会把实现细节带进调用方命名空间。

@@ -13,9 +13,9 @@
 ## 🚀 快速开始
 
 ```bash
-# 1. 安装依赖
+# 1. 安装运行依赖（PyTorch CPU 版，足以跑原型实验）
 pip install "torch>=2.2"
-# 或开发模式安装（自动安装 numpy/torch 运行依赖）
+# 开发模式安装本仓库（自动安装 numpy/torch 运行依赖）
 pip install -e .
 
 # 2. 准备语料（UTF-8 纯文本）
@@ -23,7 +23,7 @@ pip install -e .
 #   中文：wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
 #   English：wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
 
-# 3. 运行结构自测（推荐首次运行前执行）
+# 3. 运行结构自测（推荐首次运行前执行；核对梯度流、因果性、分支隔离与等价性）
 python experiment.py --self-test
 
 # 4. 训练 SMELT 基线
@@ -46,7 +46,7 @@ python experiment.py \
   --seed 42 \
   --out runs/B_seed42
 
-# 6. 训练后评估测试集（唯一一次）
+# 6. 训练后对测试集做唯一一次评估（训练期间 test 保持尘封）
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
 ```
 
