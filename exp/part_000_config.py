@@ -137,7 +137,7 @@ _MIN_LAYERS = 4
 # smelt 循环深度 r 的上限：剂量-响应消融（r=1..8）足够刻画
 # 单调/饱和/反转，超过后每 token FLOPs 线性放大 4 倍以上，
 # 与等计算量对照的可比性丧失。
-_MAX_LOOP_DEPTH = 8
+_MAX_LOOP_DEPTH = 16
 
 
 # 最近一次 set_seed 实际播种的随机源与种子。写入
@@ -223,12 +223,12 @@ class Config:
     document_masks: bool = False
     document_separator: Optional[List[int]] = None
 
-    # 初始化方案。module_order 是历史行为：按模块构造顺序消耗
-    # 全局 RNG，不同 mode 的模块数量/构造顺序不同，同一种子下
-    # 共享层会得到不同初始权重。name_hash 按参数名与运行种子
-    # 派生独立随机流，使共享参数在不同 mode 间逐位一致，避免
-    # 把初始化差异混进 A/B/local_base 的配对比较。
-    init_scheme: str = "module_order"
+    # 初始化方案。name_hash（推荐）按参数名与运行种子派生独立随机流，
+    # 使共享参数在不同 mode 间逐位一致，避免把初始化差异混进
+    # A/B/local_base 的配对比较。module_order 是历史行为：按模块
+    # 构造顺序消耗全局 RNG，不同 mode 的模块数量/构造顺序不同，
+    # 同一种子下共享层会得到不同初始权重，不建议用于方法比较。
+    init_scheme: str = "name_hash"
 
     # LanguageModel 可以构建的模式；ngram 仅供统计基线运行写
     # config.json 使用。

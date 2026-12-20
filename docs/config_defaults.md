@@ -47,7 +47,7 @@
 | `residual_scaling` | `"paper"` | 残差缩放方式；`"paper"` 按 1/r 缩放，`"global"` 全局缩放。变更需在 `comparison_protocol` 中声明。 |
 | `document_masks` | `False` | 是否启用文档级 segment attention mask；启用需提供 `document_separator`。 |
 | `document_separator` | `None` | 文档分隔符字节序列；与命令行 `--group-separator`（字符串，支持 `\n`/`\xHH`/`\uXXXX` 转义）对应，启用文档级 mask 时必须提供。 |
-| `init_scheme` | `"module_order"`（Config）/ `"name_hash"`（命令行） | 参数初始化方案。**两套默认值不同**：`Config` 默认 `module_order`（按模块构造顺序消耗全局 RNG，跨 mode 对比时共享层初始化不同）；命令行默认 `name_hash`（按运行种子与参数名派生独立随机流，同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异）。方法学比较应使用命令行默认的 `name_hash`。 |
+| `init_scheme` | `"name_hash"`（Config）/ `"name_hash"`（命令行） | 参数初始化方案。**两套默认值已统一**：`Config` 与命令行均默认 `name_hash`（按运行种子与参数名派生独立随机流，同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异）。`module_order` 仍作为历史行为选项保留，不建议用于方法比较。 |
 
 ## 不在 `Config` 内的训练超参
 

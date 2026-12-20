@@ -25,6 +25,10 @@ pytest + unittest + ``--self-test`` 的运行时门兜底），新增结果的
 - ``blinding``：盲分析映射的匿名化与解盲留痕入口。
 - ``effect_calibration``：效应量解释阈值的领域校准——把 Cohen
   通用 small/medium/large 阈值与本领域效应分布并排对照。
+- ``hierarchical_meta``：层次贝叶斯元分析——把多种子实验单元的
+  逐种子效应建模为 y~N(theta_i, se^2)、theta_i~N(mu, tau^2)，给出
+  方法效应 mu 与种子间异质性 tau 的完整后验（Metropolis-Hastings
+  采样），作为 --compare 频率论管线的补充证据。
 - ``curve_phenotype``：收敛表型聚类——DTW 距离 + 层次聚类识别
   「早快晚慢 / 晚快早慢」等收敛模式，量化逐臂种子是否落在同一
   收敛表型。
@@ -102,6 +106,14 @@ from .effect_calibration import (
     EFFECT_CALIBRATION_SCHEMA,
     format_effect_calibration_summary,
     run_effect_size_calibration,
+)
+from .hierarchical_meta import (
+    HIERARCHICAL_META_SCHEMA,
+    HierarchicalMetaResult,
+    format_hierarchical_meta_summary,
+    run_hierarchical_meta_analysis,
+    validate_hierarchical_meta_options,
+    write_hierarchical_meta_json,
 )
 from .extensions import (
     NEGATIVE_CONTROLS_SCHEMA,
@@ -216,6 +228,7 @@ __all__ = [
     "CURVE_PHENOTYPE_SCHEMA",
     "EFFECTIVE_DATA_SCHEMA",
     "EFFECT_CALIBRATION_SCHEMA",
+    "HIERARCHICAL_META_SCHEMA",
     "MAX_EXACT_SEEDS",
     "MECHANISM_FACTORIAL_SCHEMA",
     "MULTIVERSE_SCHEMA",
@@ -233,6 +246,7 @@ __all__ = [
     "TIME_TO_QUALITY_SCHEMA",
     "TRAJECTORY_SCHEMA",
     "TYPE_SM_SCHEMA",
+    "HierarchicalMetaResult",
     "alpha_spending_boundaries",
     "analysis_plan_coverage",
     "apply_blind_analysis",
@@ -254,6 +268,7 @@ __all__ = [
     "format_curve_phenotype_summary",
     "format_effect_calibration_summary",
     "format_effective_train_data_summary",
+    "format_hierarchical_meta_summary",
     "format_mechanism_factorial_summary",
     "format_meta_summary",
     "format_multiverse_summary",
@@ -282,6 +297,7 @@ __all__ = [
     "run_bootstrap_adequacy_analysis",
     "run_curve_phenotype_analysis",
     "run_effect_size_calibration",
+    "run_hierarchical_meta_analysis",
     "run_meta_analysis",
     "run_multiverse_analysis",
     "run_negative_controls",
@@ -302,6 +318,7 @@ __all__ = [
     "validate_bootstrap_adequacy_options",
     "validate_contamination_options",
     "validate_curve_phenotype_options",
+    "validate_hierarchical_meta_options",
     "validate_multiverse_options",
     "validate_pcurve_options",
     "validate_seed_stability_options",
@@ -309,4 +326,5 @@ __all__ = [
     "validate_sobol_options",
     "validate_time_to_quality_options",
     "validate_trajectory_options",
+    "write_hierarchical_meta_json",
 ]

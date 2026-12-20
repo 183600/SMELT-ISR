@@ -31,9 +31,9 @@ class Config:
     residual_scaling: str = "paper"  # "paper" | "global"
     document_masks: bool = False
     document_separator: Optional[List[int]] = None
-    init_scheme: str = "module_order"  # "module_order" | "name_hash"
-                                      # 注：Config 数据类的默认是 module_order；
-                                      # 命令行 --init-scheme 的默认是 name_hash
+    init_scheme: str = "name_hash"  # "module_order" | "name_hash"
+                                      # 注：Config 数据类的默认是 name_hash；
+                                      # 命令行 --init-scheme 的默认也是 name_hash
                                       # （按种子派生独立随机流，配对对比不混入
                                       # 初始化差异），详见 docs/config_defaults.md
 

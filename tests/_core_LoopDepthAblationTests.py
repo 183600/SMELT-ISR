@@ -68,7 +68,7 @@ class LoopDepthAblationTests(unittest.TestCase):
             _tiny_config(mode="dense", loop_depth=3)
 
     def test_validation_rejects_invalid_loop_depth(self):
-        for bad in (0, -1, 9):
+        for bad in (0, -1, 17):
             with self.assertRaises(ValueError):
                 _tiny_config(mode="smelt", loop_depth=bad)
         with self.assertRaises(ValueError):
