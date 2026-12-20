@@ -208,6 +208,11 @@ from _core_BugFixRegressionTests import (
     TrajectoryEffectTests,
 )
 from _core_LoopDepthAblationTests import LoopDepthAblationTests
+from _core_AnalysisMethodologyTests import (
+    PseudoreplicationDetectionTests,
+    PowerPlanningTests,
+    AblationGapReportTests,
+)
 
 import importlib
 import inspect
@@ -257,6 +262,7 @@ if __name__ == "__main__":
     unittest.main()
 
 __all__ = [
+    "AblationGapReportTests",
     "AnalysisPlanCoverageTests",
     "ApplyBlindLabelsTests",
     "ArtifactManifestTests",
@@ -333,12 +339,14 @@ __all__ = [
     "ParetoFrontierExtensionTests",
     "ParetoFrontierTests",
     "PeekLedgerTests",
+    "PowerPlanningTests",
     "PreregistrationCorruptProtocolTests",
     "PreregistrationCoverageTests",
     "PreregistrationRegistryStampTests",
     "PreregistrationRegistryVerifyTests",
     "PreregistrationTests",
     "ProcessTests",
+    "PseudoreplicationDetectionTests",
     "ReportIntegrationTests",
     "ReproPackageDuplicateNameTests",
     "ReproPackageTests",
