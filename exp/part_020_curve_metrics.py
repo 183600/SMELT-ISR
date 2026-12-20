@@ -11,6 +11,7 @@ from typing import Dict, List, Optional, Tuple
 
 from ._helpers import _finite_float, _json_safe
 from .part_019_diagnostics import _COMMON_STEP_METRICS, _CURVE_MEAN_METRIC, _TRAIN_FLOPS_MULTIPLIER
+from .part_041_run_records import read_metrics_records
 
 
 def _val_curve_points(

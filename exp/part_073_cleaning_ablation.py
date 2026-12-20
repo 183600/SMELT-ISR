@@ -1,6 +1,8 @@
 from __future__ import annotations
 import sys
 
+from .part_041_run_records import read_metrics_records
+
 _CLEANING_ABLATION_SCHEMA = "smelt-isr/cleaning-ablation/v1"
 
 # 清洗消融的「处理单元」表：每个 kind 是一种训练集清洗，
