@@ -923,8 +923,8 @@ def _seed_optional_accelerators(seed: int) -> List[str]:
             if xpu.is_available():
                 xpu.manual_seed_all(seed)
                 seeded.append("xpu")
-        except (AttributeError, RuntimeError):
-            import logging as _logging; _logging.warning("Suppressed exception in part_001_paper.py:874")
+        except (AttributeError, RuntimeError) as e:
+            raise
 
     mps = getattr(torch, "mps", None)
     if mps is not None:
@@ -941,8 +941,8 @@ def _seed_optional_accelerators(seed: int) -> List[str]:
             ):
                 mps.manual_seed(seed)
                 seeded.append("mps")
-        except (AttributeError, RuntimeError):
-            import logging as _logging; _logging.warning("Suppressed exception in part_001_paper.py:892")
+        except (AttributeError, RuntimeError) as e:
+            raise
 
     return seeded
 
