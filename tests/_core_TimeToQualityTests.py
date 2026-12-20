@@ -37,7 +37,7 @@ from pathlib import Path
 
 import numpy as np
 
-from _core_support import _load_experiment
+from tests._core_support import _load_experiment
 
 from exp.analysis import (
     analysis_plan_coverage,

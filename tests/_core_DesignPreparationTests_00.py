@@ -1,5 +1,5 @@
-from _core_support import *
-from _core_support import _load_experiment, _tiny_config
+from tests._core_support import *
+from tests._core_support import _load_experiment, _tiny_config
 from _core_DesignPreparationTests_base import _DesignPreparationTestsBase
 import itertools
 

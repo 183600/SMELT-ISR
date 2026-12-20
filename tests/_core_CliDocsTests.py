@@ -17,7 +17,7 @@
 副作用），因此参数表是代码的事实来源。
 """
 
-from _core_support import *
+from tests._core_support import *
 
 import ast
 import re

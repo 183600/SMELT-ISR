@@ -28,7 +28,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from _core_support import _load_experiment
+from tests._core_support import _load_experiment
 
 from exp.analysis import (
     CURVE_PHENOTYPE_SCHEMA,

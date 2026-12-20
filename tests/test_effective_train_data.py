@@ -9,8 +9,8 @@
   可推导（钉住字段形状，防止审计重构后静默漂移）。
 """
 
-from _core_support import *
-from _core_support import _load_experiment
+from tests._core_support import *
+from tests._core_support import _load_experiment
 
 import math
 

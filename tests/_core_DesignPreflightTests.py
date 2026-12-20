@@ -1,6 +1,6 @@
 """设计阶段可行性预检（语料指纹/epoch 预算、试点墙钟估计、算力门）。"""
 
-from _core_support import *
+from tests._core_support import *
 
 
 class DesignPreflightTests(unittest.TestCase):

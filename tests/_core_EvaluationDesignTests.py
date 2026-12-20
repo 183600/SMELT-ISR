@@ -13,8 +13,8 @@
 - CLI 接线：--help 暴露新旗标、互斥与必填、端到端规划输出。
 """
 
-from _core_support import *
-from _core_support import _load_experiment
+from tests._core_support import *
+from tests._core_support import _load_experiment
 
 import argparse
 import copy

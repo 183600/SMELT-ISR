@@ -9,8 +9,8 @@
 - 报告 JSON 可序列化且两次运行逐位一致（无随机性）。
 """
 
-from _core_support import *
-from _core_support import _load_experiment
+from tests._core_support import *
+from tests._core_support import _load_experiment
 
 import hashlib
 import json

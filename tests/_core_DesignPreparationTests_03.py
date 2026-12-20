@@ -13,8 +13,8 @@
 Run with: python -m unittest discover -s tests -v
 """
 
-from _core_support import *
-from _core_support import _load_experiment
+from tests._core_support import *
+from tests._core_support import _load_experiment
 from _core_DesignPreparationTests_base import _DesignPreparationTestsBase
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

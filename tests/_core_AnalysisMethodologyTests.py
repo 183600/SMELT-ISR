@@ -12,7 +12,7 @@
 Run with: python -m unittest discover -s tests -v
 """
 
-from _core_support import *
+from tests._core_support import *
 
 import unittest
 from unittest import mock

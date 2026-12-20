@@ -9,8 +9,8 @@
 - 数据清单写入/核对（part_067 + schema 合法性）。
 """
 
-from _core_support import *
-from _core_support import _load_experiment
+from tests._core_support import *
+from tests._core_support import _load_experiment
 
 import argparse
 import hashlib

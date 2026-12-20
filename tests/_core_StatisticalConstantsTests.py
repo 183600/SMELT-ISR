@@ -16,7 +16,7 @@ exp/analysis/mechanism_factorial.py、exp/analysis/plan_coverage.py 等）。
    避免以后又有人「顺手写一个 0.05」。
 """
 
-from _core_support import *
+from tests._core_support import *
 
 import re
 from pathlib import Path

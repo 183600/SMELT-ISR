@@ -12,8 +12,8 @@
 - CLI 接线（argparse 校验、--plan-design 产出 cleaning_ablation 计划）。
 """
 
-from _core_support import *
-from _core_support import _load_experiment
+from tests._core_support import *
+from tests._core_support import _load_experiment
 
 import argparse
 import json

@@ -1,5 +1,5 @@
-from _core_support import *
-from _core_support import _load_experiment
+from tests._core_support import *
+from tests._core_support import _load_experiment
 
 # Reproducibility: Set random seeds
 import random

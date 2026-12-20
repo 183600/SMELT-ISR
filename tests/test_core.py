@@ -1,6 +1,6 @@
 """Aggregated fast regression tests (split into cohesive modules)."""
 
-from _core_support import *
+from tests._core_support import *
 
 from _core_CoreModelTests import CoreModelTests
 from _core_CostModelTests import CostModelTests

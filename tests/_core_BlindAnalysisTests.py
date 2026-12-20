@@ -25,7 +25,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from _core_support import _load_experiment
+import sys
+sys.path.insert(0, '.')
+from tests._core_support import _load_experiment
 
 experiment = _load_experiment()
 

@@ -11,7 +11,7 @@ docs/design_improvements.md G8）：
   加剧判定阈值口径、缺 split / 采样失败条目的跳过语义。
 """
 
-from _core_support import *
+from tests._core_support import *
 
 from pathlib import Path
 
