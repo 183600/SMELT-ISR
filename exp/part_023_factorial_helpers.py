@@ -2,6 +2,7 @@ from __future__ import annotations
 import numpy as np
 
 import hashlib
+import itertools
 import math
 from typing import Optional
 
