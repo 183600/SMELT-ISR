@@ -150,10 +150,7 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
     duplicated = sorted(pair for pair, count in pair_counts.items() if count > 1)
     if duplicated:
         rendered = "、".join(f"({mode}, seed={seed})" for mode, seed in duplicated)
-        warnings.append(
-            f"重复的（模式, 种子）组合：{rendered}——同一种子是伪重复，"
-            "不增加独立观测数"
-        )
+        warnings.append(f"重复的（模式, 种子）组合：{rendered}——同一种子是伪重复，不增加独立观测数")
 
     # 4) 停止规则越界：计划运行数超过预注册 max_total_runs 时，
     #    write_design_plan 会拒绝冻结；此处按回显块独立复核，
@@ -170,9 +167,7 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
                     "不能在同一份预注册下扩展"
                 )
         elif stopping.get("within_max_total_runs") is None:
-            warnings.append(
-                "stopping_rules 回显缺少可复核的 max_total_runs/planned_runs"
-            )
+            warnings.append("stopping_rules 回显缺少可复核的 max_total_runs/planned_runs")
 
     # 5) 功效：adequate=False 或重算失败的计划不应带着「稳健主张
     #    可行」的印象进入冻结（design_preparation.md §2）。
@@ -190,8 +185,7 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
             )
         if _as_dict(power.get("stale_derived_fields")):
             warnings.append(
-                "存在 stale_derived_fields：旧派生功效字段不可信，"
-                "冻结前应修正功效输入重新生成计划"
+                "存在 stale_derived_fields：旧派生功效字段不可信，冻结前应修正功效输入重新生成计划"
             )
     else:
         warnings.append(
@@ -241,10 +235,7 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
         arm_coverage = _as_dict(pilot.get("arm_coverage"))
         missing_modes = _as_list(arm_coverage.get("missing_modes"))
         if missing_modes:
-            warnings.append(
-                f"试点未覆盖计划臂 {missing_modes}：这些臂的种子间方差"
-                "没有试点证据支撑"
-            )
+            warnings.append(f"试点未覆盖计划臂 {missing_modes}：这些臂的种子间方差没有试点证据支撑")
 
     return warnings
 
@@ -252,15 +243,24 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
 def _power_rows(power: dict[str, Any]) -> list[tuple[str, str]]:
     rows: list[tuple[str, str]] = [
         ("最小有意义效应 min_effect_relative", _fmt(power.get("min_effect_relative"))),
-        ("预期种子间标准差 expected_seed_sd_relative", _fmt(power.get("expected_seed_sd_relative"))),
+        (
+            "预期种子间标准差 expected_seed_sd_relative",
+            _fmt(power.get("expected_seed_sd_relative")),
+        ),
         ("显著性水平 alpha", _fmt(power.get("alpha"))),
         ("Bonferroni 校正后 alpha", _fmt(power.get("alpha_bonferroni"))),
         ("计划比较数（家族）", _fmt(power.get("planned_comparisons"))),
-        ("对比类型", "、".join(str(item) for item in _as_list(power.get("planned_contrasts"))) or "—"),
+        (
+            "对比类型",
+            "、".join(str(item) for item in _as_list(power.get("planned_contrasts"))) or "—",
+        ),
         ("判定对比（binding_contrast）", _fmt(power.get("binding_contrast_label"))),
         ("所需种子数（配对 t）", _fmt(power.get("required_seeds_for_t"))),
         ("所需种子数（稳健符号翻转）", _fmt(power.get("required_seeds_for_robust_sign_flip"))),
-        ("计划种子数 / 折算可用", _fmt(power.get("planned_seeds")) + " / " + _fmt(power.get("planned_usable_seeds"))),
+        (
+            "计划种子数 / 折算可用",
+            _fmt(power.get("planned_seeds")) + " / " + _fmt(power.get("planned_usable_seeds")),
+        ),
         ("计入脱落所需种子数", _fmt(power.get("required_seeds_with_attrition"))),
         ("最小效应处达成功效", _fmt(power.get("achieved_power_at_min_effect"))),
         ("最小可检出效应 MDE", _fmt(power.get("minimum_detectable_effect_relative"))),
@@ -268,7 +268,12 @@ def _power_rows(power: dict[str, Any]) -> list[tuple[str, str]]:
     ]
     if power.get("plan_equivalence") is True:
         rows.append(("等价性主张 plan_equivalence", "是"))
-        rows.append(("预注册等价界 equivalence_margin_relative", _fmt(power.get("equivalence_margin_relative"))))
+        rows.append(
+            (
+                "预注册等价界 equivalence_margin_relative",
+                _fmt(power.get("equivalence_margin_relative")),
+            )
+        )
         equivalence = _as_dict(power.get("equivalence"))
         if equivalence:
             rows.append(("等价性功效达标", _check(equivalence.get("adequate"))))
@@ -317,12 +322,9 @@ def render_design_summary(
     lines.append(f"- plan_id（设计内容规范化指纹）：`{_fmt(plan.get('plan_id'))}`")
     lines.append(f"- 计划生成时间（created_utc）：{_fmt(plan.get('created_utc'))}")
     lines.append(
-        f"- schema_version：{_fmt(plan.get('schema_version'))}；"
-        f"计划类型：{_fmt(plan.get('kind'))}"
+        f"- schema_version：{_fmt(plan.get('schema_version'))}；计划类型：{_fmt(plan.get('kind'))}"
     )
-    lines.append(
-        f"- 预注册文件 SHA-256：`{_fmt(plan.get('preregistration_file_sha256'))}`"
-    )
+    lines.append(f"- 预注册文件 SHA-256：`{_fmt(plan.get('preregistration_file_sha256'))}`")
     lines.append("")
     lines.append(
         "> 本摘要由 `scripts/design_summary.py` 从 design_plan.json 只读渲染："
@@ -339,7 +341,9 @@ def render_design_summary(
     lines.append("| 项 | 值 |")
     lines.append("|---|---|")
     order = _as_dict(plan.get("order"))
-    lines.append(f"| 顺序方案 | {_fmt(order.get('scheme'))}（order_seed={_fmt(order.get('seed'))}） |")
+    lines.append(
+        f"| 顺序方案 | {_fmt(order.get('scheme'))}（order_seed={_fmt(order.get('seed'))}） |"
+    )
     lines.append(f"| 失败策略 | {_fmt(plan.get('failure_policy'))} |")
     lines.append(f"| 计划运行数 | {_fmt(plan.get('planned_runs'))} |")
     lines.append(f"| 计划比较数（家族） | {_fmt(plan.get('planned_comparisons'))} |")
@@ -384,7 +388,9 @@ def render_design_summary(
         if sensitivity:
             lines.append("功效敏感性（种子间标准差 → 所需种子 / 达成功效）：")
             lines.append("")
-            lines.append("| expected_seed_sd_relative | required_seeds_with_attrition | achieved_power |")
+            lines.append(
+                "| expected_seed_sd_relative | required_seeds_with_attrition | achieved_power |"
+            )
             lines.append("|---|---|---|")
             for sd, seeds, achieved in sensitivity:
                 lines.append(f"| {sd} | {seeds} | {achieved} |")
@@ -483,8 +489,7 @@ def render_design_summary(
             for level, entry in sorted(by_conf.items()):
                 row = _as_dict(entry)
                 lines.append(
-                    f"| {_fmt(level)} | {_fmt(row.get('sd'))} | "
-                    f"{_fmt(row.get('attrition'))} |"
+                    f"| {_fmt(level)} | {_fmt(row.get('sd'))} | {_fmt(row.get('attrition'))} |"
                 )
     else:
         lines.append("未提供试点证据（pilot_evidence）：功效输入完全来自先验声明。")
@@ -525,9 +530,7 @@ def render_design_summary(
                 f"（建议：{_fmt(budget_design.get('recommendation'))}）"
             )
         else:
-            lines.append(
-                f"- 预算-功效协商不可用：{_fmt(budget_design.get('unavailable_reason'))}"
-            )
+            lines.append(f"- 预算-功效协商不可用：{_fmt(budget_design.get('unavailable_reason'))}")
     if simulation:
         lines.append("")
         lines.append(
@@ -575,8 +578,7 @@ def _emit(markdown: str, out: str | None, warnings: list[str]) -> None:
         print(markdown, end="" if markdown.endswith("\n") else "\n")
     if warnings:
         print(
-            f"[design-summary][warn] {len(warnings)} 条评审警告，"
-            "见摘要「评审警告」小节",
+            f"[design-summary][warn] {len(warnings)} 条评审警告，见摘要「评审警告」小节",
             file=sys.stderr,
         )
 

@@ -56,7 +56,7 @@ def _latin_hyperclip_uniform(rng: np.random.Generator, n: int, k: int) -> np.nda
     cut = np.linspace(0.0, 1.0, n + 1)
     u = rng.random((n, k))
     a = cut[:n, None]
-    b = cut[1:n + 1, None]
+    b = cut[1 : n + 1, None]
     points = a + (b - a) * u
     for col in range(k):
         order = rng.permutation(n)
@@ -105,8 +105,7 @@ def _model_outputs(
             fv = as_finite_float(value)
             if fv is None:
                 raise ValueError(
-                    f"模型在第 {row} 行返回了非有限值；Sobol 分解要求所有"
-                    "模型输出均为有限标量。"
+                    f"模型在第 {row} 行返回了非有限值；Sobol 分解要求所有模型输出均为有限标量。"
                 )
             column_values[row] = fv
         outputs.append(column_values)
@@ -124,19 +123,12 @@ def _validate_param_bounds(
     bound_list: list[tuple[float, float]] = []
     for name in names:
         interval = bounds[name]
-        if (
-            not isinstance(interval, (list, tuple))
-            or len(interval) != 2
-        ):
-            raise ValueError(
-                f"参数 {name!r} 的边界必须是 (min, max) 长度为 2 的序列。"
-            )
+        if not isinstance(interval, (list, tuple)) or len(interval) != 2:
+            raise ValueError(f"参数 {name!r} 的边界必须是 (min, max) 长度为 2 的序列。")
         lo_v = as_finite_float(interval[0])
         hi_v = as_finite_float(interval[1])
         if lo_v is None or hi_v is None or not lo_v < hi_v:
-            raise ValueError(
-                f"参数 {name!r} 的边界必须是两个有限数且 min<max：{interval!r}"
-            )
+            raise ValueError(f"参数 {name!r} 的边界必须是两个有限数且 min<max：{interval!r}")
         bound_list.append((lo_v, hi_v))
     return names, bound_list, k
 
@@ -215,22 +207,16 @@ def _compute_s2(
             ab_ij[:, j] = b[:, j]
             f_ab_ij = np.empty(n, dtype=float)
             for row in range(n):
-                params = {
-                    str(names[col]): float(ab_ij[row, col]) for col in range(k)
-                }
+                params = {str(names[col]): float(ab_ij[row, col]) for col in range(k)}
                 fv = as_finite_float(model(params))
                 if fv is None:
                     raise ValueError("二阶采样点模型输出非有限。")
                 f_ab_ij[row] = fv
-            s2_num = float(
-                np.mean(f_a * (f_ab_ij - f_ab[i] - f_ab[j] + f_a))
-            )
+            s2_num = float(np.mean(f_a * (f_ab_ij - f_ab[i] - f_ab[j] + f_a)))
             s2[f"{names[i]} × {names[j]}"] = s2_num / total_var
             val = s2[f"{names[i]} × {names[j]}"]
             if val < 0.0 or val > 1.0:
-                s2[f"{names[i]} × {names[j]}"] = float(
-                    min(1.0, max(0.0, val))
-                )
+                s2[f"{names[i]} × {names[j]}"] = float(min(1.0, max(0.0, val)))
     return s2
 
 
@@ -283,7 +269,7 @@ def sobol_indices(
     outputs = _model_outputs(model, names, matrices)
     f_a = outputs[0]
     f_b = outputs[1]
-    f_ab = outputs[2:2 + k]
+    f_ab = outputs[2 : 2 + k]
     all_outputs = np.concatenate(outputs)
     total_var = float(np.var(all_outputs))
     mean_all = float(np.mean(all_outputs))
@@ -297,9 +283,7 @@ def sobol_indices(
         f_a, f_b, f_ab, names, total_var, degenerate
     )
 
-    s2 = _compute_s2(
-        a, b, f_a, f_ab, names, total_var, n, model, calc_second_order, degenerate
-    )
+    s2 = _compute_s2(a, b, f_a, f_ab, names, total_var, n, model, calc_second_order, degenerate)
 
     return {
         "schema": SOBOL_SCHEMA,
@@ -321,9 +305,7 @@ def sobol_indices(
             "degenerate": degenerate,
             "s1_range_violations": s1_violations,
             "st_range_violations": st_violations,
-            "s1_gt_st_count": sum(
-                1 for name in names if s1[name] > st[name] + 1e-9
-            ),
+            "s1_gt_st_count": sum(1 for name in names if s1[name] > st[name] + 1e-9),
         },
     }
 
@@ -357,11 +339,15 @@ def format_sobol_sensitivity_summary(report: Mapping[str, Any]) -> list[str]:
         f"输出均值: {format_finite(diagnostics.get('output_mean'))}",
     ]
     if diagnostics.get("degenerate"):
-        lines.append("  [degenerate] 输出方差近似为零：所有超参数对 metric 几乎无影响，S1/ST 均为 0。")
+        lines.append(
+            "  [degenerate] 输出方差近似为零：所有超参数对 metric 几乎无影响，S1/ST 均为 0。"
+        )
     names = as_sequence(report.get("param_names"))
     rows: list[tuple[str, float, float]] = []
     for name in names:
-        rows.append((str(name), as_finite_float(s1.get(name)) or 0.0, as_finite_float(st.get(name)) or 0.0))
+        rows.append(
+            (str(name), as_finite_float(s1.get(name)) or 0.0, as_finite_float(st.get(name)) or 0.0)
+        )
     rows.sort(key=lambda item: item[2], reverse=True)
     lines.append("  超参数贡献（按 ST 降序）：")
     for name, s1_v, st_v in rows:
@@ -376,9 +362,7 @@ def format_sobol_sensitivity_summary(report: Mapping[str, Any]) -> list[str]:
             "已裁剪到 [0, 1]；增大 N 可消除）。"
         )
     if diagnostics.get("s1_range_violations", 0) or diagnostics.get("st_range_violations", 0):
-        lines.append(
-            "  [noise] 存在因数值误差超出 [0, 1] 的指数（已裁剪）；增大 N 可消除。"
-        )
+        lines.append("  [noise] 存在因数值误差超出 [0, 1] 的指数（已裁剪）；增大 N 可消除。")
     if s2:
         lines.append("  二阶交互指数（按强度降序）：")
         s2_items = sorted(

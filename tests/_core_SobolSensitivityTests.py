@@ -57,9 +57,7 @@ class SobolIndicesTests(unittest.TestCase):
         self.assertAlmostEqual(report["ST"]["x1"], 0.2, delta=0.05)
         self.assertAlmostEqual(report["ST"]["x2"], 0.8, delta=0.05)
         # 加性函数无交互：ST ≈ S1，S1+ST ≈ 1。
-        self.assertAlmostEqual(
-            report["S1"]["x1"] + report["S1"]["x2"], 1.0, delta=0.05
-        )
+        self.assertAlmostEqual(report["S1"]["x1"] + report["S1"]["x2"], 1.0, delta=0.05)
         self.assertFalse(report["diagnostics"]["degenerate"])
 
     def test_interaction_function_st_exceeds_s1(self):

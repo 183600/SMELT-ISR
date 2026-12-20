@@ -88,9 +88,7 @@ class LoopDepthAblationTests(unittest.TestCase):
     def test_cost_profile_scales_linearly_with_loop_depth(self):
         # _tiny_config: n_layers=4 → pre=post=1, middle=2
         r2 = experiment.mode_cost_profile(_tiny_config(mode="smelt"))
-        r3 = experiment.mode_cost_profile(
-            _tiny_config(mode="smelt", loop_depth=3)
-        )
+        r3 = experiment.mode_cost_profile(_tiny_config(mode="smelt", loop_depth=3))
         self.assertEqual(
             r3["attention_executions_per_token"],
             1 + 3 * 2 + 1,
@@ -110,9 +108,7 @@ class LoopDepthAblationTests(unittest.TestCase):
         )
 
     def test_smelt_r1_cost_profile_equals_base(self):
-        r1 = experiment.mode_cost_profile(
-            _tiny_config(mode="smelt", loop_depth=1)
-        )
+        r1 = experiment.mode_cost_profile(_tiny_config(mode="smelt", loop_depth=1))
         base = experiment.mode_cost_profile(_tiny_config(mode="base"))
         for key in (
             "attention_executions_per_token",
@@ -142,19 +138,13 @@ class LoopDepthAblationTests(unittest.TestCase):
         x = torch.randint(0, 64, (2, 8))
         y = torch.randint(0, 64, (2, 8))
         experiment.set_seed(123)
-        base_model = experiment.LanguageModel(
-            experiment.Config(**common, mode="base")
-        )
+        base_model = experiment.LanguageModel(experiment.Config(**common, mode="base"))
         experiment.set_seed(123)
-        r1_model = experiment.LanguageModel(
-            experiment.Config(**common, mode="smelt", loop_depth=1)
-        )
+        r1_model = experiment.LanguageModel(experiment.Config(**common, mode="smelt", loop_depth=1))
         with torch.no_grad():
             base_out = base_model(x, y)
             r1_out = r1_model(x, y)
-        self.assertTrue(
-            torch.equal(base_out["logits"], r1_out["logits"])
-        )
+        self.assertTrue(torch.equal(base_out["logits"], r1_out["logits"]))
         self.assertTrue(torch.equal(base_out["loss"], r1_out["loss"]))
 
     def test_loop_depth_changes_forward_when_greater_than_one(self):
@@ -176,13 +166,9 @@ class LoopDepthAblationTests(unittest.TestCase):
         x = torch.randint(0, 64, (2, 8))
         y = torch.randint(0, 64, (2, 8))
         experiment.set_seed(123)
-        r2_model = experiment.LanguageModel(
-            experiment.Config(**common, mode="smelt")
-        )
+        r2_model = experiment.LanguageModel(experiment.Config(**common, mode="smelt"))
         experiment.set_seed(123)
-        r3_model = experiment.LanguageModel(
-            experiment.Config(**common, mode="smelt", loop_depth=3)
-        )
+        r3_model = experiment.LanguageModel(experiment.Config(**common, mode="smelt", loop_depth=3))
         with torch.no_grad():
             r2_loss = r2_model(x, y)["loss"]
             r3_loss = r3_model(x, y)["loss"]
@@ -191,9 +177,7 @@ class LoopDepthAblationTests(unittest.TestCase):
     def test_paper_preset_pins_loop_depth_two(self):
         preset = experiment.paper_preset("100M", 0, "smelt")
         self.assertEqual(preset["config"]["loop_depth"], 2)
-        fidelity = experiment.paper_fidelity_report(
-            experiment.Config(**preset["config"])
-        )
+        fidelity = experiment.paper_fidelity_report(experiment.Config(**preset["config"]))
         self.assertTrue(fidelity["checks"]["loop_twice"])
 
     def test_loop_depth_is_protocol_key_and_default_factor(self):
@@ -242,9 +226,7 @@ class LoopDepthAblationTests(unittest.TestCase):
 
     def test_budget_match_dense_search_recommends_matched_width(self):
         cfg = _tiny_config(mode="dense")
-        report = experiment.budget_match_report(
-            cfg, "smelt", tolerance=0.1
-        )
+        report = experiment.budget_match_report(cfg, "smelt", tolerance=0.1)
         self.assertIsNotNone(report["search"])
         search = report["search"]
         self.assertEqual(search["kind"], "dense_fnn_hidden")
@@ -252,12 +234,10 @@ class LoopDepthAblationTests(unittest.TestCase):
         matched = experiment.mode_cost_profile(
             experiment.replace(cfg, dense_fnn_hidden=recommended)
         )
-        baseline = experiment.mode_cost_profile(
-            experiment.replace(cfg, mode="smelt")
+        baseline = experiment.mode_cost_profile(experiment.replace(cfg, mode="smelt"))
+        expected_ratio = int(matched["analytic_flops_per_token"]) / int(
+            baseline["analytic_flops_per_token"]
         )
-        expected_ratio = int(
-            matched["analytic_flops_per_token"]
-        ) / int(baseline["analytic_flops_per_token"])
         self.assertAlmostEqual(
             float(search["flops_ratio_at_recommendation"]),
             expected_ratio,
@@ -273,9 +253,7 @@ class LoopDepthAblationTests(unittest.TestCase):
     def test_routing_report_records_loop_depth(self):
         from exp.part_018_routing import RoutingProbe
 
-        probe = RoutingProbe(
-            _tiny_config(mode="smelt", loop_depth=3), batch_size=2
-        )
+        probe = RoutingProbe(_tiny_config(mode="smelt", loop_depth=3), batch_size=2)
         report = probe.build_report("val")
         self.assertEqual(report["loop_depth"], 3)
         notes = " ".join(str(note) for note in report["notes"])

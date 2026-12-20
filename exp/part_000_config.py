@@ -1408,11 +1408,11 @@ def paper_preset(
 
 def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:
     """Map a run config back to a paper Appendix A grid cell (returns None if no match).
-    
+
     Returns None when the config doesn't correspond to any paper grid cell,
     allowing paper_fidelity_report to record the deviation rather than raising.
     """
-    
+
     if cfg.mode not in PAPER_ARCHS:
         return None
     for cell in PAPER_CELLS.values():
