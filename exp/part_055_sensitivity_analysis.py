@@ -98,7 +98,9 @@ def run_sensitivity_analysis(
 
         # Skip non-numeric hyperparameters
         if not isinstance(base_val, (int, float)):
-            report["advisories"].append(f"Hyperparameter {hp} is non-numeric ({type(base_val)}), skipping")
+            report["advisories"].append(
+                f"Hyperparameter {hp} is non-numeric ({type(base_val)}), skipping"
+            )
             continue
 
         hp_results = []
@@ -129,13 +131,18 @@ def run_sensitivity_analysis(
 
             if seed_results:
                 mean_val = sum(seed_results) / len(seed_results)
-                hp_results.append({
-                    "factor": factor,
-                    "value": perturbed_val,
-                    "mean": mean_val,
-                    "std": math.sqrt(sum((x - mean_val) ** 2 for x in seed_results) / max(len(seed_results) - 1, 1)),
-                    "n_seeds": len(seed_results),
-                })
+                hp_results.append(
+                    {
+                        "factor": factor,
+                        "value": perturbed_val,
+                        "mean": mean_val,
+                        "std": math.sqrt(
+                            sum((x - mean_val) ** 2 for x in seed_results)
+                            / max(len(seed_results) - 1, 1)
+                        ),
+                        "n_seeds": len(seed_results),
+                    }
+                )
 
         # Compute sensitivity metrics
         if len(hp_results) >= 3:
@@ -155,12 +162,14 @@ def run_sensitivity_analysis(
                     slope = 0
 
                 # Elasticity at base (factor=1.0)
-                base_mean = next((r["mean"] for r in hp_results if r["factor"] == 1.0), means[len(means)//2])
-                elasticity = slope * 1.0 / base_mean if base_mean != 0 else float('inf')
+                base_mean = next(
+                    (r["mean"] for r in hp_results if r["factor"] == 1.0), means[len(means) // 2]
+                )
+                elasticity = slope * 1.0 / base_mean if base_mean != 0 else float("inf")
 
                 # Range of effects
                 effect_range = max(means) - min(means)
-                relative_range = effect_range / abs(base_mean) if base_mean != 0 else float('inf')
+                relative_range = effect_range / abs(base_mean) if base_mean != 0 else float("inf")
 
                 report["hyperparameters"][hp] = {
                     "base_value": base_val,
@@ -234,18 +243,40 @@ def _build_sensitivity_command(
     import sys
 
     cmd = [
-        sys.executable, "experiment.py",
-        "--data", str(config["data"]),
-        "--mode", str(config["mode"]),
-        "--seed", str(seed),
-        "--out", out_dir,
-        "--steps", str(config.get("steps", 1000)),
+        sys.executable,
+        "experiment.py",
+        "--data",
+        str(config["data"]),
+        "--mode",
+        str(config["mode"]),
+        "--seed",
+        str(seed),
+        "--out",
+        out_dir,
+        "--steps",
+        str(config.get("steps", 1000)),
     ]
 
-    for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
-                "expert_hidden", "top_k", "k1", "k2", "balance_coef",
-                "residual_scale", "residual_scaling", "n_kv_heads"]:
+    for key in [
+        "batch_size",
+        "lr",
+        "warmup_steps",
+        "weight_decay",
+        "grad_clip",
+        "seq_len",
+        "d_model",
+        "n_heads",
+        "n_layers",
+        "n_experts",
+        "expert_hidden",
+        "top_k",
+        "k1",
+        "k2",
+        "balance_coef",
+        "residual_scale",
+        "residual_scaling",
+        "n_kv_heads",
+    ]:
         if key in config:
             cmd.extend([f"--{key.replace('_', '-')}", str(config[key])])
 
@@ -295,7 +326,10 @@ def run_grid_sensitivity(
         # Run with multiple seeds
         seed_results = []
         for seed in range(n_seeds):
-            run_dir = Path(base_config["out"]) / f"grid_{'_'.join(f'{n}{v}' for n,v in zip(param_names, combo))}_seed{seed}"
+            run_dir = (
+                Path(base_config["out"])
+                / f"grid_{'_'.join(f'{n}{v}' for n, v in zip(param_names, combo))}_seed{seed}"
+            )
             run_dir.mkdir(parents=True, exist_ok=True)
 
             cmd = _build_sensitivity_command(config, seed, str(run_dir))
@@ -310,18 +344,25 @@ def run_grid_sensitivity(
 
         if seed_results:
             mean_val = sum(seed_results) / len(seed_results)
-            report["results"].append({
-                "params": dict(zip(param_names, combo)),
-                "mean": mean_val,
-                "std": math.sqrt(sum((x - mean_val) ** 2 for x in seed_results) / max(len(seed_results) - 1, 1)),
-                "n_seeds": len(seed_results),
-            })
+            report["results"].append(
+                {
+                    "params": dict(zip(param_names, combo)),
+                    "mean": mean_val,
+                    "std": math.sqrt(
+                        sum((x - mean_val) ** 2 for x in seed_results)
+                        / max(len(seed_results) - 1, 1)
+                    ),
+                    "n_seeds": len(seed_results),
+                }
+            )
 
     # Analyze interactions (2-way)
     if len(param_names) >= 2:
         for i in range(len(param_names)):
             for j in range(i + 1, len(param_names)):
-                interaction = analyze_interaction(report["results"], param_names[i], param_names[j], metric)
+                interaction = analyze_interaction(
+                    report["results"], param_names[i], param_names[j], metric
+                )
                 report["interactions"][f"{param_names[i]}_x_{param_names[j]}"] = interaction
 
     return report
@@ -360,16 +401,17 @@ def analyze_interaction(
         return {"applicable": False, "reason": "Missing cells for full 2x2"}
 
     # Interaction = (high1,high2 - high1,low2) - (low1,high2 - low1,low2)
-    interaction_effect = (
-        (cells[(high1, high2)] - cells[(high1, low2)]) -
-        (cells[(low1, high2)] - cells[(low1, low2)])
+    interaction_effect = (cells[(high1, high2)] - cells[(high1, low2)]) - (
+        cells[(low1, high2)] - cells[(low1, low2)]
     )
 
     # Main effects
-    main1 = (cells[(high1, low2)] + cells[(high1, high2)]) / 2 - \
-            (cells[(low1, low2)] + cells[(low1, high2)]) / 2
-    main2 = (cells[(low1, high2)] + cells[(high1, high2)]) / 2 - \
-            (cells[(low1, low2)] + cells[(high1, low2)]) / 2
+    main1 = (cells[(high1, low2)] + cells[(high1, high2)]) / 2 - (
+        cells[(low1, low2)] + cells[(low1, high2)]
+    ) / 2
+    main2 = (cells[(low1, high2)] + cells[(high1, high2)]) / 2 - (
+        cells[(low1, low2)] + cells[(high1, low2)]
+    ) / 2
 
     return {
         "applicable": True,
@@ -446,17 +488,11 @@ def run_robustness_check(
         ]
         direction_consistent: Optional[bool] = None
         if results:
-            base_rows = [
-                float(r["mean"]) for r in results if float(r["factor"]) == 1.0
-            ]
+            base_rows = [float(r["mean"]) for r in results if float(r["factor"]) == 1.0]
             base_mean = (
                 base_rows[0]
                 if base_rows
-                else float(
-                    sorted(float(r["mean"]) for r in results)[
-                        len(results) // 2
-                    ]
-                )
+                else float(sorted(float(r["mean"]) for r in results)[len(results) // 2])
             )
             deviations = [float(r["mean"]) - base_mean for r in results]
             signs = {1 if d > 0 else -1 for d in deviations if d != 0}
@@ -509,9 +545,9 @@ def run_cross_validation_sensitivity(
     return {
         "applicable": False,
         "reason": "Requires implementing data split variation. Design: "
-                  "create k different train/val/test splits (e.g., by rotating "
-                  "the split boundaries or using different random seeds for "
-                  "splitting), run full experiment on each, and compare results.",
+        "create k different train/val/test splits (e.g., by rotating "
+        "the split boundaries or using different random seeds for "
+        "splitting), run full experiment on each, and compare results.",
         "design": [
             "Split data into k folds (chronological or random)",
             "For each fold i: use fold i as test, i+1 as val, rest as train",
@@ -538,7 +574,9 @@ def print_sensitivity_report(report: Dict[str, object]) -> None:
         print(f"{'Hyperparameter':<25} {'Rel. Range':>12} {'Class':>10}")
         print("-" * 50)
         for item in ranking:
-            print(f"{item['hyperparameter']:<25} {item['relative_range']:>11.2%} {item['class']:>10}")
+            print(
+                f"{item['hyperparameter']:<25} {item['relative_range']:>11.2%} {item['class']:>10}"
+            )
 
     # Details
     print("\n--- Details ---")
@@ -556,8 +594,10 @@ def print_sensitivity_report(report: Dict[str, object]) -> None:
         print("\n--- Interactions ---")
         for name, inter in interactions.items():
             if inter.get("applicable"):
-                print(f"  {name}: interaction={inter['interaction_effect']:.4f}, "
-                      f"ratio={inter['interaction_to_main_ratio']:.2f}")
+                print(
+                    f"  {name}: interaction={inter['interaction_effect']:.4f}, "
+                    f"ratio={inter['interaction_to_main_ratio']:.2f}"
+                )
 
     # Advisories
     if report.get("advisories"):

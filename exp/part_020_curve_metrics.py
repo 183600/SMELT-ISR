@@ -27,9 +27,7 @@ def _val_curve_points(
     """
     points: Dict[float, float] = {}
 
-    for record in read_metrics_records(
-        run_dir / "metrics.jsonl"
-    ):
+    for record in read_metrics_records(run_dir / "metrics.jsonl"):
         step = _finite_float(record.get("step"))
         loss = _finite_float(record.get("val_loss"))
         if step is None or step <= 0.0 or loss is None:
@@ -38,20 +36,11 @@ def _val_curve_points(
         # loss/梯度会跳过 optimizer.step，按 step 计算会虚增
         # 便宜/昂贵臂的累计 FLOPs。旧记录没有该字段时退回
         # step（并保留 note 说明口径）。
-        optimizer_steps = _finite_float(
-            record.get("optimizer_steps")
-        )
+        optimizer_steps = _finite_float(record.get("optimizer_steps"))
         compute_steps = (
-            optimizer_steps
-            if optimizer_steps is not None
-            and optimizer_steps >= 0.0
-            else step
+            optimizer_steps if optimizer_steps is not None and optimizer_steps >= 0.0 else step
         )
-        cumulative = (
-            compute_steps
-            * _TRAIN_FLOPS_MULTIPLIER
-            * flops_per_forward
-        )
+        cumulative = compute_steps * _TRAIN_FLOPS_MULTIPLIER * flops_per_forward
         # 累计 FLOPs 也可能超出 float 范围（例如有限的前向
         # FLOPs 接近上限时再乘训练倍率/步数）。inf 作为曲线
         # 横坐标会让共同计算量变成 inf、比值变成 NaN，最终
@@ -64,7 +53,6 @@ def _val_curve_points(
         points[float(cumulative)] = loss
 
     return sorted(points.items())
-
 
 
 def _val_step_curve_points(
@@ -82,9 +70,7 @@ def _val_step_curve_points(
     """
     points: Dict[float, float] = {}
 
-    for record in read_metrics_records(
-        run_dir / "metrics.jsonl"
-    ):
+    for record in read_metrics_records(run_dir / "metrics.jsonl"):
         step = _finite_float(record.get("step"))
         value = _finite_float(record.get(metric))
         if step is None or step <= 0.0 or value is None:
@@ -92,7 +78,6 @@ def _val_step_curve_points(
         points[float(step)] = value
 
     return sorted(points.items())
-
 
 
 def _interpolate_curve(
@@ -125,16 +110,13 @@ def _interpolate_curve(
                 return direct, "linear_between_evals"
             # 两端一正一负且都接近 float 上限时，差值会先溢出；
             # 用两个已按比例缩放的端点相加，真实插值仍在范围内。
-            scaled = (
-                y_prev * (1.0 - ratio) + y_next * ratio
-            )
+            scaled = y_prev * (1.0 - ratio) + y_next * ratio
             return (
                 scaled if math.isfinite(scaled) else None,
                 "linear_between_evals",
             )
 
     return None, "共同计算量落在该运行的验证曲线范围之外"
-
 
 
 def annotate_compute_matched_metrics(
@@ -186,24 +168,22 @@ def annotate_compute_matched_metrics(
         # 早结束的）曲线决定共同计算量：否则所有正常运行都会
         # 被截断到故障运行的训练长度，结论不再代表完整对比。
         if row.get("numerical_status") == "failed":
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": (
-                    "数值失败运行已从聚合与检验排除，"
-                    "不参与共同计算量"
-                ),
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": ("数值失败运行已从聚合与检验排除，不参与共同计算量"),
+                }
+            )
             continue
 
         flops = _finite_float(row.get("flops_per_forward"))
         if flops is None or flops <= 0.0:
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": (
-                    "缺少前向 FLOPs（旧运行或 "
-                    "--skip-efficiency），无法换算训练计算量"
-                ),
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": ("缺少前向 FLOPs（旧运行或 --skip-efficiency），无法换算训练计算量"),
+                }
+            )
             continue
 
         points = _val_curve_points(
@@ -211,13 +191,12 @@ def annotate_compute_matched_metrics(
             flops,
         )
         if not points:
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": (
-                    "没有可用的周期验证曲线"
-                    "（metrics.jsonl 缺数值 step + val_loss）"
-                ),
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": ("没有可用的周期验证曲线（metrics.jsonl 缺数值 step + val_loss）"),
+                }
+            )
             continue
         curves[index] = points
 
@@ -242,28 +221,28 @@ def annotate_compute_matched_metrics(
         row = rows[index]
         value, method = _interpolate_curve(points, target_flops)
         if value is None:
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": method,
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": method,
+                }
+            )
             continue
 
         row[_COMPUTE_MATCHED_METRIC] = value
         row["matched_compute_target_flops"] = target_flops
-        row["matched_compute_ratio"] = (
-            target_flops / points[-1][0]
-            if points[-1][0] > 0.0
-            else None
+        row["matched_compute_ratio"] = target_flops / points[-1][0] if points[-1][0] > 0.0 else None
+        report["runs"].append(
+            {
+                "run": row.get("run"),
+                "mode": row.get("mode"),
+                "seed": row.get("seed"),
+                "value": value,
+                "interpolation": method,
+                "last_curve_flops": points[-1][0],
+                "compute_ratio": row["matched_compute_ratio"],
+            }
         )
-        report["runs"].append({
-            "run": row.get("run"),
-            "mode": row.get("mode"),
-            "seed": row.get("seed"),
-            "value": value,
-            "interpolation": method,
-            "last_curve_flops": points[-1][0],
-            "compute_ratio": row["matched_compute_ratio"],
-        })
 
     if report["runs"]:
         report["ok"] = True
@@ -285,22 +264,15 @@ def annotate_compute_matched_metrics(
                 "前段评估密度"
             )
     else:
-        report["advisories"].append(
-            "没有运行能在共同计算量点提供验证 loss：无法做"
-            "等计算量对比"
-        )
+        report["advisories"].append("没有运行能在共同计算量点提供验证 loss：无法做等计算量对比")
 
     if report["excluded_runs"]:
         report["advisories"].append(
             "以下运行未参与等计算量对比（不虚报指标）: "
-            + "; ".join(
-                f"{item['run']}（{item['reason']}）"
-                for item in report["excluded_runs"]
-            )
+            + "; ".join(f"{item['run']}（{item['reason']}）" for item in report["excluded_runs"])
         )
 
     return report
-
 
 
 def annotate_common_step_metrics(
@@ -370,25 +342,21 @@ def annotate_common_step_metrics(
         # 与 aggregate_runs 一致：数值失败运行不参与对比，不能
         # 用它的短曲线把共同步数拉到故障停止的位置。
         if row.get("numerical_status") == "failed":
-            failed_excluded.append({
-                "run": row.get("run"),
-                "reason": (
-                    "数值失败运行已从聚合与检验排除，"
-                    "不参与共同步数"
-                ),
-            })
+            failed_excluded.append(
+                {
+                    "run": row.get("run"),
+                    "reason": ("数值失败运行已从聚合与检验排除，不参与共同步数"),
+                }
+            )
             continue
-        points = _val_step_curve_points(
-            Path(str(row.get("path")))
-        )
+        points = _val_step_curve_points(Path(str(row.get("path"))))
         if not points:
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": (
-                    "没有可用的周期验证曲线"
-                    "（metrics.jsonl 缺数值 step + val_loss）"
-                ),
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": ("没有可用的周期验证曲线（metrics.jsonl 缺数值 step + val_loss）"),
+                }
+            )
             continue
         loss_curves[index] = points
 
@@ -400,9 +368,7 @@ def annotate_common_step_metrics(
         return report
 
     if target_step is None:
-        target_step = min(
-            points[-1][0] for points in loss_curves.values()
-        )
+        target_step = min(points[-1][0] for points in loss_curves.values())
         target_step_rule = "min_last_validation_step"
         target_step_data_dependent = True
     else:
@@ -414,14 +380,9 @@ def annotate_common_step_metrics(
             target_value = float(target_step)
         except (TypeError, ValueError, OverflowError):
             target_value = None
-        if (
-            target_value is None
-            or not math.isfinite(target_value)
-            or target_value <= 0.0
-        ):
+        if target_value is None or not math.isfinite(target_value) or target_value <= 0.0:
             report["advisories"].append(
-                "共同步数不是有限正数：无法计算共同步数处的"
-                "选型无关验证指标"
+                "共同步数不是有限正数：无法计算共同步数处的选型无关验证指标"
             )
             return report
         target_step = target_value
@@ -429,9 +390,7 @@ def annotate_common_step_metrics(
         target_step_data_dependent = False
     report["target_step"] = target_step
     report["target_step_rule"] = target_step_rule
-    report["target_step_data_dependent"] = (
-        target_step_data_dependent
-    )
+    report["target_step_data_dependent"] = target_step_data_dependent
     report["target_note"] = (
         "共同步数 = "
         + (
@@ -468,13 +427,14 @@ def annotate_common_step_metrics(
                     base_metric,
                 )
             if not points:
-                metric_excluded.append({
-                    "run": row.get("run"),
-                    "reason": (
-                        "没有可用的周期验证曲线"
-                        f"（metrics.jsonl 缺数值 step + {base_metric}）"
-                    ),
-                })
+                metric_excluded.append(
+                    {
+                        "run": row.get("run"),
+                        "reason": (
+                            f"没有可用的周期验证曲线（metrics.jsonl 缺数值 step + {base_metric}）"
+                        ),
+                    }
+                )
                 continue
             curves[index] = points
 
@@ -482,10 +442,7 @@ def annotate_common_step_metrics(
         # 直接跳过，不生成空报告，也不把「没算」混进
         # incomplete 告警。只要至少一个运行有记录，缺记录的
         # 运行仍会进入 excluded_runs 并如实披露。
-        if (
-            base_metric in _COMMON_STEP_OPTIONAL_BASE_METRICS
-            and not curves
-        ):
+        if base_metric in _COMMON_STEP_OPTIONAL_BASE_METRICS and not curves:
             continue
 
         metric_runs: List[Dict[str, object]] = []
@@ -496,30 +453,30 @@ def annotate_common_step_metrics(
                 target_step,
             )
             if value is None:
-                metric_excluded.append({
-                    "run": row.get("run"),
-                    "reason": method,
-                })
+                metric_excluded.append(
+                    {
+                        "run": row.get("run"),
+                        "reason": method,
+                    }
+                )
                 continue
 
-            step_ratio = (
-                target_step / points[-1][0]
-                if points[-1][0] > 0.0
-                else None
-            )
+            step_ratio = target_step / points[-1][0] if points[-1][0] > 0.0 else None
             row[derived_metric] = value
             row["common_step_target_step"] = target_step
             row["common_step_ratio"] = step_ratio
-            metric_runs.append({
-                "run": row.get("run"),
-                "mode": row.get("mode"),
-                "seed": row.get("seed"),
-                "value": value,
-                "interpolation": method,
-                "last_curve_step": points[-1][0],
-                "step_ratio": step_ratio,
-                "selected_model": row.get("selected_model"),
-            })
+            metric_runs.append(
+                {
+                    "run": row.get("run"),
+                    "mode": row.get("mode"),
+                    "seed": row.get("seed"),
+                    "value": value,
+                    "interpolation": method,
+                    "last_curve_step": points[-1][0],
+                    "step_ratio": step_ratio,
+                    "selected_model": row.get("selected_model"),
+                }
+            )
 
         metric_reports[derived_metric] = {
             "base_metric": base_metric,
@@ -534,9 +491,7 @@ def annotate_common_step_metrics(
     report["metric_reports"] = metric_reports
     # val_loss 的 metric_excluded 会覆盖同名字段；显式并回数值
     # 失败运行，保证「为何未参与」在报告里始终可见。
-    report["excluded_runs"] = (
-        failed_excluded + list(report["excluded_runs"])
-    )
+    report["excluded_runs"] = failed_excluded + list(report["excluded_runs"])
     report["ok"] = bool(report["runs"])
 
     if report["runs"]:
@@ -555,17 +510,13 @@ def annotate_common_step_metrics(
             )
     else:
         report["advisories"].append(
-            "没有运行能在共同步数点提供验证 loss：无法做"
-            "选型无关的即时验证对比"
+            "没有运行能在共同步数点提供验证 loss：无法做选型无关的即时验证对比"
         )
 
     if report["excluded_runs"]:
         report["advisories"].append(
             "以下运行未参与共同步数对比（不虚报指标）: "
-            + "; ".join(
-                f"{item['run']}（{item['reason']}）"
-                for item in report["excluded_runs"]
-            )
+            + "; ".join(f"{item['run']}（{item['reason']}）" for item in report["excluded_runs"])
         )
 
     incomplete = [
@@ -575,12 +526,10 @@ def annotate_common_step_metrics(
     ]
     if incomplete:
         report["advisories"].append(
-            "以下共同步数指标未能覆盖全部运行（不虚报缺记录）: "
-            + ", ".join(incomplete)
+            "以下共同步数指标未能覆盖全部运行（不虚报缺记录）: " + ", ".join(incomplete)
         )
 
     return report
-
 
 
 def _curve_trapezoid_mean(
@@ -597,11 +546,7 @@ def _curve_trapezoid_mean(
     在求和/相除时溢出；无法得到有限均值时返回 None，由调用方
     把运行标为缺失，而不是写入 ±inf。
     """
-    if not points or not (
-        math.isfinite(start)
-        and math.isfinite(end)
-        and end > start
-    ):
+    if not points or not (math.isfinite(start) and math.isfinite(end) and end > start):
         return None
 
     start_value, start_method = _interpolate_curve(points, start)
@@ -652,7 +597,6 @@ def _curve_trapezoid_mean(
         "end_interpolation": end_method,
         "trapezoid_segments": len(terms),
     }
-
 
 
 def annotate_curve_metrics(
@@ -713,25 +657,21 @@ def annotate_curve_metrics(
             row.pop(field, None)
 
         if row.get("numerical_status") == "failed":
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": (
-                    "数值失败运行已从聚合与检验排除，"
-                    "不参与曲线时均指标"
-                ),
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": ("数值失败运行已从聚合与检验排除，不参与曲线时均指标"),
+                }
+            )
             continue
-        points = _val_step_curve_points(
-            Path(str(row.get("path")))
-        )
+        points = _val_step_curve_points(Path(str(row.get("path"))))
         if not points:
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": (
-                    "没有可用的周期验证曲线"
-                    "（metrics.jsonl 缺数值 step + val_loss）"
-                ),
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": ("没有可用的周期验证曲线（metrics.jsonl 缺数值 step + val_loss）"),
+                }
+            )
             continue
         curves[index] = points
 
@@ -744,17 +684,13 @@ def annotate_curve_metrics(
 
     start_step = max(points[0][0] for points in curves.values())
     if target_step is None:
-        end_step = min(
-            points[-1][0] for points in curves.values()
-        )
+        end_step = min(points[-1][0] for points in curves.values())
         end_rule = "min_last_validation_step"
         end_data_dependent = True
     else:
         end_value = _finite_float(target_step)
         if end_value is None or end_value <= 0.0:
-            report["advisories"].append(
-                "共同终点不是正有限数：无法定义曲线时均指标"
-            )
+            report["advisories"].append("共同终点不是正有限数：无法定义曲线时均指标")
             return report
         end_step = end_value
         end_rule = "preregistered_fixed_step"
@@ -774,57 +710,44 @@ def annotate_curve_metrics(
 
     for index, points in curves.items():
         row = rows[index]
-        result = _curve_trapezoid_mean(
-            points, start_step, end_step
-        )
+        result = _curve_trapezoid_mean(points, start_step, end_step)
         if result is None:
-            report["excluded_runs"].append({
-                "run": row.get("run"),
-                "reason": (
-                    "验证曲线不覆盖共同窗口 "
-                    f"[{start_step:g}, {end_step:g}]，"
-                    "不裁剪也不外推"
-                ),
-            })
+            report["excluded_runs"].append(
+                {
+                    "run": row.get("run"),
+                    "reason": (
+                        f"验证曲线不覆盖共同窗口 [{start_step:g}, {end_step:g}]，不裁剪也不外推"
+                    ),
+                }
+            )
             continue
 
         row[_CURVE_MEAN_METRIC] = result["mean"]
         row["curve_mean_start_step"] = start_step
         row["curve_mean_end_step"] = end_step
-        row["curve_mean_window_steps"] = result[
-            "window_steps"
-        ]
+        row["curve_mean_window_steps"] = result["window_steps"]
         span = points[-1][0] - points[0][0]
-        curve_coverage = (
-            result["window_steps"] / span
-            if span > 0.0
-            else None
-        )
-        if (
-            curve_coverage is not None
-            and not math.isfinite(curve_coverage)
-        ):
+        curve_coverage = result["window_steps"] / span if span > 0.0 else None
+        if curve_coverage is not None and not math.isfinite(curve_coverage):
             curve_coverage = None
-        report["runs"].append({
-            "run": row.get("run"),
-            "mode": row.get("mode"),
-            "seed": row.get("seed"),
-            "value": result["mean"],
-            "start_step": start_step,
-            "end_step": end_step,
-            "window_steps": result["window_steps"],
-            "start_value": result["start_value"],
-            "end_value": result["end_value"],
-            "start_interpolation": result[
-                "start_interpolation"
-            ],
-            "end_interpolation": result["end_interpolation"],
-            "trapezoid_segments": result[
-                "trapezoid_segments"
-            ],
-            "curve_coverage": curve_coverage,
-            "selected_model": row.get("selected_model"),
-        })
+        report["runs"].append(
+            {
+                "run": row.get("run"),
+                "mode": row.get("mode"),
+                "seed": row.get("seed"),
+                "value": result["mean"],
+                "start_step": start_step,
+                "end_step": end_step,
+                "window_steps": result["window_steps"],
+                "start_value": result["start_value"],
+                "end_value": result["end_value"],
+                "start_interpolation": result["start_interpolation"],
+                "end_interpolation": result["end_interpolation"],
+                "trapezoid_segments": result["trapezoid_segments"],
+                "curve_coverage": curve_coverage,
+                "selected_model": row.get("selected_model"),
+            }
+        )
 
     report["ok"] = bool(report["runs"])
     coverages = [
@@ -840,17 +763,11 @@ def annotate_curve_metrics(
             "窗口，不能当作完整训练过程/最终收敛水平的替代"
         )
     if not report["runs"]:
-        report["advisories"].append(
-            "没有运行能在共同窗口内提供验证 loss：无法做曲线"
-            "时均对比"
-        )
+        report["advisories"].append("没有运行能在共同窗口内提供验证 loss：无法做曲线时均对比")
     if report["excluded_runs"]:
         report["advisories"].append(
             "以下运行未参与曲线时均对比（不虚报指标）: "
-            + "; ".join(
-                f"{item['run']}（{item['reason']}）"
-                for item in report["excluded_runs"]
-            )
+            + "; ".join(f"{item['run']}（{item['reason']}）" for item in report["excluded_runs"])
         )
     if end_data_dependent:
         report["advisories"].append(
@@ -859,7 +776,6 @@ def annotate_curve_metrics(
             "应在训练前固定 --common-step"
         )
     return report
-
 
 
 def selection_bias_report(
@@ -914,21 +830,21 @@ def selection_bias_report(
         if _is_deterministic_run(row):
             continue
         if row.get("numerical_status") == "failed":
-            report["failed_runs_excluded"].append(
-                str(row.get("run"))
-            )
+            report["failed_runs_excluded"].append(str(row.get("run")))
             continue
         eligible_runs += 1
         name = str(row.get("run"))
         selected = row.get("selected_model")
         if selected == "best_val":
-            report["biased_runs"].append({
-                "run": name,
-                "selection_metric": row.get("selection_metric"),
-                "selected_step": row.get("end_step"),
-                "trained_steps": row.get("trained_steps"),
-                "n_eval_points": row.get("curve_n_eval_points"),
-            })
+            report["biased_runs"].append(
+                {
+                    "run": name,
+                    "selection_metric": row.get("selection_metric"),
+                    "selected_step": row.get("end_step"),
+                    "trained_steps": row.get("trained_steps"),
+                    "n_eval_points": row.get("curve_n_eval_points"),
+                }
+            )
         elif selected == "last":
             report["last_step_runs"].append(name)
         else:
@@ -943,25 +859,19 @@ def selection_bias_report(
     missing_opportunities: List[str] = []
     for entry in report["biased_runs"]:
         value = entry.get("n_eval_points")
-        if (
-            isinstance(value, int)
-            and not isinstance(value, bool)
-            and value > 0
-        ):
-            opportunities.append({
-                "run": entry["run"],
-                "n_eval_points": int(value),
-            })
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            opportunities.append(
+                {
+                    "run": entry["run"],
+                    "n_eval_points": int(value),
+                }
+            )
         else:
             missing_opportunities.append(str(entry["run"]))
     report["selection_opportunities"] = opportunities
-    report["missing_selection_opportunity_runs"] = (
-        missing_opportunities
-    )
+    report["missing_selection_opportunity_runs"] = missing_opportunities
     if len(opportunities) >= 2:
-        counts = [
-            entry["n_eval_points"] for entry in opportunities
-        ]
+        counts = [entry["n_eval_points"] for entry in opportunities]
         low = min(counts)
         high = max(counts)
         if high > low:
@@ -983,11 +893,7 @@ def selection_bias_report(
             report["opportunity_advisory"] = (
                 "best_val 运行参与选型的验证点数不同（"
                 f"{low}~{high}"
-                + (
-                    f"，最多相差 {ratio:.2f}×"
-                    if ratio is not None
-                    else ""
-                )
+                + (f"，最多相差 {ratio:.2f}×" if ratio is not None else "")
                 + "）：验证点更多的运行有更多机会抽到低点，"
                 "选型乐观偏差也更大，且该偏差在组间不可比；"
                 "请用共同步数指标复核方法差异"
@@ -1001,22 +907,14 @@ def selection_bias_report(
     if missing_opportunities and opportunities:
         partial_note = (
             "选型机会无法完整核对：以下 best_val 运行缺少"
-            "验证点数量记录（curve_n_eval_points，旧运行）: "
-            + ", ".join(missing_opportunities)
+            "验证点数量记录（curve_n_eval_points，旧运行）: " + ", ".join(missing_opportunities)
         )
         report["opportunity_advisory"] = (
-            (
-                str(report["opportunity_advisory"]) + "；"
-                if report["opportunity_advisory"]
-                else ""
-            )
-            + partial_note
-        )
+            str(report["opportunity_advisory"]) + "；" if report["opportunity_advisory"] else ""
+        ) + partial_note
 
     metric_reports = (
-        _as_dict(common_step).get("metric_reports")
-        if common_step is not None
-        else None
+        _as_dict(common_step).get("metric_reports") if common_step is not None else None
     )
     metric_reports = _as_dict(metric_reports)
     report["available_unbiased_metrics"] = sorted(
@@ -1026,14 +924,10 @@ def selection_bias_report(
     )
     unbiased_metric = _common_step_metric_name(metric)
     if unbiased_metric is not None:
-        unbiased_report = _as_dict(
-            metric_reports.get(unbiased_metric)
-        )
+        unbiased_report = _as_dict(metric_reports.get(unbiased_metric))
         if unbiased_report.get("ok"):
             report["unbiased_metric"] = unbiased_metric
-            report["unbiased_runs"] = len(
-                unbiased_report.get("runs", [])
-            )
+            report["unbiased_runs"] = len(unbiased_report.get("runs", []))
 
     if report["biased_runs"]:
         detail = (
@@ -1059,7 +953,6 @@ def selection_bias_report(
     return report
 
 
-
 def numerical_failure_report(
     rows: List[Dict[str, object]],
 ) -> Dict[str, object]:
@@ -1078,59 +971,41 @@ def numerical_failure_report(
             "curve_status": row.get("curve_status"),
             "nonfinite_events": row.get("nonfinite_events"),
             "numerical_stop": row.get("numerical_stop"),
-            "numerical_polluted": row.get(
-                "numerical_polluted"
-            ),
-            "prior_numerical_stop": row.get(
-                "prior_numerical_stop"
-            ),
+            "numerical_polluted": row.get("numerical_polluted"),
+            "prior_numerical_stop": row.get("prior_numerical_stop"),
         }
         for row in rows
         if row.get("numerical_status") == "failed"
     ]
-    unknown = [
-        str(row.get("run"))
-        for row in rows
-        if row.get("numerical_status") == "unknown"
-    ]
+    unknown = [str(row.get("run")) for row in rows if row.get("numerical_status") == "unknown"]
     mode_counts: Dict[str, Dict[str, object]] = {}
     for row in rows:
         mode = str(row.get("mode"))
-        entry = mode_counts.setdefault(mode, {
-            "mode": mode,
-            "attempted_runs": 0,
-            "failed_runs": 0,
-            "failed_run_names": [],
-        })
-        entry["attempted_runs"] = (
-            int(entry["attempted_runs"]) + 1
+        entry = mode_counts.setdefault(
+            mode,
+            {
+                "mode": mode,
+                "attempted_runs": 0,
+                "failed_runs": 0,
+                "failed_run_names": [],
+            },
         )
+        entry["attempted_runs"] = int(entry["attempted_runs"]) + 1
         if row.get("numerical_status") == "failed":
-            entry["failed_runs"] = (
-                int(entry["failed_runs"]) + 1
-            )
-            entry["failed_run_names"].append(
-                str(row.get("run"))
-            )
+            entry["failed_runs"] = int(entry["failed_runs"]) + 1
+            entry["failed_run_names"].append(str(row.get("run")))
     by_mode: List[Dict[str, object]] = []
     for mode in sorted(mode_counts):
         entry = mode_counts[mode]
         attempted = int(entry["attempted_runs"])
         entry["failure_rate"] = (
-            float(entry["failed_runs"]) / float(attempted)
-            if attempted > 0
-            else None
+            float(entry["failed_runs"]) / float(attempted) if attempted > 0 else None
         )
         by_mode.append(entry)
     failure_rates = {
-        float(entry["failure_rate"])
-        for entry in by_mode
-        if entry.get("failure_rate") is not None
+        float(entry["failure_rate"]) for entry in by_mode if entry.get("failure_rate") is not None
     }
-    imbalanced = (
-        any(rate > 0.0 for rate in failure_rates)
-        and len(failure_rates) > 1
-    )
+    imbalanced = any(rate > 0.0 for rate in failure_rates) and len(failure_rates) > 1
 
     report: Dict[str, object] = {
         "failed": failed,
@@ -1150,8 +1025,7 @@ def numerical_failure_report(
             message += (
                 "。各 mode 的失败率不同（"
                 + "; ".join(
-                    f"{entry['mode']}={entry['failed_runs']}/"
-                    f"{entry['attempted_runs']}"
+                    f"{entry['mode']}={entry['failed_runs']}/{entry['attempted_runs']}"
                     for entry in by_mode
                 )
                 + "）：剔除失败运行后比较的是幸存者，"
@@ -1166,7 +1040,6 @@ def numerical_failure_report(
             )
         report["advisory"] = message
     return report
-
 
 
 def failure_rate_report(
@@ -1212,17 +1085,13 @@ def failure_rate_report(
             arm["unknown_runs"] = int(arm["unknown_runs"]) + 1
         else:
             arm["success_runs"] = int(arm["success_runs"]) + 1
-        arm["observed_runs"] = int(arm["planned_runs"]) - int(
-            arm["failed_runs"]
-        )
+        arm["observed_runs"] = int(arm["planned_runs"]) - int(arm["failed_runs"])
 
     arms = list(groups.values())
     for arm in arms:
         planned = int(arm["planned_runs"])
         failed = int(arm["failed_runs"])
-        arm["failure_rate"] = (
-            failed / planned if planned > 0 else None
-        )
+        arm["failure_rate"] = failed / planned if planned > 0 else None
 
     rates = [
         (str(arm["mode"]), float(arm["failure_rate"]))
@@ -1262,7 +1131,6 @@ def failure_rate_report(
             "但失败率必须与成功条件指标一起报告"
         ),
     }
-
 
 
 # 曲线诊断中可跨运行比较的数值字段（来自 metrics.jsonl 的
@@ -1305,7 +1173,6 @@ _CURVE_ROW_FIELDS: Tuple[str, ...] = (
 )
 
 
-
 def curve_diagnostics_report(
     rows: List[Dict[str, object]],
 ) -> Dict[str, object]:
@@ -1323,19 +1190,12 @@ def curve_diagnostics_report(
             "mode": row.get("mode"),
             "seed": row.get("seed"),
             "status": row.get("curve_status"),
-            **{
-                key: _json_safe(row.get(f"curve_{key}"))
-                for key in _CURVE_ROW_FIELDS
-            },
+            **{key: _json_safe(row.get(f"curve_{key}")) for key in _CURVE_ROW_FIELDS},
         }
         for row in rows
         if row.get("curve_available")
     ]
-    overfit_runs = [
-        entry["run"]
-        for entry in runs
-        if entry.get("status") == "overfitting"
-    ]
+    overfit_runs = [entry["run"] for entry in runs if entry.get("status") == "overfitting"]
     return {
         "runs": runs,
         "n_runs_with_curve": len(runs),

@@ -66,15 +66,10 @@ def _memory_config_for_item(
     """
     mode = str(item.get("mode") or getattr(args, "mode", "B"))
     dense_hidden = item.get("dense_fnn_hidden")
-    if not isinstance(dense_hidden, int) or isinstance(
-        dense_hidden, bool
-    ):
+    if not isinstance(dense_hidden, int) or isinstance(dense_hidden, bool):
         dense_hidden = getattr(args, "dense_fnn_hidden", None)
         if dense_hidden is None and mode == "dense":
-            dense_hidden = (
-                int(getattr(args, "top_k", 1))
-                * int(getattr(args, "expert_hidden", 1))
-            )
+            dense_hidden = int(getattr(args, "top_k", 1)) * int(getattr(args, "expert_hidden", 1))
     return Config(
         seq_len=int(getattr(args, "seq_len", 128)),
         d_model=int(getattr(args, "d_model", 128)),
@@ -90,9 +85,7 @@ def _memory_config_for_item(
         dense_fnn_hidden=dense_hidden,
         balance_coef=float(getattr(args, "balance_coef", 0.01)),
         residual_scale=float(getattr(args, "residual_scale", 1.0)),
-        residual_scaling=str(
-            getattr(args, "residual_scaling", "paper")
-        ),
+        residual_scaling=str(getattr(args, "residual_scaling", "paper")),
     )
 
 
@@ -109,9 +102,7 @@ def _memory_dense_param_counts(cfg) -> Dict[str, int]:
     layers = int(cfg.n_layers)
     hidden = int(cfg.effective_dense_fnn_hidden)
     per_layer = 2 * dim * dim + 2 * dim * kv_dim + 2 * dim
-    total = layers * (
-        per_layer + 3 * dim * hidden
-    ) + dim
+    total = layers * (per_layer + 3 * dim * hidden) + dim
     return {
         "total": int(total),
         "kv_dim": int(kv_dim),
@@ -162,9 +153,7 @@ def analytic_training_memory_bytes(
         kv_dim = int(counts["kv_dim"])
     # token embedding 与 lm_head 共享同一权重（一份）；
     # 位置嵌入单独一份。
-    params_total = (
-        params_non_embedding + vocab * dim + int(cfg.seq_len) * dim
-    )
+    params_total = params_non_embedding + vocab * dim + int(cfg.seq_len) * dim
 
     profile = mode_cost_profile(cfg)
     attention_visits = int(profile["attention_executions_per_token"])
@@ -178,59 +167,37 @@ def analytic_training_memory_bytes(
         # 单块峰值 ≈ 一次 Attention + 一次 MoE/dense-FFN 访问。
         per_block = tokens * (6 * dim + 2 * kv_dim)
         if moe_passes > 0:
-            per_moe = (
-                tokens * (3 * dim + int(cfg.n_experts))
-                + assignments_per_token
-                * tokens
-                // max(1, moe_passes)
-                * (2 * hidden + dim)
-            )
-        else:
             per_moe = tokens * (
-                3 * dim + 2 * int(cfg.effective_dense_fnn_hidden)
-            )
+                3 * dim + int(cfg.n_experts)
+            ) + assignments_per_token * tokens // max(1, moe_passes) * (2 * hidden + dim)
+        else:
+            per_moe = tokens * (3 * dim + 2 * int(cfg.effective_dense_fnn_hidden))
         activation_bytes = (
-            int(cfg.n_layers) * tokens * dim
-            + per_block
-            + per_moe
+            int(cfg.n_layers) * tokens * dim + per_block + per_moe
         ) * act_element_bytes
     else:
         # 每次 Attention 访问保存：输入 x、qkv 投影输出、SDPA
         # 输出与 contiguous 副本、out 投影输出、norm/残差中间量。
-        attention_bytes = (
-            attention_visits
-            * tokens
-            * (6 * dim + 2 * kv_dim)
-            * act_element_bytes
-        )
+        attention_bytes = attention_visits * tokens * (6 * dim + 2 * kv_dim) * act_element_bytes
         # MoE：router logits + dispatch 保存的 gate_up（2H）+
         # 专家输出（D）+ 合并输出与 norm/残差中间量；assignment
         # 的专家缓冲按完整计算图的 assignment 总数计。
         if moe_passes > 0:
             moe_bytes = (
-                moe_passes
-                * tokens
-                * (3 * dim + int(cfg.n_experts))
-                + assignments_per_token
-                * tokens
-                * (2 * hidden + dim)
+                moe_passes * tokens * (3 * dim + int(cfg.n_experts))
+                + assignments_per_token * tokens * (2 * hidden + dim)
             ) * act_element_bytes
         else:
             # dense：每层 FFN 保存 gate_up（2H）+ 输出与 norm/残差。
             dense_hidden = int(cfg.effective_dense_fnn_hidden)
             moe_bytes = (
-                int(cfg.n_layers)
-                * tokens
-                * (3 * dim + 2 * dense_hidden)
-                * act_element_bytes
+                int(cfg.n_layers) * tokens * (3 * dim + 2 * dense_hidden) * act_element_bytes
             )
         # 嵌入输出 + final norm（激活 dtype）与 logits/交叉熵
         # （恒按 fp32 计）。
         embedding_bytes = 2 * tokens * dim * act_element_bytes
         logit_bytes = 2 * tokens * vocab * 4
-        activation_bytes = int(
-            attention_bytes + moe_bytes + embedding_bytes + logit_bytes
-        )
+        activation_bytes = int(attention_bytes + moe_bytes + embedding_bytes + logit_bytes)
 
     param_bytes = params_total * 4
     grad_bytes = params_total * 4
@@ -248,14 +215,9 @@ def analytic_training_memory_bytes(
         * 2
     )
 
-    estimated_peak_bytes = int(
-        param_bytes + grad_bytes + optimizer_bytes + activation_bytes
-    )
+    estimated_peak_bytes = int(param_bytes + grad_bytes + optimizer_bytes + activation_bytes)
     planning_bytes = int(
-        math.ceil(
-            estimated_peak_bytes
-            + activation_bytes * (_MEMORY_SAFETY_FACTOR - 1.0)
-        )
+        math.ceil(estimated_peak_bytes + activation_bytes * (_MEMORY_SAFETY_FACTOR - 1.0))
     )
     return {
         "mode": str(cfg.mode),
@@ -305,9 +267,7 @@ def _memory_available_bytes(
     if declared_gb is None:
         budget = prereg.get("compute_budget")
         if isinstance(budget, dict):
-            prereg_gb = _finite_float(
-                budget.get("device_memory_gb")
-            )
+            prereg_gb = _finite_float(budget.get("device_memory_gb"))
             if prereg_gb is not None and prereg_gb > 0.0:
                 declared_gb = prereg_gb
                 source = "preregistration"
@@ -330,7 +290,7 @@ def _memory_available_bytes(
                     {"device_name": str(props.name)},
                 )
         except (TypeError, ValueError, OverflowError, KeyError):
-                        pass
+            pass
         return (
             None,
             None,
@@ -364,16 +324,12 @@ def memory_feasibility_report(
     prereg = getattr(args, "preregistration_record", None)
     if not isinstance(prereg, dict):
         prereg = {}
-    available_bytes, source, extra = _memory_available_bytes(
-        args, prereg
-    )
+    available_bytes, source, extra = _memory_available_bytes(args, prereg)
     device = str(getattr(args, "device", "cpu") or "cpu")
     device_type = "cuda" if device.startswith("cuda") else "cpu"
     amp = device_type == "cuda"
     batch_size = int(getattr(args, "batch_size", 0) or 0)
-    grad_checkpoint = bool(
-        getattr(args, "grad_checkpoint", False)
-    )
+    grad_checkpoint = bool(getattr(args, "grad_checkpoint", False))
 
     unit_counts: Dict[str, int] = {}
     unit_items: Dict[str, Dict[str, object]] = {}
@@ -384,9 +340,7 @@ def memory_feasibility_report(
         if mode is None:
             continue
         dense_hidden = item.get("dense_fnn_hidden")
-        if not isinstance(dense_hidden, int) or isinstance(
-            dense_hidden, bool
-        ):
+        if not isinstance(dense_hidden, int) or isinstance(dense_hidden, bool):
             key = str(mode)
         else:
             key = f"{mode}(dense_fnn_hidden={dense_hidden})"
@@ -408,20 +362,13 @@ def memory_feasibility_report(
                 grad_checkpoint=grad_checkpoint,
             )
         except (TypeError, ValueError, OverflowError, KeyError) as error:
-            estimate_failed = (
-                f"{key}: {error}; 该单元不计入显存判定"
-            )
+            estimate_failed = f"{key}: {error}; 该单元不计入显存判定"
             continue
         entry: Dict[str, object] = dict(estimate)
         entry["planned_runs"] = unit_counts[key]
         if available_bytes is not None:
-            entry["headroom_bytes"] = (
-                int(available_bytes)
-                - int(estimate["planning_bytes"])
-            )
-            entry["within"] = (
-                int(estimate["planning_bytes"]) <= int(available_bytes)
-            )
+            entry["headroom_bytes"] = int(available_bytes) - int(estimate["planning_bytes"])
+            entry["within"] = int(estimate["planning_bytes"]) <= int(available_bytes)
         else:
             entry["headroom_bytes"] = None
             entry["within"] = None
@@ -442,9 +389,7 @@ def memory_feasibility_report(
         "device_arg": device,
         "available_memory_bytes": available_bytes,
         "available_memory_gib": (
-            round(available_bytes / _BYTES_PER_GIB, 3)
-            if available_bytes is not None
-            else None
+            round(available_bytes / _BYTES_PER_GIB, 3) if available_bytes is not None else None
         ),
         "available_source": source,
         "gate_enforced": bool(gate_available and binding_key is not None),
@@ -453,13 +398,9 @@ def memory_feasibility_report(
         "grad_checkpoint": grad_checkpoint,
         "per_unit": per_unit,
         "binding_unit": binding_key,
-        "binding_planning_bytes": (
-            binding_bytes if binding_key is not None else None
-        ),
+        "binding_planning_bytes": (binding_bytes if binding_key is not None else None),
         "binding_planning_gib": (
-            round(binding_bytes / _BYTES_PER_GIB, 3)
-            if binding_key is not None
-            else None
+            round(binding_bytes / _BYTES_PER_GIB, 3) if binding_key is not None else None
         ),
         "within_budget": within_budget,
         "estimate_error": estimate_failed,
@@ -515,15 +456,9 @@ def design_memory_gate_error(
     planning_gib = memory.get("binding_planning_gib")
     available_gib = memory.get("available_memory_gib")
     source = str(memory.get("available_source") or "?")
-    planning_text = (
-        f"{planning_gib:.2f} GiB"
-        if isinstance(planning_gib, (int, float))
-        else "未知"
-    )
+    planning_text = f"{planning_gib:.2f} GiB" if isinstance(planning_gib, (int, float)) else "未知"
     available_text = (
-        f"{available_gib:.2f} GiB"
-        if isinstance(available_gib, (int, float))
-        else "未知"
+        f"{available_gib:.2f} GiB" if isinstance(available_gib, (int, float)) else "未知"
     )
     return (
         "设计计划的显存峰值估计超出可用显存：最吃显存的单元 "

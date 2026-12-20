@@ -17,11 +17,13 @@ def _family_id(members: List[Dict[str, object]]) -> str:
         cells = member.get("cells")
         if isinstance(cells, (list, tuple)) and len(cells) == 2:
             a, b = str(cells[0]), str(cells[1])
-            payload.append(f"cells:{min(a,b)}|{max(a,b)}")
+            payload.append(f"cells:{min(a, b)}|{max(a, b)}")
         payload.append(f"metric:{member.get('metric')}")
         payload.append(f"factor:{member.get('factor')}")
     payload.sort()
-    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()[:16]
 
 
 def _member_p_value(member: Dict[str, object]) -> Optional[float]:
@@ -127,7 +129,9 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
     holm_thresholds = _holm_rank_thresholds(p_values)
 
     corrected_members = []
-    for member, holm_p, bh_p, holm_threshold in zip(eligible, holm_values, bh_values, holm_thresholds):
+    for member, holm_p, bh_p, holm_threshold in zip(
+        eligible, holm_values, bh_values, holm_thresholds
+    ):
         corrected_member = _json_safe(dict(member))
         corrected_member["family_name"] = str(family.get("name"))
         corrected_member["family_id"] = fid
@@ -136,7 +140,9 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
         corrected_member["holm_alpha_threshold"] = holm_threshold
         if "significant_raw" not in corrected_member:
             corrected_member["significant_raw"] = bool(corrected_member.get("significant"))
-        is_corrected = bool(holm_p is not None and float(holm_p) <= float(family.get("alpha", _SIGNIFICANCE_LEVEL)))
+        is_corrected = bool(
+            holm_p is not None and float(holm_p) <= float(family.get("alpha", _SIGNIFICANCE_LEVEL))
+        )
         corrected_member["significant"] = is_corrected
         corrected_member["p_value_holm"] = holm_p
         corrected_member["p_value_bh"] = bh_p
@@ -183,11 +189,13 @@ def check_family_overlap(families: List[Dict[str, object]]) -> Dict[str, object]
             if n not in unique:
                 unique.append(n)
         if len(unique) > 1:
-            overlaps.append({
-                "cells": list(key),
-                "families": unique,
-                "n_families": len(unique),
-            })
+            overlaps.append(
+                {
+                    "cells": list(key),
+                    "families": unique,
+                    "n_families": len(unique),
+                }
+            )
 
     return {
         "has_overlap": bool(overlaps),
@@ -207,21 +215,21 @@ def summarize_comparison_families(families: List[Dict[str, object]]) -> Dict[str
         fid = str(fam.get("family_id"))
         registry_entry = _FAMILY_REGISTRY.get(fid, fam)
         corrected = registry_entry.get("corrected", [])
-        n_significant = sum(
-            1 for m in corrected if bool(m.get("significant"))
+        n_significant = sum(1 for m in corrected if bool(m.get("significant")))
+        summary.append(
+            {
+                "name": str(fam.get("name")),
+                "family_id": fid,
+                "correction": str(fam.get("correction")),
+                "alpha": float(fam.get("alpha", _SIGNIFICANCE_LEVEL)),
+                "n_members": int(fam.get("n_members", 0)),
+                "n_eligible": int(fam.get("n_eligible", 0)),
+                "n_corrected": len(corrected),
+                "n_significant": n_significant,
+                "status": str(fam.get("status")),
+                "description": str(fam.get("description", "")),
+            }
         )
-        summary.append({
-            "name": str(fam.get("name")),
-            "family_id": fid,
-            "correction": str(fam.get("correction")),
-            "alpha": float(fam.get("alpha", _SIGNIFICANCE_LEVEL)),
-            "n_members": int(fam.get("n_members", 0)),
-            "n_eligible": int(fam.get("n_eligible", 0)),
-            "n_corrected": len(corrected),
-            "n_significant": n_significant,
-            "status": str(fam.get("status")),
-            "description": str(fam.get("description", "")),
-        })
     return {
         "families": summary,
         "n_families": len(summary),
@@ -243,20 +251,24 @@ def report_comparison_family_bounds(
     边界可审计、可追溯。
     """
     family = declare_comparison_family(
-        family_name, contrasts, alpha=alpha,
+        family_name,
+        contrasts,
+        alpha=alpha,
         description="由 report_comparison_family_bounds 自动声明的对比家族",
     )
     corrected_family = apply_family_correction(family)
     return {
-        "family": _json_safe({
-            "name": corrected_family.get("name"),
-            "family_id": corrected_family.get("family_id"),
-            "correction": corrected_family.get("correction"),
-            "alpha": corrected_family.get("alpha"),
-            "n_members": corrected_family.get("n_members"),
-            "n_eligible": corrected_family.get("n_eligible"),
-            "status": corrected_family.get("status"),
-        }),
+        "family": _json_safe(
+            {
+                "name": corrected_family.get("name"),
+                "family_id": corrected_family.get("family_id"),
+                "correction": corrected_family.get("correction"),
+                "alpha": corrected_family.get("alpha"),
+                "n_members": corrected_family.get("n_members"),
+                "n_eligible": corrected_family.get("n_eligible"),
+                "status": corrected_family.get("status"),
+            }
+        ),
         "contrasts": corrected_family.get("corrected", []),
     }
 

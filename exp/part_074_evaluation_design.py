@@ -98,20 +98,10 @@ def evaluation_design_schema_error(block: object) -> Optional[str]:
         return "data.evaluation_design 必须是对象"
     unknown = sorted(set(block) - set(_EVALUATION_DESIGN_KEYS))
     if unknown:
-        return (
-            "data.evaluation_design 含未知键（拼写错误会让设计"
-            "静默失效）: " + ", ".join(unknown)
-        )
-    missing = [
-        key
-        for key in _EVALUATION_DESIGN_REQUIRED_KEYS
-        if key not in block
-    ]
+        return "data.evaluation_design 含未知键（拼写错误会让设计静默失效）: " + ", ".join(unknown)
+    missing = [key for key in _EVALUATION_DESIGN_REQUIRED_KEYS if key not in block]
     if missing:
-        return (
-            "data.evaluation_design 缺少必需字段: "
-            + ", ".join(missing)
-        )
+        return "data.evaluation_design 缺少必需字段: " + ", ".join(missing)
     for key in ("target_ci_width", "pilot_window_sd_relative"):
         error = _preregistration_finite_number(
             block[key],
@@ -121,10 +111,7 @@ def evaluation_design_schema_error(block: object) -> Optional[str]:
         if error is not None:
             return error
         if float(block[key]) <= 0.0:
-            return (
-                f"data.evaluation_design.{key} 必须是正数"
-                "（相对口径的比例）"
-            )
+            return f"data.evaluation_design.{key} 必须是正数（相对口径的比例）"
     error = _preregistration_finite_number(
         block["pilot_lag1_autocorrelation"],
         "data.evaluation_design.pilot_lag1_autocorrelation",
@@ -133,9 +120,7 @@ def evaluation_design_schema_error(block: object) -> Optional[str]:
     )
     if error is not None:
         return error
-    confidence = block.get(
-        "confidence", _EVALUATION_DESIGN_DEFAULT_CONFIDENCE
-    )
+    confidence = block.get("confidence", _EVALUATION_DESIGN_DEFAULT_CONFIDENCE)
     error = _preregistration_finite_number(
         confidence,
         "data.evaluation_design.confidence",
@@ -181,8 +166,7 @@ def evaluation_design_schema_error(block: object) -> Optional[str]:
             continue
         if not isinstance(value, str) or not value.strip():
             return (
-                f"data.evaluation_design.{key} 必须是非空字符串"
-                "（留空等于没有说明，删除该键即可）"
+                f"data.evaluation_design.{key} 必须是非空字符串（留空等于没有说明，删除该键即可）"
             )
     return None
 
@@ -226,10 +210,7 @@ def _evaluation_design_half_width(
 
 def _evaluation_design_invalid_plan(reason: str) -> Dict[str, object]:
     return {
-        "schema": (
-            "smelt-isr/evaluation-design/"
-            f"v{_EVALUATION_DESIGN_SCHEMA_VERSION}"
-        ),
+        "schema": (f"smelt-isr/evaluation-design/v{_EVALUATION_DESIGN_SCHEMA_VERSION}"),
         "achievable": False,
         "unachievable_reason": "invalid_inputs",
         "note": reason,
@@ -265,9 +246,7 @@ def _solve_required_windows(
         solution["unachievable_reason"] = "eval_split_too_small"
         return solution
     if rho1 >= 0.999:
-        solution["unachievable_reason"] = (
-            "pilot_autocorrelation_degenerate"
-        )
+        solution["unachievable_reason"] = "pilot_autocorrelation_degenerate"
         return solution
     max_windows = min(
         int(available_starts),
@@ -280,9 +259,7 @@ def _solve_required_windows(
     # 同一口径），不改变这里的映射——任何 ρ>0 都必须做逆映射，
     # 否则达标校验（用同一 AR(1) 公式折算有效窗口）会误报
     # integer_rounding_unresolved。
-    ratio = (
-        (1.0 + rho1) / (1.0 - rho1) if rho1 > 0.0 else 1.0
-    )
+    ratio = (1.0 + rho1) / (1.0 - rho1) if rho1 > 0.0 else 1.0
     lower_eff = max(float(min_effective_windows), 1.0 + 1e-9)
     upper_eff = _evaluation_design_n_eff(max_windows, rho1)
     if upper_eff is None or upper_eff <= lower_eff:
@@ -293,20 +270,12 @@ def _solve_required_windows(
         )
         return solution
     upper_eff = min(upper_eff, _EVALUATION_DESIGN_MAX_EFFECTIVE_WINDOWS)
-    lower_width = _evaluation_design_half_width(
-        lower_eff, sd_relative, alpha
-    )
-    upper_width = _evaluation_design_half_width(
-        upper_eff, sd_relative, alpha
-    )
-    if upper_width is None or (
-        lower_width is not None and lower_width <= target_ci_width
-    ):
+    lower_width = _evaluation_design_half_width(lower_eff, sd_relative, alpha)
+    upper_width = _evaluation_design_half_width(upper_eff, sd_relative, alpha)
+    if upper_width is None or (lower_width is not None and lower_width <= target_ci_width):
         required_eff = lower_eff
     elif upper_width > target_ci_width:
-        solution["unachievable_reason"] = (
-            "target_unreachable_within_available_starts"
-        )
+        solution["unachievable_reason"] = "target_unreachable_within_available_starts"
         solution["max_evaluable_windows"] = int(max_windows)
         solution["expected_ci_half_width_at_max"] = upper_width
         return solution
@@ -315,9 +284,7 @@ def _solve_required_windows(
         high = upper_eff
         for _ in range(100):
             mid = 0.5 * (low + high)
-            width = _evaluation_design_half_width(
-                mid, sd_relative, alpha
-            )
+            width = _evaluation_design_half_width(mid, sd_relative, alpha)
             if width is None or width > target_ci_width:
                 low = mid
             else:
@@ -330,13 +297,9 @@ def _solve_required_windows(
         int(math.ceil(lower_eff * ratio)),
     )
     required_windows = min(required_windows, int(available_starts))
-    effective_at_required = _evaluation_design_n_eff(
-        required_windows, rho1
-    )
+    effective_at_required = _evaluation_design_n_eff(required_windows, rho1)
     width_at_required = (
-        _evaluation_design_half_width(
-            effective_at_required, sd_relative, alpha
-        )
+        _evaluation_design_half_width(effective_at_required, sd_relative, alpha)
         if effective_at_required is not None
         else None
     )
@@ -347,22 +310,16 @@ def _solve_required_windows(
         # 显式披露，不假装达标。
         solution["unachievable_reason"] = "integer_rounding_unresolved"
         solution["required_windows_candidate"] = required_windows
-        solution["expected_ci_half_width_at_required"] = (
-            width_at_required
-        )
+        solution["expected_ci_half_width_at_required"] = width_at_required
         return solution
-    naive_width = _evaluation_design_half_width(
-        float(required_windows), sd_relative, alpha
-    )
+    naive_width = _evaluation_design_half_width(float(required_windows), sd_relative, alpha)
     inflation = 1.0
     if (
         effective_at_required is not None
         and effective_at_required > 0.0
         and rho1 >= _EVAL_WINDOW_AUTOCORRELATION
     ):
-        inflation = math.sqrt(
-            required_windows / effective_at_required
-        )
+        inflation = math.sqrt(required_windows / effective_at_required)
     solution.update(
         {
             "achievable": True,
@@ -386,9 +343,7 @@ def plan_evaluation_windows(
     pilot_window_sd_relative: float,
     pilot_lag1_autocorrelation: float,
     confidence: float = _EVALUATION_DESIGN_DEFAULT_CONFIDENCE,
-    min_effective_windows: float = (
-        _EVALUATION_DESIGN_DEFAULT_MIN_EFFECTIVE
-    ),
+    min_effective_windows: float = (_EVALUATION_DESIGN_DEFAULT_MIN_EFFECTIVE),
 ) -> Dict[str, object]:
     """评估窗口功效规划：由目标 CI 半宽反解最少窗口数。
 
@@ -417,43 +372,25 @@ def plan_evaluation_windows(
         window_bytes = int(seq_len)
         windows_per_batch = int(batch_size)
     except (TypeError, ValueError, OverflowError):
-        return _evaluation_design_invalid_plan(
-            "eval_split_bytes / seq_len / batch_size 必须是整数"
-        )
+        return _evaluation_design_invalid_plan("eval_split_bytes / seq_len / batch_size 必须是整数")
     if split_bytes <= 0 or window_bytes <= 0:
-        return _evaluation_design_invalid_plan(
-            "评估 split 字节数与 seq_len 必须为正"
-        )
+        return _evaluation_design_invalid_plan("评估 split 字节数与 seq_len 必须为正")
     if windows_per_batch <= 0:
-        return _evaluation_design_invalid_plan(
-            "batch_size 必须为正整数"
-        )
+        return _evaluation_design_invalid_plan("batch_size 必须为正整数")
     sd_relative = _finite_float(pilot_window_sd_relative)
     if sd_relative is None or sd_relative <= 0.0:
-        return _evaluation_design_invalid_plan(
-            "pilot_window_sd_relative 必须是正数"
-        )
+        return _evaluation_design_invalid_plan("pilot_window_sd_relative 必须是正数")
     rho_value = _finite_float(pilot_lag1_autocorrelation)
     if rho_value is None or not -1.0 <= rho_value <= 1.0:
-        return _evaluation_design_invalid_plan(
-            "pilot_lag1_autocorrelation 必须落在 [-1, 1]"
-        )
+        return _evaluation_design_invalid_plan("pilot_lag1_autocorrelation 必须落在 [-1, 1]")
     level = _finite_float(confidence)
     if level is None or not 0.5 < level < 1.0:
-        return _evaluation_design_invalid_plan(
-            "confidence 必须落在 (0.5, 1)"
-        )
+        return _evaluation_design_invalid_plan("confidence 必须落在 (0.5, 1)")
     min_effective = _finite_float(min_effective_windows)
     if min_effective is None or min_effective < 2.0:
-        return _evaluation_design_invalid_plan(
-            "min_effective_windows 必须 >= 2"
-        )
-    if float(target_ci_width) <= 0.0 or not math.isfinite(
-        float(target_ci_width)
-    ):
-        return _evaluation_design_invalid_plan(
-            "target_ci_width 必须是正的有限数"
-        )
+        return _evaluation_design_invalid_plan("min_effective_windows 必须 >= 2")
+    if float(target_ci_width) <= 0.0 or not math.isfinite(float(target_ci_width)):
+        return _evaluation_design_invalid_plan("target_ci_width 必须是正的有限数")
     available_starts = max(0, split_bytes - window_bytes)
     inputs: Dict[str, object] = {
         "eval_split_bytes": split_bytes,
@@ -466,10 +403,7 @@ def plan_evaluation_windows(
         "min_effective_windows": min_effective,
     }
     plan: Dict[str, object] = {
-        "schema": (
-            "smelt-isr/evaluation-design/"
-            f"v{_EVALUATION_DESIGN_SCHEMA_VERSION}"
-        ),
+        "schema": (f"smelt-isr/evaluation-design/v{_EVALUATION_DESIGN_SCHEMA_VERSION}"),
         "inputs": inputs,
         "available_starts": available_starts,
         "ar1_model": {
@@ -491,11 +425,7 @@ def plan_evaluation_windows(
         min_effective,
     )
     plan.update(
-        {
-            key: value
-            for key, value in solution.items()
-            if key not in ("required_eval_batches",)
-        }
+        {key: value for key, value in solution.items() if key not in ("required_eval_batches",)}
     )
     if not solution.get("achievable"):
         plan["note"] = {
@@ -514,8 +444,7 @@ def plan_evaluation_windows(
                 "或核对试点 sd/ρ̂1 是否来自可比的口径"
             ),
             "integer_rounding_unresolved": (
-                "整数化后仍无法满足目标（数值边界）；请微调目标宽度"
-                "或试点输入后重算"
+                "整数化后仍无法满足目标（数值边界）；请微调目标宽度或试点输入后重算"
             ),
             "invalid_inputs": plan.get("note"),
         }.get(
@@ -524,9 +453,7 @@ def plan_evaluation_windows(
         )
         return plan
     required_windows = int(solution["required_windows"])
-    required_batches = int(
-        math.ceil(required_windows / windows_per_batch)
-    )
+    required_batches = int(math.ceil(required_windows / windows_per_batch))
     plan["required_eval_batches"] = required_batches
     if required_batches * windows_per_batch > available_starts:
         plan["warnings"].append(
@@ -579,8 +506,7 @@ def evaluation_design_mode_error(args: argparse.Namespace) -> Optional[str]:
         ]
         if used:
             return (
-                " / ".join(used)
-                + " 只能配合 --plan-evaluation-windows 使用："
+                " / ".join(used) + " 只能配合 --plan-evaluation-windows 使用："
                 "它们是规划模式的声明输入，单独传入不会参与任何"
                 "训练或评估"
             )
@@ -649,10 +575,7 @@ def evaluation_design_mode_error(args: argparse.Namespace) -> Optional[str]:
             "训练/评估/只读入口同时使用: " + ", ".join(conflicts)
         )
     if getattr(args, "data", None) is None:
-        return (
-            "--plan-evaluation-windows 需要 --data：窗口数取决于"
-            "评估 split 的实际字节数"
-        )
+        return "--plan-evaluation-windows 需要 --data：窗口数取决于评估 split 的实际字节数"
     missing = [
         flag
         for flag, value in (
@@ -699,21 +622,13 @@ def evaluation_design_mode_error(args: argparse.Namespace) -> Optional[str]:
         ),
     ):
         number = _finite_float(value)
-        if number is None or number <= low or (
-            high is not None and number > high
-        ):
-            bound = (
-                f"({low:g}, {high:g}]"
-                if high is not None
-                else f"(> {low:g}]"
-            )
+        if number is None or number <= low or (high is not None and number > high):
+            bound = f"({low:g}, {high:g}]" if high is not None else f"(> {low:g}]"
             return f"{flag}={value!r} 必须落在 {bound}"
     level = _finite_float(getattr(args, "eval_design_confidence", None))
     if level is None or not 0.5 < level < 1.0:
         return "--eval-design-confidence 必须落在 (0.5, 1)"
-    min_effective = _finite_float(
-        getattr(args, "eval_design_min_effective_windows", None)
-    )
+    min_effective = _finite_float(getattr(args, "eval_design_min_effective_windows", None))
     if min_effective is None or min_effective < 2.0:
         return "--eval-design-min-effective-windows 必须 >= 2"
     return None
@@ -742,29 +657,19 @@ def build_evaluation_design_plan_from_args(
         float(args.eval_design_pilot_sd_relative),
         float(args.eval_design_pilot_lag1),
         confidence=float(args.eval_design_confidence),
-        min_effective_windows=float(
-            args.eval_design_min_effective_windows
-        ),
+        min_effective_windows=float(args.eval_design_min_effective_windows),
     )
     block: Dict[str, object] = {
         "target_ci_width": float(args.eval_design_target_ci_width),
-        "pilot_window_sd_relative": float(
-            args.eval_design_pilot_sd_relative
-        ),
-        "pilot_lag1_autocorrelation": float(
-            args.eval_design_pilot_lag1
-        ),
+        "pilot_window_sd_relative": float(args.eval_design_pilot_sd_relative),
+        "pilot_lag1_autocorrelation": float(args.eval_design_pilot_lag1),
         "confidence": float(args.eval_design_confidence),
-        "min_effective_windows": float(
-            args.eval_design_min_effective_windows
-        ),
+        "min_effective_windows": float(args.eval_design_min_effective_windows),
     }
     if getattr(args, "eval_design_pilot_source", None):
         block["pilot_source"] = str(args.eval_design_pilot_source)
     if plan.get("achievable") and plan.get("required_eval_batches"):
-        block["planned_eval_batches"] = int(
-            plan["required_eval_batches"]
-        )
+        block["planned_eval_batches"] = int(plan["required_eval_batches"])
     return plan, block
 
 
@@ -808,11 +713,7 @@ def preregistration_evaluation_design_error(
         float(block["target_ci_width"]),
         float(block["pilot_window_sd_relative"]),
         float(block["pilot_lag1_autocorrelation"]),
-        confidence=float(
-            block.get(
-                "confidence", _EVALUATION_DESIGN_DEFAULT_CONFIDENCE
-            )
-        ),
+        confidence=float(block.get("confidence", _EVALUATION_DESIGN_DEFAULT_CONFIDENCE)),
         min_effective_windows=float(
             block.get(
                 "min_effective_windows",
@@ -829,9 +730,7 @@ def preregistration_evaluation_design_error(
     required_windows = int(plan["required_windows"])
     required_batches = int(plan["required_eval_batches"])
     available_starts = int(plan["available_starts"])
-    requested_windows = batch_size * int(
-        getattr(args, "eval_batches", 0) or 0
-    )
+    requested_windows = batch_size * int(getattr(args, "eval_batches", 0) or 0)
     effective_windows = min(requested_windows, available_starts)
     if effective_windows < required_windows:
         return (
@@ -879,16 +778,9 @@ def audit_evaluation_design_realized(
     只读：不改写任何已计算指标，不参与任何硬门判定；结论
     随 evaluation_design_audit.json / config.json 归档。
     """
-    losses = [
-        float(value)
-        for value in window_losses
-        if _finite_float(value) is not None
-    ]
+    losses = [float(value) for value in window_losses if _finite_float(value) is not None]
     audit: Dict[str, object] = {
-        "schema": (
-            "smelt-isr/evaluation-design-audit/"
-            f"v{_EVALUATION_DESIGN_SCHEMA_VERSION}"
-        ),
+        "schema": (f"smelt-isr/evaluation-design-audit/v{_EVALUATION_DESIGN_SCHEMA_VERSION}"),
         "n_windows_realized": len(losses),
         "warnings": [],
     }
@@ -897,18 +789,12 @@ def audit_evaluation_design_realized(
         audit["ok"] = False
         audit["note"] = "预注册 evaluation_design 块损坏，无法核对"
         return audit
-    declared_rho = _finite_float(
-        block.get("pilot_lag1_autocorrelation")
-    )
+    declared_rho = _finite_float(block.get("pilot_lag1_autocorrelation"))
     declared_target = _finite_float(block.get("target_ci_width"))
-    declared_confidence = float(
-        block.get("confidence", _EVALUATION_DESIGN_DEFAULT_CONFIDENCE)
-    )
+    declared_confidence = float(block.get("confidence", _EVALUATION_DESIGN_DEFAULT_CONFIDENCE))
     audit["declared"] = {
         "target_ci_width": declared_target,
-        "pilot_window_sd_relative": _finite_float(
-            block.get("pilot_window_sd_relative")
-        ),
+        "pilot_window_sd_relative": _finite_float(block.get("pilot_window_sd_relative")),
         "pilot_lag1_autocorrelation": declared_rho,
         "confidence": declared_confidence,
     }
@@ -916,8 +802,7 @@ def audit_evaluation_design_realized(
         audit["status"] = "insufficient_windows"
         audit["ok"] = False
         audit["note"] = (
-            "有效窗口记录不足 4 条，无法估计实测 ρ̂1；评估设计"
-            "审计不可用（不改变任何已计算指标）"
+            "有效窗口记录不足 4 条，无法估计实测 ρ̂1；评估设计审计不可用（不改变任何已计算指标）"
         )
         return audit
     values = torch.tensor(losses, dtype=torch.float64)
@@ -925,9 +810,7 @@ def audit_evaluation_design_realized(
     realized_eff: Optional[float] = None
     realized_inflation = 1.0
     if realized_rho is not None:
-        realized_eff, realized_inflation = _ar1_effective_windows(
-            len(losses), realized_rho
-        )
+        realized_eff, realized_inflation = _ar1_effective_windows(len(losses), realized_rho)
     mean_loss = _finite_float(values.mean().item())
     sd_loss = _finite_float(values.std(unbiased=True).item())
     sd_relative = None
@@ -952,8 +835,7 @@ def audit_evaluation_design_realized(
         "effective_windows": realized_eff,
         "ci_inflation": (
             realized_inflation
-            if realized_rho is not None
-            and realized_rho >= _EVAL_WINDOW_AUTOCORRELATION
+            if realized_rho is not None and realized_rho >= _EVAL_WINDOW_AUTOCORRELATION
             else 1.0
         ),
         "window_sd_relative": sd_relative,
@@ -965,8 +847,7 @@ def audit_evaluation_design_realized(
     if realized_rho is None:
         status = "insufficient_windows"
         warnings.append(
-            "实测窗口序列无法估计 ρ̂1（不足 4 条/非有限/零方差）；"
-            "不能宣称满足冻结设计的自相关假设"
+            "实测窗口序列无法估计 ρ̂1（不足 4 条/非有限/零方差）；不能宣称满足冻结设计的自相关假设"
         )
     elif (
         declared_rho is not None
@@ -1018,9 +899,7 @@ def audit_evaluation_design_realized(
         if solution.get("achievable"):
             required_windows = int(solution["required_windows"])
     audit["required_windows"] = required_windows
-    audit["available_starts"] = (
-        int(available_starts) if available_starts is not None else None
-    )
+    audit["available_starts"] = int(available_starts) if available_starts is not None else None
     if required_windows is not None and len(losses) < required_windows:
         if status == "consistent":
             status = "windows_below_design"
@@ -1083,8 +962,7 @@ def format_evaluation_design_summary(
         )
     else:
         lines.append(
-            "[eval-design] 不可达（"
-            f"{plan.get('unachievable_reason')}）：{plan.get('note')}"
+            f"[eval-design] 不可达（{plan.get('unachievable_reason')}）：{plan.get('note')}"
         )
     for warning in plan.get("warnings") or []:
         lines.append(f"[eval-design] [warn] {warning}")
@@ -1108,9 +986,7 @@ def format_evaluation_design_audit_summary(
             f"{_format_finite(realized.get('expected_ci_half_width_ar1'), 'g')}"
         )
     else:
-        lines.append(
-            f"[eval-design] [warn] 实测核对未完全满足设计（{status}）"
-        )
+        lines.append(f"[eval-design] [warn] 实测核对未完全满足设计（{status}）")
     for warning in audit.get("warnings") or []:
         lines.append(f"[eval-design] [warn] {warning}")
     return lines

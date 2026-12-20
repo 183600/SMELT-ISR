@@ -71,9 +71,7 @@ def build_extended_ablation_plan(
     For numeric factors (n_experts, top_k, residual_scale): use multipliers relative to base
     """
     delayed_modes = (
-        list(dict.fromkeys(ablation_modes))
-        if ablation_modes
-        else list(_DELAYED_MERGE_MODES)
+        list(dict.fromkeys(ablation_modes)) if ablation_modes else list(_DELAYED_MERGE_MODES)
     )
     arm_modes = ["local_base", *delayed_modes]
 
@@ -95,7 +93,11 @@ def build_extended_ablation_plan(
 
     for factor in ext_factors:
         if factor in FACTOR_LEVELS:
-            factor_values[factor] = factor_levels.get(factor, FACTOR_LEVELS[factor]) if factor_levels else FACTOR_LEVELS[factor]
+            factor_values[factor] = (
+                factor_levels.get(factor, FACTOR_LEVELS[factor])
+                if factor_levels
+                else FACTOR_LEVELS[factor]
+            )
         elif factor in NUMERIC_FACTOR_LEVELS:
             base_val = base_config.get(factor)
             if base_val is not None and isinstance(base_val, (int, float)):
@@ -117,21 +119,25 @@ def build_extended_ablation_plan(
         if not factor_names:
             # No extended factors - just base design
             for seed in seeds:
-                plan.append({
-                    **base_cond,
-                    "seed": seed,
-                })
+                plan.append(
+                    {
+                        **base_cond,
+                        "seed": seed,
+                    }
+                )
         else:
             # Full factorial with extended factors
             factor_combinations = itertools.product(*factor_values.values())
             for combo in factor_combinations:
                 ext_cond = dict(zip(factor_names, combo))
                 for seed in seeds:
-                    plan.append({
-                        **base_cond,
-                        **ext_cond,
-                        "seed": seed,
-                    })
+                    plan.append(
+                        {
+                            **base_cond,
+                            **ext_cond,
+                            "seed": seed,
+                        }
+                    )
 
     return plan
 
@@ -199,7 +205,16 @@ def run_extended_ablation(
 def build_run_label(run_spec: Dict[str, object]) -> str:
     """Build a unique label for a run specification."""
     parts = []
-    for key in ["mode", "balance_coef", "residual_scaling", "n_experts", "top_k", "residual_scale", "init_scheme", "seed"]:
+    for key in [
+        "mode",
+        "balance_coef",
+        "residual_scaling",
+        "n_experts",
+        "top_k",
+        "residual_scale",
+        "init_scheme",
+        "seed",
+    ]:
         if key in run_spec:
             val = run_spec[key]
             if key == "balance_coef":
@@ -218,10 +233,14 @@ def build_experiment_command(
     import sys
 
     cmd = [
-        sys.executable, "experiment.py",
-        "--data", str(base_config["data"]),
-        "--out", out_dir,
-        "--steps", str(base_config.get("steps", 1000)),
+        sys.executable,
+        "experiment.py",
+        "--data",
+        str(base_config["data"]),
+        "--out",
+        out_dir,
+        "--steps",
+        str(base_config.get("steps", 1000)),
     ]
 
     # Add all parameters from run_spec
@@ -233,9 +252,21 @@ def build_experiment_command(
     cmd.extend(["--seed", str(run_spec.get("seed", 42))])
 
     # Add any base config not overridden
-    for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                "seq_len", "d_model", "n_heads", "n_layers", "n_kv_heads",
-                "expert_hidden", "k1", "k2"]:
+    for key in [
+        "batch_size",
+        "lr",
+        "warmup_steps",
+        "weight_decay",
+        "grad_clip",
+        "seq_len",
+        "d_model",
+        "n_heads",
+        "n_layers",
+        "n_kv_heads",
+        "expert_hidden",
+        "k1",
+        "k2",
+    ]:
         if key not in run_spec and key in base_config:
             cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -285,21 +316,26 @@ def analyze_extended_ablation(
 
         # Run standard ablation analysis on this subset
         factors = ["mode", "balance_coef"]
-        coverage = ablation_coverage(ext_rows, factors, base_config.get("ablation_modes"), allow_partial=False)
+        coverage = ablation_coverage(
+            ext_rows, factors, base_config.get("ablation_modes"), allow_partial=False
+        )
 
         group_keys = [k for k in factors if k in set(factors)]
         aggregates = aggregate_runs(ext_rows, group_keys)
 
-        factorial = factorial_effects(aggregates, group_keys, base_config.get("compare_metric", "val_loss"), equivalence_margin)
+        factorial = factorial_effects(
+            aggregates,
+            group_keys,
+            base_config.get("compare_metric", "val_loss"),
+            equivalence_margin,
+        )
 
         mechanism = mechanism_control_report(
             aggregates,
             group_keys,
             base_config.get("compare_metric", "val_loss"),
             equivalence_margin=equivalence_margin,
-            controlled_variables=check_controlled_variables(
-                ext_rows, factors
-            ),
+            controlled_variables=check_controlled_variables(ext_rows, factors),
             expected_modes=coverage.get("expected_delayed_modes"),
             rows=ext_rows,
         )
@@ -307,6 +343,7 @@ def analyze_extended_ablation(
         verdicts = None
         if factorial.get("applicable"):
             from .part_029_ablation import ablation_component_verdicts
+
             verdicts = ablation_component_verdicts(factorial, coverage, mechanism=mechanism)
 
         report["main_ablation"][ext_label] = {
@@ -368,10 +405,7 @@ def analyze_extended_factor_effects(
             if mean_val is not None:
                 level_means[level].append(mean_val)
 
-        marginal_means = {
-            level: sum(vals) / len(vals)
-            for level, vals in level_means.items()
-        }
+        marginal_means = {level: sum(vals) / len(vals) for level, vals in level_means.items()}
 
         if len(marginal_means) < 2:
             effects[ext_factor] = {"applicable": False, "reason": "Insufficient levels"}
@@ -384,9 +418,7 @@ def analyze_extended_factor_effects(
         # Interaction with mode (if mode varies)
         mode_interactions = {}
         for mode in [*_DELAYED_MERGE_MODES, "local_base"]:
-            mode_agg = [
-                a for a in aggregates if a["keys"].get("mode") == mode
-            ]
+            mode_agg = [a for a in aggregates if a["keys"].get("mode") == mode]
             if not mode_agg:
                 continue
             mode_level_means = defaultdict(list)
@@ -396,7 +428,9 @@ def analyze_extended_factor_effects(
                 if mean_val is not None:
                     mode_level_means[level].append(mean_val)
 
-            mode_marginal = {l: sum(v)/len(v) for l, v in mode_level_means.items() if l in marginal_means}
+            mode_marginal = {
+                l: sum(v) / len(v) for l, v in mode_level_means.items() if l in marginal_means
+            }
             if len(mode_marginal) >= 2:
                 mode_range = max(mode_marginal.values()) - min(mode_marginal.values())
                 # 方向标签：水平间存在差异 → 存在更优水平
@@ -407,9 +441,7 @@ def analyze_extended_factor_effects(
                 mode_interactions[mode] = {
                     "marginal_means": mode_marginal,
                     "range": mode_range,
-                    "effect_direction": (
-                        "improvement" if mode_range > 0.0 else "none"
-                    ),
+                    "effect_direction": ("improvement" if mode_range > 0.0 else "none"),
                 }
 
         effects[ext_factor] = {
@@ -453,15 +485,15 @@ def analyze_cross_extended_verdicts(
             # 在 evidence 列表里，不在顶层——直接读顶层恒为 None，
             # 方向一致性检查形同虚设。
             entry = _primary_evidence_entry(comp.get("primary"))
-            verdicts_by_component[comp_name].append({
-                "extended_condition": ext_label,
-                "status": comp.get("status"),
-                "mean_effect": (
-                    entry.get("mean_effect") if entry else None
-                ),
-                "confidence": comp.get("primary", {}).get("confidence"),
-                "n_cells_tested": comp.get("n_cells_tested", 0),
-            })
+            verdicts_by_component[comp_name].append(
+                {
+                    "extended_condition": ext_label,
+                    "status": comp.get("status"),
+                    "mean_effect": (entry.get("mean_effect") if entry else None),
+                    "confidence": comp.get("primary", {}).get("confidence"),
+                    "n_cells_tested": comp.get("n_cells_tested", 0),
+                }
+            )
 
     cross_verdicts: Dict[str, object] = {}
     for comp in present_components:
@@ -473,20 +505,14 @@ def analyze_cross_extended_verdicts(
         mean_effects = [
             v["mean_effect"]
             for v in vlist
-            if isinstance(v["mean_effect"], (int, float))
-            and math.isfinite(float(v["mean_effect"]))
+            if isinstance(v["mean_effect"], (int, float)) and math.isfinite(float(v["mean_effect"]))
         ]
         n_cells = [v["n_cells_tested"] for v in vlist]
 
         all_supported = all(s == "supported" for s in statuses)
         any_supported = any(s == "supported" for s in statuses)
         consistent_direction = (
-            len(
-                {
-                    1 if e > 0 else -1 if e < 0 else 0
-                    for e in mean_effects
-                }
-            ) <= 1
+            len({1 if e > 0 else -1 if e < 0 else 0 for e in mean_effects}) <= 1
             if mean_effects
             else True
         )
@@ -504,22 +530,32 @@ def analyze_cross_extended_verdicts(
         cross_verdicts[comp] = {
             "n_conditions": len(vlist),
             "statuses": {v["extended_condition"]: v["status"] for v in vlist},
-            "mean_effects": {v["extended_condition"]: v["mean_effect"] for v in vlist if v["mean_effect"] is not None},
-            "n_cells_range": {"min": min(n_cells), "max": max(n_cells)} if n_cells else {"min": 0, "max": 0},
+            "mean_effects": {
+                v["extended_condition"]: v["mean_effect"]
+                for v in vlist
+                if v["mean_effect"] is not None
+            },
+            "n_cells_range": {"min": min(n_cells), "max": max(n_cells)}
+            if n_cells
+            else {"min": 0, "max": 0},
             "condition_details": condition_details,
             "all_supported": all_supported,
             "any_supported": any_supported,
             "consistent_direction": consistent_direction,
             "verdict": (
-                "stable" if all_supported and consistent_direction else
-                "conditionally_supported" if any_supported and consistent_direction else
-                "unstable"
+                "stable"
+                if all_supported and consistent_direction
+                else "conditionally_supported"
+                if any_supported and consistent_direction
+                else "unstable"
             ),
         }
 
     return {
         "components": cross_verdicts,
-        "overall": "stable" if all(v["verdict"] == "stable" for v in cross_verdicts.values()) else "conditionally_stable",
+        "overall": "stable"
+        if all(v["verdict"] == "stable" for v in cross_verdicts.values())
+        else "conditionally_stable",
     }
 
 
@@ -548,8 +584,10 @@ def print_extended_ablation_report(analysis: Dict[str, object]) -> None:
             print(f"    Marginal means: {effect.get('marginal_means')}")
             print(f"    Main effect range: {effect.get('main_effect_range'):.6f}")
             for mode, inter in effect.get("mode_interactions", {}).items():
-                print(f"    {mode} interaction range: {inter.get('range'):.6f} "
-                      f"(direction: {inter.get('effect_direction')})")
+                print(
+                    f"    {mode} interaction range: {inter.get('range'):.6f} "
+                    f"(direction: {inter.get('effect_direction')})"
+                )
 
     # Cross-verdicts
     print("\n--- Component Verdict Stability ---")

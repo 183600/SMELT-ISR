@@ -3,7 +3,6 @@ from __future__ import annotations
 from ._helpers import _sha256_text
 
 
-
 def write_run_config(
     out_dir: Path,
     cfg: Config,
@@ -46,20 +45,12 @@ def write_run_config(
         # 受控变量协议：--compare 用它核对「除声明因子外，
         # 优化器 / 学习率 / 训练轮数 / 数据增强等设置是否一致」。
         "comparison_protocol": comparison_protocol,
-        "comparison_protocol_sha256": (
-            comparison_protocol_sha256
-        ),
+        "comparison_protocol_sha256": (comparison_protocol_sha256),
         "n_params": n_params,
-        "data_processing": (
-            build_data_processing_record(dataset)
-            if dataset is not None
-            else None
-        ),
+        "data_processing": (build_data_processing_record(dataset) if dataset is not None else None),
         "paper_fidelity": getattr(args, "paper_fidelity", None),
         "cost_profile": getattr(args, "cost_profile", None),
-        "budget_match": getattr(
-            args, "budget_match_report", None
-        ),
+        "budget_match": getattr(args, "budget_match_report", None),
         "scale_guard": build_scale_guard(
             cfg,
             args,
@@ -81,50 +72,32 @@ def write_run_config(
         # 假设里提到的判定指标（规范化名字）：单次运行的假设
         # 质量也要可追溯，不必等到 --compare 阶段才第一次
         # 发现「假设没写指标无法判定」。
-        "hypothesis_metric_mentions": hypothesis_metric_mentions(
-            args.hypothesis
-        ),
-        "hypothesis_check_skipped": bool(
-            args.skip_hypothesis_check
-        ),
+        "hypothesis_metric_mentions": hypothesis_metric_mentions(args.hypothesis),
+        "hypothesis_check_skipped": bool(args.skip_hypothesis_check),
         # 外部预注册文件的核对记录：文件 SHA-256、study_id、
         # 冻结提交、由文件补齐的字段、实际数据指纹与模式/种子。
         # 与 hypothesis_preregistration 分开保存：后者只是本次
         # 运行生效的判定口径，前者证明这些口径在训练前已被一份
         # 独立文件固定并可核对。
-        "preregistration": getattr(
-            args, "preregistration_record", None
-        ),
+        "preregistration": getattr(args, "preregistration_record", None),
         # 设计计划分配（套件子进程）：计划指纹、执行序号、区组与
         # 区组内位置。--compare 的顺序漂移诊断只使用与分析直接
         # 相关的最少字段，完整分配随 config.json 归档。
-        "design_assignment": getattr(
-            args, "design_assignment", None
-        ),
+        "design_assignment": getattr(args, "design_assignment", None),
         # 训练前预注册的判定口径：主指标、预期方向、最小有意义
         # 效应。对比阶段据此核对「观测方向/幅度是否与训练前的
         # 预期一致」以及「分析指标是否是预注册的主指标」，
         # 避免事后挑指标、事后解释方向。
         "hypothesis_preregistration": {
-            "primary_metric": getattr(
-                args, "primary_metric", None
-            ),
-            "direction": getattr(
-                args, "hypothesis_direction", None
-            ),
-            "min_effect": getattr(
-                args, "hypothesis_min_effect", None
-            ),
+            "primary_metric": getattr(args, "primary_metric", None),
+            "direction": getattr(args, "hypothesis_direction", None),
+            "min_effect": getattr(args, "hypothesis_min_effect", None),
             # 预注册对照基线：训练前声明本轮与哪个臂比较，
             # 避免分析期换一个更容易战胜的臂当基线。
-            "baseline": getattr(
-                args, "hypothesis_baseline", None
-            ),
+            "baseline": getattr(args, "hypothesis_baseline", None),
             # 预注册等价界：TOST 的界越宽越容易判等价；训练
             # 前固化取值，分析期才可核对它没有被事后放宽。
-            "equivalence_margin": getattr(
-                args, "equivalence_margin", None
-            ),
+            "equivalence_margin": getattr(args, "equivalence_margin", None),
         },
         "reference_baselines": reference_baselines,
         "baseline_tuning": baseline_tuning,
@@ -222,31 +195,15 @@ def write_run_config(
                 )
             ),
             "eval_content_access": (
-                getattr(dataset, "eval_content_access", None)
-                if dataset is not None
-                else None
+                getattr(dataset, "eval_content_access", None) if dataset is not None else None
             ),
-            "cleaning_domain_justification": getattr(
-                args, "cleaning_domain_justification", None
-            ),
-            "domain_manifest_sha256": getattr(
-                args, "domain_manifest_sha256", None
-            ),
-            "split_policy": getattr(
-                args, "split_policy", "contiguous"
-            ),
-            "time_order_evidence": getattr(
-                args, "time_order_evidence", None
-            ),
-            "entity_audit": getattr(
-                args, "data_entity_audit", None
-            ),
-            "allow_data_leakage": bool(
-                getattr(args, "allow_data_leakage", False)
-            ),
-            "allow_corrupt_test_labels": bool(
-                getattr(args, "allow_corrupt_test_labels", False)
-            ),
+            "cleaning_domain_justification": getattr(args, "cleaning_domain_justification", None),
+            "domain_manifest_sha256": getattr(args, "domain_manifest_sha256", None),
+            "split_policy": getattr(args, "split_policy", "contiguous"),
+            "time_order_evidence": getattr(args, "time_order_evidence", None),
+            "entity_audit": getattr(args, "data_entity_audit", None),
+            "allow_data_leakage": bool(getattr(args, "allow_data_leakage", False)),
+            "allow_corrupt_test_labels": bool(getattr(args, "allow_corrupt_test_labels", False)),
         },
         "data_audit": data_audit,
         "data_protocol_check": data_protocol_check,
@@ -263,34 +220,19 @@ def write_run_config(
     # 边界与去重/组切分记录是数据版本的一部分。
     if dataset is not None:
         payload["data"]["split_bounds"] = {
-            split: list(bounds)
-            for split, bounds in dataset.split_bounds.items()
+            split: list(bounds) for split, bounds in dataset.split_bounds.items()
         }
-        payload["data"]["split_isolation"] = dict(
-            dataset.split_isolation
-        )
-        payload["data"]["split_fractions"] = (
-            dataset.split_fractions
-        )
-        payload["data"]["split_sha256"] = dict(
-            dataset.split_sha256
-        )
-        payload["data"]["effective_train_bytes"] = (
-            dataset.effective_train_bytes
-        )
-        payload["data"]["effective_train_sha256"] = (
-            dataset.effective_train_sha256
-        )
+        payload["data"]["split_isolation"] = dict(dataset.split_isolation)
+        payload["data"]["split_fractions"] = dataset.split_fractions
+        payload["data"]["split_sha256"] = dict(dataset.split_sha256)
+        payload["data"]["effective_train_bytes"] = dataset.effective_train_bytes
+        payload["data"]["effective_train_sha256"] = dataset.effective_train_sha256
         payload["data"]["train_cleaning"] = dataset.train_cleaning
         payload["data"]["group_cuts"] = (
-            dict(dataset.group_cuts)
-            if dataset.group_cuts is not None
-            else None
+            dict(dataset.group_cuts) if dataset.group_cuts is not None else None
         )
         payload["data"]["groups_per_split"] = (
-            dict(dataset.groups_per_split)
-            if dataset.groups_per_split is not None
-            else None
+            dict(dataset.groups_per_split) if dataset.groups_per_split is not None else None
         )
 
     # resume 会重写 config.json；保留上次运行结束时补充的
@@ -304,10 +246,7 @@ def write_run_config(
                 previous = json.load(f)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             previous = None
-        if (
-            isinstance(previous, dict)
-            and getattr(args, "resume", None) is not None
-        ):
+        if isinstance(previous, dict) and getattr(args, "resume", None) is not None:
             if "efficiency" in previous:
                 payload.setdefault(
                     "efficiency",
@@ -315,15 +254,10 @@ def write_run_config(
                 )
             # resume 重写 config.json 时保留原有的调参来源记录，
             # 避免已声明的「调过参的基线」在续跑后丢失。
-            if (
-                payload.get("baseline_tuning") is None
-                and isinstance(
-                    previous.get("baseline_tuning"), dict
-                )
+            if payload.get("baseline_tuning") is None and isinstance(
+                previous.get("baseline_tuning"), dict
             ):
-                payload["baseline_tuning"] = previous[
-                    "baseline_tuning"
-                ]
+                payload["baseline_tuning"] = previous["baseline_tuning"]
             # resume 通常不再重复传 --hypothesis/--rq；此时保留原
             # 运行记录的科学假设，避免重写 config.json 时丢失。
             for key in ("hypothesis", "research_question"):
@@ -334,42 +268,29 @@ def write_run_config(
                     and previous_value.strip()
                 ):
                     payload[key] = previous_value
-            if (
-                previous.get("hypothesis_check_skipped")
-                and not payload["hypothesis_check_skipped"]
-            ):
+            if previous.get("hypothesis_check_skipped") and not payload["hypothesis_check_skipped"]:
                 payload["hypothesis_check_skipped"] = True
             # 预注册同样属于原运行的一部分：resume 未重新声明
             # 时不能把训练前的预注册记录抹掉。
-            previous_prereg = previous.get(
-                "hypothesis_preregistration"
-            )
+            previous_prereg = previous.get("hypothesis_preregistration")
             if isinstance(previous_prereg, dict):
-                current_prereg = payload.get(
-                    "hypothesis_preregistration"
-                ) or {}
+                current_prereg = payload.get("hypothesis_preregistration") or {}
                 for key in (
                     "primary_metric",
                     "direction",
                     "min_effect",
                     "baseline",
                 ):
-                    if (
-                        current_prereg.get(key) is None
-                        and previous_prereg.get(key) is not None
-                    ):
+                    if current_prereg.get(key) is None and previous_prereg.get(key) is not None:
                         current_prereg[key] = previous_prereg[key]
                 # equivalence_margin 的 CLI 默认值非 None，不能
                 # 套用上面的「当前值为空才保留」规则：否则续跑
                 # 会把原运行的非默认预注册界覆盖成默认值。
-                previous_margin = _finite_float(
-                    previous_prereg.get("equivalence_margin")
-                )
+                previous_margin = _finite_float(previous_prereg.get("equivalence_margin"))
                 if (
                     previous_margin is not None
                     and previous_margin > 0.0
-                    and current_prereg.get("equivalence_margin")
-                    != previous_margin
+                    and current_prereg.get("equivalence_margin") != previous_margin
                 ):
                     print(
                         "resume preserved equivalence_margin "
@@ -377,67 +298,43 @@ def write_run_config(
                         f"-> {previous_margin} "
                         "(等价界是训练前预注册的一部分)"
                     )
-                    current_prereg["equivalence_margin"] = float(
-                        previous_margin
-                    )
-                payload["hypothesis_preregistration"] = (
-                    current_prereg
-                )
+                    current_prereg["equivalence_margin"] = float(previous_margin)
+                payload["hypothesis_preregistration"] = current_prereg
 
             # 外部预注册记录同样不能在 resume 时被抹掉：它是
             # 「这份运行在训练前对照过哪份独立文件」的唯一证据。
             # 当前 resume 若重新提供了预注册文件，则保留本次
             # 核对后的记录；否则继承原记录。
-            if (
-                payload.get("preregistration") is None
-                and isinstance(
-                    previous.get("preregistration"), dict
-                )
+            if payload.get("preregistration") is None and isinstance(
+                previous.get("preregistration"), dict
             ):
-                payload["preregistration"] = previous[
-                    "preregistration"
-                ]
+                payload["preregistration"] = previous["preregistration"]
 
             # 设计计划分配同样属于原运行：手工 resume 一个套件
             # 子运行时没有父进程环境变量，不能把「它当时是哪个
             # 区组/顺序」洗掉；顺序漂移诊断需要这段历史。
-            if (
-                payload.get("design_assignment") is None
-                and isinstance(
-                    previous.get("design_assignment"), dict
-                )
+            if payload.get("design_assignment") is None and isinstance(
+                previous.get("design_assignment"), dict
             ):
-                payload["design_assignment"] = previous[
-                    "design_assignment"
-                ]
+                payload["design_assignment"] = previous["design_assignment"]
 
             # resume 会重写 run_metadata（新的 timestamp/command/
             # 环境快照）。保留最初运行的元数据快照与续跑次数，
             # 避免「原始运行时间、原始命令、当时的环境」在多次
             # 续跑后丢失；否则一份从检查点续跑而来的结果，其
             # 溯源信息只能指向最后一次续跑。
-            original_metadata = previous.get(
-                "original_run_metadata"
-            )
+            original_metadata = previous.get("original_run_metadata")
             if not isinstance(original_metadata, dict):
                 original_metadata = previous.get("run_metadata")
             if isinstance(original_metadata, dict):
-                payload["original_run_metadata"] = (
-                    original_metadata
-                )
-            payload["resume_count"] = (
-                int(previous.get("resume_count", 0)) + 1
-            )
-            payload["resumed_at_utc"] = run_metadata.get(
-                "timestamp_utc"
-            )
+                payload["original_run_metadata"] = original_metadata
+            payload["resume_count"] = int(previous.get("resume_count", 0)) + 1
+            payload["resumed_at_utc"] = run_metadata.get("timestamp_utc")
 
     # 假设的判定指标以最终生效的假设文本为准（resume 可能从
     # 原运行恢复了假设），不能沿用命令行空文本的解析结果。
-    payload["hypothesis_metric_mentions"] = (
-        hypothesis_metric_mentions(
-            str(payload.get("hypothesis") or "")
-        )
+    payload["hypothesis_metric_mentions"] = hypothesis_metric_mentions(
+        str(payload.get("hypothesis") or "")
     )
 
     # 环境快照单独落一份 environment.json：它通常比 config.json
@@ -494,8 +391,9 @@ def write_run_config(
     try:
         os.chmod(config_path, previous_mode)
     except OSError:
-        import logging as _logging; _logging.warning("Suppressed exception in part_041_run_records.py:481")
+        import logging as _logging
 
+        _logging.warning("Suppressed exception in part_041_run_records.py:481")
 
 
 def update_run_config(out_dir: Path, key: str, value) -> None:
@@ -516,15 +414,9 @@ def update_run_config(out_dir: Path, key: str, value) -> None:
             # 不能把损坏的 config.json 当成空对象再用只含一个新
             # 键的内容原子替换：那会静默抹掉整份运行追踪信息。
             # 让调用方显式失败并保留原文件，便于人工恢复。
-            raise ValueError(
-                f"无法读取 {path}，拒绝用单键配置覆盖已有追踪"
-                f"信息: {error}"
-            ) from error
+            raise ValueError(f"无法读取 {path}，拒绝用单键配置覆盖已有追踪信息: {error}") from error
         if not isinstance(loaded, dict):
-            raise ValueError(
-                f"{path} 顶层不是 JSON 对象，拒绝用单键配置"
-                "覆盖已有追踪信息"
-            )
+            raise ValueError(f"{path} 顶层不是 JSON 对象，拒绝用单键配置覆盖已有追踪信息")
         payload = loaded
 
     payload[key] = value
@@ -567,8 +459,9 @@ def update_run_config(out_dir: Path, key: str, value) -> None:
     try:
         os.chmod(path, previous_mode)
     except OSError:
-        import logging as _logging; _logging.warning("Suppressed exception in part_041_run_records.py:554")
+        import logging as _logging
 
+        _logging.warning("Suppressed exception in part_041_run_records.py:554")
 
 
 def write_jsonl_record(
@@ -591,7 +484,6 @@ def write_jsonl_record(
             )
             + "\n"
         )
-
 
 
 def _records_at_or_before_step(
@@ -622,19 +514,19 @@ def _records_at_or_before_step(
     return kept
 
 
-
 # 这些非数值 step 记录是「本次运行已经结束/已经分析完」的结果，
 # resume 后旧结果不能继续冒充新训练段的终态；reference_baselines
 # 与 curve_monitor 是可复用的历史说明，保留。
-_RESUME_TERMINAL_STEP_LABELS = frozenset({
-    "final",
-    "bad_cases",
-    "curve_analysis",
-    "efficiency",
-    "routing",
-    "routing_interventions",
-})
-
+_RESUME_TERMINAL_STEP_LABELS = frozenset(
+    {
+        "final",
+        "bad_cases",
+        "curve_analysis",
+        "efficiency",
+        "routing",
+        "routing_interventions",
+    }
+)
 
 
 def _truncate_metrics_after_step(path: Path, step: int) -> None:
@@ -657,9 +549,7 @@ def _truncate_metrics_after_step(path: Path, step: int) -> None:
         if not isinstance(record, dict):
             return False
         record_step = record.get("step")
-        if isinstance(record_step, int) and not isinstance(
-            record_step, bool
-        ):
+        if isinstance(record_step, int) and not isinstance(record_step, bool):
             return record_step > threshold
         # step 是任意 JSON 值时不能直接放进 frozenset 做成员判断：
         # 损坏/手工编辑的记录可能写成 list/dict，会抛
@@ -729,7 +619,6 @@ def _truncate_metrics_after_step(path: Path, step: int) -> None:
     os.replace(temp_path, path)
 
 
-
 def read_metrics_records(path: Path) -> List[Dict[str, object]]:
     """
     读取 metrics.jsonl 的全部记录；跳过损坏的行。
@@ -772,14 +661,12 @@ def read_metrics_records(path: Path) -> List[Dict[str, object]]:
     return records
 
 
-
 _TEST_SEAL_FILENAME = ".test_evaluated.json"
 
 # 跨目录测试集访问账本的环境变量入口：CI/批量实验脚本设置一次，
 # 所有候选运行（未显式给 --test-ledger 时）共享同一份账本，
 # 「同一测试集只解封一次」才从「只防同目录重复」升级为跨目录强制。
 TEST_LEDGER_ENV_VAR = "SMELT_ISR_TEST_LEDGER"
-
 
 
 def effective_test_ledger_path(args: object) -> Optional[str]:
@@ -802,10 +689,8 @@ def effective_test_ledger_path(args: object) -> Optional[str]:
     return None
 
 
-
 def _test_seal_path(out_dir: Path) -> Path:
     return Path(out_dir) / _TEST_SEAL_FILENAME
-
 
 
 def test_evaluation_sealed(
@@ -846,17 +731,11 @@ def test_evaluation_sealed(
     except (TypeError, ValueError):
         # 路径不可解释时按无法核对处理，保守视为已解封。
         return True
-    entries, read_error = _read_test_access_ledger_entries(
-        ledger_file
-    )
+    entries, read_error = _read_test_access_ledger_entries(ledger_file)
     if read_error is not None:
         # 无法核对全局账本时按已解封处理，避免重复消耗测试集。
         return True
-    return any(
-        _run_paths_match(entry.get("out_dir"), out_dir)
-        for entry in entries
-    )
-
+    return any(_run_paths_match(entry.get("out_dir"), out_dir) for entry in entries)
 
 
 def fresh_out_dir_error(
@@ -881,9 +760,7 @@ def fresh_out_dir_error(
         return None
 
     try:
-        existing_entries = sorted(
-            entry.name for entry in out_dir.iterdir()
-        )
+        existing_entries = sorted(entry.name for entry in out_dir.iterdir())
     except OSError as error:
         # 目录存在但无法枚举时不能当作空目录放行：训练随后
         # 可能覆盖看不见的旧追踪文件。
@@ -904,7 +781,6 @@ def fresh_out_dir_error(
         "的 --out 目录；确需覆盖时显式传 "
         "--allow-overwrite-out。"
     )
-
 
 
 def write_test_evaluation_seal(
@@ -950,7 +826,6 @@ def write_test_evaluation_seal(
             temp_path.unlink(missing_ok=True)
 
 
-
 def test_record_exists(path: Path) -> bool:
     """
     检查 metrics.jsonl 中是否已有 test 评估记录。
@@ -983,8 +858,7 @@ def test_record_exists(path: Path) -> bool:
                 # 测试集实际已开始解封，不能因为没写成 test 记录
                 # 就认为名额还在。
                 if record.get("step") in ("test_started", "test") or (
-                    record.get("step") == "bad_cases"
-                    and record.get("split") == "test"
+                    record.get("step") == "bad_cases" and record.get("split") == "test"
                 ):
                     return True
     except (OSError, UnicodeDecodeError):
@@ -994,7 +868,6 @@ def test_record_exists(path: Path) -> bool:
         return True
 
     return False
-
 
 
 def _read_test_records(run_dir: Path) -> Dict[str, object]:
@@ -1025,7 +898,6 @@ def _read_test_records(run_dir: Path) -> Dict[str, object]:
     if record is None:
         return {"run": str(run_dir), "available": False}
     return {"run": str(run_dir), "available": True, **record}
-
 
 
 def _read_test_access_ledger_entries(
@@ -1066,12 +938,10 @@ def _read_test_access_ledger_entries(
     return entries, None
 
 
-
 def read_test_access_ledger(path: Path) -> List[Dict[str, object]]:
     """读取测试集访问账本（JSONL，只追加；读失败返回部分条目）。"""
     entries, _error = _read_test_access_ledger_entries(path)
     return entries
-
 
 
 def append_test_access_ledger(
@@ -1082,13 +952,9 @@ def append_test_access_ledger(
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write(
-            json.dumps(_json_safe(record), ensure_ascii=False)
-            + "\n"
-        )
+        handle.write(json.dumps(_json_safe(record), ensure_ascii=False) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
-
 
 
 def _run_path_key(
@@ -1112,7 +978,6 @@ def _run_path_key(
         return None
 
 
-
 def _run_paths_match(
     left: object,
     right: object,
@@ -1126,7 +991,6 @@ def _run_paths_match(
     return str(left) == str(right)
 
 
-
 def _test_access_key(
     data_sha256: object,
     split_sha256: object,
@@ -1135,13 +999,10 @@ def _test_access_key(
     return {
         "data_sha256": data_sha256,
         "test_split_sha256": (
-            (split_sha256 or {}).get("test")
-            if isinstance(split_sha256, dict)
-            else None
+            (split_sha256 or {}).get("test") if isinstance(split_sha256, dict) else None
         ),
         "test_fraction": test_fraction,
     }
-
 
 
 def _repeat_test_access_error(
@@ -1155,22 +1016,13 @@ def _repeat_test_access_error(
             + "），无法核对同一测试集是否已被其它候选解封"
         )
     else:
-        other_candidates = (
-            access_check.get("other_candidates") or []
-        )
-        same_candidates = (
-            access_check.get("same_candidates") or []
-        )
+        other_candidates = access_check.get("other_candidates") or []
+        same_candidates = access_check.get("same_candidates") or []
         candidates = ", ".join(
-            str(item.get("out_dir"))
-            for item in (other_candidates or same_candidates)[:5]
+            str(item.get("out_dir")) for item in (other_candidates or same_candidates)[:5]
         )
         if other_candidates:
-            reason = (
-                "访问账本显示同一测试集已被其它候选解封（"
-                + candidates
-                + "）"
-            )
+            reason = "访问账本显示同一测试集已被其它候选解封（" + candidates + "）"
         elif same_candidates:
             reason = (
                 "访问账本显示本目录已登记过同一测试集的访问（"
@@ -1181,12 +1033,10 @@ def _repeat_test_access_error(
         else:
             reason = "访问账本显示同一测试集已有历史访问"
     return (
-        "[test] 拒绝解封：" + reason
-        + "。最终确认应冻结候选后统一解封；"
+        "[test] 拒绝解封：" + reason + "。最终确认应冻结候选后统一解封；"
         "如确需重复访问，显式加 "
         "--allow-repeat-test-access，最终报告必须列出全部访问"
     )
-
 
 
 def _test_access_entry_matches_key(
@@ -1200,7 +1050,6 @@ def _test_access_entry_matches_key(
         if field in entry and entry.get(field) != value:
             return False
     return True
-
 
 
 def check_test_access_ledger(
@@ -1217,11 +1066,7 @@ def check_test_access_ledger(
     冻结与预注册比较是否完整。
     """
     entries, read_error = _read_test_access_ledger_entries(ledger_path)
-    matching = [
-        entry
-        for entry in entries
-        if _test_access_entry_matches_key(entry, key)
-    ]
+    matching = [entry for entry in entries if _test_access_entry_matches_key(entry, key)]
     same_candidates: List[Dict[str, object]] = []
     other_candidates: List[Dict[str, object]] = []
     for entry in matching:
@@ -1262,15 +1107,11 @@ def check_test_access_ledger(
     }
 
 
-
 def _test_access_repeat_blocked(
     access_check: Dict[str, object],
 ) -> bool:
     """账本中已有本测试集访问（含同一目录）时是否拒绝解封。"""
-    return bool(access_check.get("repeat_access")) or bool(
-        access_check.get("matching_accesses")
-    )
-
+    return bool(access_check.get("repeat_access")) or bool(access_check.get("matching_accesses"))
 
 
 def print_final_test_comparison(
@@ -1290,11 +1131,11 @@ def print_final_test_comparison(
         path = Path(run_dir)
         config: Dict[str, object] = {}
         try:
-            config = json.loads(
-                (path / "config.json").read_text(encoding="utf-8")
-            )
+            config = json.loads((path / "config.json").read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            import logging as _logging; _logging.warning("Suppressed exception in part_041_run_records.py:1255")
+            import logging as _logging
+
+            _logging.warning("Suppressed exception in part_041_run_records.py:1255")
         if not isinstance(config, dict):
             config = {}
         record = _read_test_records(path)
@@ -1312,9 +1153,7 @@ def print_final_test_comparison(
             "test_loss": record.get("test_loss"),
             "test_ppl": record.get("test_ppl"),
             "test_bits_per_byte": record.get("test_bits_per_byte"),
-            "test_token_accuracy": record.get(
-                "test_token_accuracy"
-            ),
+            "test_token_accuracy": record.get("test_token_accuracy"),
             "selected_model": record.get("model_selection"),
             "selected_step": record.get("selected_step"),
         }
@@ -1325,9 +1164,7 @@ def print_final_test_comparison(
             f"bpb={row['test_bits_per_byte']} "
             f"available={row['test_available']}"
         )
-    missing = [
-        row["run"] for row in rows if not row["test_available"]
-    ]
+    missing = [row["run"] for row in rows if not row["test_available"]]
     if missing:
         print(
             "  [warn] 以下候选没有 test 记录（可能未解封或评估失败），"
@@ -1335,9 +1172,7 @@ def print_final_test_comparison(
         )
     ledger_info = None
     if ledger_path:
-        entries, ledger_error = _read_test_access_ledger_entries(
-            Path(ledger_path)
-        )
+        entries, ledger_error = _read_test_access_ledger_entries(Path(ledger_path))
         counts: Dict[str, int] = {}
         display_names: Dict[str, str] = {}
         for entry in entries:
@@ -1349,31 +1184,19 @@ def print_final_test_comparison(
                 path_key = raw_name
             display_names.setdefault(path_key, raw_name)
             counts[path_key] = counts.get(path_key, 0) + 1
-        per_candidate = {
-            display_names[path_key]: count
-            for path_key, count in counts.items()
-        }
+        per_candidate = {display_names[path_key]: count for path_key, count in counts.items()}
         ledger_info = {
             "ledger": ledger_path,
             "accesses": len(entries),
             "per_candidate": per_candidate,
             "unreadable": ledger_error,
         }
-        repeated = [
-            display_names[path_key]
-            for path_key, count in counts.items()
-            if count > 1
-        ]
+        repeated = [display_names[path_key] for path_key, count in counts.items() if count > 1]
         if repeated:
-            print(
-                "  [warn] 以下候选被账本记录为重复解封测试集: "
-                + ", ".join(repeated)
-            )
+            print("  [warn] 以下候选被账本记录为重复解封测试集: " + ", ".join(repeated))
         if ledger_error is not None:
             print(
-                "  [warn] 访问账本无法读取（"
-                + ledger_error
-                + "）：无法核对重复解封，报告中的访问"
+                "  [warn] 访问账本无法读取（" + ledger_error + "）：无法核对重复解封，报告中的访问"
                 "汇总不完整"
             )
     return {

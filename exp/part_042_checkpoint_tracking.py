@@ -7,7 +7,6 @@ from .part_021_comparison import COMPARISON_PROTOCOL_KEYS
 from .part_029_ablation import _DELAYED_MERGE_MECHANISM_CONTROLS
 
 
-
 def _map_nested_payload(
     value: object,
     transform,
@@ -18,17 +17,10 @@ def _map_nested_payload(
     的既有存档口径一致），其余对象原样交给 ``transform``。
     """
     if isinstance(value, dict):
-        return {
-            key: _map_nested_payload(entry, transform)
-            for key, entry in value.items()
-        }
+        return {key: _map_nested_payload(entry, transform) for key, entry in value.items()}
     if isinstance(value, (list, tuple)):
-        return [
-            _map_nested_payload(entry, transform)
-            for entry in value
-        ]
+        return [_map_nested_payload(entry, transform) for entry in value]
     return transform(value)
-
 
 
 def _iter_nested_tensors(
@@ -51,7 +43,6 @@ def _iter_nested_tensors(
     if isinstance(value, (list, tuple)):
         for index, entry in enumerate(value):
             yield from _iter_nested_tensors(entry, f"{prefix}[{index}]")
-
 
 
 def load_tracking_provenance(
@@ -96,11 +87,7 @@ def load_tracking_provenance(
         original = {}
 
     resume_count = payload.get("resume_count")
-    if (
-        not isinstance(resume_count, int)
-        or isinstance(resume_count, bool)
-        or resume_count < 0
-    ):
+    if not isinstance(resume_count, int) or isinstance(resume_count, bool) or resume_count < 0:
         resume_count = 0
 
     protocol_sha = payload.get("comparison_protocol_sha256")
@@ -110,18 +97,13 @@ def load_tracking_provenance(
     return {
         "run_started_utc": original.get("timestamp_utc"),
         "original_script_sha256": original.get("script_sha256"),
-        "original_source_tree_sha256": original.get(
-            "source_tree_sha256"
-        ),
+        "original_source_tree_sha256": original.get("source_tree_sha256"),
         "original_git_commit": original.get("git_commit"),
         "original_git_dirty": original.get("git_dirty"),
-        "original_environment_id": original.get(
-            "environment_id"
-        ),
+        "original_environment_id": original.get("environment_id"),
         "resume_count": resume_count,
         "comparison_protocol_sha256": protocol_sha,
     }
-
 
 
 def tracking_header_fields(
@@ -142,45 +124,25 @@ def tracking_header_fields(
     return {
         "seed": getattr(args, "seed", None),
         "data_sha256": getattr(dataset, "data_sha256", None),
-        "data_split_sha256": dict(
-            getattr(dataset, "split_sha256", {}) or {}
-        ),
-        "data_effective_train_sha256": getattr(
-            dataset, "effective_train_sha256", None
-        ),
+        "data_split_sha256": dict(getattr(dataset, "split_sha256", {}) or {}),
+        "data_effective_train_sha256": getattr(dataset, "effective_train_sha256", None),
         # 文档加权采样协议指纹：未启用 --doc-weights 时为 None；
         # metrics.jsonl 首行带上它，脱离 config.json 也能核对
         # 曲线属于哪个采样分布。
         "data_doc_weighting_sha256": (
-            (
-                getattr(dataset, "doc_weighting", None) or {}
-            ).get("effective_weights_sha256")
+            (getattr(dataset, "doc_weighting", None) or {}).get("effective_weights_sha256")
         ),
         "script_sha256": run_metadata.get("script_sha256"),
-        "source_tree_sha256": run_metadata.get(
-            "source_tree_sha256"
-        ),
+        "source_tree_sha256": run_metadata.get("source_tree_sha256"),
         "environment_id": run_metadata.get("environment_id"),
         "git_commit": run_metadata.get("git_commit"),
         "git_dirty": run_metadata.get("git_dirty"),
-        "pythonhashseed_at_start": run_metadata.get(
-            "pythonhashseed_at_start"
-        ),
-        "rng_seed_manifest": run_metadata.get(
-            "rng_seed_manifest"
-        ),
-        "deterministic_algorithms": run_metadata.get(
-            "deterministic_algorithms"
-        ),
-        "run_started_utc": (
-            run_started_utc
-            or run_metadata.get("timestamp_utc")
-        ),
-        "comparison_protocol_sha256": (
-            comparison_protocol_sha256
-        ),
+        "pythonhashseed_at_start": run_metadata.get("pythonhashseed_at_start"),
+        "rng_seed_manifest": run_metadata.get("rng_seed_manifest"),
+        "deterministic_algorithms": run_metadata.get("deterministic_algorithms"),
+        "run_started_utc": (run_started_utc or run_metadata.get("timestamp_utc")),
+        "comparison_protocol_sha256": (comparison_protocol_sha256),
     }
-
 
 
 def load_previous_sanity_result(
@@ -210,10 +172,10 @@ def load_previous_sanity_result(
     return result if isinstance(result, dict) else None
 
 
-
 # ============================================================
 # Checkpoint
 # ============================================================
+
 
 def _snapshot_to_cpu(value: object) -> object:
     """
@@ -247,7 +209,6 @@ def _snapshot_to_cpu(value: object) -> object:
     return _map_nested_payload(value, snapshot)
 
 
-
 def _nonfinite_named_tensors(
     value: object,
     prefix: str = "",
@@ -264,15 +225,11 @@ def _nonfinite_named_tensors(
     for path, tensor in _iter_nested_tensors(value, prefix):
         if limit is not None and len(found) >= limit:
             break
-        if not (
-            tensor.is_floating_point()
-            or tensor.is_complex()
-        ):
+        if not (tensor.is_floating_point() or tensor.is_complex()):
             continue
         if not bool(torch.isfinite(tensor.detach()).all()):
             found.append(path or "<tensor>")
     return found
-
 
 
 def _nonfinite_checkpoint_parts(
@@ -303,7 +260,6 @@ def _nonfinite_checkpoint_parts(
     return parts
 
 
-
 def _checkpoint_numerical_error(
     payload: Dict[str, object],
 ) -> Optional[str]:
@@ -312,18 +268,12 @@ def _checkpoint_numerical_error(
     if not parts:
         return None
 
-    details = "; ".join(
-        f"{name}: " + ", ".join(paths)
-        for name, paths in parts.items()
-    )
+    details = "; ".join(f"{name}: " + ", ".join(paths) for name, paths in parts.items())
     return (
-        "检查点包含 NaN/Inf（"
-        + details
-        + "）：受污染的参数/优化器状态不能恢复训练或用于"
+        "检查点包含 NaN/Inf（" + details + "）：受污染的参数/优化器状态不能恢复训练或用于"
         "最终评估；请从污染前的检查点恢复，并先处理数据、"
         "数值稳定性或学习率问题"
     )
-
 
 
 def save_checkpoint(
@@ -354,20 +304,12 @@ def save_checkpoint(
         "model": _snapshot_to_cpu(raw_model.state_dict()),
         "optimizer": _snapshot_to_cpu(optimizer.state_dict()),
         "scheduler": scheduler.state_dict(),
-        "scaler": (
-            _snapshot_to_cpu(scaler.state_dict())
-            if scaler is not None
-            else None
-        ),
+        "scaler": (_snapshot_to_cpu(scaler.state_dict()) if scaler is not None else None),
         "step": step,
         "train_generator_state": train_generator_state,
         "torch_rng_state": torch.get_rng_state(),
         "python_rng_state": random.getstate(),
-        "cuda_rng_state": (
-            torch.cuda.get_rng_state_all()
-            if torch.cuda.is_available()
-            else None
-        ),
+        "cuda_rng_state": (torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None),
         # NumPy 全局随机状态：只含基本类型，torch.load 在
         # weights_only=True 下也能安全读取。
         "numpy_rng_state": _numpy_rng_state_payload(),
@@ -387,16 +329,11 @@ def save_checkpoint(
 
     numerical_error = _checkpoint_numerical_error(payload)
     if numerical_error is not None:
-        print(
-            "[checkpoint] 拒绝写出受污染的检查点（保留旧文件）："
-            f"{numerical_error}"
-        )
+        print(f"[checkpoint] 拒绝写出受污染的检查点（保留旧文件）：{numerical_error}")
         return False
 
     path = Path(filename)
-    temporary = path.with_name(
-        path.name + ".tmp"
-    )
+    temporary = path.with_name(path.name + ".tmp")
 
     try:
         # 先写完整临时文件再原子替换。
@@ -407,7 +344,6 @@ def save_checkpoint(
             temporary.unlink()
 
     return True
-
 
 
 def load_checkpoint(
@@ -424,12 +360,10 @@ def load_checkpoint(
     )
 
 
-
 # 验证集选中的权重存档名（与断点恢复用的 last.pt 分离：
 # last.pt 是「继续训练」的完整状态，best.pt 是「最终评估/
 # 测试」应使用的模型，两者语义不同，不能混用）。
 _SELECTED_MODEL_FILENAME = "best.pt"
-
 
 
 def save_selected_model(
@@ -454,9 +388,7 @@ def save_selected_model(
     raw_model = getattr(model, "_orig_mod", model)
 
     if selection_metric is None:
-        selection_metric = getattr(
-            args, "selection_metric", "val_loss"
-        )
+        selection_metric = getattr(args, "selection_metric", "val_loss")
     if selection_value is None:
         selection_value = val_loss
 
@@ -464,11 +396,7 @@ def save_selected_model(
         "config": asdict(raw_model.cfg),
         "model": _snapshot_to_cpu(raw_model.state_dict()),
         "step": step,
-        "val_loss": (
-            float(val_loss)
-            if val_loss is not None
-            else None
-        ),
+        "val_loss": (float(val_loss) if val_loss is not None else None),
         "selection_metric": str(selection_metric),
         "selection_value": float(selection_value),
         "args": vars(args),
@@ -476,16 +404,11 @@ def save_selected_model(
 
     numerical_error = _checkpoint_numerical_error(payload)
     if numerical_error is not None:
-        print(
-            "[select] 拒绝把受污染的权重写入 best.pt"
-            "（保留旧文件）：" + numerical_error
-        )
+        print("[select] 拒绝把受污染的权重写入 best.pt（保留旧文件）：" + numerical_error)
         return False
 
     path = Path(filename)
-    temporary = path.with_name(
-        path.name + ".tmp"
-    )
+    temporary = path.with_name(path.name + ".tmp")
 
     try:
         # 先写完整临时文件再原子替换。
@@ -496,7 +419,6 @@ def save_selected_model(
             temporary.unlink()
 
     return True
-
 
 
 def load_selected_model(
@@ -529,15 +451,10 @@ def load_selected_model(
     if not isinstance(payload.get("model"), dict):
         return None
     step = payload.get("step")
-    if (
-        isinstance(step, bool)
-        or not isinstance(step, int)
-        or step < 0
-    ):
+    if isinstance(step, bool) or not isinstance(step, int) or step < 0:
         return None
 
     return payload
-
 
 
 def restore_selected_weights(
@@ -548,6 +465,7 @@ def restore_selected_weights(
     raw_model = getattr(model, "_orig_mod", model)
     raw_model.load_state_dict(payload["model"])
 
+
 def run_self_test():
     """Run the independent self-check routines."""
     from selfcheck import run_self_test as _impl
@@ -555,10 +473,10 @@ def run_self_test():
     return _impl(globals())
 
 
-
 # ============================================================
 # Training
 # ============================================================
+
 
 def _restore_resume_cleaning_justification(
     args: argparse.Namespace,
@@ -590,7 +508,6 @@ def _restore_resume_cleaning_justification(
     return False
 
 
-
 def hypothesis_check_error(
     args: argparse.Namespace,
 ) -> Optional[str]:
@@ -613,22 +530,22 @@ def hypothesis_check_error(
         and not args.statistical_baseline
         and not getattr(args, "plan_design", False)
         and args.resume is None
-        and args.hypothesis is not None and not args.hypothesis.strip()
+        and args.hypothesis is not None
+        and not args.hypothesis.strip()
         and not args.skip_hypothesis_check
     ):
         return (
             "全新训练必须通过 --hypothesis 说明本轮实验"
             "的科学假设（预期什么改动带来什么效果、依据"
             "什么指标判定成败），并可用 --rq 关联研究问题；"
-            "例如：--hypothesis \"延迟合并让第二轮专家"
+            '例如：--hypothesis "延迟合并让第二轮专家'
             "组合独立于第一轮，验证损失相对调优 dense 基线"
-            "至少改善 2%\" --rq RQ1。"
+            '至少改善 2%" --rq RQ1。'
             "带着假设做实验，而不是排列组合超参数。"
             "纯工程调试可用 --skip-hypothesis-check 跳过。"
         )
 
     return None
-
 
 
 def build_lr_schedule(
@@ -652,9 +569,7 @@ def build_lr_schedule(
     分支点，并用 ``--resume`` 从该检查点续跑。
     """
     if schedule not in ("cosine", "wsd"):
-        raise ValueError(
-            f"未知 lr schedule: {schedule!r}（cosine|wsd）"
-        )
+        raise ValueError(f"未知 lr schedule: {schedule!r}（cosine|wsd）")
     # last_epoch >= 0 时 LRScheduler 要求 param group 中存在
     # initial_lr；该键缺失时用当前的基准 lr 补齐。
     if start_step > 0:
@@ -662,6 +577,7 @@ def build_lr_schedule(
             group.setdefault("initial_lr", group["lr"])
 
     if schedule == "cosine":
+
         def lr_lambda(step: int) -> float:
             # step 从 0 开始计数。
             if step < warmup_steps:
@@ -674,25 +590,17 @@ def build_lr_schedule(
             progress = min(1.0, progress)
 
             # 余弦退火到原 lr 的 10%。
-            return 0.1 + 0.9 * (
-                0.5 * (1.0 + math.cos(math.pi * progress))
-            )
+            return 0.1 + 0.9 * (0.5 * (1.0 + math.cos(math.pi * progress)))
     else:
-        stable_end = int(
-            total_steps if stable_steps is None else stable_steps
-        )
+        stable_end = int(total_steps if stable_steps is None else stable_steps)
         stable_end = max(
             int(warmup_steps),
             min(stable_end, int(total_steps)),
         )
         decay_steps = max(1, int(total_steps) - stable_end)
         final_ratio = float(final_lr_ratio)
-        if not math.isfinite(final_ratio) or not (
-            0.0 <= final_ratio <= 1.0
-        ):
-            raise ValueError(
-                "WSD final_lr_ratio 必须落在 [0, 1]"
-            )
+        if not math.isfinite(final_ratio) or not (0.0 <= final_ratio <= 1.0):
+            raise ValueError("WSD final_lr_ratio 必须落在 [0, 1]")
 
         def lr_lambda(step: int) -> float:
             if step < warmup_steps:
@@ -700,17 +608,11 @@ def build_lr_schedule(
             # 稳定期：恒定峰值 lr。
             if step < stable_end:
                 return 1.0
-            progress = (
-                step - stable_end
-            ) / max(1, decay_steps)
+            progress = (step - stable_end) / max(1, decay_steps)
             progress = min(1.0, progress)
             # 论文 3.1 节的分支是 cosine-decay。
-            cosine = 0.5 * (
-                1.0 + math.cos(math.pi * progress)
-            )
-            return final_ratio + (
-                1.0 - final_ratio
-            ) * cosine
+            cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
+            return final_ratio + (1.0 - final_ratio) * cosine
 
     return torch.optim.lr_scheduler.LambdaLR(
         optimizer,
@@ -718,7 +620,6 @@ def build_lr_schedule(
         # 断点恢复时直接同步到 start_step。
         last_epoch=start_step - 1,
     )
-
 
 
 def build_lr_schedule_from_args(
@@ -733,17 +634,10 @@ def build_lr_schedule_from_args(
         int(args.warmup_steps),
         int(args.steps),
         start_step=start_step,
-        schedule=str(
-            getattr(args, "lr_schedule", "cosine")
-        ),
-        stable_steps=getattr(
-            args, "wsd_stable_steps", None
-        ),
-        final_lr_ratio=float(
-            getattr(args, "wsd_final_lr_ratio", 0.1)
-        ),
+        schedule=str(getattr(args, "lr_schedule", "cosine")),
+        stable_steps=getattr(args, "wsd_stable_steps", None),
+        final_lr_ratio=float(getattr(args, "wsd_final_lr_ratio", 0.1)),
     )
-
 
 
 # ============================================================
@@ -823,11 +717,8 @@ _BASELINE_TUNING_RUNTIME_KEYS: Tuple[str, ...] = (
 )
 
 _BASELINE_TUNING_PROVENANCE_KEYS: Tuple[str, ...] = tuple(
-    key
-    for key in _BASELINE_TUNING_PROTOCOL_KEYS
-    if key not in _BASELINE_TUNING_RUNTIME_KEYS
+    key for key in _BASELINE_TUNING_PROTOCOL_KEYS if key not in _BASELINE_TUNING_RUNTIME_KEYS
 )
-
 
 
 def strip_sweep_args(
@@ -852,26 +743,17 @@ def strip_sweep_args(
         token = argv[index]
         name = token.split("=", 1)[0]
 
-        if (
-            name in _SWEEP_BOOL_FLAGS
-            or name in extra_bool_flags
-        ):
+        if name in _SWEEP_BOOL_FLAGS or name in extra_bool_flags:
             index += 1
             continue
 
         if name in _SWEEP_MULTI_VALUE_FLAGS:
             index += 1
-            while (
-                index < len(argv)
-                and not argv[index].startswith("--")
-            ):
+            while index < len(argv) and not argv[index].startswith("--"):
                 index += 1
             continue
 
-        if (
-            name in _SWEEP_SINGLE_VALUE_FLAGS
-            or name in extra_single_value_flags
-        ):
+        if name in _SWEEP_SINGLE_VALUE_FLAGS or name in extra_single_value_flags:
             index += 1 if "=" in token else 2
             continue
 
@@ -879,7 +761,6 @@ def strip_sweep_args(
         index += 1
 
     return result
-
 
 
 def build_sweep_plan(
@@ -927,54 +808,52 @@ def build_sweep_plan(
         delayed_modes = (
             # 防御性去重：重复方案会让同一消融单元被运行两次、
             # 同一输出目录被覆盖或重复登记。
-            list(dict.fromkeys(ablation_modes))
-            if ablation_modes
-            else list(_DELAYED_MERGE_MODES)
+            list(dict.fromkeys(ablation_modes)) if ablation_modes else list(_DELAYED_MERGE_MODES)
         )
         arm_modes = ["local_base", *delayed_modes]
         if mechanism_controls:
             for mode in delayed_modes:
-                control = _DELAYED_MERGE_MECHANISM_CONTROLS.get(
-                    mode
-                )
+                control = _DELAYED_MERGE_MECHANISM_CONTROLS.get(mode)
                 if control and control not in arm_modes:
                     arm_modes.append(control)
         for mode in arm_modes:
             for coefficient in (0.0, balance_coef):
                 label_coefficient = format(coefficient, "g")
                 for seed in seeds:
-                    plan.append({
-                        "label": (
-                            f"{mode}_bal{label_coefficient}"
-                            f"_seed{seed}"
-                        ),
-                        "mode": mode,
-                        "balance_coef": coefficient,
-                        "seed": seed,
-                    })
+                    plan.append(
+                        {
+                            "label": (f"{mode}_bal{label_coefficient}_seed{seed}"),
+                            "mode": mode,
+                            "balance_coef": coefficient,
+                            "seed": seed,
+                        }
+                    )
         return plan
 
     if modes:
         for mode in modes:
             for seed in seeds:
-                plan.append({
-                    "label": f"{mode}_seed{seed}",
-                    "mode": mode,
-                    "balance_coef": balance_coef,
-                    "seed": seed,
-                })
+                plan.append(
+                    {
+                        "label": f"{mode}_seed{seed}",
+                        "mode": mode,
+                        "balance_coef": balance_coef,
+                        "seed": seed,
+                    }
+                )
         return plan
 
     for seed in seeds:
-        plan.append({
-            "label": f"seed{seed}",
-            "mode": default_mode,
-            "balance_coef": balance_coef,
-            "seed": seed,
-        })
+        plan.append(
+            {
+                "label": f"seed{seed}",
+                "mode": default_mode,
+                "balance_coef": balance_coef,
+                "seed": seed,
+            }
+        )
 
     return plan
-
 
 
 def build_baseline_tuning_plan(
@@ -1017,9 +896,7 @@ def build_baseline_tuning_plan(
         ("h", dense_hiddens or []),
         ("wd", weight_decays or []),
     ):
-        formatted = [
-            f"{name}{format(value, 'g')}" for value in values
-        ]
+        formatted = [f"{name}{format(value, 'g')}" for value in values]
         if len(set(formatted)) != len(formatted):
             raise ValueError(
                 f"基线调参候选的 {name} 在运行目录名中格式化后"
@@ -1035,38 +912,33 @@ def build_baseline_tuning_plan(
         },
     ]
     if dense_hiddens:
-        axis_specs.append({
-            "name": "dense_fnn_hidden",
-            "protocol_key": "dense_fnn_hidden",
-            "label": "dense FFN 隐藏宽度",
-            "values": [int(value) for value in dense_hiddens],
-        })
+        axis_specs.append(
+            {
+                "name": "dense_fnn_hidden",
+                "protocol_key": "dense_fnn_hidden",
+                "label": "dense FFN 隐藏宽度",
+                "values": [int(value) for value in dense_hiddens],
+            }
+        )
     if weight_decays:
-        axis_specs.append({
-            "name": "weight_decay",
-            "protocol_key": "weight_decay",
-            "label": "权重衰减",
-            "values": [float(value) for value in weight_decays],
-        })
+        axis_specs.append(
+            {
+                "name": "weight_decay",
+                "protocol_key": "weight_decay",
+                "label": "权重衰减",
+                "values": [float(value) for value in weight_decays],
+            }
+        )
 
     base_values: Dict[str, object] = {
         "lr": None if base_lr is None else float(base_lr),
-        "dense_fnn_hidden": (
-            None
-            if base_dense_hidden is None
-            else int(base_dense_hidden)
-        ),
-        "weight_decay": (
-            None
-            if base_weight_decay is None
-            else float(base_weight_decay)
-        ),
+        "dense_fnn_hidden": (None if base_dense_hidden is None else int(base_dense_hidden)),
+        "weight_decay": (None if base_weight_decay is None else float(base_weight_decay)),
     }
 
     def _signature(config: Dict[str, object]) -> Tuple[str, ...]:
         return tuple(
-            f"{key}={_protocol_value_text(value)}"
-            for key, value in sorted(config.items())
+            f"{key}={_protocol_value_text(value)}" for key, value in sorted(config.items())
         )
 
     def _label_for(axis: str, value: object, seed: int) -> str:
@@ -1091,21 +963,25 @@ def build_baseline_tuning_plan(
             if signature in seen_signatures:
                 continue
             seen_signatures.add(signature)
-            axis_entries.append({
-                "axis": axis,
-                "value": value,
-                "config": config,
-            })
+            axis_entries.append(
+                {
+                    "axis": axis,
+                    "value": value,
+                    "config": config,
+                }
+            )
 
     # 基线配置：多轴设计必须有共同参照点（基线运行即该参照）。
     if base_lr is not None:
         base_signature = _signature(base_values)
         if base_signature not in seen_signatures:
-            axis_entries.append({
-                "axis": "base",
-                "value": None,
-                "config": dict(base_values),
-            })
+            axis_entries.append(
+                {
+                    "axis": "base",
+                    "value": None,
+                    "config": dict(base_values),
+                }
+            )
 
     for entry in axis_entries:
         axis = str(entry["axis"])
@@ -1125,14 +1001,11 @@ def build_baseline_tuning_plan(
             if config.get("lr") is not None:
                 item["lr"] = config["lr"]
             if config.get("dense_fnn_hidden") is not None:
-                item["dense_fnn_hidden"] = config[
-                    "dense_fnn_hidden"
-                ]
+                item["dense_fnn_hidden"] = config["dense_fnn_hidden"]
             if config.get("weight_decay") is not None:
                 item["weight_decay"] = config["weight_decay"]
             plan.append(item)
     return plan
-
 
 
 def resolve_run_order(args: argparse.Namespace) -> Tuple[str, int]:
@@ -1153,10 +1026,7 @@ def resolve_run_order(args: argparse.Namespace) -> Tuple[str, int]:
     if scheme is None:
         scheme = "randomized"
     if scheme not in _RUN_ORDER_SCHEMES:
-        raise ValueError(
-            "运行顺序方案必须是 "
-            + " / ".join(_RUN_ORDER_SCHEMES)
-        )
+        raise ValueError("运行顺序方案必须是 " + " / ".join(_RUN_ORDER_SCHEMES))
     order_seed = getattr(args, "run_order_seed", None)
     if order_seed is None:
         order_seed = 0
@@ -1166,11 +1036,8 @@ def resolve_run_order(args: argparse.Namespace) -> Tuple[str, int]:
         or order_seed < 0
         or order_seed > MAX_SEED
     ):
-        raise ValueError(
-            f"运行顺序种子必须是 [0, {MAX_SEED}] 内的整数"
-        )
+        raise ValueError(f"运行顺序种子必须是 [0, {MAX_SEED}] 内的整数")
     return str(scheme), int(order_seed)
-
 
 
 def _order_block_rng(
@@ -1185,12 +1052,9 @@ def _order_block_rng(
     预注册顺序的可复现性。
     """
     digest = hashlib.sha256(
-        f"smelt-isr-run-order:{int(order_seed)}:{int(block_seed)}".encode(
-            "utf-8"
-        )
+        f"smelt-isr-run-order:{int(order_seed)}:{int(block_seed)}".encode("utf-8")
     ).digest()
     return random.Random(int.from_bytes(digest[:16], "big"))
-
 
 
 def _order_block_seed(value: object) -> int:
@@ -1201,12 +1065,9 @@ def _order_block_seed(value: object) -> int:
     # 用稳定键派生确定性种子，既避免 TypeError，也保证同一
     # 计划重复生成时顺序不变。
     return int.from_bytes(
-        hashlib.sha256(
-            repr(_stable_factor_key(value)).encode("utf-8")
-        ).digest()[:8],
+        hashlib.sha256(repr(_stable_factor_key(value)).encode("utf-8")).digest()[:8],
         "big",
     )
-
 
 
 def _order_block_key(value: object) -> object:
@@ -1216,7 +1077,6 @@ def _order_block_key(value: object) -> object:
     except TypeError:
         return ("__unhashable_block__", repr(_stable_factor_key(value)))
     return value
-
 
 
 def _order_block_sort_key(value: object):
@@ -1230,26 +1090,21 @@ def _order_block_sort_key(value: object):
     return (1, repr(_stable_factor_key(value)), "")
 
 
-
 def _counterbalance_rng(order_seed: int) -> random.Random:
     """平衡区组排列的确定性 RNG（与区组洗牌分开命名空间）。"""
-    digest = hashlib.sha256(
-        f"smelt-isr-counterbalance:{int(order_seed)}".encode(
-            "utf-8"
-        )
-    ).digest()
+    digest = hashlib.sha256(f"smelt-isr-counterbalance:{int(order_seed)}".encode("utf-8")).digest()
     return random.Random(int.from_bytes(digest[:16], "big"))
 
 
-
-_PLAN_IDENTITY_KEYS = frozenset({
-    "label",
-    "seed",
-    "order_index",
-    "block",
-    "position_in_block",
-})
-
+_PLAN_IDENTITY_KEYS = frozenset(
+    {
+        "label",
+        "seed",
+        "order_index",
+        "block",
+        "position_in_block",
+    }
+)
 
 
 def _plan_treatment_key(item: Dict[str, object]):
@@ -1260,10 +1115,11 @@ def _plan_treatment_key(item: Dict[str, object]):
     """
     return tuple(
         (str(key), _stable_factor_key(item.get(key)))
-        for key in sorted(item, key=lambda k: (0, k) if isinstance(k, (int, float)) else (1, str(k)))
+        for key in sorted(
+            item, key=lambda k: (0, k) if isinstance(k, (int, float)) else (1, str(k))
+        )
         if str(key) not in _PLAN_IDENTITY_KEYS
     )
-
 
 
 def _complete_block_layout(
@@ -1303,11 +1159,8 @@ def _complete_block_layout(
                 "有只在部分种子上运行的候选；这种情况不能声称"
                 "平衡，应改用 randomized 或补齐运行。"
             )
-        keyed_blocks[block_key] = {
-            key: item for key, item in zip(keys, entries)
-        }
+        keyed_blocks[block_key] = {key: item for key, item in zip(keys, entries)}
     return block_keys, list(reference or []), keyed_blocks
-
 
 
 def _counterbalanced_order(
@@ -1332,9 +1185,7 @@ def _counterbalanced_order(
     """
     if not blocks:
         return []
-    block_keys, reference, keyed_blocks = _complete_block_layout(
-        blocks, "counterbalanced"
-    )
+    block_keys, reference, keyed_blocks = _complete_block_layout(blocks, "counterbalanced")
     if not reference:
         # 空区组（损坏/手工计划）没有可排列的处理单元：返回空
         # 顺序，而不是在 len(base) 取模时抛 ZeroDivisionError。
@@ -1354,14 +1205,10 @@ def _counterbalanced_order(
     return ordered
 
 
-
 def _williams_rng(order_seed: int) -> random.Random:
     """Williams 设计的确定性 RNG（与其它顺序方案分开命名空间）。"""
-    digest = hashlib.sha256(
-        f"smelt-isr-williams:{int(order_seed)}".encode("utf-8")
-    ).digest()
+    digest = hashlib.sha256(f"smelt-isr-williams:{int(order_seed)}".encode("utf-8")).digest()
     return random.Random(int.from_bytes(digest[:16], "big"))
-
 
 
 def _williams_first_row(n_treatments: int) -> List[int]:
@@ -1386,7 +1233,6 @@ def _williams_first_row(n_treatments: int) -> List[int]:
     return row
 
 
-
 def _williams_design_rows(n_treatments: int) -> List[List[int]]:
     """构造 Williams 设计的行序列（0-based 处理编号）。
 
@@ -1398,23 +1244,13 @@ def _williams_design_rows(n_treatments: int) -> List[List[int]]:
     if n_treatments <= 1:
         return [[0] for _ in range(max(n_treatments, 0))]
     first = _williams_first_row(n_treatments)
-    rows = [
-        [(value + shift) % n_treatments for value in first]
-        for shift in range(n_treatments)
-    ]
+    rows = [[(value + shift) % n_treatments for value in first] for shift in range(n_treatments)]
     if n_treatments % 2 == 1:
         second = list(reversed(first))
         rows.extend(
-            [
-                [
-                    (value + shift) % n_treatments
-                    for value in second
-                ]
-                for shift in range(n_treatments)
-            ]
+            [[(value + shift) % n_treatments for value in second] for shift in range(n_treatments)]
         )
     return rows
-
 
 
 def _williams_order(
@@ -1438,9 +1274,7 @@ def _williams_order(
     """
     if not blocks:
         return []
-    block_keys, reference, keyed_blocks = _complete_block_layout(
-        blocks, "williams"
-    )
+    block_keys, reference, keyed_blocks = _complete_block_layout(blocks, "williams")
     if not reference:
         return []
 
@@ -1455,7 +1289,5 @@ def _williams_order(
     for block_index, block_key in enumerate(block_keys):
         row = rows[(start + block_index) % max(len(rows), 1)]
         mapping = keyed_blocks[block_key]
-        ordered.extend(
-            dict(mapping[randomized[index]]) for index in row
-        )
+        ordered.extend(dict(mapping[randomized[index]]) for index in row)
     return ordered

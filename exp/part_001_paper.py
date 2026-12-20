@@ -26,51 +26,29 @@ def _paper_budget_audit(
     """
 
     counts = _analytic_param_counts(cfg)
-    flops = int(
-        mode_cost_profile(cfg)["analytic_flops_per_token"]
-    )
-    base_cfg = Config(
-        **paper_preset(cell.scale, cell.sparsity, "base")["config"]
-    )
+    flops = int(mode_cost_profile(cfg)["analytic_flops_per_token"])
+    base_cfg = Config(**paper_preset(cell.scale, cell.sparsity, "base")["config"])
     base_counts = _analytic_param_counts(base_cfg)
-    base_flops = int(
-        mode_cost_profile(base_cfg)["analytic_flops_per_token"]
-    )
-    control_cfg = Config(
-        **paper_preset(cell.scale, 0, "base")["config"]
-    )
+    base_flops = int(mode_cost_profile(base_cfg)["analytic_flops_per_token"])
+    control_cfg = Config(**paper_preset(cell.scale, 0, "base")["config"])
     control_counts = _analytic_param_counts(control_cfg)
-    control_flops = int(
-        mode_cost_profile(control_cfg)["analytic_flops_per_token"]
-    )
+    control_flops = int(mode_cost_profile(control_cfg)["analytic_flops_per_token"])
     flops_ratio = flops / max(base_flops, 1)
     kv_ratio = counts["kv_dim"] / max(base_counts["kv_dim"], 1)
-    sparsity = 1.0 - (
-        flops / max(control_flops, 1)
-    ) * (control_counts["total"] / max(counts["total"], 1))
-    total_ratio = counts["total"] / max(cell.total_params * 1e9, 1e-12)
-    active_ratio = counts["active"] / max(
-        cell.active_params * 1e9, 1e-12
+    sparsity = 1.0 - (flops / max(control_flops, 1)) * (
+        control_counts["total"] / max(counts["total"], 1)
     )
+    total_ratio = counts["total"] / max(cell.total_params * 1e9, 1e-12)
+    active_ratio = counts["active"] / max(cell.active_params * 1e9, 1e-12)
     within: Dict[str, Optional[bool]] = {
-        "total_params_within_1pct": bool(
-            abs(total_ratio - 1.0) <= 0.01
-        ),
-        "active_params_within_5pct": bool(
-            abs(active_ratio - 1.0) <= 0.05
-        ),
-        "sparsity_within_2pp": bool(
-            abs(sparsity - cell.measured_sparsity) <= 0.02
-        ),
+        "total_params_within_1pct": bool(abs(total_ratio - 1.0) <= 0.01),
+        "active_params_within_5pct": bool(abs(active_ratio - 1.0) <= 0.05),
+        "sparsity_within_2pp": bool(abs(sparsity - cell.measured_sparsity) <= 0.02),
         "flops_ratio_within_4pct": (
-            None
-            if cell.flops_ratio is None
-            else bool(abs(flops_ratio - cell.flops_ratio) <= 0.04)
+            None if cell.flops_ratio is None else bool(abs(flops_ratio - cell.flops_ratio) <= 0.04)
         ),
         "kv_ratio_within_4pct": (
-            None
-            if cell.kv_ratio is None
-            else bool(abs(kv_ratio - cell.kv_ratio) <= 0.04)
+            None if cell.kv_ratio is None else bool(abs(kv_ratio - cell.kv_ratio) <= 0.04)
         ),
     }
     return {
@@ -99,9 +77,7 @@ def _paper_budget_audit(
             "sparsity_absolute": 0.02,
         },
         "within_paper_tolerance": within,
-        "all_within_tolerance": all(
-            value is not False for value in within.values()
-        ),
+        "all_within_tolerance": all(value is not False for value in within.values()),
         "note": (
             "论文附录 A 的参数化未公开；本实现的参数统计口径为"
             "「非 embedding 参数」，total/active 与 FLOPs 由"
@@ -112,49 +88,28 @@ def _paper_budget_audit(
     }
 
 
-
 def _paper_protocol_checks(
     protocol: Dict[str, object],
 ) -> Dict[str, bool]:
-    saved_steps = list(
-        protocol.get("save_at_steps") or []
-    )
+    saved_steps = list(protocol.get("save_at_steps") or [])
     stable = int(protocol.get("stable_steps", 0))
     steps = int(protocol.get("steps", stable))
     stable_target = int(PAPER_PROTOCOL["stable_steps"])
     decay_steps = int(PAPER_PROTOCOL["decay_steps"])
-    branch_points = {
-        int(step) for step in PAPER_PROTOCOL["branch_steps"]
-    }
+    branch_points = {int(step) for step in PAPER_PROTOCOL["branch_steps"]}
     # 稳定期跑满 196075 步；或者从六个分支点之一分叉、
     # 再跑满 10B token（9537 步）的 cosine-decay 分支。
     # 196075 本身也是合法分支点（从完整稳定期末端进入 decay），
     # 不能把这条分支误判成「缺少稳定期」的稳定训练。
-    branch_run = (
-        stable in branch_points
-        and steps == stable + decay_steps
-    )
+    branch_run = stable in branch_points and steps == stable + decay_steps
     checks = {
-        "protocol_wsd_schedule": (
-            str(protocol.get("lr_schedule", "")) == "wsd"
-        ),
-        "protocol_batch_256": (
-            int(protocol.get("batch_size", 0)) == 256
-        ),
-        "protocol_stable_phase": (
-            stable == stable_target and steps == stable_target
-        ),
-        "protocol_decay_branch": bool(
-            stable == stable_target or branch_run
-        ),
-        "protocol_document_masks": bool(
-            protocol.get("document_masks")
-        ),
+        "protocol_wsd_schedule": (str(protocol.get("lr_schedule", "")) == "wsd"),
+        "protocol_batch_256": (int(protocol.get("batch_size", 0)) == 256),
+        "protocol_stable_phase": (stable == stable_target and steps == stable_target),
+        "protocol_decay_branch": bool(stable == stable_target or branch_run),
+        "protocol_document_masks": bool(protocol.get("document_masks")),
         "protocol_branch_checkpoints": bool(
-            branch_points.issubset(
-                {int(step) for step in saved_steps}
-            )
-            or branch_run
+            branch_points.issubset({int(step) for step in saved_steps}) or branch_run
         ),
     }
     if branch_run:
@@ -162,7 +117,6 @@ def _paper_protocol_checks(
         # 不能把「这条分支没跑稳定期」记成协议偏离。
         checks.pop("protocol_stable_phase", None)
     return checks
-
 
 
 def paper_fidelity_report(
@@ -197,26 +151,16 @@ def paper_fidelity_report(
     checks: Dict[str, bool] = {
         "paper_cell_config": cell is not None,
         "top_k_8": int(cfg.top_k) == 8,
-        "gqa": (
-            cfg.n_kv_heads is not None
-            and int(cfg.effective_n_kv_heads) < int(cfg.n_heads)
-        ),
-        "context_4096": int(cfg.seq_len) == int(
-            PAPER_PROTOCOL["context_length"]
-        ),
-        "loop_span_middle_half": (
-            loop_span == int(cfg.n_layers) // 2
-        ),
+        "gqa": (cfg.n_kv_heads is not None and int(cfg.effective_n_kv_heads) < int(cfg.n_heads)),
+        "context_4096": int(cfg.seq_len) == int(PAPER_PROTOCOL["context_length"]),
+        "loop_span_middle_half": (loop_span == int(cfg.n_layers) // 2),
         "loop_placement_paper": (
-            int(cfg.middle_start) == expected_start
-            and loop_span == int(cfg.n_layers) // 2
+            int(cfg.middle_start) == expected_start and loop_span == int(cfg.n_layers) // 2
         ),
     }
     if cfg.mode == "smelt":
         checks["loop_twice"] = cfg.loop_count == 2
-        checks["loop_residual_scaling_1_over_r"] = (
-            cfg.residual_scaling == "paper"
-        )
+        checks["loop_residual_scaling_1_over_r"] = cfg.residual_scaling == "paper"
     elif cfg.mode == "base":
         checks["unlooped_baseline"] = cfg.loop_count == 1
     else:
@@ -237,10 +181,8 @@ def paper_fidelity_report(
         }
         checks["preset_geometry_matches"] = bool(
             int(cfg.n_heads) == int(derived["n_heads"])
-            and int(cfg.effective_n_kv_heads)
-            == int(derived["n_kv_heads"])
-            and int(cfg.expert_hidden)
-            == int(derived["expert_hidden"])
+            and int(cfg.effective_n_kv_heads) == int(derived["n_kv_heads"])
+            and int(cfg.expert_hidden) == int(derived["expert_hidden"])
         )
 
     protocol_checks: Dict[str, bool] = {}
@@ -249,16 +191,10 @@ def paper_fidelity_report(
 
     architecture_faithful = all(checks.values())
     protocol_faithful: Optional[bool] = (
-        all(protocol_checks.values())
-        if protocol is not None
-        else None
+        all(protocol_checks.values()) if protocol is not None else None
     )
-    is_full_reproduction = bool(
-        architecture_faithful and (protocol_faithful is True)
-    )
-    deviations = [
-        name for name, ok in checks.items() if not ok
-    ] + [
+    is_full_reproduction = bool(architecture_faithful and (protocol_faithful is True))
+    deviations = [name for name, ok in checks.items() if not ok] + [
         name for name, ok in protocol_checks.items() if not ok
     ]
 
@@ -266,16 +202,12 @@ def paper_fidelity_report(
     budget_all_within: Optional[bool] = None
     if cell is not None and arch is not None:
         budget_audit = _paper_budget_audit(cfg, cell)
-        budget_all_within = bool(
-            budget_audit["all_within_tolerance"]
-        )
+        budget_all_within = bool(budget_audit["all_within_tolerance"])
     # 「recipe 复现」与「数值复现」分开：recipe 指附录 A 的结构
     # 与 3.1 节协议；数值复现还要求 FLOPs/参数/KV/S 都落在论文
     # 容差内，而附录 A 的参数化来自未公开 family，公开实现通常
     # 达不到。两个字段都不允许靠措辞合并。
-    numerical_reproduction = bool(
-        is_full_reproduction and budget_all_within
-    )
+    numerical_reproduction = bool(is_full_reproduction and budget_all_within)
 
     if numerical_reproduction:
         interpretation = (
@@ -292,8 +224,7 @@ def paper_fidelity_report(
         )
     elif architecture_faithful and protocol is None:
         interpretation = (
-            "架构对齐论文附录 A 的公开披露项，但训练协议未按"
-            "3.1 节设置；不能称为完整复现"
+            "架构对齐论文附录 A 的公开披露项，但训练协议未按3.1 节设置；不能称为完整复现"
         )
     elif cell is None:
         interpretation = (
@@ -301,11 +232,7 @@ def paper_fidelity_report(
             "「SMELT 风格架构」的原型实验，不能声称复现论文"
         )
     else:
-        interpretation = (
-            "存在偏离项："
-            + ", ".join(deviations)
-            + "；不能声称复现论文 SMELT"
-        )
+        interpretation = "存在偏离项：" + ", ".join(deviations) + "；不能声称复现论文 SMELT"
 
     return {
         "paper": PAPER_ID,
@@ -342,7 +269,6 @@ def paper_fidelity_report(
     }
 
 
-
 def _preset_summary(preset: Dict[str, object]) -> str:
     cell = preset["cell"]
     derived = preset["derived"]
@@ -354,12 +280,11 @@ def _preset_summary(preset: Dict[str, object]) -> str:
         f"heads={derived['n_heads']}/"
         f"{derived['n_kv_heads']} "
         f"expert_hidden={derived['expert_hidden']} | "
-        f"total={measured['total_params']/1e9:.3f}B "
+        f"total={measured['total_params'] / 1e9:.3f}B "
         f"(paper {cell.total_params:.3f}B) "
-        f"active={measured['active_params']/1e9:.3f}B "
+        f"active={measured['active_params'] / 1e9:.3f}B "
         f"(paper {cell.active_params:.3f}B)"
     )
-
 
 
 def _argv_has_flag(flag: str) -> bool:
@@ -367,7 +292,6 @@ def _argv_has_flag(flag: str) -> bool:
         if token == flag or token.startswith(flag + "="):
             return True
     return False
-
 
 
 def apply_paper_cli(args, parser=None) -> None:
@@ -387,41 +311,20 @@ def apply_paper_cli(args, parser=None) -> None:
     preset_report: Optional[Dict[str, object]] = None
     if getattr(args, "paper_cell", None):
         try:
-            scale, sparsity = parse_paper_cell_label(
-                args.paper_cell
-            )
+            scale, sparsity = parse_paper_cell_label(args.paper_cell)
         except ValueError as error:
             fail(str(error))
         arch = getattr(args, "paper_arch", None)
         if arch is None:
-            arch = (
-                args.mode
-                if args.mode in PAPER_ARCHS
-                else "smelt"
-            )
+            arch = args.mode if args.mode in PAPER_ARCHS else "smelt"
         if arch not in PAPER_ARCHS:
-            fail(
-                "--paper-arch 必须是 base 或 smelt"
-            )
-        if (
-            args.mode in PAPER_ARCHS
-            and args.mode != arch
-        ):
-            fail(
-                f"--mode {args.mode} 与 --paper-arch {arch} 冲突"
-            )
+            fail("--paper-arch 必须是 base 或 smelt")
+        if args.mode in PAPER_ARCHS and args.mode != arch:
+            fail(f"--mode {args.mode} 与 --paper-arch {arch} 冲突")
         if args.mode not in PAPER_ARCHS and args.mode != "B":
-            fail(
-                "--paper-cell 只支持 base / smelt 两种论文架构"
-            )
-        if (
-            args.mode == "B"
-            and _argv_has_flag("--mode")
-        ):
-            fail(
-                "--paper-cell 与显式 --mode B（延迟合并）冲突；"
-                "论文网格只有 base / smelt"
-            )
+            fail("--paper-cell 只支持 base / smelt 两种论文架构")
+        if args.mode == "B" and _argv_has_flag("--mode"):
+            fail("--paper-cell 与显式 --mode B（延迟合并）冲突；论文网格只有 base / smelt")
         try:
             preset = paper_preset(scale, sparsity, arch)
         except ValueError as error:
@@ -455,14 +358,9 @@ def apply_paper_cli(args, parser=None) -> None:
             current = getattr(args, key, None)
             expected = preset["config"][key]
             if current != expected:
-                conflicts.append(
-                    f"{flag}={current!r}（预设要求 {expected!r}）"
-                )
+                conflicts.append(f"{flag}={current!r}（预设要求 {expected!r}）")
         if conflicts:
-            fail(
-                "--paper-cell 的结构参数由论文附录 A 决定，"
-                "不能同时覆盖：" + "; ".join(conflicts)
-            )
+            fail("--paper-cell 的结构参数由论文附录 A 决定，不能同时覆盖：" + "; ".join(conflicts))
         for key, value in preset["config"].items():
             setattr(args, key, value)
         args.mode = arch
@@ -492,18 +390,14 @@ def apply_paper_cli(args, parser=None) -> None:
     if getattr(args, "paper_protocol", False):
         protocol_defaults = {
             "seq_len": int(PAPER_PROTOCOL["context_length"]),
-            "batch_size": int(
-                PAPER_PROTOCOL["global_batch_sequences"]
-            ),
+            "batch_size": int(PAPER_PROTOCOL["global_batch_sequences"]),
             "steps": int(PAPER_PROTOCOL["stable_steps"]),
             # warmup / 评估间隔论文未披露（PAPER_UNDISCLOSED），
             # 不能借 --paper-protocol 静默改成任意常数；继续
             # 使用本仓库的命令行默认值，与文档和 fidelity 报告
             # 的「未披露项沿用默认」保持一致。
             "lr_schedule": "wsd",
-            "save_at_steps": list(
-                PAPER_PROTOCOL["branch_steps"]
-            ),
+            "save_at_steps": list(PAPER_PROTOCOL["branch_steps"]),
             "document_masks": True,
         }
         for key, value in protocol_defaults.items():
@@ -536,7 +430,6 @@ def apply_paper_cli(args, parser=None) -> None:
     args.paper_preset_report = preset_report
 
 
-
 # ============================================================
 # Reproducibility
 # ============================================================
@@ -546,7 +439,6 @@ def apply_paper_cli(args, parser=None) -> None:
 # 流拿到的是同一个种子；否则负值或更大值会在 NumPy 播种时抛错，
 # 而此前 Python/torch 已经被播种，进程会停在部分初始化的状态。
 MAX_SEED = 2**32 - 1
-
 
 
 def resume_data_change_error(
@@ -590,7 +482,6 @@ def resume_data_change_error(
         "续跑会把两个数据版本混成一条训练轨迹。请换用全新的 "
         "--out 目录与检查点从头训练。"
     )
-
 
 
 def resume_split_change_error(
@@ -651,31 +542,16 @@ def resume_split_change_error(
             continue
         # 旧检查点记录过的 split 在当前划分中消失，同样说明
         # 划分口径已经变化；不能因为缺少可比对象就静默放行。
-        if (
-            split not in current_split_sha256
-            or saved_hash != current_split_sha256[split]
-        ):
+        if split not in current_split_sha256 or saved_hash != current_split_sha256[split]:
             mismatched.append(split)
     if not mismatched and not invalid:
         return None
 
     details = []
     if mismatched:
-        details.append(
-            "变化的 split: "
-            + ", ".join(
-                sorted(
-                    (str(split) for split in mismatched)
-                )
-            )
-        )
+        details.append("变化的 split: " + ", ".join(sorted((str(split) for split in mismatched))))
     if invalid:
-        details.append(
-            "记录损坏的 split: "
-            + ", ".join(
-                sorted(str(split) for split in invalid)
-            )
-        )
+        details.append("记录损坏的 split: " + ", ".join(sorted(str(split) for split in invalid)))
     return (
         "resume 数据划分内容指纹已变化（"
         + "；".join(details)
@@ -685,7 +561,6 @@ def resume_split_change_error(
         "数据混成一条训练轨迹。请换用全新的 --out 目录与"
         "检查点从头训练。"
     )
-
 
 
 def resume_effective_train_change_error(
@@ -730,7 +605,6 @@ def resume_effective_train_change_error(
         "检查点对应旧的训练样本集合，续跑会把两套数据混成"
         "一条轨迹。请换用全新的 --out 目录与检查点从头训练。"
     )
-
 
 
 def resume_doc_weighting_change_error(
@@ -783,7 +657,6 @@ def resume_doc_weighting_change_error(
     )
 
 
-
 def resume_split_isolation_change_error(
     saved_isolation: Optional[object],
     current_isolation: Optional[object],
@@ -798,9 +671,7 @@ def resume_split_isolation_change_error(
     """
     if saved_isolation is None:
         return None
-    if not isinstance(saved_isolation, dict) or not isinstance(
-        current_isolation, dict
-    ):
+    if not isinstance(saved_isolation, dict) or not isinstance(current_isolation, dict):
         return (
             "resume 时序隔离记录格式损坏（不是对象）：无法核对"
             "检查点与当前 train/val/test 边界，拒绝续跑；请修复"
@@ -854,7 +725,6 @@ def resume_split_isolation_change_error(
     )
 
 
-
 def resume_amp_change_error(
     saved_args: object,
     current_amp_dtype: Optional[object],
@@ -862,21 +732,24 @@ def resume_amp_change_error(
     """
     检查续跑检查点与当前的混合精度环境是否一致。
     """
-    if (
-        not isinstance(saved_args, dict)
-        or "amp_dtype" not in saved_args
-    ):
+    if not isinstance(saved_args, dict) or "amp_dtype" not in saved_args:
         return None
 
     saved_dtype = saved_args.get("amp_dtype")
     if saved_dtype is None:
         saved_text = "float32"
     else:
-        saved_text = str(saved_dtype).strip().lower() if isinstance(saved_dtype, str) else str(saved_dtype)
+        saved_text = (
+            str(saved_dtype).strip().lower() if isinstance(saved_dtype, str) else str(saved_dtype)
+        )
     if current_amp_dtype is None:
         current_text = "float32"
     else:
-        current_text = str(current_amp_dtype).strip().lower() if isinstance(current_amp_dtype, str) else str(current_amp_dtype)
+        current_text = (
+            str(current_amp_dtype).strip().lower()
+            if isinstance(current_amp_dtype, str)
+            else str(current_amp_dtype)
+        )
     if saved_text == current_text:
         return None
 
@@ -887,7 +760,6 @@ def resume_amp_change_error(
         "优化器轨迹。请在同一设备能力/同一 AMP 设置下续跑，"
         "或换用全新的 --out 目录从头训练。"
     )
-
 
 
 def seed_error(seed: int) -> Optional[str]:
@@ -903,7 +775,6 @@ def seed_error(seed: int) -> Optional[str]:
             "同一个值以保持随机流一致）"
         )
     return None
-
 
 
 def _seed_optional_accelerators(seed: int) -> List[str]:
@@ -945,7 +816,6 @@ def _seed_optional_accelerators(seed: int) -> List[str]:
             raise
 
     return seeded
-
 
 
 def set_seed(
@@ -991,9 +861,7 @@ def set_seed(
         for device_index in range(torch.cuda.device_count()):
             try:
                 with torch.cuda.device(device_index):
-                    cuda_initial_seeds.append(
-                        int(torch.cuda.initial_seed())
-                    )
+                    cuda_initial_seeds.append(int(torch.cuda.initial_seed()))
             except (AssertionError, RuntimeError):
                 # 设备不可访问时不伪造读数；device_count 本身
                 # 仍记录在清单里。
@@ -1006,11 +874,7 @@ def set_seed(
         "numpy": np is not None,
         "torch_initial_seed": int(torch.initial_seed()),
         "cuda_available": torch.cuda.is_available(),
-        "cuda_device_count": (
-            torch.cuda.device_count()
-            if torch.cuda.is_available()
-            else 0
-        ),
+        "cuda_device_count": (torch.cuda.device_count() if torch.cuda.is_available() else 0),
         "cuda_initial_seeds": cuda_initial_seeds,
         "optional_backends": optional_backends,
     }
@@ -1029,10 +893,7 @@ def set_seed(
         os.environ.setdefault("PYTHONHASHSEED", str(seed))
 
     global _PYTHONHASHSEED_WARNED
-    if (
-        _PYTHONHASHSEED_AT_START is None
-        and not _PYTHONHASHSEED_WARNED
-    ):
+    if _PYTHONHASHSEED_AT_START is None and not _PYTHONHASHSEED_WARNED:
         _PYTHONHASHSEED_WARNED = True
         print(
             "[repro] 提示: 进程启动时未设置 PYTHONHASHSEED，当前"
@@ -1059,7 +920,6 @@ def set_seed(
     torch.backends.cudnn.benchmark = False
 
 
-
 def configure_cuda_precision(allow_tf32: bool = False) -> None:
     """
     配置 CUDA 的 fp32 矩阵乘精度。
@@ -1080,12 +940,9 @@ def configure_cuda_precision(allow_tf32: bool = False) -> None:
     # float32_matmul_precision 与上面的 TF32 开关在部分版本里
     # 联动，但环境变量/用户代码可能把它留成别的档位。这里显式
     # 固定：关闭 TF32 时用 highest（完整 fp32），开启时用 high
-    #（允许 TensorFloat32）。实际生效值仍写入 run_metadata。
+    # （允许 TensorFloat32）。实际生效值仍写入 run_metadata。
     if hasattr(torch, "set_float32_matmul_precision"):
-        torch.set_float32_matmul_precision(
-            "high" if allow_tf32 else "highest"
-        )
-
+        torch.set_float32_matmul_precision("high" if allow_tf32 else "highest")
 
 
 def pythonhashseed_error(
@@ -1110,12 +967,7 @@ def pythonhashseed_error(
     text = str(_PYTHONHASHSEED_AT_START).strip()
     # "random"/空字符串与超范围整数要么显式随机化、要么被
     # 解释器拒绝/回退；它们都不构成一个固定的 hash 种子。
-    if (
-        not text
-        or text.lower() == "random"
-        or not text.isdigit()
-        or int(text) > MAX_SEED
-    ):
+    if not text or text.lower() == "random" or not text.isdigit() or int(text) > MAX_SEED:
         return (
             "--require-pythonhashseed 要求 PYTHONHASHSEED 是 "
             f"[0, {MAX_SEED}] 内的整数（当前值 "
@@ -1123,7 +975,6 @@ def pythonhashseed_error(
             "hash 随机化）；请用如 PYTHONHASHSEED=42 重新启动"
         )
     return None
-
 
 
 def configure_cpu_threads(num_threads: Optional[int]) -> None:
@@ -1144,7 +995,6 @@ def configure_cpu_threads(num_threads: Optional[int]) -> None:
     torch.set_num_threads(int(num_threads))
 
 
-
 def _capture_rng_state() -> Dict[str, object]:
     """
     捕获当前进程的全部随机数状态，供临时代码（如 sanity check）
@@ -1153,16 +1003,11 @@ def _capture_rng_state() -> Dict[str, object]:
     state: Dict[str, object] = {
         "python": random.getstate(),
         "torch": torch.get_rng_state(),
-        "cuda": (
-            torch.cuda.get_rng_state_all()
-            if torch.cuda.is_available()
-            else None
-        ),
+        "cuda": (torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None),
     }
     if np is not None:
         state["numpy"] = np.random.get_state()
     return state
-
 
 
 def _restore_rng_state(state: Dict[str, object]) -> None:
@@ -1176,7 +1021,6 @@ def _restore_rng_state(state: Dict[str, object]) -> None:
     numpy_state = state.get("numpy")
     if numpy_state is not None and np is not None:
         np.random.set_state(numpy_state)
-
 
 
 def _numpy_rng_state_payload() -> Optional[Dict[str, object]]:
@@ -1201,29 +1045,30 @@ def _numpy_rng_state_payload() -> Optional[Dict[str, object]]:
     }
 
 
-
 def _restore_numpy_rng_state(
     payload: Optional[Dict[str, object]],
 ) -> None:
     if payload is None or np is None:
         return
 
-    np.random.set_state((
-        str(payload.get("name", "MT19937")),
-        np.asarray(
-            payload.get("keys", []),
-            dtype=np.uint32,
-        ),
-        int(payload.get("pos", 0)),
-        int(payload.get("has_gauss", 0)),
-        float(payload.get("cached_gaussian", 0.0)),
-    ))
-
+    np.random.set_state(
+        (
+            str(payload.get("name", "MT19937")),
+            np.asarray(
+                payload.get("keys", []),
+                dtype=np.uint32,
+            ),
+            int(payload.get("pos", 0)),
+            int(payload.get("has_gauss", 0)),
+            float(payload.get("cached_gaussian", 0.0)),
+        )
+    )
 
 
 # ============================================================
 # Basic layers
 # ============================================================
+
 
 class RMSNorm(nn.Module):
     def __init__(self, dim: int, eps: float = 1e-6):
@@ -1233,9 +1078,7 @@ class RMSNorm(nn.Module):
 
         # torch>=2.4 提供内置实现，内部使用高精度累加，
         # 语义与手动实现一致。
-        self._fused = (
-            F.rms_norm if hasattr(F, "rms_norm") else None
-        )
+        self._fused = F.rms_norm if hasattr(F, "rms_norm") else None
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self._fused is not None and (x.is_cuda or x.dtype == torch.float32):
@@ -1248,14 +1091,11 @@ class RMSNorm(nn.Module):
 
         input_dtype = x.dtype
         y = x.float()
-        y = y * torch.rsqrt(
-            y.square().mean(dim=-1, keepdim=True) + self.eps
-        )
+        y = y * torch.rsqrt(y.square().mean(dim=-1, keepdim=True) + self.eps)
         # 在 fp32 下乘权重后再转回输入 dtype，
         # 与融合路径的输出 dtype 保持一致；
         # 否则 bf16 * fp32 权重会提升为 fp32 输出。
         return (y * self.weight).to(input_dtype)
-
 
 
 class SegmentAttentionMask:
@@ -1282,14 +1122,8 @@ class SegmentAttentionMask:
     DENSE_LIMIT_BYTES = 1 << 30
 
     def __init__(self, segment_ids: torch.Tensor):
-        if (
-            segment_ids.dim() != 2
-            or segment_ids.dtype
-            not in (torch.int32, torch.int64)
-        ):
-            raise ValueError(
-                "segment_ids 必须是 [batch, time] 的整数张量"
-            )
+        if segment_ids.dim() != 2 or segment_ids.dtype not in (torch.int32, torch.int64):
+            raise ValueError("segment_ids 必须是 [batch, time] 的整数张量")
         self.segment_ids = segment_ids
         self.batch, self.length = segment_ids.shape
         self.dense: Optional[torch.Tensor] = None
@@ -1312,9 +1146,7 @@ class SegmentAttentionMask:
 
         def mask_mod(batch, head, q_index, kv_index):
             doc = segment[batch]
-            return (q_index >= kv_index) & (
-                doc[q_index] == doc[kv_index]
-            )
+            return (q_index >= kv_index) & (doc[q_index] == doc[kv_index])
 
         try:
             self.block_mask = create_block_mask(
@@ -1331,11 +1163,7 @@ class SegmentAttentionMask:
         return True
 
     def _build_dense(self) -> None:
-        needed = (
-            int(self.batch)
-            * int(self.length)
-            * int(self.length)
-        )
+        needed = int(self.batch) * int(self.length) * int(self.length)
         # 护栏按单份 [B,T,T] bool 计，但物化瞬间 same_doc
         # [B,1,T,T] 与 & 结果同时存活（causal [T,T] 广播项可忽
         # 略），峰值 ≈ 2 份多。按 2.5 倍峰值系数判定，否则边界
@@ -1356,9 +1184,7 @@ class SegmentAttentionMask:
             dtype=torch.bool,
             device=segment.device,
         ).tril()
-        same_doc = segment[:, None, :, None] == segment[
-            :, None, None, :
-        ]
+        same_doc = segment[:, None, :, None] == segment[:, None, None, :]
         # [batch, 1, time, time]：可直接广播到 SDPA 的
         # (batch, heads, time, time)。
         self.dense = same_doc & causal
@@ -1369,9 +1195,8 @@ class SegmentAttentionMask:
             from torch.nn.attention.flex_attention import (
                 flex_attention,
             )
-            return flex_attention(
-                q, k, v, block_mask=self.block_mask
-            )
+
+            return flex_attention(q, k, v, block_mask=self.block_mask)
         return F.scaled_dot_product_attention(
             q,
             k,

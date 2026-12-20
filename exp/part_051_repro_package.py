@@ -47,8 +47,7 @@ def _read_json(path: Path) -> Optional[object]:
 
 def _write_json(path: Path, payload: object) -> None:
     path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-        + "\n",
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 
@@ -118,10 +117,7 @@ def _source_tree_fingerprint() -> dict:
                 continue
             files.append((relative, path.stat().st_size, _sha256_file(path)))
     files.sort(key=lambda item: item[0])
-    entries = [
-        {"path": rel, "bytes": size, "sha256": sha}
-        for rel, size, sha in files
-    ]
+    entries = [{"path": rel, "bytes": size, "sha256": sha} for rel, size, sha in files]
     digest = _canonical_json_sha256_local(
         {
             "schema": "smelt-isr/source-tree/v1",
@@ -135,8 +131,6 @@ def _source_tree_fingerprint() -> dict:
         "files": entries,
         "sha256": digest,
     }
-
-
 
 
 def _git_archive_into(dest: Path) -> bool:
@@ -233,9 +227,7 @@ def _collect_run_evidence(run_dir: Path) -> dict:
             "environment_file_sha256": environment.get("file_sha256"),
             "data_sha256": data.get("sha256"),
             "split_policy": data.get("split_policy"),
-            "comparison_protocol_sha256": config.get(
-                "comparison_protocol_sha256"
-            ),
+            "comparison_protocol_sha256": config.get("comparison_protocol_sha256"),
             "command": metadata.get("command"),
             "preregistration_file_sha256": preregistration.get("file_sha256"),
         }
@@ -340,8 +332,7 @@ def repro_package_mode_error(args) -> Optional[str]:
             "reproducibility_package",
         ):
             return (
-                "--repro-package-format / --repro-package-out 只能配合 "
-                "--export-repro-package 使用"
+                "--repro-package-format / --repro-package-out 只能配合 --export-repro-package 使用"
             )
         return None
     conflicts = [
@@ -409,8 +400,7 @@ def repro_package_mode_error(args) -> Optional[str]:
     if conflicts:
         return (
             "--export-repro-package 是只读归档入口，不能与以下"
-            "训练/评估/核对参数同时使用（否则会被静默忽略）: "
-            + ", ".join(conflicts)
+            "训练/评估/核对参数同时使用（否则会被静默忽略）: " + ", ".join(conflicts)
         )
     return None
 
@@ -499,8 +489,7 @@ def export_reproducibility_package(
                 target_path = run_target / name
                 if isinstance(content, dict):
                     target_path.write_text(
-                        json.dumps(content, ensure_ascii=False, indent=2)
-                        + "\n",
+                        json.dumps(content, ensure_ascii=False, indent=2) + "\n",
                         encoding="utf-8",
                     )
                 else:
@@ -516,9 +505,7 @@ def export_reproducibility_package(
 
         package_meta = {
             "schema": "smelt-isr/reproducibility-package/v1",
-            "generated_utc": datetime.datetime.now(
-                datetime.timezone.utc
-            ).isoformat(),
+            "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "format": fmt,
             "repository_root": str(_REPO_ROOT),
             "source_tree_sha256": source_tree["sha256"],
@@ -526,18 +513,14 @@ def export_reproducibility_package(
             "git_available": bool(git_available),
             "git_dirty": bool(git_diff),
             "git_diff_sha256": (
-                hashlib.sha256(git_diff.encode("utf-8")).hexdigest()
-                if git_diff
-                else None
+                hashlib.sha256(git_diff.encode("utf-8")).hexdigest() if git_diff else None
             ),
             "environment_ids": sorted(environment_ids),
             "installed_package_count": len(_repro_installed_distributions()),
             "runs": run_summaries,
         }
         _write_json(payload_dir / PACKAGE_META_NAME, package_meta)
-        (payload_dir / REPRODUCE_NAME).write_text(
-            _REPRODUCE_SCRIPT, encoding="utf-8"
-        )
+        (payload_dir / REPRODUCE_NAME).write_text(_REPRODUCE_SCRIPT, encoding="utf-8")
 
         if fmt == "zip":
             archive_path = out_dir / "reproducibility_package.zip"

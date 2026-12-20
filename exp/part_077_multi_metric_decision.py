@@ -161,18 +161,20 @@ def joint_metric_decision(
 
     # 主指标缺失或方向不可判。
     if primary_delta is None or primary_direction is None:
-        return _json_safe({
-            "verdict": "inconclusive",
-            "primary_metric": primary_metric,
-            "primary_delta": primary_delta,
-            "primary_p_holm": primary_p_holm,
-            "primary_significant": primary_significant,
-            "primary_equivalent": primary_equivalent,
-            "primary_direction": primary_direction,
-            "rejected_reasons": ["primary_metric_missing_or_unjudgeable"],
-            "secondary_regressions": [],
-            "advisories": ["主指标缺失或方向不可判，不能做联合判定"],
-        })
+        return _json_safe(
+            {
+                "verdict": "inconclusive",
+                "primary_metric": primary_metric,
+                "primary_delta": primary_delta,
+                "primary_p_holm": primary_p_holm,
+                "primary_significant": primary_significant,
+                "primary_equivalent": primary_equivalent,
+                "primary_direction": primary_direction,
+                "rejected_reasons": ["primary_metric_missing_or_unjudgeable"],
+                "secondary_regressions": [],
+                "advisories": ["主指标缺失或方向不可判，不能做联合判定"],
+            }
+        )
 
     # 规则 2：等价性优先于显著性——统计显著但落在等价界内，不支持「有效」。
     if primary_equivalent and equivalence_counts_as_rejection:
@@ -183,9 +185,7 @@ def joint_metric_decision(
         )
 
     # 规则 1：主指标必须显著改善（方向一致且校正后显著）。
-    direction_ok = (
-        primary_direction == 1
-    )  # 1 = 按 metric 方向改善
+    direction_ok = primary_direction == 1  # 1 = 按 metric 方向改善
     if require_primary_significant:
         if not primary_significant:
             rejected_reasons.append("primary_not_significant")
@@ -195,9 +195,7 @@ def joint_metric_decision(
             )
         elif not direction_ok:
             rejected_reasons.append("primary_wrong_direction")
-            advisories.append(
-                f"主指标 {primary_metric} 效应方向与预期相反，不支持改善主张"
-            )
+            advisories.append(f"主指标 {primary_metric} 效应方向与预期相反，不支持改善主张")
 
     # 规则 3：次要指标不得显著回退。
     secondary_regressions: List[Dict[str, object]] = []
@@ -210,15 +208,8 @@ def joint_metric_decision(
             sc_significant = bool(sc.get("significant"))
             sc_direction = _improvement_sign(sc_delta, sc_metric)
             # 只在同一指标族且显著回退时否决；跨族指标只作 advisory。
-            same_family = (
-                primary_family is not None
-                and _metric_family(sc_metric) == primary_family
-            )
-            if (
-                sc_delta is not None
-                and sc_significant
-                and sc_direction == -1
-            ):
+            same_family = primary_family is not None and _metric_family(sc_metric) == primary_family
+            if sc_delta is not None and sc_significant and sc_direction == -1:
                 entry = {
                     "metric": sc_metric,
                     "delta": sc_delta,
@@ -254,21 +245,23 @@ def joint_metric_decision(
     else:
         verdict = "supported"
 
-    return _json_safe({
-        "verdict": verdict,
-        "primary_metric": primary_metric,
-        "primary_delta": primary_delta,
-        "primary_p_holm": primary_p_holm,
-        "primary_significant": primary_significant,
-        "primary_equivalent": primary_equivalent,
-        "primary_direction": primary_direction,
-        "rejected_reasons": rejected_reasons,
-        "secondary_regressions": secondary_regressions,
-        "advisories": advisories,
-        "alpha": alpha,
-        "require_primary_significant": require_primary_significant,
-        "forbid_secondary_regression": forbid_secondary_regression,
-    })
+    return _json_safe(
+        {
+            "verdict": verdict,
+            "primary_metric": primary_metric,
+            "primary_delta": primary_delta,
+            "primary_p_holm": primary_p_holm,
+            "primary_significant": primary_significant,
+            "primary_equivalent": primary_equivalent,
+            "primary_direction": primary_direction,
+            "rejected_reasons": rejected_reasons,
+            "secondary_regressions": secondary_regressions,
+            "advisories": advisories,
+            "alpha": alpha,
+            "require_primary_significant": require_primary_significant,
+            "forbid_secondary_regression": forbid_secondary_regression,
+        }
+    )
 
 
 def _format_p(value: Optional[float]) -> str:
@@ -321,19 +314,21 @@ def multi_metric_consistency(
         dominant = max(directions["改善"], directions["回退"])
         agree_share = dominant / n_total
 
-    return _json_safe({
-        "n_metrics": n_total,
-        "direction_counts": directions,
-        "significant_improvement": significant_improvement,
-        "significant_regression": significant_regression,
-        "direction_agree_share": agree_share,
-        "per_metric": per_metric,
-        "note": (
-            "若显著改善的指标远少于显著回退或方向不一致的指标，主指标"
-            "的显著性更可能是指标特异性波动而非方法收益，联合判定应"
-            "保持谨慎。"
-        ),
-    })
+    return _json_safe(
+        {
+            "n_metrics": n_total,
+            "direction_counts": directions,
+            "significant_improvement": significant_improvement,
+            "significant_regression": significant_regression,
+            "direction_agree_share": agree_share,
+            "per_metric": per_metric,
+            "note": (
+                "若显著改善的指标远少于显著回退或方向不一致的指标，主指标"
+                "的显著性更可能是指标特异性波动而非方法收益，联合判定应"
+                "保持谨慎。"
+            ),
+        }
+    )
 
 
 __all__ = [

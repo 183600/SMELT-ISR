@@ -76,16 +76,11 @@ def ablation_coverage(
             if mode not in declared:
                 declared.append(mode)
 
-    legend = (
-        "无=local_base/b=off, 仅延迟合并=A|B/b=off, "
-        "仅均衡损失=local_base/b=on, 两者=A|B/b=on"
-    )
+    legend = "无=local_base/b=off, 仅延迟合并=A|B/b=off, 仅均衡损失=local_base/b=on, 两者=A|B/b=on"
 
     report: Dict[str, object] = {
         "legend": legend,
-        "applicable": (
-            "mode" in factor_set or "balance_coef" in factor_set
-        ),
+        "applicable": ("mode" in factor_set or "balance_coef" in factor_set),
         "expected_delayed_modes": [],
         "project_delayed_modes": list(_DELAYED_MERGE_MODES),
         "undeclared_project_modes": [],
@@ -120,56 +115,33 @@ def ablation_coverage(
     # 对齐与结构一致性必须单独核对，否则残缺或被混杂的对照
     # 会被当成完整证据。
     mechanism_related = {
-        str(control)
-        for control in _DELAYED_MERGE_MECHANISM_CONTROLS.values()
-        if control
+        str(control) for control in _DELAYED_MERGE_MECHANISM_CONTROLS.values() if control
     }
     attempted_cells: Dict[tuple, int] = {}
     failed_cells: Dict[tuple, int] = {}
     failed_runs_by_cell: Dict[tuple, List[str]] = {}
     for row in rows:
         mode = str(_row_factor_value(row, "mode"))
-        if (
-            mode not in ablation_related
-            and mode not in mechanism_related
-        ):
+        if mode not in ablation_related and mode not in mechanism_related:
             continue
-        balance = _finite_float(
-            _row_factor_value(row, "balance_coef")
-        )
+        balance = _finite_float(_row_factor_value(row, "balance_coef"))
         if balance is None:
             continue
         cell_key = (mode, "off" if balance == 0.0 else "on")
-        attempted_cells[cell_key] = (
-            attempted_cells.get(cell_key, 0) + 1
-        )
+        attempted_cells[cell_key] = attempted_cells.get(cell_key, 0) + 1
         if row.get("numerical_status") == "failed":
-            failed_cells[cell_key] = (
-                failed_cells.get(cell_key, 0) + 1
-            )
-            failed_runs_by_cell.setdefault(cell_key, []).append(
-                str(row.get("run"))
-            )
+            failed_cells[cell_key] = failed_cells.get(cell_key, 0) + 1
+            failed_runs_by_cell.setdefault(cell_key, []).append(str(row.get("run")))
 
-    failed_rows = [
-        row
-        for row in rows
-        if row.get("numerical_status") == "failed"
-    ]
+    failed_rows = [row for row in rows if row.get("numerical_status") == "failed"]
     if failed_rows:
         # 数值失败/发散运行不能作为「该消融单元格已覆盖」或
         # 「已有 N 个配对种子」的证据：fallback 指标与中断的
         # 训练轨迹都不代表该配置可用。排除后若单元格变空，
         # 会自然进入 missing_cells，而不是虚报组合齐全。
         report["n_failed_rows_excluded"] = len(failed_rows)
-        report["failed_runs"] = [
-            str(row.get("run")) for row in failed_rows
-        ]
-        rows = [
-            row
-            for row in rows
-            if row.get("numerical_status") != "failed"
-        ]
+        report["failed_runs"] = [str(row.get("run")) for row in failed_rows]
+        rows = [row for row in rows if row.get("numerical_status") != "failed"]
         report["n_rows"] = len(rows)
         report["advisories"].append(
             f"{len(failed_rows)} 个运行存在 NaN/Inf、数值停止"
@@ -180,8 +152,7 @@ def ablation_coverage(
 
     if not report["applicable"]:
         report["advisories"].append(
-            "对比因子未包含 mode/balance_coef，"
-            "无法检查延迟合并与均衡损失的消融覆盖"
+            "对比因子未包含 mode/balance_coef，无法检查延迟合并与均衡损失的消融覆盖"
         )
         return report
 
@@ -203,33 +174,20 @@ def ablation_coverage(
         balance = _row_factor_value(row, "balance_coef")
         modes_present[mode] = modes_present.get(mode, 0) + 1
         rows_by_mode.setdefault(mode, []).append(row)
-        if (
-            mode in ablation_related
-            or mode in mechanism_related
-        ):
+        if mode in ablation_related or mode in mechanism_related:
             # 精确签名：用稳定键而不是 %g 文本，浮点细微差异
             # 不能被格式化抹平；缺失值显式记录，不能把「未记录」
             # 当成「一致」。
-            raw_structural = [
-                _row_factor_value(row, name)
-                for name in _ABLATION_STRUCTURAL_KEYS
-            ]
+            raw_structural = [_row_factor_value(row, name) for name in _ABLATION_STRUCTURAL_KEYS]
             missing_names = [
                 name
-                for name, value in zip(
-                    _ABLATION_STRUCTURAL_KEYS, raw_structural
-                )
+                for name, value in zip(_ABLATION_STRUCTURAL_KEYS, raw_structural)
                 if value is None
             ]
             if missing_names:
-                missing_structural_units.add(
-                    str(row.get("run"))
-                )
+                missing_structural_units.add(str(row.get("run")))
                 missing_structural_keys.update(missing_names)
-            structural_label = repr(tuple(
-                _stable_factor_key(value)
-                for value in raw_structural
-            ))
+            structural_label = repr(tuple(_stable_factor_key(value) for value in raw_structural))
             structural_signatures[structural_label] = (
                 structural_signatures.get(structural_label, 0) + 1
             )
@@ -248,14 +206,10 @@ def ablation_coverage(
             if mode in mechanism_related:
                 # 机制对照臂单独记账：不进入 (1+N)×2 全因子的
                 # 单元计数，但失败率与种子对齐要单独核对。
-                mechanism_pair_cells[key] = (
-                    mechanism_pair_cells.get(key, 0) + 1
-                )
+                mechanism_pair_cells[key] = mechanism_pair_cells.get(key, 0) + 1
                 seed = _row_factor_value(row, "seed")
                 if seed is not None:
-                    mechanism_pair_seeds.setdefault(
-                        key, []
-                    ).append(seed)
+                    mechanism_pair_seeds.setdefault(key, []).append(seed)
                 continue
             merge_pair_cells[key] = merge_pair_cells.get(key, 0) + 1
             seed = _row_factor_value(row, "seed")
@@ -266,8 +220,7 @@ def ablation_coverage(
 
     if unknown_balance:
         report["low_replicate_cells"].append(
-            "存在未记录 balance_coef 的 local_base/A/B 运行，"
-            "其消融单元格无法判定"
+            "存在未记录 balance_coef 的 local_base/A/B 运行，其消融单元格无法判定"
         )
 
     # 消融的受控变量纪律：延迟合并与均衡损失两轴之外，
@@ -293,8 +246,7 @@ def ablation_coverage(
 
     if len(structural_signatures) > 1:
         signatures_summary = "; ".join(
-            f"{label} ×{count}"
-            for label, count in sorted(structural_signatures.items())
+            f"{label} ×{count}" for label, count in sorted(structural_signatures.items())
         )
         report["structural_confounds"].append(
             {
@@ -315,18 +267,13 @@ def ablation_coverage(
     ablation_rows = [
         row
         for row in rows
-        if str(_row_factor_value(row, "mode")) in (
-            ablation_related | mechanism_related
-        )
+        if str(_row_factor_value(row, "mode")) in (ablation_related | mechanism_related)
     ]
 
     # 额外结构混杂诊断：检查各结构键的具体取值范围
     for structural_key in _ABLATION_STRUCTURAL_KEYS:
         values = {
-            _stable_factor_key(
-                _row_factor_value(row, structural_key)
-            )
-            for row in ablation_rows
+            _stable_factor_key(_row_factor_value(row, structural_key)) for row in ablation_rows
         }
         if len(values) > 1:
             # 记录具体的取值范围，帮助用户理解混杂的本质
@@ -347,9 +294,7 @@ def ablation_coverage(
     ablation_rows = [
         row
         for row in rows
-        if str(_row_factor_value(row, "mode")) in (
-            ablation_related | mechanism_related
-        )
+        if str(_row_factor_value(row, "mode")) in (ablation_related | mechanism_related)
     ]
     design_axes = {
         "mode",
@@ -360,10 +305,7 @@ def ablation_coverage(
     for factor in factors:
         if factor in design_axes:
             continue
-        values = {
-            _stable_factor_key(_row_factor_value(row, factor))
-            for row in ablation_rows
-        }
+        values = {_stable_factor_key(_row_factor_value(row, factor)) for row in ablation_rows}
         if len(values) <= 1:
             continue
         report["structural_confounds"].append(
@@ -377,12 +319,7 @@ def ablation_coverage(
     if len(balance_values_on) > 1:
         report["structural_confounds"].append(
             "均衡损失开启臂使用了不同的 balance_coef 取值（"
-            + ", ".join(
-                sorted(
-                    str(value)
-                    for value in balance_values_on
-                )
-            )
+            + ", ".join(sorted(str(value) for value in balance_values_on))
             + "）：各消融单元之间的比较混杂了均衡强度差异，"
             "方案收益无法与均衡损失强度分离"
         )
@@ -393,11 +330,7 @@ def ablation_coverage(
     coverage_modes = (
         list(declared)
         if declared is not None
-        else [
-            merge_mode
-            for merge_mode in _DELAYED_MERGE_MODES
-            if merge_mode in modes_present
-        ]
+        else [merge_mode for merge_mode in _DELAYED_MERGE_MODES if merge_mode in modes_present]
     )
     for mode in coverage_modes:
         cell_keys = [
@@ -413,14 +346,10 @@ def ablation_coverage(
         per_cell_seed_counts: Dict[str, int] = {}
         for key in cell_keys:
             seeds = merge_pair_seeds.get(key, [])
-            seed_sets.append({
-                _stable_factor_key(seed) for seed in seeds
-            })
+            seed_sets.append({_stable_factor_key(seed) for seed in seeds})
             per_cell_seed_counts[key] = len(seeds)
             for seed in seeds:
-                raw_by_key.setdefault(
-                    _stable_factor_key(seed), seed
-                )
+                raw_by_key.setdefault(_stable_factor_key(seed), seed)
         common = set.intersection(*seed_sets)
         aligned = all(seed_set == common for seed_set in seed_sets)
         common_raw = sorted(
@@ -429,10 +358,7 @@ def ablation_coverage(
         )
         seed_alignment_entry = {
             "delayed_mode": mode,
-            "cells": [
-                f"{cell_mode}/b={level}"
-                for cell_mode, level in cell_keys
-            ],
+            "cells": [f"{cell_mode}/b={level}" for cell_mode, level in cell_keys],
             "common_seeds": common_raw,
             "n_common_seeds": len(common),
             "aligned": aligned,
@@ -473,47 +399,29 @@ def ablation_coverage(
             continue
         if control not in modes_present:
             continue
-        delayed_levels = [
-            level
-            for level in ("off", "on")
-            if (mode, level) in merge_pair_cells
-        ]
+        delayed_levels = [level for level in ("off", "on") if (mode, level) in merge_pair_cells]
         control_levels = [
-            level
-            for level in ("off", "on")
-            if (control, level) in mechanism_pair_cells
+            level for level in ("off", "on") if (control, level) in mechanism_pair_cells
         ]
-        missing_levels = [
-            level
-            for level in delayed_levels
-            if level not in control_levels
-        ]
+        missing_levels = [level for level in delayed_levels if level not in control_levels]
         alignment: List[Dict[str, object]] = []
         for level in control_levels:
             delayed_seeds = {
-                _stable_factor_key(seed)
-                for seed in merge_pair_seeds.get(
-                    (mode, level), []
-                )
+                _stable_factor_key(seed) for seed in merge_pair_seeds.get((mode, level), [])
             }
             control_seeds = {
-                _stable_factor_key(seed)
-                for seed in mechanism_pair_seeds.get(
-                    (control, level), []
-                )
+                _stable_factor_key(seed) for seed in mechanism_pair_seeds.get((control, level), [])
             }
             common = delayed_seeds & control_seeds
-            alignment.append({
-                "level": level,
-                "delayed_cell": f"{mode}/b={level}",
-                "control_cell": f"{control}/b={level}",
-                "n_common_seeds": len(common),
-                "aligned": bool(
-                    common
-                    and delayed_seeds == common
-                    and control_seeds == common
-                ),
-            })
+            alignment.append(
+                {
+                    "level": level,
+                    "delayed_cell": f"{mode}/b={level}",
+                    "control_cell": f"{control}/b={level}",
+                    "n_common_seeds": len(common),
+                    "aligned": bool(common and delayed_seeds == common and control_seeds == common),
+                }
+            )
             if len(common) < _MIN_SEEDS_FOR_STATS:
                 report["low_replicate_cells"].append(
                     f"{mode} 与机制对照 {control} 在 b={level} 档"
@@ -528,39 +436,35 @@ def ablation_coverage(
             if attempted <= 0:
                 continue
             failed = failed_cells.get(cell_key, 0)
-            attrition.append({
-                "cell": f"{control}/b={level}",
-                "mode": control,
-                "level": level,
-                "attempted_runs": attempted,
-                "failed_runs": failed,
-                "usable_runs": mechanism_pair_cells.get(
-                    cell_key, 0
-                ),
-                "failure_rate": float(failed) / float(attempted),
-                "failed_run_names": list(
-                    failed_runs_by_cell.get(cell_key, [])
-                ),
-            })
-        report["mechanism_controls"].append({
-            "delayed_mode": mode,
-            "control_mode": control,
-            "delayed_levels": delayed_levels,
-            "control_levels": control_levels,
-            "missing_control_levels": missing_levels,
-            "seed_alignment": alignment,
-            "attrition": attrition,
-        })
-        for level in missing_levels:
-            report["mechanism_missing_cells"].append(
-                f"{control}/b={level}"
+            attrition.append(
+                {
+                    "cell": f"{control}/b={level}",
+                    "mode": control,
+                    "level": level,
+                    "attempted_runs": attempted,
+                    "failed_runs": failed,
+                    "usable_runs": mechanism_pair_cells.get(cell_key, 0),
+                    "failure_rate": float(failed) / float(attempted),
+                    "failed_run_names": list(failed_runs_by_cell.get(cell_key, [])),
+                }
             )
+        report["mechanism_controls"].append(
+            {
+                "delayed_mode": mode,
+                "control_mode": control,
+                "delayed_levels": delayed_levels,
+                "control_levels": control_levels,
+                "missing_control_levels": missing_levels,
+                "seed_alignment": alignment,
+                "attrition": attrition,
+            }
+        )
+        for level in missing_levels:
+            report["mechanism_missing_cells"].append(f"{control}/b={level}")
         if missing_levels:
             report["advisories"].append(
                 f"{mode} 的机制对照 {control} 缺少 "
-                + "、".join(
-                    f"b={level}" for level in missing_levels
-                )
+                + "、".join(f"b={level}" for level in missing_levels)
                 + " 档：单因素对比只在对照覆盖到的均衡档上成立，"
                 "不能当成完整的两档证据"
             )
@@ -583,10 +487,7 @@ def ablation_coverage(
         return _mean(values)
 
     for mode in coverage_modes:
-        if (
-            "local_base" not in modes_present
-            or mode not in modes_present
-        ):
+        if "local_base" not in modes_present or mode not in modes_present:
             continue
         field = None
         for candidate in (
@@ -594,10 +495,8 @@ def ablation_coverage(
             "n_params",
         ):
             if (
-                _rows_cost_mean("local_base", candidate)
-                is not None
-                and _rows_cost_mean(mode, candidate)
-                is not None
+                _rows_cost_mean("local_base", candidate) is not None
+                and _rows_cost_mean(mode, candidate) is not None
             ):
                 field = candidate
                 break
@@ -605,24 +504,22 @@ def ablation_coverage(
             continue
         baseline_cost = _rows_cost_mean("local_base", field)
         variant_cost = _rows_cost_mean(mode, field)
-        if (
-            baseline_cost is None
-            or variant_cost is None
-            or baseline_cost <= 0.0
-        ):
+        if baseline_cost is None or variant_cost is None or baseline_cost <= 0.0:
             continue
         ratio = variant_cost / baseline_cost
         if not math.isfinite(ratio):
             # 两个有限成本仍可能相除溢出（如 1e150 / 1e-308）。
             # 不写 inf，也不把它伪装成某个有限的「未匹配倍率」。
-            report["compute_parity"].append({
-                "delayed_mode": mode,
-                "field": field,
-                "baseline_value": baseline_cost,
-                "variant_value": variant_cost,
-                "ratio": None,
-                "matched": False,
-            })
+            report["compute_parity"].append(
+                {
+                    "delayed_mode": mode,
+                    "field": field,
+                    "baseline_value": baseline_cost,
+                    "variant_value": variant_cost,
+                    "ratio": None,
+                    "matched": False,
+                }
+            )
             report["advisories"].append(
                 f"{mode} 的 {field} 相对 local_base 的倍率超出"
                 "可表示的 float 范围：差异极端，不能归因于延迟"
@@ -660,40 +557,31 @@ def ablation_coverage(
     # 相差很多，多出的容量本身就能改善 loss，等 FLOPs 指标也
     # 无法排除。这里单独核对 n_params 倍率。
     for mode in coverage_modes:
-        if (
-            "local_base" not in modes_present
-            or mode not in modes_present
-        ):
+        if "local_base" not in modes_present or mode not in modes_present:
             continue
-        baseline_params = _rows_cost_mean(
-            "local_base", "n_params"
-        )
+        baseline_params = _rows_cost_mean("local_base", "n_params")
         variant_params = _rows_cost_mean(mode, "n_params")
-        if (
-            baseline_params is None
-            or variant_params is None
-            or baseline_params <= 0.0
-        ):
+        if baseline_params is None or variant_params is None or baseline_params <= 0.0:
             continue
         parameter_ratio = variant_params / max(baseline_params, 1e-8)
         if not math.isfinite(parameter_ratio):
-            report["capacity_parity"].append({
-                "delayed_mode": mode,
-                "field": "n_params",
-                "baseline_value": baseline_params,
-                "variant_value": variant_params,
-                "ratio": None,
-                "matched": False,
-            })
+            report["capacity_parity"].append(
+                {
+                    "delayed_mode": mode,
+                    "field": "n_params",
+                    "baseline_value": baseline_params,
+                    "variant_value": variant_params,
+                    "ratio": None,
+                    "matched": False,
+                }
+            )
             report["advisories"].append(
                 f"{mode} 的 n_params 相对 local_base 的倍率"
                 "超出可表示的 float 范围：不能归因于延迟合并，"
                 "请核对参数记录/单位是否损坏"
             )
             continue
-        parameter_matched = (
-            parameter_ratio < _COST_RATIO_MATERIAL
-        )
+        parameter_matched = parameter_ratio < _COST_RATIO_MATERIAL
         # 记录详细的容量比分析
         capacity_analysis = {
             "delayed_mode": mode,
@@ -730,18 +618,18 @@ def ablation_coverage(
         k2_value = row.get("k2")
         n_experts_value = row.get("n_experts")
         if not all(
-            isinstance(value, int)
-            and not isinstance(value, bool)
-            and value > 0
+            isinstance(value, int) and not isinstance(value, bool) and value > 0
             for value in (k1_value, k2_value, n_experts_value)
         ):
             continue
         if int(k1_value) * int(k2_value) > int(n_experts_value):
-            report["width_confounds"].append({
-                "delayed_mode": mode,
-                "k1_times_k2": int(k1_value) * int(k2_value),
-                "n_experts": int(n_experts_value),
-            })
+            report["width_confounds"].append(
+                {
+                    "delayed_mode": mode,
+                    "k1_times_k2": int(k1_value) * int(k2_value),
+                    "n_experts": int(n_experts_value),
+                }
+            )
             report["advisories"].append(
                 "A 的第二轮专家宽度 k1×k2="
                 f"{int(k1_value) * int(k2_value)} 超过专家总数 "
@@ -790,31 +678,19 @@ def ablation_coverage(
 
     if declared is not None:
         expected_delayed = list(declared)
-    elif (
-        "mode" in factor_set
-        and any(
-            mode in modes_present
-            for mode in ("local_base", *_DELAYED_MERGE_MODES)
-        )
+    elif "mode" in factor_set and any(
+        mode in modes_present for mode in ("local_base", *_DELAYED_MERGE_MODES)
     ):
         # 未显式声明时不能只按实际出现的方案推断：项目声明了
         # A 与 B 两个延迟合并创新点，只跑 A 的对比必须点名
         # 缺少 B，否则部分覆盖会被误当成完整消融。
         expected_delayed = list(_DELAYED_MERGE_MODES)
     else:
-        expected_delayed = [
-            mode
-            for mode in _DELAYED_MERGE_MODES
-            if mode in modes_present
-        ]
+        expected_delayed = [mode for mode in _DELAYED_MERGE_MODES if mode in modes_present]
 
-    ablation_in_scope = any(
-        mode in modes_present for mode in ablation_related
-    )
+    ablation_in_scope = any(mode in modes_present for mode in ablation_related)
     undeclared_project_modes = [
-        mode
-        for mode in _DELAYED_MERGE_MODES
-        if ablation_in_scope and mode not in expected_delayed
+        mode for mode in _DELAYED_MERGE_MODES if ablation_in_scope and mode not in expected_delayed
     ]
     report["expected_delayed_modes"] = expected_delayed
     report["undeclared_project_modes"] = undeclared_project_modes
@@ -826,19 +702,13 @@ def ablation_coverage(
             + "：结论只能支持已覆盖方案，不能支撑"
             "「全部创新点各自有用」。"
             + (
-                "已显式允许部分消融（--allow-partial-ablation），"
-                "报告会保留 partial 标记。"
+                "已显式允许部分消融（--allow-partial-ablation），报告会保留 partial 标记。"
                 if allow_partial
                 else "请补齐这些方案，或显式声明为部分消融。"
             )
         )
 
-    if (
-        rows
-        and declared is None
-        and "local_base" not in modes_present
-        and not expected_delayed
-    ):
+    if rows and declared is None and "local_base" not in modes_present and not expected_delayed:
         # 运行集里没有任何延迟合并相关模式（无 local_base/A/B）：
         # 这不是「消融缺失」，而是当前对比与延迟合并消融无关
         # （如 smelt 对比统计基线），给出提醒但不虚报缺失组合。
@@ -853,30 +723,24 @@ def ablation_coverage(
     if "mode" in factor_set:
         if "local_base" not in modes_present:
             report["missing_cells"].append(
-                "缺少立即合并对照模式 local_base："
-                "无法隔离延迟合并本身带来的收益"
+                "缺少立即合并对照模式 local_base：无法隔离延迟合并本身带来的收益"
             )
         for mode in expected_delayed:
             if mode not in modes_present:
                 report["missing_cells"].append(
-                    f"缺少延迟合并方案 {mode} 的运行："
-                    "无法证明该方案各自有用"
+                    f"缺少延迟合并方案 {mode} 的运行：无法证明该方案各自有用"
                 )
         # 除了整体缺方案，还要把具体缺失的消融单元格
-        #（mode / balance 开关组合）逐条列入 missing_cells，
+        # （mode / balance 开关组合）逐条列入 missing_cells，
         # 供跑报与摘要按“全因子组合”统计缺失数量。
         for mode, level in (
-            (mode, level)
-            for mode in ("local_base", *expected_delayed)
-            for level in ("off", "on")
+            (mode, level) for mode in ("local_base", *expected_delayed) for level in ("off", "on")
         ):
             if (mode, level) not in merge_pair_cells:
                 report["missing_cells"].append(f"{mode}/b={level}")
 
     expected_cells = [
-        f"{mode}/b={level}"
-        for mode in ("local_base", *expected_delayed)
-        for level in ("off", "on")
+        f"{mode}/b={level}" for mode in ("local_base", *expected_delayed) for level in ("off", "on")
     ]
     report["expected_cells"] = expected_cells
 
@@ -885,9 +749,7 @@ def ablation_coverage(
     # 上，组件效应会混入幸存者偏差；失败率只在单元间不平衡时
     # 阻塞归因，完全平衡的失败仍单独披露。
     expected_pairs = [
-        (mode, level)
-        for mode in ("local_base", *expected_delayed)
-        for level in ("off", "on")
+        (mode, level) for mode in ("local_base", *expected_delayed) for level in ("off", "on")
     ]
     attrition_entries: List[Dict[str, object]] = []
     for mode, level in expected_pairs:
@@ -896,41 +758,43 @@ def ablation_coverage(
         if attempted <= 0:
             continue
         failed = failed_cells.get(cell_key, 0)
-        attrition_entries.append({
-            "cell": f"{mode}/b={level}",
-            "mode": mode,
-            "level": level,
-            "attempted_runs": attempted,
-            "failed_runs": failed,
-            "usable_runs": merge_pair_cells.get(cell_key, 0),
-            "failure_rate": float(failed) / float(attempted),
-            "failed_run_names": list(
-                failed_runs_by_cell.get(cell_key, [])
-            ),
-        })
+        attrition_entries.append(
+            {
+                "cell": f"{mode}/b={level}",
+                "mode": mode,
+                "level": level,
+                "attempted_runs": attempted,
+                "failed_runs": failed,
+                "usable_runs": merge_pair_cells.get(cell_key, 0),
+                "failure_rate": float(failed) / float(attempted),
+                "failed_run_names": list(failed_runs_by_cell.get(cell_key, [])),
+            }
+        )
     report["numerical_attrition"] = attrition_entries
     failure_rates = {
-        str(entry["cell"]): float(entry["failure_rate"])
-        for entry in attrition_entries
+        str(entry["cell"]): float(entry["failure_rate"]) for entry in attrition_entries
     }
     if any(rate > 0.0 for rate in failure_rates.values()):
         unbalanced = len(set(failure_rates.values())) > 1
         details = "; ".join(
-            f"{entry['cell']}={entry['failed_runs']}/"
-            f"{entry['attempted_runs']}"
+            f"{entry['cell']}={entry['failed_runs']}/{entry['attempted_runs']}"
             for entry in attrition_entries
         )
         if unbalanced:
-            affected_modes = sorted({
-                str(entry["mode"])
-                for entry in attrition_entries
-                if float(entry["failure_rate"]) > 0.0
-            })
-            report["attrition_confounds"].append({
-                "failure_rates": failure_rates,
-                "affected_modes": affected_modes,
-                "details": details,
-            })
+            affected_modes = sorted(
+                {
+                    str(entry["mode"])
+                    for entry in attrition_entries
+                    if float(entry["failure_rate"]) > 0.0
+                }
+            )
+            report["attrition_confounds"].append(
+                {
+                    "failure_rates": failure_rates,
+                    "affected_modes": affected_modes,
+                    "details": details,
+                }
+            )
             report["advisories"].append(
                 "数值失败/发散的运行在消融单元间不平衡（"
                 + details
@@ -962,48 +826,28 @@ def ablation_coverage(
         "per_cell_seed_counts": {},
         "misaligned_cells": [],
     }
-    if (
-        "balance_coef" in factor_set
-        and "mode" in factor_set
-    ):
+    if "balance_coef" in factor_set and "mode" in factor_set:
         expected_pairs = [
-            (mode, level)
-            for mode in ("local_base", *expected_delayed)
-            for level in ("off", "on")
+            (mode, level) for mode in ("local_base", *expected_delayed) for level in ("off", "on")
         ]
-        missing_pairs = [
-            pair for pair in expected_pairs
-            if pair not in merge_pair_cells
-        ]
+        missing_pairs = [pair for pair in expected_pairs if pair not in merge_pair_cells]
         seed_sets: List[set] = []
         raw_by_key: Dict[object, object] = {}
         complete_records = True
         per_cell: Dict[tuple, int] = {}
         for pair in expected_pairs:
             seeds = merge_pair_seeds.get(pair, [])
-            if pair in merge_pair_cells and (
-                len(seeds) != merge_pair_cells[pair]
-            ):
+            if pair in merge_pair_cells and (len(seeds) != merge_pair_cells[pair]):
                 complete_records = False
-            seed_set = {
-                _stable_factor_key(seed) for seed in seeds
-            }
+            seed_set = {_stable_factor_key(seed) for seed in seeds}
             seed_sets.append(seed_set)
             for seed in seeds:
-                raw_by_key.setdefault(
-                    _stable_factor_key(seed), seed
-                )
+                raw_by_key.setdefault(_stable_factor_key(seed), seed)
                 per_cell[pair] = per_cell.get(pair, 0) + 1
-        common = (
-            set.intersection(*seed_sets)
-            if seed_sets
-            else set()
-        )
+        common = set.intersection(*seed_sets) if seed_sets else set()
         all_present = not missing_pairs
         aligned = bool(
-            all_present
-            and complete_records
-            and all(seed_set == common for seed_set in seed_sets)
+            all_present and complete_records and all(seed_set == common for seed_set in seed_sets)
         )
         common_raw = sorted(
             (raw_by_key[key] for key in common),
@@ -1013,45 +857,31 @@ def ablation_coverage(
             "applicable": True,
             "cells": expected_cells,
             "all_expected_present": all_present,
-            "missing_cells": [
-                f"{mode}/b={level}"
-                for mode, level in missing_pairs
-            ],
+            "missing_cells": [f"{mode}/b={level}" for mode, level in missing_pairs],
             "complete_seed_records": complete_records,
             "common_seeds": common_raw,
             "n_common_seeds": len(common),
             "aligned": aligned,
             "per_cell_seed_counts": {
-                f"{mode}/b={level}": count
-                for (mode, level), count in per_cell.items()
+                f"{mode}/b={level}": count for (mode, level), count in per_cell.items()
             },
         }
         # 详细的种子对齐诊断：哪些单元格对齐，哪些不对齐
         for pair in expected_pairs:
             seeds = merge_pair_seeds.get(pair, [])
-            seed_set = {
-                _stable_factor_key(seed) for seed in seeds
-            }
-            is_aligned = all(
-                seed_set == common for seed_set in seed_sets
-            ) if seed_sets else False
+            seed_set = {_stable_factor_key(seed) for seed in seeds}
+            is_aligned = all(seed_set == common for seed_set in seed_sets) if seed_sets else False
             if not is_aligned:
                 own_seeds = merge_pair_seeds.get(pair, [])
-                own_set = {
-                    _stable_factor_key(s) for s in own_seeds
-                }
+                own_set = {_stable_factor_key(s) for s in own_seeds}
                 misaligned_against = set()
                 for other_pair in expected_pairs:
                     if other_pair == pair:
                         continue
                     other_seeds = merge_pair_seeds.get(other_pair, [])
-                    other_set = {
-                        _stable_factor_key(s) for s in other_seeds
-                    }
+                    other_set = {_stable_factor_key(s) for s in other_seeds}
                     if own_set & other_set:
-                        misaligned_against.add(
-                            f"{other_pair[0]}/b={other_pair[1]}"
-                        )
+                        misaligned_against.add(f"{other_pair[0]}/b={other_pair[1]}")
                 if misaligned_against:
                     report["advisories"].append(
                         f"种子对齐诊断：{f'{pair[0]}/b={pair[1]}'} 与 "
@@ -1085,50 +915,28 @@ def ablation_coverage(
     # 「各创新点各自有用」的整体结论状态。
     summary_parts: List[str] = []
     if report["missing_cells"]:
-        summary_parts.append(
-            f"缺少 {len(report['missing_cells'])} 个全因子组合"
-        )
+        summary_parts.append(f"缺少 {len(report['missing_cells'])} 个全因子组合")
     if report["structural_confounds"]:
-        summary_parts.append(
-            f"结构混杂 {len(report['structural_confounds'])} 项"
-        )
+        summary_parts.append(f"结构混杂 {len(report['structural_confounds'])} 项")
     if report["low_replicate_cells"]:
-        summary_parts.append(
-            f"种子不足 {len(report['low_replicate_cells'])} 项"
-        )
+        summary_parts.append(f"种子不足 {len(report['low_replicate_cells'])} 项")
     if report["compute_parity"]:
-        summary_parts.append(
-            f"计算量不匹配 {len(report['compute_parity'])} 项"
-        )
+        summary_parts.append(f"计算量不匹配 {len(report['compute_parity'])} 项")
     if report["capacity_parity"]:
-        summary_parts.append(
-            f"容量不匹配 {len(report['capacity_parity'])} 项"
-        )
+        summary_parts.append(f"容量不匹配 {len(report['capacity_parity'])} 项")
     if report["width_confounds"]:
-        summary_parts.append(
-            f"宽度混杂 {len(report['width_confounds'])} 项"
-        )
+        summary_parts.append(f"宽度混杂 {len(report['width_confounds'])} 项")
     if report["attrition_confounds"]:
-        summary_parts.append(
-            f"attrition 诊断 {len(report['attrition_confounds'])} 项"
-        )
+        summary_parts.append(f"attrition 诊断 {len(report['attrition_confounds'])} 项")
     if report["mechanism_missing_cells"]:
-        summary_parts.append(
-            "机制对照缺格 "
-            f"{len(report['mechanism_missing_cells'])} 项"
-        )
+        summary_parts.append(f"机制对照缺格 {len(report['mechanism_missing_cells'])} 项")
     if report["advisories"]:
-        summary_parts.append(
-            f"提醒 {len(report['advisories'])} 条"
-        )
+        summary_parts.append(f"提醒 {len(report['advisories'])} 条")
     if not summary_parts:
         summary_parts.append("全因子设计齐全，无显著诊断提醒")
     report["_summary"] = "； ".join(summary_parts)
 
-    if (
-        "balance_coef" in factor_set
-        and "mode" in factor_set
-    ):
+    if "balance_coef" in factor_set and "mode" in factor_set:
         expected_cell_count = 2 * (1 + len(expected_delayed))
         all_cells_present = len(merge_pair_cells) == expected_cell_count
         no_missing = not report["missing_cells"]
@@ -1146,7 +954,6 @@ def ablation_coverage(
         report["advisories"].append(f"{n_modes}×2 全因子组合齐全")
 
     return report
-
 
 
 # ------------------------------------------------------------
@@ -1225,13 +1032,8 @@ _LOCAL_COMMON_STEP_BASE_METRICS: Tuple[str, ...] = (
 )
 for _base_metric in _LOCAL_COMMON_STEP_BASE_METRICS:
     _derived_metric = _base_metric + "_at_common_step"
-    if (
-        _derived_metric is not None
-        and _derived_metric not in _TRIVIAL_REFERENCE_FIELDS
-    ):
-        _TRIVIAL_REFERENCE_FIELDS[_derived_metric] = (
-            _TRIVIAL_REFERENCE_FIELDS[_base_metric]
-        )
+    if _derived_metric is not None and _derived_metric not in _TRIVIAL_REFERENCE_FIELDS:
+        _TRIVIAL_REFERENCE_FIELDS[_derived_metric] = _TRIVIAL_REFERENCE_FIELDS[_base_metric]
 
 
 # 类别不平衡提示阈值：最高频类的 support 占比达到第一个值时，
@@ -1246,7 +1048,6 @@ _IMBALANCE_EXTREME_MAJORITY = 0.999
 _IMBALANCE_DOMINANT_MAJORITY = 0.9
 
 _IMBALANCE_WEAK_MAJORITY = 0.5
-
 
 
 def _trivial_reference_value(
@@ -1265,9 +1066,7 @@ def _trivial_reference_value(
     if field is None:
         return None
 
-    base_metric = (
-        _common_step_metric_base(metric) or metric
-    )
+    base_metric = _common_step_metric_base(metric) or metric
     if base_metric == "val_pr_auc_macro_lift":
         # PR-AUC lift 的随机水平定义为 0；旧运行参考记录里
         # 没有该字段也应能完成稻草人核对。
@@ -1289,7 +1088,6 @@ def _trivial_reference_value(
     return value
 
 
-
 def _baseline_tuning_seed_count(
     seed_plan: object,
 ) -> Optional[int]:
@@ -1306,7 +1104,6 @@ def _baseline_tuning_seed_count(
     if isinstance(count, int) and not isinstance(count, bool):
         return count
     return None
-
 
 
 def _baseline_tuning_seed_values(
@@ -1333,7 +1130,6 @@ def _baseline_tuning_seed_values(
         if isinstance(seed, int) and not isinstance(seed, bool):
             values.append(int(seed))
     return values
-
 
 
 def tuning_seed_overlap_report(
@@ -1366,15 +1162,12 @@ def tuning_seed_overlap_report(
         run_name = str(row.get("run"))
         tuning_seeds = _baseline_tuning_seed_values(record)
         evaluation_seed = row.get("seed")
-        evaluation_seed_valid = isinstance(
-            evaluation_seed, int
-        ) and not isinstance(evaluation_seed, bool)
+        evaluation_seed_valid = isinstance(evaluation_seed, int) and not isinstance(
+            evaluation_seed, bool
+        )
         if not tuning_seeds or not evaluation_seed_valid:
             if not tuning_seeds and not evaluation_seed_valid:
-                reason = (
-                    "调参记录缺少可解析的种子列表，且运行缺少"
-                    "可解析的最终评估种子"
-                )
+                reason = "调参记录缺少可解析的种子列表，且运行缺少可解析的最终评估种子"
             elif not tuning_seeds:
                 reason = "调参记录缺少可解析的种子列表"
             else:
@@ -1420,24 +1213,17 @@ def tuning_seed_overlap_report(
         "n_verifiable_runs": verifiable,
         "n_overlapping_runs": overlapping,
         "n_unverifiable_runs": len(unverifiable_runs),
-        "overlap_share": (
-            overlapping / verifiable if verifiable else None
-        ),
+        "overlap_share": (overlapping / verifiable if verifiable else None),
         "entries": entries,
         "unverifiable_runs": unverifiable_runs,
         "advisories": advisories,
         "ok": (
             None
             if with_tuning == 0
-            else (
-                False
-                if overlapping
-                else (None if unverifiable_runs else True)
-            )
+            else (False if overlapping else (None if unverifiable_runs else True))
         ),
     }
     return report
-
 
 
 def _baseline_tuning_axis_error(
@@ -1456,10 +1242,7 @@ def _baseline_tuning_axis_error(
     ``recommended_config``——此时逐个核对推荐配置里的轴是否都有
     winner，避免紧凑记录绕过同一检查。
     """
-    multi_axis = (
-        record.get("multi_axis") is True
-        or record.get("design") == "coordinate"
-    )
+    multi_axis = record.get("multi_axis") is True or record.get("design") == "coordinate"
     axis_reports = record.get("axes")
     if axis_reports is not None:
         if not isinstance(axis_reports, list):
@@ -1475,10 +1258,7 @@ def _baseline_tuning_axis_error(
             if not isinstance(key, str) or not key:
                 return "调参报告存在缺少 protocol_key 的轴记录：无法核对调参轴"
             axis_winner = axis_report.get("winner")
-            if (
-                not isinstance(axis_winner, dict)
-                or axis_winner.get("value") is None
-            ):
+            if not isinstance(axis_winner, dict) or axis_winner.get("value") is None:
                 label = str(axis_report.get("label", key))
                 return (
                     f"调参报告的轴 {label}（{key}）没有有效 winner："
@@ -1495,15 +1275,11 @@ def _baseline_tuning_axis_error(
     if not isinstance(axis_winners, dict) or not axis_winners:
         return "调参报告声明为多轴设计但缺少 axis_winners：无法核对调参轴"
     if not isinstance(recommended, dict) or not recommended:
-        return (
-            "多轴调参来源缺少 recommended_config：无法核对推荐配置"
-            "中的每个轴是否都有 winner"
-        )
+        return "多轴调参来源缺少 recommended_config：无法核对推荐配置中的每个轴是否都有 winner"
     missing = [
         str(name)
         for name in recommended
-        if name not in axis_winners
-        or axis_winners.get(name) is None
+        if name not in axis_winners or axis_winners.get(name) is None
     ]
     if missing:
         return (
@@ -1595,19 +1371,18 @@ def ablation_gap_fill_plan(
         if mode not in modes_present and mode not in missing_modes:
             missing_modes.append(mode)
     if missing_modes:
-        plan.append({
-            "kind": "missing_mode",
-            "modes": missing_modes,
-            "action": (
-                "把以下模式加入 --suite-ablation --ablation-modes，使全因子"
-                " (mode × balance) 完整："
-                + ", ".join(missing_modes)
-            ),
-        })
+        plan.append(
+            {
+                "kind": "missing_mode",
+                "modes": missing_modes,
+                "action": (
+                    "把以下模式加入 --suite-ablation --ablation-modes，使全因子"
+                    " (mode × balance) 完整：" + ", ".join(missing_modes)
+                ),
+            }
+        )
         advisories.append(
-            "缺失整体模式："
-            + ", ".join(missing_modes)
-            + "；未覆盖的方案不能声称「各自有效」。"
+            "缺失整体模式：" + ", ".join(missing_modes) + "；未覆盖的方案不能声称「各自有效」。"
         )
 
     # 2. 缺失的具体单元格 mode/b=level：标注缺 balance off/on。
@@ -1622,15 +1397,17 @@ def ablation_gap_fill_plan(
         if "/" in entry and entry.endswith(("/b=off", "/b=on")):
             missing_cells_detail.append(entry)
     if missing_cells_detail:
-        plan.append({
-            "kind": "missing_cells",
-            "cells": missing_cells_detail,
-            "action": (
-                "以下消融单元格缺失，需补跑对应的 mode 与 balance 档："
-                + ", ".join(missing_cells_detail)
-                + "（off=balance_coef=0，on=当前 --balance-coef）"
-            ),
-        })
+        plan.append(
+            {
+                "kind": "missing_cells",
+                "cells": missing_cells_detail,
+                "action": (
+                    "以下消融单元格缺失，需补跑对应的 mode 与 balance 档："
+                    + ", ".join(missing_cells_detail)
+                    + "（off=balance_coef=0，on=当前 --balance-coef）"
+                ),
+            }
+        )
         advisories.append(
             "缺失具体消融单元格："
             + ", ".join(missing_cells_detail)
@@ -1654,18 +1431,20 @@ def ablation_gap_fill_plan(
             gap = max(0, target_seeds - int(count))
             min_gap = max(0, min_seeds - int(count))
             if gap > 0:
-                seed_gaps.append({
-                    "delayed_mode": mode,
-                    "cell": cell_key,
-                    "current_seeds": int(count),
-                    "target_seeds": target_seeds,
-                    "seed_gap": gap,
-                    "min_seed_gap": min_gap,
-                    "action": (
-                        f"在 {mode} 的 {cell_key} 单元格补跑 {gap} 个随机种子"
-                        f"（建议 {target_seeds} 个，下限 {min_seeds} 个；当前 {int(count)} 个）"
-                    ),
-                })
+                seed_gaps.append(
+                    {
+                        "delayed_mode": mode,
+                        "cell": cell_key,
+                        "current_seeds": int(count),
+                        "target_seeds": target_seeds,
+                        "seed_gap": gap,
+                        "min_seed_gap": min_gap,
+                        "action": (
+                            f"在 {mode} 的 {cell_key} 单元格补跑 {gap} 个随机种子"
+                            f"（建议 {target_seeds} 个，下限 {min_seeds} 个；当前 {int(count)} 个）"
+                        ),
+                    }
+                )
         if n_common < _MIN_SEEDS_FOR_STATS:
             advisories.append(
                 f"{mode} 的 2×2 消融共同种子只有 {int(n_common)} 个（"
@@ -1674,20 +1453,20 @@ def ablation_gap_fill_plan(
 
     # 4. 机制对照缺格：建议开启 --ablation-mechanism-controls 并补齐缺层。
     if mechanism_missing:
-        plan.append({
-            "kind": "mechanism_missing_cells",
-            "cells": list(mechanism_missing),
-            "action": (
-                "以下机制对照单元格缺失，请开启 --ablation-mechanism-controls "
-                "并补齐："
-                + ", ".join(mechanism_missing)
-                + "；没有单因素对照，延迟合并的机制归因未就绪。"
-            ),
-        })
+        plan.append(
+            {
+                "kind": "mechanism_missing_cells",
+                "cells": list(mechanism_missing),
+                "action": (
+                    "以下机制对照单元格缺失，请开启 --ablation-mechanism-controls "
+                    "并补齐："
+                    + ", ".join(mechanism_missing)
+                    + "；没有单因素对照，延迟合并的机制归因未就绪。"
+                ),
+            }
+        )
         advisories.append(
-            "机制对照缺格："
-            + ", ".join(mechanism_missing)
-            + "；补齐后再做单因素延迟合并归因。"
+            "机制对照缺格：" + ", ".join(mechanism_missing) + "；补齐后再做单因素延迟合并归因。"
         )
 
     # 5. 组装最小 CLI 片段。
@@ -1708,17 +1487,13 @@ def ablation_gap_fill_plan(
     max_gap = max((g["seed_gap"] for g in seed_gaps), default=0)
     if max_gap > 0:
         fragment_parts.append("--seeds")
-        fragment_parts.append(
-            f"<当前已跑种子> + {max_gap} 个新种子（建议共 {target_seeds} 个）"
-        )
+        fragment_parts.append(f"<当前已跑种子> + {max_gap} 个新种子（建议共 {target_seeds} 个）")
     command_fragment = " ".join(fragment_parts)
 
     suggested_command = ""
     if base_command:
         suggested_command = (
-            base_command.rstrip()
-            + " \\\n  "
-            + command_fragment.replace(" ", " \\\n  ")
+            base_command.rstrip() + " \\\n  " + command_fragment.replace(" ", " \\\n  ")
         )
     else:
         suggested_command = (
@@ -1726,24 +1501,24 @@ def ablation_gap_fill_plan(
             + command_fragment.replace(" ", " \\\n  ")
         )
 
-    fillable = bool(
-        missing_modes or missing_cells_detail or mechanism_missing or seed_gaps
-    )
+    fillable = bool(missing_modes or missing_cells_detail or mechanism_missing or seed_gaps)
 
-    return _json_safe({
-        "plan": plan,
-        "seed_gaps": seed_gaps,
-        "command_fragment": command_fragment,
-        "suggested_command": suggested_command,
-        "fillable": fillable,
-        "target_seeds": target_seeds,
-        "min_seeds": min_seeds,
-        "advisories": advisories,
-        "n_missing_modes": len(missing_modes),
-        "n_missing_cells": len(missing_cells_detail),
-        "n_mechanism_missing": len(mechanism_missing),
-        "n_seed_gaps": len(seed_gaps),
-    })
+    return _json_safe(
+        {
+            "plan": plan,
+            "seed_gaps": seed_gaps,
+            "command_fragment": command_fragment,
+            "suggested_command": suggested_command,
+            "fillable": fillable,
+            "target_seeds": target_seeds,
+            "min_seeds": min_seeds,
+            "advisories": advisories,
+            "n_missing_modes": len(missing_modes),
+            "n_missing_cells": len(missing_cells_detail),
+            "n_mechanism_missing": len(mechanism_missing),
+            "n_seed_gaps": len(seed_gaps),
+        }
+    )
 
 
 __all__ = [

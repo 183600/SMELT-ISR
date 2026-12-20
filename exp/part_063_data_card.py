@@ -37,8 +37,7 @@ _DATA_CARD_HINT_TRAIN_DRIFT = (
 )
 
 _DATA_CARD_HINT_SHIFT_NULL = (
-    "train↔eval 分布偏移超过同分布零假设 p99：偏移不太可能"
-    "由抽样噪声解释，评估指标包含分布外推成分"
+    "train↔eval 分布偏移超过同分布零假设 p99：偏移不太可能由抽样噪声解释，评估指标包含分布外推成分"
 )
 
 _DATA_CARD_HINT_NEAR_DUP_SENSITIVITY = (
@@ -53,8 +52,7 @@ _DATA_CARD_HINT_NEAR_DUP_CONTAINMENT = (
 )
 
 _DATA_CARD_HINT_TIME_MANIFEST = (
-    "时间清单与语料群组数交叉核对未通过：--split-policy "
-    "chronological 的「按时间切分」声明不成立"
+    "时间清单与语料群组数交叉核对未通过：--split-policy chronological 的「按时间切分」声明不成立"
 )
 
 _DATA_CARD_HINT_SUBPOPULATION = (
@@ -100,23 +98,14 @@ def build_data_card(
         raise ValueError("数据卡需要 CLI 参数（生成预处理口径）")
 
     groups_per_split = (
-        dict(dataset.groups_per_split)
-        if dataset.groups_per_split is not None
-        else None
+        dict(dataset.groups_per_split) if dataset.groups_per_split is not None else None
     )
     split_bytes = {
-        split: int(end) - int(begin)
-        for split, (begin, end) in dataset.split_bounds.items()
+        split: int(end) - int(begin) for split, (begin, end) in dataset.split_bounds.items()
     }
 
-    cleaning = (
-        dataset.train_cleaning
-        if isinstance(dataset.train_cleaning, dict)
-        else {}
-    )
-    cleaning_kinds = [
-        str(kind) for kind in (cleaning.get("cleaning_kinds") or [])
-    ]
+    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
+    cleaning_kinds = [str(kind) for kind in (cleaning.get("cleaning_kinds") or [])]
     domain_evidence = getattr(args, "domain_manifest_evidence", None)
     domain_sha = getattr(args, "domain_manifest_sha256", None)
 
@@ -125,15 +114,10 @@ def build_data_card(
         "data_sha256": getattr(args, "data_sha256", None),
         "data_bytes": getattr(args, "data_bytes", None),
         "split_policy": getattr(args, "split_policy", "contiguous"),
-        "time_order_manifest_used": bool(
-            getattr(args, "time_order_evidence", None) is not None
-        ),
+        "time_order_manifest_used": bool(getattr(args, "time_order_evidence", None) is not None),
         "domain_manifest_used": bool(domain_evidence is not None),
         "domain_manifest_sha256": domain_sha,
-        "split_sha256": {
-            split: str(value)
-            for split, value in dataset.split_sha256.items()
-        },
+        "split_sha256": {split: str(value) for split, value in dataset.split_sha256.items()},
     }
 
     composition: Dict[str, object] = {
@@ -141,39 +125,23 @@ def build_data_card(
         "total_bytes": int(dataset.num_bytes),
         "split_bytes": split_bytes,
         "groups_per_split": groups_per_split,
-        "group_separator": _data_card_group_separator_text(
-            dataset.group_separator
-        ),
+        "group_separator": _data_card_group_separator_text(dataset.group_separator),
         "has_test_split": bool(dataset.has_test),
     }
 
     preprocessing: Dict[str, object] = {
         "split_fractions": dict(dataset.split_fractions),
         "cleaning_kinds": cleaning_kinds,
-        "deduplicate_train_groups": bool(
-            getattr(args, "deduplicate_train_groups", False)
-        ),
-        "drop_train_shared_chunks": bool(
-            getattr(args, "drop_train_shared_chunks", False)
-        ),
+        "deduplicate_train_groups": bool(getattr(args, "deduplicate_train_groups", False)),
+        "drop_train_shared_chunks": bool(getattr(args, "drop_train_shared_chunks", False)),
         "drop_train_near_duplicate_groups": bool(
             getattr(args, "drop_train_near_duplicate_groups", False)
         ),
-        "drop_train_corrupt_groups": bool(
-            getattr(args, "drop_train_corrupt_groups", False)
-        ),
-        "drop_train_corrupt_bytes": bool(
-            getattr(args, "drop_train_corrupt_bytes", False)
-        ),
-        "drop_train_degenerate_groups": bool(
-            getattr(args, "drop_train_degenerate_groups", False)
-        ),
-        "drop_train_degenerate_runs": bool(
-            getattr(args, "drop_train_degenerate_runs", False)
-        ),
-        "clean_train_against_test": bool(
-            getattr(args, "clean_train_against_test", False)
-        ),
+        "drop_train_corrupt_groups": bool(getattr(args, "drop_train_corrupt_groups", False)),
+        "drop_train_corrupt_bytes": bool(getattr(args, "drop_train_corrupt_bytes", False)),
+        "drop_train_degenerate_groups": bool(getattr(args, "drop_train_degenerate_groups", False)),
+        "drop_train_degenerate_runs": bool(getattr(args, "drop_train_degenerate_runs", False)),
+        "clean_train_against_test": bool(getattr(args, "clean_train_against_test", False)),
         "near_duplicate_threshold": (
             float(dataset.near_duplicate_threshold)
             if getattr(args, "drop_train_near_duplicate_groups", False)
@@ -205,9 +173,7 @@ def build_data_card(
     return {
         "schema": "smelt-isr/data-card/v1",
         "dataset_name": (
-            Path(str(getattr(args, "data", "") or "")).name
-            if getattr(args, "data", None)
-            else None
+            Path(str(getattr(args, "data", "") or "")).name if getattr(args, "data", None) else None
         ),
         "provenance": provenance,
         "composition": composition,
@@ -244,10 +210,7 @@ def _data_card_auto_hints(
             if not isinstance(split_info, dict):
                 continue
             imbalance = split_info.get("max_over_median")
-            if (
-                isinstance(imbalance, (int, float))
-                and imbalance > _DATA_CARD_GROUP_IMBALANCE_HINT
-            ):
+            if isinstance(imbalance, (int, float)) and imbalance > _DATA_CARD_GROUP_IMBALANCE_HINT:
                 hints.append(_DATA_CARD_HINT_GROUP_IMBALANCE)
                 break
 
@@ -257,8 +220,7 @@ def _data_card_auto_hints(
             if not isinstance(pair_report, dict):
                 continue
             if any(
-                isinstance(summary, dict)
-                and summary.get("exceeds_null_p99")
+                isinstance(summary, dict) and summary.get("exceeds_null_p99")
                 for summary in pair_report.values()
             ):
                 hints.append(_DATA_CARD_HINT_SHIFT_NULL)
@@ -267,10 +229,7 @@ def _data_card_auto_hints(
     sensitivity = data_audit.get("near_dup_threshold_sensitivity")
     if isinstance(sensitivity, dict):
         near_miss = sensitivity.get("near_miss_band")
-        if (
-            isinstance(near_miss, dict)
-            and int(near_miss.get("pairs") or 0) > 0
-        ):
+        if isinstance(near_miss, dict) and int(near_miss.get("pairs") or 0) > 0:
             hints.append(_DATA_CARD_HINT_NEAR_DUP_SENSITIVITY)
 
     containment = data_audit.get("near_dup_containment")

@@ -3,6 +3,7 @@ import numpy as np
 
 from ._helpers import inference_p_value
 
+
 def _paired_cliffs_delta(differences: list[float]) -> float | None:
     """Paired Cliff's delta: proportion of positive differences minus negative.
 
@@ -15,6 +16,7 @@ def _paired_cliffs_delta(differences: list[float]) -> float | None:
     pos = sum(1 for d in differences if d > 0)
     neg = sum(1 for d in differences if d < 0)
     return (pos - neg) / n
+
 
 def _cost_comparison(
     cell_a: Dict[str, object],
@@ -100,18 +102,11 @@ def _cost_comparison(
                 if scale_term > 0.0:
                     scaled_a = term_a / scale_term
                     scaled_b = term_b / scale_term
-                    denominator = (
-                        scaled_a * scaled_a / max(n_a - 1, 1)
-                        + scaled_b * scaled_b / max(n_b - 1, 1)
+                    denominator = scaled_a * scaled_a / max(n_a - 1, 1) + scaled_b * scaled_b / max(
+                        n_b - 1, 1
                     )
-                    if (
-                        denominator > 0.0
-                        and math.isfinite(denominator)
-                    ):
-                        df = (
-                            (scaled_a + scaled_b) ** 2
-                            / denominator
-                        )
+                    if denominator > 0.0 and math.isfinite(denominator):
+                        df = (scaled_a + scaled_b) ** 2 / denominator
                         critical = _t_critical(
                             df,
                             _COST_RATIO_CI_ALPHA,
@@ -138,29 +133,18 @@ def _cost_comparison(
                     and math.isfinite(low)
                     and math.isfinite(high)
                 ):
-                    detail["relative_se"] = round(
-                        relative_se, 6
-                    )
+                    detail["relative_se"] = round(relative_se, 6)
                     detail["ci_method"] = ci_method
-                    detail["ci_df"] = (
-                        round(df, 3)
-                        if df is not None
-                        else None
-                    )
-                    detail["ci_t_critical"] = round(
-                        critical, 6
-                    )
+                    detail["ci_df"] = round(df, 3) if df is not None else None
+                    detail["ci_t_critical"] = round(critical, 6)
                     detail["ratio_ci95"] = [
                         round(low, 6),
                         round(high, 6),
                     ]
-                    detail["ci_excludes_one"] = bool(
-                        low > 1.0 or high < 1.0
-                    )
+                    detail["ci_excludes_one"] = bool(low > 1.0 or high < 1.0)
                     detail["resolvable"] = True
                     if field in _COST_TIMING_FIELDS and (
-                        relative_se > _COST_NOISE_CV_LIMIT
-                        or not detail["ci_excludes_one"]
+                        relative_se > _COST_NOISE_CV_LIMIT or not detail["ci_excludes_one"]
                     ):
                         timing_noise_fields.append(field)
                 else:
@@ -186,9 +170,7 @@ def _cost_comparison(
     # 的倍率区间，不能让单次测量单独把显著涨点判成
     # gain_with_cost。判定时与噪声字段一并排除，但两者仍分开
     # 落盘，展示层才能区分「统计上不可分辨」与「根本没重复测」。
-    low_confidence_timing_fields = (
-        timing_noise_fields + unverifiable_timing_fields
-    )
+    low_confidence_timing_fields = timing_noise_fields + unverifiable_timing_fields
     cost_verdict = _cost_verdict_from_ratios(
         cost_ratios,
         verdict,
@@ -212,26 +194,20 @@ def _cost_comparison(
             "material_cost_fields": [
                 field
                 for field, ratio in cost_ratios.items()
-                if field not in set(low_confidence_timing_fields)
-                and ratio >= _COST_RATIO_MATERIAL
+                if field not in set(low_confidence_timing_fields) and ratio >= _COST_RATIO_MATERIAL
             ]
             + [
                 field
                 for field in ratio_overflow_fields
                 if field not in set(low_confidence_timing_fields)
             ],
-            "unverifiable_timing_fields": (
-                unverifiable_timing_fields
-            ),
-            "baseline_missing_measured_fields": (
-                _cell_missing_measured_costs(cell_a)
-            ),
-            "variant_missing_measured_fields": (
-                _cell_missing_measured_costs(cell_b)
-            ),
+            "unverifiable_timing_fields": (unverifiable_timing_fields),
+            "baseline_missing_measured_fields": (_cell_missing_measured_costs(cell_a)),
+            "variant_missing_measured_fields": (_cell_missing_measured_costs(cell_b)),
         },
         cost_verdict,
     )
+
 
 def _apply_multiple_comparison_correction(
     contrasts: List[Dict[str, object]],
@@ -271,9 +247,7 @@ def _apply_multiple_comparison_correction(
         if p_value is None:
             if "p_value" in contrast:
                 if "significant_raw" not in contrast:
-                    contrast["significant_raw"] = bool(
-                        contrast.get("significant")
-                    )
+                    contrast["significant_raw"] = bool(contrast.get("significant"))
                 contrast["significant"] = False
             continue
         contrast["p_value_correction_basis"] = p_value
@@ -287,9 +261,7 @@ def _apply_multiple_comparison_correction(
     # 功效口径与家族校正口径必须一致：MDE/所需种子/所需等价界
     # 按 Holm 第一步阈值 alpha/m 补算，否则报告一边用校正后
     # 判定、一边用未校正功效，会高估现有实验的可判定性。
-    for contrast, holm_threshold in zip(
-        eligible, holm_thresholds
-    ):
+    for contrast, holm_threshold in zip(eligible, holm_thresholds):
         _attach_family_power(contrast, len(eligible))
         contrast["holm_alpha_threshold"] = holm_threshold
 
@@ -303,13 +275,8 @@ def _apply_multiple_comparison_correction(
         # 幂等：重复调用时保留首次记录的未校正判定，
         # 不会把校正结果当成「原始」值再记一遍。
         if "significant_raw" not in contrast:
-            contrast["significant_raw"] = bool(
-                contrast.get("significant")
-            )
-        corrected = (
-            holm_p is not None
-            and float(holm_p) <= _SIGNIFICANCE_LEVEL
-        )
+            contrast["significant_raw"] = bool(contrast.get("significant"))
+        corrected = holm_p is not None and float(holm_p) <= _SIGNIFICANCE_LEVEL
         contrast["significant"] = corrected
 
         cost = contrast.get("cost")
@@ -328,15 +295,9 @@ def _apply_multiple_comparison_correction(
                 ratios if isinstance(ratios, dict) else {},
                 str(contrast.get("verdict")),
                 corrected,
-                noisy_timing_fields=(
-                    low_confidence_timing
-                    if low_confidence_timing
-                    else None
-                ),
+                noisy_timing_fields=(low_confidence_timing if low_confidence_timing else None),
                 ratio_overflow_fields=(
-                    overflow_fields
-                    if isinstance(overflow_fields, list)
-                    else None
+                    overflow_fields if isinstance(overflow_fields, list) else None
                 ),
             )
 
@@ -349,13 +310,9 @@ def _apply_multiple_comparison_correction(
         # stable/fragile 计数。
         paired_values = contrast.get("paired_differences")
         if isinstance(paired_values, list):
-            threshold = _finite_float(
-                contrast.get("holm_alpha_threshold")
-            )
+            threshold = _finite_float(contrast.get("holm_alpha_threshold"))
             if threshold is None:
-                threshold = _finite_float(
-                    contrast.get("alpha_bonferroni")
-                )
+                threshold = _finite_float(contrast.get("alpha_bonferroni"))
             if threshold is None:
                 threshold = _SIGNIFICANCE_LEVEL
             fragility = _paired_result_fragility(
@@ -371,8 +328,7 @@ def _apply_multiple_comparison_correction(
                 fragility["verdict"] = "not_significant"
                 fragility["holm_step_down_valid"] = False
                 fragility["note"] = (
-                    str(fragility.get("note", ""))
-                    + " 该对比未通过 Holm step-down 的最终"
+                    str(fragility.get("note", "")) + " 该对比未通过 Holm step-down 的最终"
                     "显著性判定，脆弱性结论降级为 not_significant。"
                 )
             contrast["fragility"] = fragility
@@ -383,53 +339,39 @@ def _apply_multiple_comparison_correction(
     randomization_eligible: List[Dict[str, object]] = []
     randomization_values: List[float] = []
     for contrast in contrasts:
-        value = _finite_probability(
-            contrast.get("randomization_p_value")
-        )
+        value = _finite_probability(contrast.get("randomization_p_value"))
         if value is None:
             continue
         randomization_eligible.append(contrast)
         randomization_values.append(value)
-    randomization_holm = _holm_bonferroni(
-        randomization_values
-    )
-    randomization_bh = _benjamini_hochberg(
-        randomization_values
-    )
+    randomization_holm = _holm_bonferroni(randomization_values)
+    randomization_bh = _benjamini_hochberg(randomization_values)
     for contrast, holm_p, bh_p in zip(
         randomization_eligible,
         randomization_holm,
         randomization_bh,
     ):
-        contrast["randomization_null_assumption"] = (
-            "symmetric_paired_differences_about_zero"
-        )
+        contrast["randomization_null_assumption"] = "symmetric_paired_differences_about_zero"
         contrast["randomization_p_value_holm"] = holm_p
         contrast["randomization_p_value_bh"] = bh_p
         if "randomization_significant_raw" not in contrast:
             contrast["randomization_significant_raw"] = bool(
-                float(contrast["randomization_p_value"])
-                <= _SIGNIFICANCE_LEVEL
+                float(contrast["randomization_p_value"]) <= _SIGNIFICANCE_LEVEL
             )
         contrast["randomization_significant"] = bool(
-            holm_p is not None
-            and float(holm_p) <= _SIGNIFICANCE_LEVEL
+            holm_p is not None and float(holm_p) <= _SIGNIFICANCE_LEVEL
         )
         # 稳健显著：两种检验在家族校正后都显著。任一方不显著
         # 时，显著性结论依赖分布假设或检验功效，不能当作
         # 稳健结论。
         contrast["significant_robust"] = bool(
-            contrast.get("significant")
-            and contrast.get("randomization_significant")
+            contrast.get("significant") and contrast.get("randomization_significant")
         )
         # 精确符号翻转的最小可达 p 本身大于 alpha 时，
         # significant_robust 在数学上不可能为 True；显式标注，
         # 避免把「设计功效不足」误读成「效应不稳健」。
         contrast["significant_robust_possible"] = bool(
-            contrast.get(
-                "randomization_can_reach_significance", True
-            )
-            is not False
+            contrast.get("randomization_can_reach_significance", True) is not False
         )
 
     # 等价性（TOST）主张同样构成检验家族：对 m 个对比都声称
@@ -457,18 +399,14 @@ def _apply_multiple_comparison_correction(
         contrast["tost_p_value_holm"] = holm_p
         contrast["tost_p_value_bh"] = bh_p
         if "equivalent_raw" not in contrast:
-            contrast["equivalent_raw"] = bool(
-                contrast.get("equivalent")
-            )
-        contrast["equivalent"] = bool(
-            holm_p is not None
-            and float(holm_p) <= _SIGNIFICANCE_LEVEL
-        )
+            contrast["equivalent_raw"] = bool(contrast.get("equivalent"))
+        contrast["equivalent"] = bool(holm_p is not None and float(holm_p) <= _SIGNIFICANCE_LEVEL)
 
     # 多重比较校正后的显著性以 Holm 为准；展示层的逐检验 95%
     # CI 与它可能「看起来矛盾」。另附 Bonferroni 同时区间，
     # 让「校正后仍不含 0」有一个与家族规模一致的区间口径。
     _attach_family_adjusted_intervals(eligible)
+
 
 def _cross_metric_consistency_analysis(
     contrasts: List[Dict[str, object]],
@@ -520,26 +458,16 @@ def _cross_metric_consistency_analysis(
         profile = _cross_metric_effect_profile(cell_a, cell_b)
         report = _cross_metric_consistency_report(profile)
         contrast["cross_metric"] = profile
-        contrast["cross_metric_consistent"] = report[
-            "cross_metric_consistent"
-        ]
-        contrast["cross_metric_divergent"] = report[
-            "cross_metric_divergent"
-        ]
-        contrast["significant_metrics"] = report[
-            "significant_metrics"
-        ]
+        contrast["cross_metric_consistent"] = report["cross_metric_consistent"]
+        contrast["cross_metric_divergent"] = report["cross_metric_divergent"]
+        contrast["significant_metrics"] = report["significant_metrics"]
         contrast["metric_directions"] = report["metric_directions"]
         contrast["cross_metric_summary"] = {
             "available": report["available"],
             "family_directions": report["family_directions"],
             "divergent_families": report["divergent_families"],
-            "composite_cliffs_delta": report[
-                "composite_cliffs_delta"
-            ],
-            "composite_cliffs_delta_iqr": report[
-                "composite_cliffs_delta_iqr"
-            ],
+            "composite_cliffs_delta": report["composite_cliffs_delta"],
+            "composite_cliffs_delta_iqr": report["composite_cliffs_delta_iqr"],
             "composite_n_families": report["composite_n_families"],
             "marker": report["marker"],
         }
@@ -579,11 +507,7 @@ def _routing_specialization_fdr(
         interventions = row.get("routing_interventions")
         if not isinstance(interventions, dict):
             continue
-        drop = _as_dict(
-            _as_dict(interventions.get("interventions")).get(
-                "expert_drop"
-            )
-        )
+        drop = _as_dict(_as_dict(interventions.get("interventions")).get("expert_drop"))
         per_expert = drop.get("per_expert")
         if not isinstance(per_expert, dict) or not per_expert:
             continue
@@ -625,54 +549,54 @@ def _routing_specialization_fdr(
             }
         if not expert_ids:
             continue
-        adjusted, rejected = _benjamini_hochberg_fdr(
-            p_values, alpha=alpha
-        )
+        adjusted, rejected = _benjamini_hochberg_fdr(p_values, alpha=alpha)
         significant_experts: List[str] = []
         for index, expert_id in enumerate(expert_ids):
             details[expert_id]["p_value_bh"] = adjusted[index]
-            details[expert_id]["fdr_significant"] = bool(
-                rejected[index]
-            )
+            details[expert_id]["fdr_significant"] = bool(rejected[index])
             if rejected[index]:
                 significant_experts.append(expert_id)
-        per_run.append({
-            "run": str(row.get("run")),
-            "mode": row.get("mode"),
-            "seed": row.get("seed"),
-            "cell": _routing_cell_label(row, group_keys),
-            "n_experts": len(expert_ids),
-            "experts": details,
-            "n_fdr_significant": len(significant_experts),
-            "fdr_significant_experts": significant_experts,
-            "specialization_evidence_raw": drop.get(
-                "specialization_evidence"
-            ),
-        })
+        per_run.append(
+            {
+                "run": str(row.get("run")),
+                "mode": row.get("mode"),
+                "seed": row.get("seed"),
+                "cell": _routing_cell_label(row, group_keys),
+                "n_experts": len(expert_ids),
+                "experts": details,
+                "n_fdr_significant": len(significant_experts),
+                "fdr_significant_experts": significant_experts,
+                "specialization_evidence_raw": drop.get("specialization_evidence"),
+            }
+        )
 
     cells: Dict[str, Dict[str, object]] = {}
     for entry in per_run:
         label = str(entry["cell"])
-        cell = cells.setdefault(label, {
-            "cell": label,
-            "n_runs": 0,
-            "n_experts": int(entry["n_experts"]),
-            "experts": {},
-        })
+        cell = cells.setdefault(
+            label,
+            {
+                "cell": label,
+                "n_runs": 0,
+                "n_experts": int(entry["n_experts"]),
+                "experts": {},
+            },
+        )
         cell["n_runs"] = int(cell["n_runs"]) + 1
         experts = cell["experts"]
         for expert_id, detail in entry["experts"].items():
-            row = experts.setdefault(expert_id, {
-                "expert": expert_id,
-                "n_runs": 0,
-                "n_fdr_significant": 0,
-                "loss_deltas": [],
-            })
+            row = experts.setdefault(
+                expert_id,
+                {
+                    "expert": expert_id,
+                    "n_runs": 0,
+                    "n_fdr_significant": 0,
+                    "loss_deltas": [],
+                },
+            )
             row["n_runs"] = int(row["n_runs"]) + 1
             if detail.get("fdr_significant"):
-                row["n_fdr_significant"] = (
-                    int(row["n_fdr_significant"]) + 1
-                )
+                row["n_fdr_significant"] = int(row["n_fdr_significant"]) + 1
             delta = detail.get("loss_delta")
             if _finite_float(delta) is not None:
                 row["loss_deltas"].append(float(delta))
@@ -687,34 +611,30 @@ def _routing_specialization_fdr(
             n_runs = int(row["n_runs"])
             n_significant = int(row["n_fdr_significant"])
             deltas = row["loss_deltas"]
-            share = (
-                float(n_significant) / float(n_runs)
-                if n_runs > 0
-                else None
-            )
-            is_consensus = bool(
-                n_runs >= 2 and n_significant * 2 > n_runs
-            )
+            share = float(n_significant) / float(n_runs) if n_runs > 0 else None
+            is_consensus = bool(n_runs >= 2 and n_significant * 2 > n_runs)
             if is_consensus:
                 consensus.append(expert_id)
-            expert_rows.append({
-                "expert": expert_id,
-                "n_runs": n_runs,
-                "n_fdr_significant": n_significant,
-                "fdr_significant_share": share,
-                "mean_loss_delta": (
-                    float(sum(deltas) / len(deltas)) if deltas else None
-                ),
-                "consensus_specialized": is_consensus,
-            })
-        cell_summaries.append({
-            "cell": label,
-            "n_runs": int(cell["n_runs"]),
-            "n_experts": int(cell["n_experts"]),
-            "experts": expert_rows,
-            "n_consensus_specialized_experts": len(consensus),
-            "consensus_specialized_experts": consensus,
-        })
+            expert_rows.append(
+                {
+                    "expert": expert_id,
+                    "n_runs": n_runs,
+                    "n_fdr_significant": n_significant,
+                    "fdr_significant_share": share,
+                    "mean_loss_delta": (float(sum(deltas) / len(deltas)) if deltas else None),
+                    "consensus_specialized": is_consensus,
+                }
+            )
+        cell_summaries.append(
+            {
+                "cell": label,
+                "n_runs": int(cell["n_runs"]),
+                "n_experts": int(cell["n_experts"]),
+                "experts": expert_rows,
+                "n_consensus_specialized_experts": len(consensus),
+                "consensus_specialized_experts": consensus,
+            }
+        )
 
     return {
         "schema": "smelt-isr/routing-specialization-fdr/v1",
@@ -747,6 +667,7 @@ def _routing_cell_label(
         values.append(f"{key}={_format_factor_value(value)}")
     return ", ".join(values)
 
+
 def _controlled_confound_keys_for_cells(
     cell_a: Dict[str, object],
     cell_b: Dict[str, object],
@@ -771,9 +692,7 @@ def _controlled_confound_keys_for_cells(
     violations = controlled_variables.get("violations")
     if not isinstance(violations, (list, tuple)):
         violations = []
-    cross_family = controlled_variables.get(
-        "cross_family_violations"
-    )
+    cross_family = controlled_variables.get("cross_family_violations")
     if not isinstance(cross_family, (list, tuple)):
         cross_family = []
     all_violations = list(violations) + list(cross_family)
@@ -816,16 +735,8 @@ def _controlled_confound_keys_for_cells(
             if isinstance(missing, (list, tuple, set, frozenset))
             else set()
         )
-        values_a = {
-            _stable_factor_key(values[run])
-            for run in runs_a
-            if run in values
-        }
-        values_b = {
-            _stable_factor_key(values[run])
-            for run in runs_b
-            if run in values
-        }
+        values_a = {_stable_factor_key(values[run]) for run in runs_a if run in values}
+        values_b = {_stable_factor_key(values[run]) for run in runs_b if run in values}
         confounded = (
             len(values_a) > 1
             or len(values_b) > 1
@@ -835,6 +746,7 @@ def _controlled_confound_keys_for_cells(
         if confounded and key not in confound_keys:
             confound_keys.append(key)
     return confound_keys
+
 
 def factor_contrasts(
     aggregates: List[Dict[str, object]],
@@ -873,12 +785,8 @@ def factor_contrasts(
             differing = [
                 name
                 for name in group_keys
-                if _stable_factor_key(
-                    cell_a["keys"].get(name)
-                )
-                != _stable_factor_key(
-                    cell_b["keys"].get(name)
-                )
+                if _stable_factor_key(cell_a["keys"].get(name))
+                != _stable_factor_key(cell_b["keys"].get(name))
             ]
 
             if not differing:
@@ -901,9 +809,7 @@ def factor_contrasts(
             }
             if controlled_confounds:
                 contrast["controlled_variables_ok"] = False
-                contrast["controlled_confound_keys"] = list(
-                    controlled_confounds
-                )
+                contrast["controlled_confound_keys"] = list(controlled_confounds)
 
             if len(differing_with_controls) != 1:
                 contrasts.append(contrast)
@@ -913,43 +819,23 @@ def factor_contrasts(
 
             # 让「基线值 → 新值」的方向与自然顺序一致，
             # delta = mean(新) - mean(基线)。
-            rank_a = _factor_sort_rank(
-                cell_a["keys"].get(factor)
-            )
-            rank_b = _factor_sort_rank(
-                cell_b["keys"].get(factor)
-            )
+            rank_a = _factor_sort_rank(cell_a["keys"].get(factor))
+            rank_b = _factor_sort_rank(cell_b["keys"].get(factor))
             if rank_a > rank_b:
                 cell_a, cell_b = cell_b, cell_a
 
-            samples_a = _as_dict(
-                cell_a.get("samples")
-            ).get(metric, [])
-            samples_b = _as_dict(
-                cell_b.get("samples")
-            ).get(metric, [])
+            samples_a = _as_dict(cell_a.get("samples")).get(metric, [])
+            samples_b = _as_dict(cell_b.get("samples")).get(metric, [])
             if not isinstance(samples_a, list):
                 samples_a = []
             if not isinstance(samples_b, list):
                 samples_b = []
-            mean_a = _finite_float(
-                cell_a.get(f"{metric}_mean")
-            )
-            mean_b = _finite_float(
-                cell_b.get(f"{metric}_mean")
-            )
-            std_a = _finite_float(
-                cell_a.get(f"{metric}_std")
-            )
-            std_b = _finite_float(
-                cell_b.get(f"{metric}_std")
-            )
+            mean_a = _finite_float(cell_a.get(f"{metric}_mean"))
+            mean_b = _finite_float(cell_b.get(f"{metric}_mean"))
+            std_a = _finite_float(cell_a.get(f"{metric}_std"))
+            std_b = _finite_float(cell_b.get(f"{metric}_std"))
 
-            delta = (
-                mean_b - mean_a
-                if mean_a is not None and mean_b is not None
-                else None
-            )
+            delta = mean_b - mean_a if mean_a is not None and mean_b is not None else None
             # 两端均值都有限但符号相反且接近 float 上限时，差值
             # 本身会溢出成 ±inf。效应量必须是有限数，否则会被
             # 原样写进 JSON 报告；按缺失处理并保留两端均值。
@@ -958,9 +844,7 @@ def factor_contrasts(
 
             pooled_std = None
             if std_a is not None and std_b is not None:
-                pooled_squared = (
-                    std_a * std_a + std_b * std_b
-                ) / 2.0
+                pooled_squared = (std_a * std_a + std_b * std_b) / 2.0
                 if math.isfinite(pooled_squared):
                     pooled_std = math.sqrt(max(0.0, pooled_squared))
 
@@ -989,9 +873,7 @@ def factor_contrasts(
                 noise_ratio * hedges_correction
                 if noise_ratio is not None
                 and hedges_correction is not None
-                and math.isfinite(
-                    noise_ratio * hedges_correction
-                )
+                and math.isfinite(noise_ratio * hedges_correction)
                 else None
             )
             # 展示的样本数按独立种子口径（伪重复折叠后），
@@ -1005,33 +887,16 @@ def factor_contrasts(
             # 方法本身，必须显式暴露而不是静默丢弃。缺失按「原始
             # 样本数 vs 运行数」计算：伪重复折叠已经单独标记，
             # 不能混进缺失计数里造成误报。
-            deterministic_cell = bool(
-                cell_a.get("deterministic")
-                or cell_b.get("deterministic")
-            )
-            expected_a = _nonnegative_int(
-                cell_a.get("n_runs")
-            )
-            expected_b = _nonnegative_int(
-                cell_b.get("n_runs")
-            )
-            missing_a = (
-                0
-                if deterministic_cell
-                else max(0, expected_a - len(samples_a))
-            )
-            missing_b = (
-                0
-                if deterministic_cell
-                else max(0, expected_b - len(samples_b))
-            )
+            deterministic_cell = bool(cell_a.get("deterministic") or cell_b.get("deterministic"))
+            expected_a = _nonnegative_int(cell_a.get("n_runs"))
+            expected_b = _nonnegative_int(cell_b.get("n_runs"))
+            missing_a = 0 if deterministic_cell else max(0, expected_a - len(samples_a))
+            missing_b = 0 if deterministic_cell else max(0, expected_b - len(samples_b))
 
             if delta is None:
                 verdict = "missing_metric"
             else:
-                improvement = (
-                    -delta if not higher_is_better else delta
-                )
+                improvement = -delta if not higher_is_better else delta
                 if improvement > 0:
                     verdict = "improvement"
                 elif improvement < 0:
@@ -1043,10 +908,7 @@ def factor_contrasts(
             # 把「统计显著但效率更低」「变差且效率更低」单独
             # 标记，避免只报涨点而不报效率变化。
             inference_p, _p_source = inference_p_value(test)
-            significant = (
-                inference_p is not None
-                and inference_p <= _SIGNIFICANCE_LEVEL
-            )
+            significant = inference_p is not None and inference_p <= _SIGNIFICANCE_LEVEL
             cost, cost_verdict = _cost_comparison(
                 cell_a,
                 cell_b,
@@ -1055,142 +917,90 @@ def factor_contrasts(
             )
 
             paired_effect_size = _paired_effect_size(delta, test)
-            contrast.update({
-                "factor": factor,
-                "baseline": cell_a["label"],
-                "variant": cell_b["label"],
-                "baseline_value": cell_a["keys"].get(factor),
-                "variant_value": cell_b["keys"].get(factor),
-                "mean_baseline": mean_a,
-                "mean_variant": mean_b,
-                "std_baseline": std_a,
-                "std_variant": std_b,
-                "delta": delta,
-                "paired_differences": test.get(
-                    "paired_differences"
-                ),
-                "paired_seeds": test.get("paired_seeds"),
-                "delta_over_noise": noise_ratio,
-                "hedges_g": hedges_g,
-                "cohens_dz": paired_effect_size.get(
-                    "cohens_dz"
-                ),
-                "hedges_gz": paired_effect_size.get(
-                    "hedges_gz"
-                ),
-                # 效应量自身的 95% CI 与配对差值分布诊断：
-                # 点估计不给出估计精度，小种子数下区间可以同时
-                # 覆盖「可忽略」与「大效应」；诊断把 t 检验的
-                # 正态性前提显式化，不改变判定。
-                "cohens_dz_ci95": paired_effect_size.get(
-                    "cohens_dz_ci95"
-                ),
-                "hedges_gz_ci95": paired_effect_size.get(
-                    "hedges_gz_ci95"
-                ),
-                "paired_diagnostics": test.get(
-                    "paired_diagnostics"
-                ),
-                # Wilcoxon 符号秩：与符号翻转互补的稳健性对照
-                # （同对称性假设，利用秩幅度）。不进入 Holm
-                # 家族、不改变 significant 判定；与 t 结论不一致
-                # 时由展示层提示。
-                "wilcoxon_p_value": test.get(
-
-                    "wilcoxon_p_value"
-
-                ),
-                "wilcoxon_method": test.get("wilcoxon_method"),
-
-                "wilcoxon_rank_biserial": test.get(
-
-                    "wilcoxon_rank_biserial"
-
-                ),
-                "wilcoxon_min_attainable_p": test.get(
-
-                    "wilcoxon_min_attainable_p"
-
-                ),
-                "wilcoxon_can_reach_significance": test.get(
-
-                    "wilcoxon_can_reach_significance"
-
-                ),
-                # Welch（非配对）口径的秩效应量与方差齐性诊断：
-                # 合并标准差在两臂方差悬殊时的解读前提必须显式。
-                "cliffs_delta": test.get("cliffs_delta"),
-                "cliffs_delta_ci95": test.get(
-                    "cliffs_delta_ci95"
-                ),
-                "variance_diagnostics": test.get(
-                    "variance_diagnostics"
-                ),
-                # 配对 Cliff's delta：基于配对差分计算，非参数效应量。
-                # 正值表示变体倾向更好，负值表示基线倾向更好，0 表示无系统差异。
-                "paired_cliffs_delta": _paired_cliffs_delta(
-                    test.get("paired_differences") or []
-                ),
-                "test": test.get("test"),
-                "t": test.get("t"),
-                "df": test.get("df"),
-                "se": test.get("se"),
-                "p_value": test.get("p_value"),
-                "randomization_p_value": test.get(
-                    "randomization_p_value"
-                ),
-                "randomization_method": test.get(
-                    "randomization_method"
-                ),
-                "randomization_permutations": test.get(
-                    "randomization_permutations"
-                ),
-                "randomization_min_attainable_p": test.get(
-                    "randomization_min_attainable_p"
-                ),
-                "randomization_can_reach_significance": test.get(
-                    "randomization_can_reach_significance"
-                ),
-                "randomization_required_seeds": test.get(
-                    "randomization_required_seeds"
-                ),
-                "leave_one_out_effect_min": test.get(
-                    "leave_one_out_effect_min"
-                ),
-                "leave_one_out_effect_max": test.get(
-                    "leave_one_out_effect_max"
-                ),
-                "leave_one_out_sign_stable": test.get(
-                    "leave_one_out_sign_stable"
-                ),
-                "n_pairs": test.get("n_pairs", 0),
-                "n_baseline": len(independent_a),
-                "n_variant": len(independent_b),
-                "n_expected_baseline": expected_a,
-                "n_expected_variant": expected_b,
-                "n_missing_baseline": missing_a,
-                "n_missing_variant": missing_b,
-                "differential_missingness": bool(
-                    (missing_a > 0 or missing_b > 0)
-                    and missing_a != missing_b
-                ),
-                "duplicate_seeds": bool(
-                    test.get("duplicate_seeds")
-                ),
-                # 伪重复的折叠口径与组内差异必须随对比结果一起
-                # 落盘；只保留 duplicate_seeds 会丢掉
-                # within_seed_sd_max，无法判断复制运行是否真的
-                # 是确定性复制。
-                "pseudo_replication": test.get(
-                    "pseudo_replication"
-                ),
-                "partial_pairing": test.get("partial_pairing"),
-                "significant": significant,
-                "verdict": verdict,
-                "cost": cost,
-                "cost_verdict": cost_verdict,
-                "window_paired": window_paired,
-            })
+            contrast.update(
+                {
+                    "factor": factor,
+                    "baseline": cell_a["label"],
+                    "variant": cell_b["label"],
+                    "baseline_value": cell_a["keys"].get(factor),
+                    "variant_value": cell_b["keys"].get(factor),
+                    "mean_baseline": mean_a,
+                    "mean_variant": mean_b,
+                    "std_baseline": std_a,
+                    "std_variant": std_b,
+                    "delta": delta,
+                    "paired_differences": test.get("paired_differences"),
+                    "paired_seeds": test.get("paired_seeds"),
+                    "delta_over_noise": noise_ratio,
+                    "hedges_g": hedges_g,
+                    "cohens_dz": paired_effect_size.get("cohens_dz"),
+                    "hedges_gz": paired_effect_size.get("hedges_gz"),
+                    # 效应量自身的 95% CI 与配对差值分布诊断：
+                    # 点估计不给出估计精度，小种子数下区间可以同时
+                    # 覆盖「可忽略」与「大效应」；诊断把 t 检验的
+                    # 正态性前提显式化，不改变判定。
+                    "cohens_dz_ci95": paired_effect_size.get("cohens_dz_ci95"),
+                    "hedges_gz_ci95": paired_effect_size.get("hedges_gz_ci95"),
+                    "paired_diagnostics": test.get("paired_diagnostics"),
+                    # Wilcoxon 符号秩：与符号翻转互补的稳健性对照
+                    # （同对称性假设，利用秩幅度）。不进入 Holm
+                    # 家族、不改变 significant 判定；与 t 结论不一致
+                    # 时由展示层提示。
+                    "wilcoxon_p_value": test.get("wilcoxon_p_value"),
+                    "wilcoxon_method": test.get("wilcoxon_method"),
+                    "wilcoxon_rank_biserial": test.get("wilcoxon_rank_biserial"),
+                    "wilcoxon_min_attainable_p": test.get("wilcoxon_min_attainable_p"),
+                    "wilcoxon_can_reach_significance": test.get("wilcoxon_can_reach_significance"),
+                    # Welch（非配对）口径的秩效应量与方差齐性诊断：
+                    # 合并标准差在两臂方差悬殊时的解读前提必须显式。
+                    "cliffs_delta": test.get("cliffs_delta"),
+                    "cliffs_delta_ci95": test.get("cliffs_delta_ci95"),
+                    "variance_diagnostics": test.get("variance_diagnostics"),
+                    # 配对 Cliff's delta：基于配对差分计算，非参数效应量。
+                    # 正值表示变体倾向更好，负值表示基线倾向更好，0 表示无系统差异。
+                    "paired_cliffs_delta": _paired_cliffs_delta(
+                        test.get("paired_differences") or []
+                    ),
+                    "test": test.get("test"),
+                    "t": test.get("t"),
+                    "df": test.get("df"),
+                    "se": test.get("se"),
+                    "p_value": test.get("p_value"),
+                    "randomization_p_value": test.get("randomization_p_value"),
+                    "randomization_method": test.get("randomization_method"),
+                    "randomization_permutations": test.get("randomization_permutations"),
+                    "randomization_min_attainable_p": test.get("randomization_min_attainable_p"),
+                    "randomization_can_reach_significance": test.get(
+                        "randomization_can_reach_significance"
+                    ),
+                    "randomization_required_seeds": test.get("randomization_required_seeds"),
+                    "leave_one_out_effect_min": test.get("leave_one_out_effect_min"),
+                    "leave_one_out_effect_max": test.get("leave_one_out_effect_max"),
+                    "leave_one_out_sign_stable": test.get("leave_one_out_sign_stable"),
+                    "n_pairs": test.get("n_pairs", 0),
+                    "n_baseline": len(independent_a),
+                    "n_variant": len(independent_b),
+                    "n_expected_baseline": expected_a,
+                    "n_expected_variant": expected_b,
+                    "n_missing_baseline": missing_a,
+                    "n_missing_variant": missing_b,
+                    "differential_missingness": bool(
+                        (missing_a > 0 or missing_b > 0) and missing_a != missing_b
+                    ),
+                    "duplicate_seeds": bool(test.get("duplicate_seeds")),
+                    # 伪重复的折叠口径与组内差异必须随对比结果一起
+                    # 落盘；只保留 duplicate_seeds 会丢掉
+                    # within_seed_sd_max，无法判断复制运行是否真的
+                    # 是确定性复制。
+                    "pseudo_replication": test.get("pseudo_replication"),
+                    "partial_pairing": test.get("partial_pairing"),
+                    "significant": significant,
+                    "verdict": verdict,
+                    "cost": cost,
+                    "cost_verdict": cost_verdict,
+                    "window_paired": window_paired,
+                }
+            )
             contrast.update(_contrast_interval(test))
             _attach_power_equivalence(
                 contrast,
@@ -1214,11 +1024,10 @@ def factor_contrasts(
     # 家族的显著性判定必须在全部对比都生成后统一校正，
     # 否则先创建的对比不知道家族里还有多少检验。
     _apply_multiple_comparison_correction(contrasts)
-    contrasts = _cross_metric_consistency_analysis(
-        contrasts, metric, aggregates
-    )
+    contrasts = _cross_metric_consistency_analysis(contrasts, metric, aggregates)
 
     return contrasts
+
 
 def _cell_seed_values(
     cell: Dict[str, object],
@@ -1242,11 +1051,7 @@ def _cell_seed_values(
     raw_samples = sample_map.get(metric, [])
     if not isinstance(raw_samples, list):
         raw_samples = []
-    samples = [
-        sample
-        for sample in raw_samples
-        if isinstance(sample, dict)
-    ]
+    samples = [sample for sample in raw_samples if isinstance(sample, dict)]
     collapsed = _collapse_seed_samples(samples)
     seed_counts: Dict[object, int] = {}
     seed_values: Dict[object, object] = {}
@@ -1265,12 +1070,8 @@ def _cell_seed_values(
         if count > 1
     ]
     mapping: Dict[object, Tuple[object, float]] = {}
-    complete = (
-        len(samples) == len(raw_samples)
-        and all(
-            _finite_float(sample.get("value")) is not None
-            for sample in samples
-        )
+    complete = len(samples) == len(raw_samples) and all(
+        _finite_float(sample.get("value")) is not None for sample in samples
     )
     for sample in collapsed:
         seed = sample.get("seed")
@@ -1283,6 +1084,7 @@ def _cell_seed_values(
             continue
         mapping[_stable_factor_key(seed)] = (seed, value)
     return mapping, complete, duplicate_seeds
+
 
 def _paired_linear_effect(
     cells: Dict[str, Dict[str, object]],
@@ -1305,9 +1107,7 @@ def _paired_linear_effect(
     for key in coefficients:
         if key not in cells:
             return {"test": "missing_cell"}
-        mapping, cell_complete, cell_duplicates = (
-            _cell_seed_values(cells[key], metric)
-        )
+        mapping, cell_complete, cell_duplicates = _cell_seed_values(cells[key], metric)
         maps[key] = mapping
         complete = complete and cell_complete
         # 同一个复制种子可能同时出现在多个组成单元里；它只应
@@ -1322,12 +1122,8 @@ def _paired_linear_effect(
     if not maps:
         return {"test": "missing_cell"}
 
-    common = set.intersection(
-        *(set(mapping) for mapping in maps.values())
-    )
-    aligned = all(
-        set(mapping) == common for mapping in maps.values()
-    )
+    common = set.intersection(*(set(mapping) for mapping in maps.values()))
+    aligned = all(set(mapping) == common for mapping in maps.values())
     effect_values: List[float] = []
     raw_seeds: List[object] = []
     seed_keys = sorted(common, key=lambda k: (0, k) if isinstance(k, (int, float)) else (1, str(k)))
@@ -1336,10 +1132,7 @@ def _paired_linear_effect(
         terms: List[float] = []
         total = 0.0
         for cell_key, coefficient in coefficients.items():
-            term = (
-                coefficient
-                * maps[cell_key][seed_key][1]
-            )
+            term = coefficient * maps[cell_key][seed_key][1]
             terms.append(term)
             total += term
         # 主效应/交互的线性组合可能先出现同号中间和再相消：
@@ -1354,9 +1147,7 @@ def _paired_linear_effect(
                 default=0.0,
             )
             if scale > 0.0 and math.isfinite(scale):
-                candidate = math.fsum(
-                    term / scale for term in terms
-                ) * scale
+                candidate = math.fsum(term / scale for term in terms) * scale
                 if math.isfinite(candidate):
                     total = candidate
         effect_values.append(total)
@@ -1379,9 +1170,7 @@ def _paired_linear_effect(
         # 只看 t 检验会把假设前提藏起来。
         diagnostics = _paired_difference_diagnostics(effect_values)
         wilcoxon = _wilcoxon_signed_rank_test(effect_values)
-        stability = _leave_one_out_effect_stability(
-            effect_values
-        )
+        stability = _leave_one_out_effect_stability(effect_values)
         effect = result.get("effect")
         if effect is None:
             effect = _mean(effect_values)
@@ -1398,65 +1187,33 @@ def _paired_linear_effect(
             # invalid_values 处理，逐种子差值也必须标记为不可用，
             # 不能把 inf 写进报告或交给脆弱性重算。
             "paired_differences": (
-                list(effect_values)
-                if finite_effect_values is not None
-                else None
+                list(effect_values) if finite_effect_values is not None else None
             ),
-            "paired_differences_finite": (
-                finite_effect_values is not None
-            ),
+            "paired_differences_finite": (finite_effect_values is not None),
             "paired_seeds": list(raw_seeds),
             "cohens_dz": paired_effect_size.get("cohens_dz"),
             "hedges_gz": paired_effect_size.get("hedges_gz"),
-            "cohens_dz_ci95": paired_effect_size.get(
-                "cohens_dz_ci95"
-            ),
-            "hedges_gz_ci95": paired_effect_size.get(
-                "hedges_gz_ci95"
-            ),
+            "cohens_dz_ci95": paired_effect_size.get("cohens_dz_ci95"),
+            "hedges_gz_ci95": paired_effect_size.get("hedges_gz_ci95"),
             "test": result.get("test"),
-            "leave_one_out_effect_min": stability.get(
-                "leave_one_out_effect_min"
-            ),
-            "leave_one_out_effect_max": stability.get(
-                "leave_one_out_effect_max"
-            ),
-            "leave_one_out_sign_stable": stability.get(
-                "leave_one_out_sign_stable"
-            ),
+            "leave_one_out_effect_min": stability.get("leave_one_out_effect_min"),
+            "leave_one_out_effect_max": stability.get("leave_one_out_effect_max"),
+            "leave_one_out_sign_stable": stability.get("leave_one_out_sign_stable"),
             "t": result.get("t"),
             "df": result.get("df"),
             "p_value": result.get("p_value"),
-            "randomization_p_value": randomization.get(
-                "p_value"
-            ),
-            "randomization_method": randomization.get(
-                "method"
-            ),
-            "randomization_permutations": randomization.get(
-                "n_permutations"
-            ),
-            "randomization_min_attainable_p": randomization.get(
-                "min_attainable_p"
-            ),
-            "randomization_can_reach_significance": (
-                randomization.get("can_reach_significance")
-            ),
-            "randomization_required_seeds": randomization.get(
-                "required_seeds_for_alpha"
-            ),
+            "randomization_p_value": randomization.get("p_value"),
+            "randomization_method": randomization.get("method"),
+            "randomization_permutations": randomization.get("n_permutations"),
+            "randomization_min_attainable_p": randomization.get("min_attainable_p"),
+            "randomization_can_reach_significance": (randomization.get("can_reach_significance")),
+            "randomization_required_seeds": randomization.get("required_seeds_for_alpha"),
             "paired_diagnostics": diagnostics,
             "wilcoxon_p_value": wilcoxon.get("p_value"),
             "wilcoxon_method": wilcoxon.get("method"),
-            "wilcoxon_rank_biserial": wilcoxon.get(
-                "rank_biserial"
-            ),
-            "wilcoxon_min_attainable_p": wilcoxon.get(
-                "min_attainable_p"
-            ),
-            "wilcoxon_can_reach_significance": wilcoxon.get(
-                "can_reach_significance"
-            ),
+            "wilcoxon_rank_biserial": wilcoxon.get("rank_biserial"),
+            "wilcoxon_min_attainable_p": wilcoxon.get("min_attainable_p"),
+            "wilcoxon_can_reach_significance": wilcoxon.get("can_reach_significance"),
             "se": result.get("se"),
             "n_pairs": len(effect_values),
             "aligned_seeds": aligned,
@@ -1467,22 +1224,14 @@ def _paired_linear_effect(
 
     # 没有共同种子：仍给出由聚合均值组合的点估计，但明确
     # 标记不能做配对检验（缺失/不同种子不能伪造显著性）。
-    means = [
-        _finite_float(cells[key].get(f"{metric}_mean"))
-        for key in coefficients
-    ]
+    means = [_finite_float(cells[key].get(f"{metric}_mean")) for key in coefficients]
     if any(mean is None for mean in means):
         return {
             "test": "missing_metric",
             "aligned_seeds": False,
             "n_pairs": 0,
         }
-    terms = [
-        coefficient * float(mean)
-        for coefficient, mean in zip(
-            coefficients.values(), means
-        )
-    ]
+    terms = [coefficient * float(mean) for coefficient, mean in zip(coefficients.values(), means)]
     # 有限均值乘系数、再求和仍可能溢出（如 +1e308 与 -(-1e308)
     # 在交互效应里相加）。先按最大绝对值归一化再组合，保留真实
     # 的相消；仍不可表示时返回 None，不能把 inf 当点估计。
@@ -1493,18 +1242,12 @@ def _paired_linear_effect(
         if scale == 0.0:
             effect = 0.0
         else:
-            effect = math.fsum(
-                term / scale for term in terms
-            ) * scale
+            effect = math.fsum(term / scale for term in terms) * scale
             if not math.isfinite(effect):
                 effect = None
     return {
         "effect": effect,
-        "test": (
-            "no_common_seeds"
-            if effect is not None
-            else "invalid_values"
-        ),
+        "test": ("no_common_seeds" if effect is not None else "invalid_values"),
         "p_value": None,
         "se": None,
         "df": None,

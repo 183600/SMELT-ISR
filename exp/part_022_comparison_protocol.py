@@ -81,12 +81,13 @@ _SELECTION_METRIC_KEYS = tuple(
 # 排序指标：周期验证默认不算；被选为选型指标或显式
 # --periodic-auc 时按与 final/test 相同的固定窗口与排序口径
 # 计算。集中定义避免三处字符串列表漂移。
-_AUC_METRIC_KEYS = frozenset({
-    "val_pr_auc_macro",
-    "val_pr_auc_macro_lift",
-    "val_roc_auc_macro",
-})
-
+_AUC_METRIC_KEYS = frozenset(
+    {
+        "val_pr_auc_macro",
+        "val_pr_auc_macro_lift",
+        "val_roc_auc_macro",
+    }
+)
 
 
 def _periodic_auc_enabled(
@@ -99,10 +100,8 @@ def _periodic_auc_enabled(
     等价；协议记录生效值，避免两种等价配置被误报为不同口径。
     """
     return bool(periodic_auc) or (
-        isinstance(selection_metric, str)
-        and selection_metric in _AUC_METRIC_KEYS
+        isinstance(selection_metric, str) and selection_metric in _AUC_METRIC_KEYS
     )
-
 
 
 # 简单基线调参可用的目标指标：与对比指标同口径（含最终评估
@@ -122,9 +121,7 @@ _BASELINE_TUNING_METRIC_KEYS = tuple(
 # n-gram 基线没有训练曲线，无法定义「等训练计算量」或
 # 「共同步数」指标；其余与简单神经基线共用同一组口径。
 _NGRAM_TUNING_METRIC_KEYS = tuple(
-    key
-    for key in _BASELINE_TUNING_METRIC_KEYS
-    if key != "val_loss_at_matched_flops"
+    key for key in _BASELINE_TUNING_METRIC_KEYS if key != "val_loss_at_matched_flops"
 )
 
 
@@ -132,16 +129,18 @@ _NGRAM_TUNING_METRIC_KEYS = tuple(
 # 逐窗口配对 one-SE 选择的分类指标（confusion_matrix_metrics
 # 的键，去掉 val_ 前缀）；AUC 不在此列，逐窗口类支持稀疏，
 # 逐窗口估计与全局口径不一致。
-_NGRAM_PER_WINDOW_CLASSIFICATION_METRICS = frozenset({
-    "token_accuracy",
-    "micro_f1",
-    "macro_f1",
-    "weighted_f1",
-    "precision_macro",
-    "precision_weighted",
-    "recall_macro",
-    "recall_weighted",
-})
+_NGRAM_PER_WINDOW_CLASSIFICATION_METRICS = frozenset(
+    {
+        "token_accuracy",
+        "micro_f1",
+        "macro_f1",
+        "weighted_f1",
+        "precision_macro",
+        "precision_weighted",
+        "recall_macro",
+        "recall_weighted",
+    }
+)
 
 
 # 因子的自然排序（未循环基线 → 立即合并对照 → 延迟合并），
@@ -180,7 +179,6 @@ _RECOMMENDED_SEEDS = 3
 _MIN_SEEDS_FOR_ROBUST_SIGN_FLIP = 6
 
 
-
 def _sign_flip_required_seeds(
     alpha: float = _SIGNIFICANCE_LEVEL,
     family_size: int = 1,
@@ -202,11 +200,8 @@ def _sign_flip_required_seeds(
     # 后者会先把 m 转成浮点，m 很大时溢出；alpha 极小（如
     # 5e-324）时 2*m/alpha 又会变成 inf，使 ceil 抛错。
     # 分开取对数后，正常范围与极端合法数值都能给出整数结果。
-    required = math.ceil(
-        math.log2(max(m, 1e-12)) + 1.0 - math.log2(float(alpha))
-    )
+    required = math.ceil(math.log2(max(m, 1e-12)) + 1.0 - math.log2(float(alpha)))
     return max(_MIN_SEEDS_FOR_STATS, int(required))
-
 
 
 # 功效分析的目标功效与实际意义等价界。
@@ -259,37 +254,26 @@ _CONTRAST_LABELS = {
 }
 
 
-
 def _contrast_types_error(value: object) -> Optional[str]:
     """校验 ``power.planned_contrasts`` 的取值；返回错误或 None。"""
     if isinstance(value, str) or not isinstance(value, (list, tuple)):
-        return (
-            "power.planned_contrasts 必须是字符串数组，可选值: "
-            + ", ".join(_CONTRAST_ORDER)
-        )
+        return "power.planned_contrasts 必须是字符串数组，可选值: " + ", ".join(_CONTRAST_ORDER)
     if not value:
         return "power.planned_contrasts 不能为空"
     seen = set()
     for item in value:
         if not isinstance(item, str):
-            return (
-                "power.planned_contrasts 的每一项必须是字符串，"
-                "可选值: "
-                + ", ".join(_CONTRAST_ORDER)
+            return "power.planned_contrasts 的每一项必须是字符串，可选值: " + ", ".join(
+                _CONTRAST_ORDER
             )
         if item not in _CONTRAST_VARIANCE_FACTORS:
-            return (
-                "power.planned_contrasts 含未知对比类型 "
-                f"{item!r}；可选值: "
-                + ", ".join(_CONTRAST_ORDER)
+            return f"power.planned_contrasts 含未知对比类型 {item!r}；可选值: " + ", ".join(
+                _CONTRAST_ORDER
             )
         if item in seen:
-            return (
-                "power.planned_contrasts 含重复类型: " + item
-            )
+            return "power.planned_contrasts 含重复类型: " + item
         seen.add(item)
     return None
-
 
 
 def _normalize_contrast_types(
@@ -302,11 +286,7 @@ def _normalize_contrast_types(
     values = [str(item) for item in value]  # type: ignore[union-attr]
     # 用固定顺序输出，避免预注册里换个书写顺序就得到不同的
     # 计划指纹；同时让交互等较弱的对比在展示时排在后面。
-    return [
-        contrast
-        for contrast in _CONTRAST_ORDER
-        if contrast in values
-    ]
+    return [contrast for contrast in _CONTRAST_ORDER if contrast in values]
 
 
 # 预注册最小效应按对照均值的比例解释。对照均值恰为零（或
@@ -339,7 +319,6 @@ _T_POWER_MAX_INTERVALS = 4000
 _T_POWER_NORMAL_DF = 1.0e6
 
 
-
 def _build_seed_plan(
     seeds: List[int],
     allow_underpowered: bool,
@@ -368,9 +347,7 @@ def _build_seed_plan(
         seen_keys.add(key)
         unique_seeds.append(value)
     n = len(unique_seeds)
-    required_robust = _sign_flip_required_seeds(
-        _SIGNIFICANCE_LEVEL, planned_comparisons
-    )
+    required_robust = _sign_flip_required_seeds(_SIGNIFICANCE_LEVEL, planned_comparisons)
     return {
         "seeds": unique_seeds,
         "n_seeds": n,
@@ -387,11 +364,8 @@ def _build_seed_plan(
             "ceil(log2(2m/alpha)) 增加。重复 seed 按一个"
             "独立观测计。"
         ),
-        "underpowered_override": bool(
-            allow_underpowered and n < _MIN_SEEDS_FOR_STATS
-        ),
+        "underpowered_override": bool(allow_underpowered and n < _MIN_SEEDS_FOR_STATS),
     }
-
 
 
 def _independent_seed_count(
@@ -468,7 +442,6 @@ _MEASURED_COST_FIELDS: Tuple[str, ...] = (
 )
 
 
-
 def _cell_missing_measured_costs(
     cell: Dict[str, object],
 ) -> List[str]:
@@ -476,12 +449,7 @@ def _cell_missing_measured_costs(
     costs = cell.get("costs")
     if not isinstance(costs, dict):
         return list(_MEASURED_COST_FIELDS)
-    return [
-        field
-        for field in _MEASURED_COST_FIELDS
-        if field not in costs
-    ]
-
+    return [field for field in _MEASURED_COST_FIELDS if field not in costs]
 
 
 def _missing_efficiency_cell_labels(
@@ -491,10 +459,8 @@ def _missing_efficiency_cell_labels(
     return [
         str(aggregate["label"])
         for aggregate in aggregates
-        if _cell_missing_measured_costs(aggregate)
-        and not aggregate.get("deterministic")
+        if _cell_missing_measured_costs(aggregate) and not aggregate.get("deterministic")
     ]
-
 
 
 def _cell_cost_entry(
@@ -516,7 +482,6 @@ def _cell_cost_entry(
     return entry
 
 
-
 def _cell_cost_mean(
     cell: Dict[str, object],
     field: str,
@@ -530,7 +495,6 @@ def _cell_cost_mean(
     return _finite_float(entry.get("mean"))
 
 
-
 def _cell_cost_std(
     cell: Dict[str, object],
     field: str,
@@ -542,7 +506,6 @@ def _cell_cost_std(
     return _finite_float(entry.get("std"))
 
 
-
 def _cell_cost_n(
     cell: Dict[str, object],
     field: str,
@@ -552,14 +515,9 @@ def _cell_cost_n(
     if entry is None:
         return 0
     count = entry.get("n")
-    if (
-        isinstance(count, int)
-        and not isinstance(count, bool)
-        and count > 0
-    ):
+    if isinstance(count, int) and not isinstance(count, bool) and count > 0:
         return count
     return 0
-
 
 
 def _device_type_of(value) -> Optional[str]:
@@ -578,7 +536,6 @@ def _device_type_of(value) -> Optional[str]:
     if text.startswith("mps"):
         return "mps"
     return text.split(":", 1)[0]
-
 
 
 _DELAYED_MERGE_MECHANISM_CONTROLS: Dict[str, str] = {
@@ -610,10 +567,7 @@ def _mechanism_control_protocol_entries(
     return {
         "mechanism_controlled": True,
         "control_mode": control,
-        "frozen_protocol_keys": [
-            k for k in COMPARISON_PROTOCOL_KEYS
-            if k != "mode"
-        ],
+        "frozen_protocol_keys": [k for k in COMPARISON_PROTOCOL_KEYS if k != "mode"],
     }
 
 
@@ -636,9 +590,7 @@ def build_comparison_protocol(
     协议会标记 mechanism_controlled=True 并冻结非 mode 协议键，
     确保单因素比较的受控变量一致性。
     """
-    protocol_mechanism = _mechanism_control_protocol_entries(
-        cfg.mode, {}
-    )
+    protocol_mechanism = _mechanism_control_protocol_entries(cfg.mode, {})
     protocol = {
         "comparison_family": "neural",
         # 模型模式是结构差异本身；默认作为实验因子，但一旦
@@ -658,19 +610,12 @@ def build_comparison_protocol(
         "lr": args.lr,
         "lr_schedule": (
             "linear_warmup_cosine_to_10pct"
-            if str(getattr(args, "lr_schedule", "cosine"))
-            == "cosine"
+            if str(getattr(args, "lr_schedule", "cosine")) == "cosine"
             else "wsd"
         ),
-        "lr_schedule_name": str(
-            getattr(args, "lr_schedule", "cosine")
-        ),
-        "wsd_stable_steps": getattr(
-            args, "wsd_stable_steps", None
-        ),
-        "wsd_final_lr_ratio": getattr(
-            args, "wsd_final_lr_ratio", None
-        ),
+        "lr_schedule_name": str(getattr(args, "lr_schedule", "cosine")),
+        "wsd_stable_steps": getattr(args, "wsd_stable_steps", None),
+        "wsd_final_lr_ratio": getattr(args, "wsd_final_lr_ratio", None),
         "warmup_steps": args.warmup_steps,
         "total_steps": args.steps,
         "weight_decay": args.weight_decay,
@@ -680,31 +625,19 @@ def build_comparison_protocol(
         # 跨运行对比必须一致（包括分隔符字节）。
         "document_masks": bool(cfg.document_masks),
         "document_separator": (
-            list(cfg.document_separator)
-            if cfg.document_separator is not None
-            else None
+            list(cfg.document_separator) if cfg.document_separator is not None else None
         ),
         # 当前字节级管线不做数据增强；显式记录空操作，
         # 未来加入增强后不同运行会立刻被对比检查发现。
         "data_augmentation": "none",
         # 早停决定有效训练轮数；数值环境与实现开关决定
         # 浮点行为与反传路径。
-        "early_stop_patience": getattr(
-            args, "early_stop_patience", None
-        ),
-        "early_stop_min_delta": getattr(
-            args, "early_stop_min_delta", None
-        ),
+        "early_stop_patience": getattr(args, "early_stop_patience", None),
+        "early_stop_min_delta": getattr(args, "early_stop_min_delta", None),
         "amp_dtype": getattr(args, "amp_dtype", None),
-        "device_type": _device_type_of(
-            getattr(args, "device", None)
-        ),
-        "allow_tf32": bool(
-            getattr(args, "allow_tf32", False)
-        ),
-        "grad_checkpoint": bool(
-            getattr(args, "grad_checkpoint", False)
-        ),
+        "device_type": _device_type_of(getattr(args, "device", None)),
+        "allow_tf32": bool(getattr(args, "allow_tf32", False)),
+        "grad_checkpoint": bool(getattr(args, "grad_checkpoint", False)),
         "compile": bool(getattr(args, "compile", False)),
         "seq_len": cfg.seq_len,
         "d_model": cfg.d_model,
@@ -720,9 +653,7 @@ def build_comparison_protocol(
         "k2": cfg.k2,
         "balance_coef": cfg.balance_coef,
         "balance_width_normalization": (
-            _BALANCE_WIDTH_NORMALIZATION
-            if cfg.mode == "local_base"
-            else "not_applicable"
+            _BALANCE_WIDTH_NORMALIZATION if cfg.mode == "local_base" else "not_applicable"
         ),
         "dense_fnn_hidden": cfg.dense_fnn_hidden,
         "residual_scale": cfg.residual_scale,
@@ -738,18 +669,12 @@ def build_comparison_protocol(
         "loop_count": cfg.loop_count,
         "val_fraction": getattr(args, "val_fraction", None),
         "test_fraction": getattr(args, "test_fraction", None),
-        "split_policy": getattr(
-            args, "split_policy", "contiguous"
-        ),
+        "split_policy": getattr(args, "split_policy", "contiguous"),
         # 群组分隔符决定切分位置（同一文件 + 不同分隔符 =
         # 不同的数据划分），必须作为受控变量核对。
         "group_separator": getattr(args, "group_separator", None),
-        "deduplicate_train_groups": bool(
-            getattr(args, "deduplicate_train_groups", False)
-        ),
-        "drop_train_shared_chunks": bool(
-            getattr(args, "drop_train_shared_chunks", False)
-        ),
+        "deduplicate_train_groups": bool(getattr(args, "deduplicate_train_groups", False)),
+        "drop_train_shared_chunks": bool(getattr(args, "drop_train_shared_chunks", False)),
         "drop_train_near_duplicate_groups": bool(
             getattr(
                 args,
@@ -781,47 +706,23 @@ def build_comparison_protocol(
         # 两个同义入口按 OR 归一化；直接调用本函数（未经 main
         # 的 _normalize_clean_against_test）时也不能只读其中一个
         # 键，否则同一清洗口径会被记成两个不同协议。
-        "clean_train_against_test": _clean_against_test_effective(
-            args
-        ),
-        "drop_train_corrupt_groups": bool(
-            getattr(args, "drop_train_corrupt_groups", False)
-        ),
-        "drop_train_corrupt_bytes": bool(
-            getattr(args, "drop_train_corrupt_bytes", False)
-        ),
-        "drop_train_degenerate_groups": bool(
-            getattr(args, "drop_train_degenerate_groups", False)
-        ),
-        "drop_train_degenerate_runs": bool(
-            getattr(args, "drop_train_degenerate_runs", False)
-        ),
-        "allow_eval_content_for_cleaning": (
-            _clean_against_test_effective(args)
-        ),
-        "allow_entity_overlap": bool(
-            getattr(args, "allow_entity_overlap", False)
-        ),
-        "allow_data_leakage": bool(
-            getattr(args, "allow_data_leakage", False)
-        ),
-        "allow_corrupt_test_labels": bool(
-            getattr(args, "allow_corrupt_test_labels", False)
-        ),
-        "allow_eval_duplicates": bool(
-            getattr(args, "allow_eval_duplicates", False)
-        ),
+        "clean_train_against_test": _clean_against_test_effective(args),
+        "drop_train_corrupt_groups": bool(getattr(args, "drop_train_corrupt_groups", False)),
+        "drop_train_corrupt_bytes": bool(getattr(args, "drop_train_corrupt_bytes", False)),
+        "drop_train_degenerate_groups": bool(getattr(args, "drop_train_degenerate_groups", False)),
+        "drop_train_degenerate_runs": bool(getattr(args, "drop_train_degenerate_runs", False)),
+        "allow_eval_content_for_cleaning": (_clean_against_test_effective(args)),
+        "allow_entity_overlap": bool(getattr(args, "allow_entity_overlap", False)),
+        "allow_data_leakage": bool(getattr(args, "allow_data_leakage", False)),
+        "allow_corrupt_test_labels": bool(getattr(args, "allow_corrupt_test_labels", False)),
+        "allow_eval_duplicates": bool(getattr(args, "allow_eval_duplicates", False)),
         "eval_interval": getattr(args, "eval_interval", None),
         "eval_batches": getattr(args, "eval_batches", None),
         # 固定评估窗口 bootstrap 的重采样次数：区间宽度与
         # 蒙特卡洛精度的一部分，不能跨运行静默改变。
-        "eval_bootstrap": getattr(
-            args, "eval_bootstrap", None
-        ),
+        "eval_bootstrap": getattr(args, "eval_bootstrap", None),
         # 重采样单位同样是评估协议的一部分。
-        "eval_bootstrap_block": getattr(
-            args, "eval_bootstrap_block", 1
-        ),
+        "eval_bootstrap_block": getattr(args, "eval_bootstrap_block", 1),
         # 周期验证是否计算排序指标决定无偏共同步数 AUC 指标
         # 是否存在。AUC 选型会自动启用，因此记录生效值而非
         # 原始 flag，避免等价配置被误报为协议差异。
@@ -832,12 +733,7 @@ def build_comparison_protocol(
         "data_sha256": getattr(args, "data_sha256", None),
         # 逐 split 内容指纹：同源文件但不同群组吸附/清洗/切分
         # 结果的运行不能算同一数据协议。
-        "split_sha256": (
-            dict(_as_dict(
-                getattr(args, "data_split_sha256", None)
-            ))
-            or None
-        ),
+        "split_sha256": (dict(_as_dict(getattr(args, "data_split_sha256", None))) or None),
         # 清洗后的有效训练集内容指纹：split 与开关相同仍可能
         # 因清洗实现变化得到不同训练样本集合。
         "effective_train_sha256": getattr(
@@ -863,9 +759,7 @@ def build_comparison_protocol(
         # 选型协议：final/test 都在验证集选中的模型上评估
         # （best.pt 不可用时回退到最后一步并明确提示）。
         "model_selection": "best_val_with_last_fallback",
-        "selection_metric": getattr(
-            args, "selection_metric", "val_loss"
-        ),
+        "selection_metric": getattr(args, "selection_metric", "val_loss"),
     }
     # 方法论审计扩展（只读诊断）的设计参数：训练入口把它们
     # 冻结在预注册 data.methodology_extensions 并逐键核对；
@@ -880,13 +774,9 @@ def build_comparison_protocol(
             getattr(args, "shift_null_seed", None),
             getattr(args, "train_drift_blocks", None),
             getattr(args, "group_length_diagnostics", False),
-            getattr(
-                args, "near_dup_threshold_sensitivity", False
-            ),
+            getattr(args, "near_dup_threshold_sensitivity", False),
             getattr(args, "near_dup_containment_audit", False),
-            getattr(
-                args, "near_dup_sensitivity_margin", None
-            ),
+            getattr(args, "near_dup_sensitivity_margin", None),
             getattr(args, "time_order_evidence", None),
         )
     )
@@ -910,26 +800,12 @@ def _methodology_protocol_entries(
     全 None 的键集合，由覆盖核对标记为缺记录，而不是把
     坏记录静默当成默认值放行。
     """
-    settings = {
-        key: None
-        for key in _DATA_METHODOLOGY_SETTING_DEFAULTS
-    }
-    settings["time_order_manifest_used"] = (
-        time_order_evidence is not None
-    )
+    settings = {key: None for key in _DATA_METHODOLOGY_SETTING_DEFAULTS}
+    settings["time_order_manifest_used"] = time_order_evidence is not None
     if shift_null_permutations is None and not master:
         # 旧运行没有这些键：全部按默认（关闭）回填。
-        settings.update(
-            {
-                key: value
-                for key, value in (
-                    _DATA_METHODOLOGY_SETTING_DEFAULTS.items()
-                )
-            }
-        )
-        settings["shift_null_seed"] = settings.get(
-            "shift_null_seed"
-        )
+        settings.update({key: value for key, value in (_DATA_METHODOLOGY_SETTING_DEFAULTS.items())})
+        settings["shift_null_seed"] = settings.get("shift_null_seed")
         return settings
     try:
         namespace = argparse.Namespace(
@@ -937,34 +813,18 @@ def _methodology_protocol_entries(
             shift_null_permutations=shift_null_permutations,
             shift_null_seed=shift_null_seed,
             train_drift_blocks=train_drift_blocks,
-            group_length_diagnostics=bool(
-                group_length_diagnostics
-            ),
-            near_dup_threshold_sensitivity=bool(
-                near_dup_threshold_sensitivity
-            ),
-            near_dup_containment_audit=bool(
-                near_dup_containment_audit
-            ),
-            near_dup_sensitivity_margin=(
-                near_dup_sensitivity_margin
-            ),
+            group_length_diagnostics=bool(group_length_diagnostics),
+            near_dup_threshold_sensitivity=bool(near_dup_threshold_sensitivity),
+            near_dup_containment_audit=bool(near_dup_containment_audit),
+            near_dup_sensitivity_margin=(near_dup_sensitivity_margin),
             time_order_evidence=time_order_evidence,
         )
-        settings.update(
-            data_methodology_effective_settings(namespace)
-        )
+        settings.update(data_methodology_effective_settings(namespace))
     except (ValueError, TypeError):
-        return {
-            key: None
-            for key in _DATA_METHODOLOGY_SETTING_DEFAULTS
-        } | {
-            "time_order_manifest_used": (
-                time_order_evidence is not None
-            )
+        return {key: None for key in _DATA_METHODOLOGY_SETTING_DEFAULTS} | {
+            "time_order_manifest_used": (time_order_evidence is not None)
         }
     return settings
-
 
 
 def experiment_protocol_from_payload(
@@ -1007,11 +867,7 @@ def experiment_protocol_from_payload(
     has_training = run_args.get("lr") is not None
 
     fallback = {
-        "comparison_family": (
-            "statistical"
-            if cfg.get("mode") == "ngram"
-            else "neural"
-        ),
+        "comparison_family": ("statistical" if cfg.get("mode") == "ngram" else "neural"),
         # 旧运行没有把 mode 写进协议时，config.json 的 mode
         # 是唯一确定的实际模式；用它回填，避免跨模式对比在
         # 因子列表漏掉 mode 时静默通过。
@@ -1029,9 +885,7 @@ def experiment_protocol_from_payload(
         # 代码历史上只有一种优化器与一种调度，能唯一确定时
         # 回退；否则留 None。
         "optimizer": "AdamW" if has_training else None,
-        "optimizer_betas": (
-            [0.9, 0.999] if has_training else None
-        ),
+        "optimizer_betas": ([0.9, 0.999] if has_training else None),
         "optimizer_eps": 1e-8 if has_training else None,
         # 缺 comparison_protocol 时按 args 里存档的实际调度回填：
         # 不能一律假定 cosine，否则旧 WSD 运行的调度会被误记成
@@ -1039,26 +893,15 @@ def experiment_protocol_from_payload(
         "lr_schedule": (
             (
                 "linear_warmup_cosine_to_10pct"
-                if str(
-                    run_args.get("lr_schedule", "cosine")
-                )
-                == "cosine"
+                if str(run_args.get("lr_schedule", "cosine")) == "cosine"
                 else "wsd"
             )
             if has_training
             else None
         ),
-        "lr_schedule_name": (
-            str(run_args.get("lr_schedule", "cosine"))
-            if has_training
-            else None
-        ),
-        "wsd_stable_steps": run_args.get(
-            "wsd_stable_steps"
-        ),
-        "wsd_final_lr_ratio": run_args.get(
-            "wsd_final_lr_ratio"
-        ),
+        "lr_schedule_name": (str(run_args.get("lr_schedule", "cosine")) if has_training else None),
+        "wsd_stable_steps": run_args.get("wsd_stable_steps"),
+        "wsd_final_lr_ratio": run_args.get("wsd_final_lr_ratio"),
         "lr": run_args.get("lr"),
         "warmup_steps": run_args.get("warmup_steps"),
         "total_steps": run_args.get("steps"),
@@ -1070,11 +913,13 @@ def experiment_protocol_from_payload(
         # argparse 没有 document_separator 这个 dest，只读
         # run_args 会把它误报成缺失。
         "document_masks": (
-            bool(_pick(
-                run_args.get("document_masks"),
-                cfg.get("document_masks"),
-                False,
-            ))
+            bool(
+                _pick(
+                    run_args.get("document_masks"),
+                    cfg.get("document_masks"),
+                    False,
+                )
+            )
             if has_training
             else None
         ),
@@ -1086,16 +931,8 @@ def experiment_protocol_from_payload(
         # 早停 / 数值环境 / 实现开关：旧运行的 args 里已记录
         # 的部分直接回填（无法唯一确定的留 None 由检查器标记
         # 缺记录，例如旧版本未记录 amp_dtype）。
-        "early_stop_patience": (
-            run_args.get("early_stop_patience")
-            if has_training
-            else None
-        ),
-        "early_stop_min_delta": (
-            run_args.get("early_stop_min_delta")
-            if has_training
-            else None
-        ),
+        "early_stop_patience": (run_args.get("early_stop_patience") if has_training else None),
+        "early_stop_min_delta": (run_args.get("early_stop_min_delta") if has_training else None),
         "amp_dtype": run_args.get("amp_dtype"),
         "device_type": _device_type_of(run_args.get("device")),
         # 旧运行的 args 没有 allow_tf32；run_metadata 里记录了
@@ -1107,22 +944,14 @@ def experiment_protocol_from_payload(
             else (
                 bool(run_metadata.get("allow_tf32_matmul"))
                 if (
-                    run_metadata.get("allow_tf32_matmul")
-                    == run_metadata.get("allow_tf32_cudnn")
-                    and run_metadata.get("allow_tf32_matmul")
-                    is not None
+                    run_metadata.get("allow_tf32_matmul") == run_metadata.get("allow_tf32_cudnn")
+                    and run_metadata.get("allow_tf32_matmul") is not None
                 )
                 else None
             )
         ),
-        "grad_checkpoint": (
-            run_args.get("grad_checkpoint")
-            if has_training
-            else None
-        ),
-        "compile": (
-            run_args.get("compile") if has_training else None
-        ),
+        "grad_checkpoint": (run_args.get("grad_checkpoint") if has_training else None),
+        "compile": (run_args.get("compile") if has_training else None),
         "seq_len": cfg.get("seq_len"),
         "d_model": cfg.get("d_model"),
         "n_heads": cfg.get("n_heads"),
@@ -1172,12 +1001,7 @@ def experiment_protocol_from_payload(
         ),
         "loop_count": _pick(
             cfg.get("loop_count"),
-            (
-                1
-                if isinstance(mode_value, str)
-                and mode_value in {"base", "dense"}
-                else 2
-            )
+            (1 if isinstance(mode_value, str) and mode_value in {"base", "dense"} else 2)
             if has_training and isinstance(mode_value, str)
             else None,
         ),
@@ -1203,23 +1027,15 @@ def experiment_protocol_from_payload(
         # 泄露审计结果。旧运行没有记录这些键时才回退 False，
         # 不能因为「ngram 没有优化器」就丢弃它实际使用的数据
         # 口径。
-        "deduplicate_train_groups": bool(
-            run_args.get("deduplicate_train_groups", False)
-        ),
-        "drop_train_shared_chunks": bool(
-            run_args.get("drop_train_shared_chunks", False)
-        ),
+        "deduplicate_train_groups": bool(run_args.get("deduplicate_train_groups", False)),
+        "drop_train_shared_chunks": bool(run_args.get("drop_train_shared_chunks", False)),
         "drop_train_near_duplicate_groups": bool(
-            run_args.get(
-                "drop_train_near_duplicate_groups", False
-            )
+            run_args.get("drop_train_near_duplicate_groups", False)
         ),
         "near_duplicate_threshold": (
             _near_duplicate_threshold_or_default(
                 _pick(
-                    run_args.get(
-                        "near_duplicate_threshold"
-                    ),
+                    run_args.get("near_duplicate_threshold"),
                     _NEAR_DUP_DEFAULT_THRESHOLD,
                 )
             )
@@ -1227,9 +1043,7 @@ def experiment_protocol_from_payload(
         "near_duplicate_shingle_bytes": (
             _near_duplicate_shingle_or_default(
                 _pick(
-                    run_args.get(
-                        "near_duplicate_shingle_bytes"
-                    ),
+                    run_args.get("near_duplicate_shingle_bytes"),
                     _NEAR_DUP_DEFAULT_SHINGLE_BYTES,
                 )
             )
@@ -1237,39 +1051,19 @@ def experiment_protocol_from_payload(
         # 旧运行没有该键时按历史行为回填：旧版只要启用去重/
         # 共享块清洗就会读取 test。不能默认成新版的 False，
         # 否则会把「旧运行实际用过 test」误报成与新运行一致。
-        "clean_train_against_test": (
-            _saved_clean_against_test_effective(run_args)
-        ),
-        "drop_train_corrupt_groups": bool(
-            run_args.get("drop_train_corrupt_groups", False)
-        ),
-        "drop_train_corrupt_bytes": bool(
-            run_args.get("drop_train_corrupt_bytes", False)
-        ),
-        "drop_train_degenerate_groups": bool(
-            run_args.get("drop_train_degenerate_groups", False)
-        ),
-        "drop_train_degenerate_runs": bool(
-            run_args.get("drop_train_degenerate_runs", False)
-        ),
-        "allow_data_leakage": bool(
-            run_args.get("allow_data_leakage", False)
-        ),
+        "clean_train_against_test": (_saved_clean_against_test_effective(run_args)),
+        "drop_train_corrupt_groups": bool(run_args.get("drop_train_corrupt_groups", False)),
+        "drop_train_corrupt_bytes": bool(run_args.get("drop_train_corrupt_bytes", False)),
+        "drop_train_degenerate_groups": bool(run_args.get("drop_train_degenerate_groups", False)),
+        "drop_train_degenerate_runs": bool(run_args.get("drop_train_degenerate_runs", False)),
+        "allow_data_leakage": bool(run_args.get("allow_data_leakage", False)),
         # 这两个豁免也在 COMPARISON_PROTOCOL_KEYS 中；旧配置
         # 没有 comparison_protocol 时必须从 args 回填，否则
         # 同一个有效口径会被当成「缺记录」或与新版不一致。
-        "allow_eval_content_for_cleaning": (
-            _saved_clean_against_test_effective(run_args)
-        ),
-        "allow_entity_overlap": bool(
-            run_args.get("allow_entity_overlap", False)
-        ),
-        "allow_corrupt_test_labels": bool(
-            run_args.get("allow_corrupt_test_labels", False)
-        ),
-        "allow_eval_duplicates": bool(
-            run_args.get("allow_eval_duplicates", False)
-        ),
+        "allow_eval_content_for_cleaning": (_saved_clean_against_test_effective(run_args)),
+        "allow_entity_overlap": bool(run_args.get("allow_entity_overlap", False)),
+        "allow_corrupt_test_labels": bool(run_args.get("allow_corrupt_test_labels", False)),
+        "allow_eval_duplicates": bool(run_args.get("allow_eval_duplicates", False)),
         "eval_interval": run_args.get("eval_interval"),
         "eval_batches": run_args.get("eval_batches"),
         # 旧运行未记录时保持 None（检查器标为缺记录），
@@ -1277,9 +1071,7 @@ def experiment_protocol_from_payload(
         "eval_bootstrap": run_args.get("eval_bootstrap"),
         # 旧运行没有记录重采样单位；保持 None 由检查器标为
         # 未核对，不能默认成当前 CLI 的 1 而掩盖块 bootstrap 差异。
-        "eval_bootstrap_block": run_args.get(
-            "eval_bootstrap_block"
-        ),
+        "eval_bootstrap_block": run_args.get("eval_bootstrap_block"),
         # 旧神经运行没有该字段时，历史行为等价于 False；
         # 但若当时已按 AUC 选型，周期验证实际会计算排序指标，
         # 回退为生效值。ngram 没有周期验证，保持 None。
@@ -1318,20 +1110,14 @@ def experiment_protocol_from_payload(
         # 不默认成「均匀采样」掩盖真实差异）。
         "doc_weighting_sha256": _pick(
             run_args.get("data_doc_weighting_sha256"),
-            dict(_as_dict(
-                _as_dict(data.get("processing")).get(
-                    "doc_weighting"
-                )
-            )).get("effective_weights_sha256"),
+            dict(_as_dict(_as_dict(data.get("processing")).get("doc_weighting"))).get(
+                "effective_weights_sha256"
+            ),
         ),
         # 旧运行没有选型记录，其 final/test 一律基于最后一步
         # 参数；显式回退为 "last_step"，与新版选型协议混用时
         # 会被受控变量检查标记出来。
-        "model_selection": (
-            "last_step"
-            if run_args.get("lr") is not None
-            else None
-        ),
+        "model_selection": ("last_step" if run_args.get("lr") is not None else None),
         # 旧运行（没有该字段）一律按历史行为在 val_loss 上
         # 选型；参数里已有记录的按记录回填。
         "selection_metric": _pick(
@@ -1357,15 +1143,12 @@ def experiment_protocol_from_payload(
             if policy == "last":
                 result["model_selection"] = "last_step"
             elif policy == "best_val":
-                result["model_selection"] = (
-                    "best_val_with_last_fallback"
-                )
+                result["model_selection"] = "best_val_with_last_fallback"
 
         result.setdefault("comparison_family", "neural")
         return result
 
     return fallback
-
 
 
 def parse_factor_spec(spec: str) -> List[str]:
@@ -1437,7 +1220,6 @@ def parse_factor_spec(spec: str) -> List[str]:
     return keys
 
 
-
 def suite_factor_error(
     factors: List[str],
     suite_modes: Optional[List[str]],
@@ -1469,11 +1251,7 @@ def suite_factor_error(
     elif suite_modes:
         required = [("mode", "跨模式对比轴")]
 
-    missing = [
-        f"{key}（{purpose}）"
-        for key, purpose in required
-        if key not in factor_set
-    ]
+    missing = [f"{key}（{purpose}）" for key, purpose in required if key not in factor_set]
     if not missing:
         return None
 

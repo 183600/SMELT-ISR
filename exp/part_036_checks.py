@@ -10,7 +10,6 @@ from exp.part_025_statistics import _JZS_DEFAULT_PRIOR_SCALE
 from exp.part_031_ablation_coverage import _IMBALANCE_EXTREME_MAJORITY
 
 
-
 def imbalance_metric_advisory(
     rows: List[Dict[str, object]],
     metric: str,
@@ -42,9 +41,7 @@ def imbalance_metric_advisory(
     entries = [
         (str(row.get("run")), value)
         for row in rows
-        for value in [_finite_float(
-            row.get("val_majority_accuracy")
-        )]
+        for value in [_finite_float(row.get("val_majority_accuracy"))]
         if value is not None
     ]
 
@@ -52,9 +49,7 @@ def imbalance_metric_advisory(
     chances = [
         value
         for row in rows
-        for value in [_finite_float(
-            row.get("val_pr_auc_macro_chance")
-        )]
+        for value in [_finite_float(row.get("val_pr_auc_macro_chance"))]
         if value is not None
     ]
     chance_mean = _mean(chances)
@@ -72,8 +67,7 @@ def imbalance_metric_advisory(
 
     if max_majority >= _IMBALANCE_EXTREME_MAJORITY:
         chance_text = (
-            "，macro PR-AUC 的随机水平≈平均 prevalence"
-            f"≈{chance_mean:.4f}"
+            f"，macro PR-AUC 的随机水平≈平均 prevalence≈{chance_mean:.4f}"
             if chance_mean is not None
             else ""
         )
@@ -128,10 +122,7 @@ def imbalance_metric_advisory(
         "val_bits_per_byte",
         _CURVE_MEAN_METRIC,
     )
-    if (
-        base_metric in frequency_weighted_metrics
-        and max_majority >= _IMBALANCE_WEAK_MAJORITY
-    ):
+    if base_metric in frequency_weighted_metrics and max_majority >= _IMBALANCE_WEAK_MAJORITY:
         report["advisories"].append(
             f"当前主指标 {metric} 按 token 频率加权："
             f"最高频类占 {max_majority:.1%}，它几乎决定全部"
@@ -160,19 +151,13 @@ def imbalance_metric_advisory(
         best_run, best_value = min(pr_values, key=lambda item: item[1])
         if chance_mean is not None:
             lift = best_value - chance_mean
-            report["pr_auc_over_chance"] = (
-                lift if math.isfinite(lift) else None
-            )
+            report["pr_auc_over_chance"] = lift if math.isfinite(lift) else None
             report["pr_auc_worst_run"] = best_run
             report["advisories"].append(
                 "PR-AUC 的随机水平不是 0 而是≈平均 prevalence"
                 f"（{chance_mean:.4f}）：当前最差运行 {best_run} "
                 f"的 {metric}={best_value:.4f}，高出随机水平 "
-                + (
-                    f"{lift:+.4f}；"
-                    if math.isfinite(lift)
-                    else "（差值超出浮点范围，无法表示）；"
-                )
+                + (f"{lift:+.4f}；" if math.isfinite(lift) else "（差值超出浮点范围，无法表示）；")
                 + "对比 PR-AUC 时应同时报告该差值（lift），"
                 "而不是只看绝对值"
             )
@@ -182,18 +167,14 @@ def imbalance_metric_advisory(
                 "给出 PR-AUC 的随机水平参照；请用新版评估"
                 "（不断更新代码）重跑，或手工核对该水平"
             )
-    if (
-        metric == "val_roc_auc_macro"
-        and max_majority >= _IMBALANCE_WEAK_MAJORITY
-    ):
+    if metric == "val_roc_auc_macro" and max_majority >= _IMBALANCE_WEAK_MAJORITY:
         extreme = max_majority >= _IMBALANCE_EXTREME_MAJORITY
         report["advisories"].append(
             "类别不平衡下 ROC-AUC 本身不因负样本多而升高"
             "（TPR/FPR 均以真实类别为条件），但高 ROC-AUC 仍"
             "可能对应低 precision/recall"
             + (
-                "，随机水平 0.5 与 PR-AUC 随机水平相差"
-                f"约 {max_majority:.0%} 量级的比例"
+                f"，随机水平 0.5 与 PR-AUC 随机水平相差约 {max_majority:.0%} 量级的比例"
                 if extreme
                 else ""
             )
@@ -202,7 +183,6 @@ def imbalance_metric_advisory(
         )
 
     return report
-
 
 
 def same_seed_randomness_check(
@@ -224,10 +204,7 @@ def same_seed_randomness_check(
         if mode == "ngram":
             continue
         seed = row.get("seed")
-        if (
-            not isinstance(seed, int)
-            or isinstance(seed, bool)
-        ):
+        if not isinstance(seed, int) or isinstance(seed, bool):
             continue
         groups.setdefault(seed, []).append(row)
 
@@ -259,14 +236,10 @@ def same_seed_randomness_check(
                 missing_init_runs.append(str(row.get("run")))
         if len(initializations) < 2:
             group_unverified.append(
-                "种子 " + str(seed) + " 的运行缺少初始化指纹"
-                + (
-                    "（"
-                    + ", ".join(missing_init_runs)
-                    + "）"
-                    if missing_init_runs
-                    else ""
-                )
+                "种子 "
+                + str(seed)
+                + " 的运行缺少初始化指纹"
+                + ("（" + ", ".join(missing_init_runs) + "）" if missing_init_runs else "")
             )
         else:
             if missing_init_runs:
@@ -275,29 +248,27 @@ def same_seed_randomness_check(
                 # 列为未验证，不能因为其余运行一致就静默放过。
                 group_unverified.append(
                     "种子 " + str(seed) + " 的以下运行缺少"
-                    "初始化指纹，无法核对: "
-                    + ", ".join(missing_init_runs)
+                    "初始化指纹，无法核对: " + ", ".join(missing_init_runs)
                 )
-            schemes = sorted({
-                str(init.get("scheme"))
-                for _, init in initializations
-                if init.get("scheme") is not None
-            })
+            schemes = sorted(
+                {
+                    str(init.get("scheme"))
+                    for _, init in initializations
+                    if init.get("scheme") is not None
+                }
+            )
             if len(schemes) > 1:
-                group_confounds.append({
-                    "type": "initialization_scheme",
-                    "seed": seed,
-                    "values": {
-                        str(row.get("run")): str(
-                            init.get("scheme")
-                        )
-                        for row, init in initializations
-                    },
-                    "modes": sorted({
-                        str(row.get("mode"))
-                        for row, _ in initializations
-                    }),
-                })
+                group_confounds.append(
+                    {
+                        "type": "initialization_scheme",
+                        "seed": seed,
+                        "values": {
+                            str(row.get("run")): str(init.get("scheme"))
+                            for row, init in initializations
+                        },
+                        "modes": sorted({str(row.get("mode")) for row, _ in initializations}),
+                    }
+                )
             for category, label in category_fields:
                 key = f"{category}_sha256"
                 recorded = [
@@ -314,78 +285,61 @@ def same_seed_randomness_check(
                 distinct = {digest for _, _, digest in recorded}
                 if len(distinct) <= 1:
                     continue
-                group_confounds.append({
-                    "type": "initialization",
-                    "category": category,
-                    "label": label,
-                    "seed": seed,
-                    "values": {
-                        run: digest
-                        for run, _, digest in recorded
-                    },
-                    "modes": sorted({
-                        mode for _, mode, _ in recorded
-                    }),
-                })
+                group_confounds.append(
+                    {
+                        "type": "initialization",
+                        "category": category,
+                        "label": label,
+                        "seed": seed,
+                        "values": {run: digest for run, _, digest in recorded},
+                        "modes": sorted({mode for _, mode, _ in recorded}),
+                    }
+                )
 
         traces = []
         missing_trace_runs = []
         for row in entries:
             trace = row.get("training_trace")
-            if isinstance(trace, dict) and trace.get(
-                "sha256"
-            ) is not None:
+            if isinstance(trace, dict) and trace.get("sha256") is not None:
                 traces.append((row, trace))
             else:
                 missing_trace_runs.append(str(row.get("run")))
         if len(traces) < 2:
             group_unverified.append(
-                "种子 " + str(seed) + " 的运行缺少首批训练数据指纹"
-                + (
-                    "（"
-                    + ", ".join(missing_trace_runs)
-                    + "）"
-                    if missing_trace_runs
-                    else ""
-                )
+                "种子 "
+                + str(seed)
+                + " 的运行缺少首批训练数据指纹"
+                + ("（" + ", ".join(missing_trace_runs) + "）" if missing_trace_runs else "")
             )
         else:
             if missing_trace_runs:
                 group_unverified.append(
                     "种子 " + str(seed) + " 的以下运行缺少"
-                    "首批训练数据指纹，无法核对: "
-                    + ", ".join(missing_trace_runs)
+                    "首批训练数据指纹，无法核对: " + ", ".join(missing_trace_runs)
                 )
-            distinct = {
-                str(trace.get("sha256"))
-                for _, trace in traces
-            }
+            distinct = {str(trace.get("sha256")) for _, trace in traces}
             if len(distinct) > 1:
-                group_confounds.append({
-                    "type": "training_batch",
-                    "seed": seed,
-                    "values": {
-                        str(row.get("run")): str(
-                            trace.get("sha256")
-                        )
-                        for row, trace in traces
-                    },
-                    "modes": sorted({
-                        str(row.get("mode"))
-                        for row, _ in traces
-                    }),
-                })
+                group_confounds.append(
+                    {
+                        "type": "training_batch",
+                        "seed": seed,
+                        "values": {
+                            str(row.get("run")): str(trace.get("sha256")) for row, trace in traces
+                        },
+                        "modes": sorted({str(row.get("mode")) for row, _ in traces}),
+                    }
+                )
 
         confounds.extend(group_confounds)
         unverified.extend(group_unverified)
-        seed_groups.append({
-            "seed": seed,
-            "runs": [
-                str(row.get("run")) for row in entries
-            ],
-            "confounds": len(group_confounds),
-            "unverified": group_unverified,
-        })
+        seed_groups.append(
+            {
+                "seed": seed,
+                "runs": [str(row.get("run")) for row in entries],
+                "confounds": len(group_confounds),
+                "unverified": group_unverified,
+            }
+        )
 
     return {
         "ok": not confounds,
@@ -394,7 +348,6 @@ def same_seed_randomness_check(
         "confounds": confounds,
         "unverified": unverified,
     }
-
 
 
 def annotate_factorial_confounds(
@@ -413,9 +366,7 @@ def annotate_factorial_confounds(
     在所有运行中都未记录，则降级为 ``unverified_controls``：
     「没记录」不等于「一致」，不能据此归因。
     """
-    factorial["controlled_variables_ok"] = bool(
-        controlled.get("ok")
-    )
+    factorial["controlled_variables_ok"] = bool(controlled.get("ok"))
     positive_claims = {
         "supports_component",
         "harms_component",
@@ -433,16 +384,11 @@ def annotate_factorial_confounds(
             "声称组件有效"
         )
 
-    unchecked_controls = [
-        str(key)
-        for key in (controlled.get("unchecked_keys") or [])
-    ]
+    unchecked_controls = [str(key) for key in (controlled.get("unchecked_keys") or [])]
     if unchecked_controls:
         factorial["unchecked_control_keys"] = unchecked_controls
         for effect in factorial.get("effects", []):
-            effect["uncontrolled_keys"] = list(
-                unchecked_controls
-            )
+            effect["uncontrolled_keys"] = list(unchecked_controls)
             if effect.get("claim") in positive_claims:
                 effect["claim"] = "unverified_controls"
         factorial.setdefault("advisories", []).append(
@@ -455,13 +401,10 @@ def annotate_factorial_confounds(
     if coverage.get("structural_confounds"):
         for effect in factorial.get("effects", []):
             effect["structural_confounded"] = True
-            if effect.get("claim") in positive_claims | {
-                "unverified_controls"
-            }:
+            if effect.get("claim") in positive_claims | {"unverified_controls"}:
                 effect["claim"] = "confounded"
         factorial.setdefault("advisories", []).append(
-            "消融单元之间存在结构设置混杂：主效应/交互不能"
-            "归因到待验证设计"
+            "消融单元之间存在结构设置混杂：主效应/交互不能归因到待验证设计"
         )
 
     balance_confounds = coverage.get("balance_confounds") or []
@@ -479,16 +422,11 @@ def annotate_factorial_confounds(
             "不能归因到延迟合并或均衡损失本身"
         )
 
-    attrition_confounds = coverage.get(
-        "attrition_confounds"
-    ) or []
+    attrition_confounds = coverage.get("attrition_confounds") or []
     if attrition_confounds:
         affected_modes = set()
         for confound in attrition_confounds:
-            affected_modes.update(
-                str(mode)
-                for mode in (confound.get("affected_modes") or [])
-            )
+            affected_modes.update(str(mode) for mode in (confound.get("affected_modes") or []))
         for effect in factorial.get("effects", []):
             involved = {
                 "local_base",
@@ -508,16 +446,11 @@ def annotate_factorial_confounds(
             "不能直接归因到组件，须同时报告失败率或重跑"
         )
 
-    randomness_confounds = coverage.get(
-        "randomness_confounds"
-    ) or []
+    randomness_confounds = coverage.get("randomness_confounds") or []
     if randomness_confounds:
         affected_modes = set()
         for confound in randomness_confounds:
-            affected_modes.update(
-                str(mode)
-                for mode in (confound.get("modes") or [])
-            )
+            affected_modes.update(str(mode) for mode in (confound.get("modes") or []))
         for effect in factorial.get("effects", []):
             involved = {
                 "local_base",
@@ -543,8 +476,7 @@ def annotate_factorial_confounds(
         if not entry.get("matched")
     }
     compute_confounds.update(
-        entry.get("delayed_mode")
-        for entry in coverage.get("width_confounds", [])
+        entry.get("delayed_mode") for entry in coverage.get("width_confounds", [])
     )
     compute_confounds.update(
         entry.get("delayed_mode")
@@ -589,7 +521,6 @@ def annotate_factorial_confounds(
             "对齐，多出的参数容量也可能带来收益，主效应不能"
             "归因到延迟合并本身"
         )
-
 
 
 def _balance_width_profile(
@@ -662,10 +593,7 @@ def _balance_width_profile(
         width = 0.5 * float(k1) + 0.5 * float(k2)
         normalization = "not_applicable"
     else:
-        normalization = str(
-            protocol.get("balance_width_normalization")
-            or "none"
-        )
+        normalization = str(protocol.get("balance_width_normalization") or "none")
         if normalization == _BALANCE_WIDTH_NORMALIZATION:
             second_width = k2
         else:
@@ -683,7 +611,6 @@ def _balance_width_profile(
         "effective_width": width,
         "normalization": normalization,
     }
-
 
 
 def balance_strength_report(
@@ -709,8 +636,7 @@ def balance_strength_report(
         "profiles": [],
         "advisories": [],
         "note": (
-            "均衡强度 = balance_coef × 平均每次路由的 top-k；"
-            "跨路由宽度比较时必须保持该乘积一致"
+            "均衡强度 = balance_coef × 平均每次路由的 top-k；跨路由宽度比较时必须保持该乘积一致"
         ),
     }
 
@@ -721,27 +647,28 @@ def balance_strength_report(
         profile = _balance_width_profile(protocol)
         if profile is None:
             continue
-        strength = (
-            float(profile["balance_coef"])
-            * float(profile["effective_width"])
-        )
+        strength = float(profile["balance_coef"]) * float(profile["effective_width"])
         if not math.isfinite(strength):
             # 合法但极大的 coef/width 相乘会越过 float 上限；
             # 无法参与强度比较，记录后跳过，不能写 inf。
-            report.setdefault("invalid_profiles", []).append({
+            report.setdefault("invalid_profiles", []).append(
+                {
+                    "run": str(row.get("run")),
+                    "mode": profile["mode"],
+                    "reason": "balance_strength_not_finite",
+                }
+            )
+            continue
+        report["profiles"].append(
+            {
                 "run": str(row.get("run")),
                 "mode": profile["mode"],
-                "reason": "balance_strength_not_finite",
-            })
-            continue
-        report["profiles"].append({
-            "run": str(row.get("run")),
-            "mode": profile["mode"],
-            "balance_coef": profile["balance_coef"],
-            "effective_width": profile["effective_width"],
-            "balance_strength": strength,
-            "normalization": profile["normalization"],
-        })
+                "balance_coef": profile["balance_coef"],
+                "effective_width": profile["effective_width"],
+                "balance_strength": strength,
+                "normalization": profile["normalization"],
+            }
+        )
 
     profiles = report["profiles"]
     if len(profiles) < 2:
@@ -751,22 +678,12 @@ def balance_strength_report(
     # 对照臂强度恒为 0，把它算进极差会让「已按宽度折算 coef」
     # 的正确做法仍被误报为混杂（其全因子作用由消融覆盖检查
     # 负责）。少于两个有效臂时无法比较强度，直接返回。
-    active_profiles = [
-        profile
-        for profile in profiles
-        if float(profile["balance_coef"]) > 0.0
-    ]
+    active_profiles = [profile for profile in profiles if float(profile["balance_coef"]) > 0.0]
     if len(active_profiles) < 2:
         return report
 
-    widths = [
-        float(profile["effective_width"])
-        for profile in active_profiles
-    ]
-    strengths = [
-        float(profile["balance_strength"])
-        for profile in active_profiles
-    ]
+    widths = [float(profile["effective_width"]) for profile in active_profiles]
+    strengths = [float(profile["balance_strength"]) for profile in active_profiles]
     width_span = max(widths) - min(widths)
     strength_span = max(strengths) - min(strengths)
     # 到这里才真正做了跨臂比较：至少两个 coef>0 的臂参与了
@@ -799,8 +716,7 @@ def balance_strength_report(
         key=lambda item: float(item["balance_strength"]),
     )
     ratio = (
-        float(highest["balance_strength"])
-        / float(lowest["balance_strength"])
+        float(highest["balance_strength"]) / float(lowest["balance_strength"])
         if float(lowest["balance_strength"]) > 0.0
         else None
     )
@@ -817,17 +733,12 @@ def balance_strength_report(
         f"coef={float(highest['balance_coef']):g}, "
         f"width={float(highest['effective_width']):g}, "
         f"strength={float(highest['balance_strength']):g}）"
-        + (
-            f"，最高/最低={ratio:.2f}×"
-            if ratio is not None
-            else ""
-        )
+        + (f"，最高/最低={ratio:.2f}×" if ratio is not None else "")
         + "。请按宽度折算 balance_coef（保持 "
         "balance_coef × width 不变）后重跑，否则路由宽度会"
         "与均衡强度混杂"
     )
     return report
-
 
 
 def factorial_balance_strength(
@@ -847,7 +758,6 @@ def factorial_balance_strength(
     return balance_strength_report(eligible)
 
 
-
 def _format_factorial_effect(effect: Dict[str, object]) -> str:
     """把一条因子效应格式化为控制台行（主分析/等计算量分析共用）。"""
     p_holm = effect.get("p_value_holm")
@@ -858,10 +768,7 @@ def _format_factorial_effect(effect: Dict[str, object]) -> str:
     else:
         p_text = "p=NA"
     ci_text = ""
-    if (
-        effect.get("ci95_low") is not None
-        and effect.get("ci95_high") is not None
-    ):
+    if effect.get("ci95_low") is not None and effect.get("ci95_high") is not None:
         ci_text = (
             " 95%CI=["
             f"{_format_finite(effect.get('ci95_low'), '+.4f')},"
@@ -888,32 +795,20 @@ def _format_factorial_effect(effect: Dict[str, object]) -> str:
     elif not effect.get("aligned_seeds"):
         qualifiers.append("种子集合未完全对齐，仅共同子集")
     if effect.get("n_pairs", 0) < _MIN_SEEDS_FOR_STATS:
-        qualifiers.append(
-            f"配对种子 {effect.get('n_pairs', 0)} < "
-            f"{_MIN_SEEDS_FOR_STATS}"
-        )
+        qualifiers.append(f"配对种子 {effect.get('n_pairs', 0)} < {_MIN_SEEDS_FOR_STATS}")
     if (
         effect.get("randomization_method") == "exact"
-        and effect.get("randomization_can_reach_significance")
-        is False
+        and effect.get("randomization_can_reach_significance") is False
     ):
         minimum = effect.get("randomization_min_attainable_p")
         required = effect.get("randomization_required_seeds")
         qualifiers.append(
             "精确符号翻转最小可达 p="
-            + (
-                _format_finite(minimum, ".3f")
-                if isinstance(minimum, (int, float))
-                else "NA"
-            )
+            + (_format_finite(minimum, ".3f") if isinstance(minimum, (int, float)) else "NA")
             + " > alpha（n="
             + str(effect.get("n_pairs", 0))
             + "）；"
-            + (
-                f"至少需 {required} 个独立种子"
-                if required is not None
-                else "需增加独立种子"
-            )
+            + (f"至少需 {required} 个独立种子" if required is not None else "需增加独立种子")
             + "，不显著不能解读为无效应"
         )
     if effect.get("controlled_variables_ok") is False:
@@ -921,15 +816,8 @@ def _format_factorial_effect(effect: Dict[str, object]) -> str:
     if effect.get("uncontrolled_keys"):
         qualifiers.append(
             "未记录协议项: "
-            + ", ".join(
-                str(key)
-                for key in effect["uncontrolled_keys"][:6]
-            )
-            + (
-                " 等"
-                if len(effect["uncontrolled_keys"]) > 6
-                else ""
-            )
+            + ", ".join(str(key) for key in effect["uncontrolled_keys"][:6])
+            + (" 等" if len(effect["uncontrolled_keys"]) > 6 else "")
         )
     if effect.get("structural_confounded"):
         qualifiers.append("消融结构设置混杂")
@@ -938,67 +826,43 @@ def _format_factorial_effect(effect: Dict[str, object]) -> str:
     if effect.get("capacity_confounded"):
         qualifiers.append("模型参数量未对齐")
     if effect.get("randomness_confounded"):
-        qualifiers.append(
-            "同种子初始化/训练数据不一致"
-        )
+        qualifiers.append("同种子初始化/训练数据不一致")
     if effect.get("duplicate_seeds"):
         qualifiers.append("存在重复随机种子（已折叠）")
     if not effect.get("complete_seed_records", True):
-        qualifiers.append(
-            "存在未记录种子的运行（配对仅覆盖有种子子集）"
-        )
+        qualifiers.append("存在未记录种子的运行（配对仅覆盖有种子子集）")
     tost_holm = effect.get("tost_p_value_holm")
     if tost_holm is not None:
         margin_abs = effect.get("equivalence_margin_abs")
-        margin_text = (
-            f"±{_format_finite(margin_abs)}"
-            if margin_abs is not None
-            else "界=NA"
-        )
+        margin_text = f"±{_format_finite(margin_abs)}" if margin_abs is not None else "界=NA"
         if effect.get("equivalent"):
-            qualifiers.append(
-                "等价 TOST Holm p="
-                f"{_format_finite(tost_holm)}（{margin_text}）"
-            )
+            qualifiers.append(f"等价 TOST Holm p={_format_finite(tost_holm)}（{margin_text}）")
         else:
-            qualifiers.append(
-                "未达等价 TOST Holm p="
-                f"{_format_finite(tost_holm)}（{margin_text}）"
-            )
+            qualifiers.append(f"未达等价 TOST Holm p={_format_finite(tost_holm)}（{margin_text}）")
     if effect.get("significant"):
         claim = {
             "supports_component": "支持该组件有效",
             "harms_component": "该组件显著变差",
             "interaction_detected": "交互显著",
             "confounded": "显著但受控变量/结构混杂，不能归因",
-            "unverified_controls": (
-                "显著但关键协议项未记录，不能归因"
-            ),
-            "compute_confounded": (
-                "显著但计算量不匹配，需等计算量复核"
-            ),
-            "capacity_confounded": (
-                "显著但参数量/容量不匹配，不能归因"
-            ),
-            "randomness_confounded": (
-                "显著但同种子随机性未对齐，不能归因"
-            ),
-            "attrition_confounded": (
-                "显著但数值失败率在单元间不平衡（幸存者偏差），"
-                "不能归因"
-            ),
+            "unverified_controls": ("显著但关键协议项未记录，不能归因"),
+            "compute_confounded": ("显著但计算量不匹配，需等计算量复核"),
+            "capacity_confounded": ("显著但参数量/容量不匹配，不能归因"),
+            "randomness_confounded": ("显著但同种子随机性未对齐，不能归因"),
+            "attrition_confounded": ("显著但数值失败率在单元间不平衡（幸存者偏差），不能归因"),
         }.get(str(effect.get("claim")), "显著")
     else:
         claim = "不显著"
         if effect.get("mde_80") is not None:
-            qualifiers.append(
-                "80% 功效 MDE="
-                f"{_format_finite(effect.get('mde_80'))}"
-            )
-    if effect.get("test") in (
-        "paired_t",
-        "welch_t",
-    ) and effect.get("p_value") is not None:
+            qualifiers.append(f"80% 功效 MDE={_format_finite(effect.get('mde_80'))}")
+    if (
+        effect.get("test")
+        in (
+            "paired_t",
+            "welch_t",
+        )
+        and effect.get("p_value") is not None
+    ):
         test_text = f"配对 t(n={effect.get('n_pairs', 0)})"
     else:
         test_text = "未检验"
@@ -1007,13 +871,8 @@ def _format_factorial_effect(effect: Dict[str, object]) -> str:
         f"{effect['description']}  "
         f"Δ={_format_finite(effect.get('mean_effect'), '+.4f')}  "
         f"{test_text} {p_text}{ci_text}  {claim}"
-        + (
-            "（" + "；".join(qualifiers) + "）"
-            if qualifiers
-            else ""
-        )
+        + ("（" + "；".join(qualifiers) + "）" if qualifiers else "")
     )
-
 
 
 def equivalence_margin_preregistration(
@@ -1053,9 +912,7 @@ def equivalence_margin_preregistration(
         if raw_value is None:
             missing.append(run)
             continue
-        if isinstance(raw_value, bool) or not isinstance(
-            raw_value, (int, float)
-        ):
+        if isinstance(raw_value, bool) or not isinstance(raw_value, (int, float)):
             invalid.append(run)
             continue
         # 超范围整数/非有限值按无效预注册处理，不能因为
@@ -1102,17 +959,14 @@ def equivalence_margin_preregistration(
     if not values:
         report["status"] = "unverifiable"
         report["ok"] = False
-        report["advisories"].append(
-            "没有运行预注册等价界，无法核对当前 --equivalence-margin"
-        )
+        report["advisories"].append("没有运行预注册等价界，无法核对当前 --equivalence-margin")
         return report
 
     declared_value = values[0]
     if current is None:
         report["status"] = "unverifiable"
         report["advisories"].append(
-            "当前分析没有可用的等价界，无法与训练前预注册的 "
-            f"{format(declared_value, 'g')} 核对"
+            f"当前分析没有可用的等价界，无法与训练前预注册的 {format(declared_value, 'g')} 核对"
         )
         return report
 
@@ -1127,15 +981,9 @@ def equivalence_margin_preregistration(
             report["ok"] = None
             detail: List[str] = []
             if missing:
-                detail.append(
-                    "以下运行没有预注册等价界（旧版运行）: "
-                    + ", ".join(missing)
-                )
+                detail.append("以下运行没有预注册等价界（旧版运行）: " + ", ".join(missing))
             if invalid:
-                detail.append(
-                    "以下运行的预注册等价界无效: "
-                    + ", ".join(invalid)
-                )
+                detail.append("以下运行的预注册等价界无效: " + ", ".join(invalid))
             report["advisories"].append(
                 "当前等价界与已记录运行的预注册值一致，但"
                 + "；".join(detail)
@@ -1170,7 +1018,6 @@ def equivalence_margin_preregistration(
     return report
 
 
-
 def resolve_preregistered_baseline(
     rows: List[Dict[str, object]],
     baseline_mode: Optional[str],
@@ -1201,11 +1048,7 @@ def resolve_preregistered_baseline(
         else:
             missing.append(run)
     declared_modes = sorted(set(preregistered.values()))
-    run_modes = {
-        str(row.get("mode"))
-        for row in rows
-        if row.get("mode") is not None
-    }
+    run_modes = {str(row.get("mode")) for row in rows if row.get("mode") is not None}
     report: Dict[str, object] = {
         "baseline_mode": baseline_mode,
         "preregistered_runs": preregistered,
@@ -1242,15 +1085,12 @@ def resolve_preregistered_baseline(
         report["consistent"] = False
         report["ok"] = False
         report["advisories"].append(
-            "没有运行预注册对照基线，无法自动裁决；"
-            "请显式传 --compare-baseline 指定基线模式"
+            "没有运行预注册对照基线，无法自动裁决；请显式传 --compare-baseline 指定基线模式"
         )
         return report
 
     declared = declared_modes[0]
-    report["baseline_in_runs"] = (
-        declared in run_modes if run_modes else None
-    )
+    report["baseline_in_runs"] = declared in run_modes if run_modes else None
     if baseline_mode is None:
         report["baseline_mode"] = declared
         report["auto_selected"] = True
@@ -1307,9 +1147,7 @@ def _blinding_mapping_digest(payload: Dict[str, object]) -> str:
     import hashlib as _hashlib
 
     digest_payload = {
-        key: value
-        for key, value in payload.items()
-        if key not in ("unblindings", "file_sha256")
+        key: value for key, value in payload.items() if key not in ("unblindings", "file_sha256")
     }
     canonical = json.dumps(
         digest_payload,
@@ -1360,9 +1198,7 @@ def blind_analysis_plan(
     for index, run in enumerate(sorted(paths), start=1):
         blind_run_id = f"run_{index:03d}"
         if blind_run_id in seen_ids:
-            raise ValueError(
-                f"盲标签分配冲突: {blind_run_id}"
-            )
+            raise ValueError(f"盲标签分配冲突: {blind_run_id}")
         seen_ids[blind_run_id] = run
         mode = None
         config_path = Path(run) / "config.json"
@@ -1377,12 +1213,7 @@ def blind_analysis_plan(
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             mode = None
         mode_key = mode if mode is not None else ""
-        blind_mode = (
-            "mode_"
-            + _hashlib.sha256(
-                f"{salt}:{mode_key}".encode("utf-8")
-            ).hexdigest()[:8]
-        )
+        blind_mode = "mode_" + _hashlib.sha256(f"{salt}:{mode_key}".encode("utf-8")).hexdigest()[:8]
         assignments.append(
             {
                 "run": run,
@@ -1393,9 +1224,7 @@ def blind_analysis_plan(
         )
     payload: Dict[str, object] = {
         "schema": _BLINDING_MAPPING_SCHEMA,
-        "created_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "analyst": analyst,
         "note": note,
         "salt": salt,
@@ -1440,17 +1269,14 @@ def load_blind_mapping(mapping_path: Path) -> Dict[str, object]:
         raise ValueError(f"盲分析映射 {path} 顶层必须是 JSON 对象")
     if payload.get("schema") != _BLINDING_MAPPING_SCHEMA:
         raise ValueError(
-            f"盲分析映射 {path} 的 schema 不是 "
-            f"{_BLINDING_MAPPING_SCHEMA}: {payload.get('schema')}"
+            f"盲分析映射 {path} 的 schema 不是 {_BLINDING_MAPPING_SCHEMA}: {payload.get('schema')}"
         )
     assignments = payload.get("assignments")
     if not isinstance(assignments, list) or not assignments:
         raise ValueError(f"盲分析映射 {path} 没有有效的分配关系")
     for entry in assignments:
         if not isinstance(entry, dict):
-            raise ValueError(
-                f"盲分析映射 {path} 的分配条目必须是对象"
-            )
+            raise ValueError(f"盲分析映射 {path} 的分配条目必须是对象")
     expected = _blinding_mapping_digest(payload)
     recorded = payload.get("file_sha256")
     if recorded != expected:
@@ -1458,13 +1284,9 @@ def load_blind_mapping(mapping_path: Path) -> Dict[str, object]:
             f"盲分析映射 {path} 的完整性摘要不匹配（分配关系或"
             "盐在冻结后被改动）：解盲必须基于未被篡改的映射"
         )
-    blind_run_ids = [
-        str(entry.get("blind_run_id")) for entry in assignments
-    ]
+    blind_run_ids = [str(entry.get("blind_run_id")) for entry in assignments]
     if len(set(blind_run_ids)) != len(blind_run_ids):
-        raise ValueError(
-            f"盲分析映射 {path} 的盲运行编号不唯一"
-        )
+        raise ValueError(f"盲分析映射 {path} 的盲运行编号不唯一")
     return payload
 
 
@@ -1506,15 +1328,12 @@ def apply_blind_labels(
         entry = by_run.get(run)
         if entry is None:
             raise ValueError(
-                f"运行 {run} 不在盲分析映射中：盲分析要求全部"
-                "参与对比的运行都被匿名化，不允许部分盲"
+                f"运行 {run} 不在盲分析映射中：盲分析要求全部参与对比的运行都被匿名化，不允许部分盲"
             )
         blind_row = dict(row)
         blind_row["run"] = str(entry.get("blind_run_id"))
         blind_row["mode"] = str(entry.get("blind_mode"))
-        deterministic = bool(row.get("deterministic")) or (
-            str(row.get("mode")) == "ngram"
-        )
+        deterministic = bool(row.get("deterministic")) or (str(row.get("mode")) == "ngram")
         blind_row["deterministic"] = deterministic
         blind_row["blinding"] = {
             "enabled": True,
@@ -1543,9 +1362,7 @@ def unblind_analysis(
     """
     mapping = load_blind_mapping(mapping_path)
     record: Dict[str, object] = {
-        "unblinded_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "unblinded_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "analyst": analyst,
         "conclusion": conclusion,
         "mapping_sha256": mapping.get("file_sha256"),
@@ -1588,11 +1405,7 @@ def blinding_status_report(
     n_blinded = len(markers)
     applied = n_blinded > 0 and n_blinded == n_rows
     digests = sorted(
-        {
-            str(marker.get("mapping_sha256"))
-            for marker in markers
-            if marker.get("mapping_sha256")
-        }
+        {str(marker.get("mapping_sha256")) for marker in markers if marker.get("mapping_sha256")}
     )
     report: Dict[str, object] = {
         "applied": applied,
@@ -1619,8 +1432,7 @@ def blinding_status_report(
         )
         if len(digests) > 1:
             advisory_list.append(
-                "[warn] 本轮运行来自多份不同的盲分析映射：不能"
-                "当作同一次盲分析解读"
+                "[warn] 本轮运行来自多份不同的盲分析映射：不能当作同一次盲分析解读"
             )
     else:
         advisory_list.append(
@@ -1669,17 +1481,13 @@ def _metric_multiplicity_report(
         if isinstance(value, str) and value:
             declared[run] = value
     distinct = sorted(set(declared.values()))
-    mismatch_runs = [
-        run for run, value in declared.items() if value != metric
-    ]
+    mismatch_runs = [run for run, value in declared.items() if value != metric]
     report: Dict[str, object] = {
         "analysis_metric": metric,
         "preregistered_primary_metrics": distinct,
         "runs_with_preregistered_metric": declared,
         "runs_with_metric_mismatch": mismatch_runs,
-        "n_metrics_in_comparison_catalogue": len(
-            COMPARISON_METRIC_KEYS
-        ),
+        "n_metrics_in_comparison_catalogue": len(COMPARISON_METRIC_KEYS),
         "correction_scope": "single_metric_family",
         "ok": None,
         "advisories": [],
@@ -1702,22 +1510,50 @@ def _metric_multiplicity_report(
         report["advisories"].append(
             "以下运行预注册的主指标与当前分析指标不同（事后"
             "换指标）：其显著性只能作探索性证据: "
-            + ", ".join(
-                f"{run}（预注册 {declared[run]}）"
-                for run in mismatch_runs
-            )
+            + ", ".join(f"{run}（预注册 {declared[run]}）" for run in mismatch_runs)
         )
     else:
         report["ok"] = True
     return report
 
-def print_comparison_analysis(rows: List[Dict[str, object]], factors: Optional[List[str]]=None, baseline_mode: Optional[str]=None, metric: str='val_loss', ablation_modes: Optional[List[str]]=None, equivalence_margin: Optional[float]=_DEFAULT_EQUIVALENCE_MARGIN, allow_partial_ablation: bool=False, common_step: Optional[float]=None, bayesian: bool=False, bayesian_prior_scale: float=_JZS_DEFAULT_PRIOR_SCALE, meta_analysis: bool=False) -> Dict[str, object]:
+
+def print_comparison_analysis(
+    rows: List[Dict[str, object]],
+    factors: Optional[List[str]] = None,
+    baseline_mode: Optional[str] = None,
+    metric: str = "val_loss",
+    ablation_modes: Optional[List[str]] = None,
+    equivalence_margin: Optional[float] = _DEFAULT_EQUIVALENCE_MARGIN,
+    allow_partial_ablation: bool = False,
+    common_step: Optional[float] = None,
+    bayesian: bool = False,
+    bayesian_prior_scale: float = _JZS_DEFAULT_PRIOR_SCALE,
+    meta_analysis: bool = False,
+) -> Dict[str, object]:
     from exp._runner import run_isolated
     from exp import _manifest
-    _root = os.path.dirname(os.path.abspath(__file__))
-    _paths = [os.path.join(_root, 'exp', 'analysisflow', _name) for _name in _manifest.PA_PARTS]
-    return run_isolated(_paths, globals(), _manifest.PA_OWNED, _manifest.PA_ENTRY, {'rows': rows, 'factors': factors, 'baseline_mode': baseline_mode, 'metric': metric, 'ablation_modes': ablation_modes, 'equivalence_margin': equivalence_margin, 'allow_partial_ablation': allow_partial_ablation, 'common_step': common_step, 'bayesian': bool(bayesian), 'bayesian_prior_scale': float(bayesian_prior_scale), 'meta_analysis': bool(meta_analysis)})
 
+    _root = os.path.dirname(os.path.abspath(__file__))
+    _paths = [os.path.join(_root, "exp", "analysisflow", _name) for _name in _manifest.PA_PARTS]
+    return run_isolated(
+        _paths,
+        globals(),
+        _manifest.PA_OWNED,
+        _manifest.PA_ENTRY,
+        {
+            "rows": rows,
+            "factors": factors,
+            "baseline_mode": baseline_mode,
+            "metric": metric,
+            "ablation_modes": ablation_modes,
+            "equivalence_margin": equivalence_margin,
+            "allow_partial_ablation": allow_partial_ablation,
+            "common_step": common_step,
+            "bayesian": bool(bayesian),
+            "bayesian_prior_scale": float(bayesian_prior_scale),
+            "meta_analysis": bool(meta_analysis),
+        },
+    )
 
 
 def write_comparison_report_file(
@@ -1732,9 +1568,7 @@ def write_comparison_report_file(
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "generated_at": datetime.datetime.now().isoformat(
-            timespec="seconds"
-        ),
+        "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         **analysis,
     }
     # 与 config/manifest 一样先写临时文件再原子替换：序列化
@@ -1771,24 +1605,30 @@ def write_comparison_report_file(
     try:
         write_comparison_report_markdown(path.with_suffix(".md"), analysis)
     except Exception as _exc:
-        import logging as _logging; _logging.warning(
+        import logging as _logging
+
+        _logging.warning(
             "Suppressed exception in part_036_checks.py:1404 "
-            "(Markdown summary write failed; JSON report is unaffected): %s", _exc)
+            "(Markdown summary write failed; JSON report is unaffected): %s",
+            _exc,
+        )
     # 负结果注册表：把未显著且未等价的对比追加写入
     # null_results_registry.jsonl，防止「文件柜效应」（只报显著结果、
     # 隐藏零结果）。注册表写入失败不应阻断主报告落盘。
     try:
         _write_null_results_registry(path.parent, analysis)
     except Exception as _exc:
-        import logging as _logging; _logging.warning(
+        import logging as _logging
+
+        _logging.warning(
             "Suppressed exception in part_036_checks.py:1411 "
-            "(Null results registry write failed; main report is unaffected): %s", _exc)
+            "(Null results registry write failed; main report is unaffected): %s",
+            _exc,
+        )
     return path
 
 
-def _null_result_reason(
-    contrast: Dict[str, object], alpha: float = 0.05
-) -> str:
+def _null_result_reason(contrast: Dict[str, object], alpha: float = 0.05) -> str:
     """
     判定负结果（未显著且未等价）的原因：
 
@@ -1842,9 +1682,7 @@ def _comparison_null_result_rows(
     return rows
 
 
-def _write_null_results_registry(
-    out_dir: Path, analysis: Dict[str, object]
-) -> None:
+def _write_null_results_registry(out_dir: Path, analysis: Dict[str, object]) -> None:
     """
     将对比分析中的负结果（未显著且未等价）追加写入
     out_dir/null_results_registry.jsonl，防止「文件柜效应」。
@@ -1864,9 +1702,7 @@ def _write_null_results_registry(
     for key in ("contrasts", "reference_contrasts"):
         entries = analysis.get(key)
         if isinstance(entries, list):
-            sources.extend(
-                entry for entry in entries if isinstance(entry, dict)
-            )
+            sources.extend(entry for entry in entries if isinstance(entry, dict))
     registry_path = out_dir / "null_results_registry.jsonl"
     registry_path.parent.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -1878,9 +1714,7 @@ def _write_null_results_registry(
         rows.append(
             {
                 "registry_id": str(uuid.uuid4()),
-                "generated_at": datetime.datetime.now().isoformat(
-                    timespec="seconds"
-                ),
+                "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
                 "metric": c.get("metric"),
                 "family": c.get("family"),
                 "baseline": c.get("baseline"),
@@ -1909,7 +1743,6 @@ def _write_null_results_registry(
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-
 def write_comparison_report(
     out_dir: Path,
     analysis: Dict[str, object],
@@ -1927,11 +1760,8 @@ def write_comparison_report(
     try:
         write_conclusion_cards(out_dir / "conclusions", analysis)
     except Exception as _exc:  # 结论卡片是派生产物，不得阻塞主报告
-        print(
-            f"[report][warn] 结论卡片生成失败（不影响 comparison_analysis.json）: {_exc}"
-        )
+        print(f"[report][warn] 结论卡片生成失败（不影响 comparison_analysis.json）: {_exc}")
     return json_path
-
 
 
 def write_comparison_report_markdown(
@@ -1974,10 +1804,7 @@ def write_comparison_report_markdown(
                 else "未启用"
             )
         )
-    lines.append(
-        "- 生成时间："
-        + datetime.datetime.now().isoformat(timespec="seconds")
-    )
+    lines.append("- 生成时间：" + datetime.datetime.now().isoformat(timespec="seconds"))
     lines.append("")
 
     if fingerprints:
@@ -2012,10 +1839,7 @@ def write_comparison_report_markdown(
 
     lines.append("## 对比明细")
     lines.append("")
-    header = (
-        "| 对比 | Δ | Holm p | 显著 | 等价 | 功效 | 脆弱性 | "
-        "裁决 | 建议 |"
-    )
+    header = "| 对比 | Δ | Holm p | 显著 | 等价 | 功效 | 脆弱性 | 裁决 | 建议 |"
     lines.append(header)
     lines.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     families = (
@@ -2045,17 +1869,11 @@ def write_comparison_report_markdown(
                     label=label,
                     baseline=contrast.get("baseline"),
                     variant=contrast.get("variant"),
-                    delta=_format_finite(
-                        contrast.get("delta"), '+.4f'
-                    ),
-                    p=_format_finite(
-                        contrast.get("p_value_holm"), '.3g'
-                    ),
+                    delta=_format_finite(contrast.get("delta"), "+.4f"),
+                    p=_format_finite(contrast.get("p_value_holm"), ".3g"),
                     sig="是" if contrast.get("significant") else "否",
                     eq="是" if contrast.get("equivalent") else "否",
-                    power=_format_finite(
-                        contrast.get("power_at_effect"), '.0%'
-                    ),
+                    power=_format_finite(contrast.get("power_at_effect"), ".0%"),
                     frag=str(fragility.get("verdict") or "-"),
                     verdict=str(verdict.get("verdict") or "-"),
                     action=str(verdict.get("action") or "none"),
@@ -2079,10 +1897,7 @@ def write_comparison_report_markdown(
             elif entry.get("cost_unproven"):
                 markers.append("[cost-unproven]")
             marker_text = (" " + " ".join(markers)) if markers else ""
-            lines.append(
-                f"### {entry.get('label')} → "
-                f"`{entry.get('verdict')}`{marker_text}"
-            )
+            lines.append(f"### {entry.get('label')} → `{entry.get('verdict')}`{marker_text}")
             for reason in entry.get("reasons") or []:
                 lines.append(f"- {reason}")
             lines.append("")
@@ -2091,9 +1906,7 @@ def write_comparison_report_markdown(
     if isinstance(cost_entries, list) and cost_entries:
         lines.append("## 精度/效率权衡")
         lines.append("")
-        lines.append(
-            "| 对比 | 成本口径 | 成本倍率 | 相对增益 | 增益/额外成本 | 判定 |"
-        )
+        lines.append("| 对比 | 成本口径 | 成本倍率 | 相对增益 | 增益/额外成本 | 判定 |")
         lines.append("| --- | --- | --- | --- | --- | --- |")
         for entry in cost_entries:
             if not isinstance(entry, dict) or not entry.get("available"):
@@ -2104,17 +1917,12 @@ def write_comparison_report_markdown(
             elif entry.get("cost_unproven"):
                 flag = "[cost-unproven]"
             lines.append(
-                "| {label} | {basis} | {ratio} | {gain} | {gpc} | "
-                "{flag} |".format(
+                "| {label} | {basis} | {ratio} | {gain} | {gpc} | {flag} |".format(
                     label=entry.get("label"),
                     basis=entry.get("basis"),
-                    ratio=_format_finite(entry.get("cost_ratio"), '.2f'),
-                    gain=_format_finite(
-                        entry.get("relative_gain"), '+.2%'
-                    ),
-                    gpc=_format_finite(
-                        entry.get("gain_per_cost"), '+.3f'
-                    ),
+                    ratio=_format_finite(entry.get("cost_ratio"), ".2f"),
+                    gain=_format_finite(entry.get("relative_gain"), "+.2%"),
+                    gpc=_format_finite(entry.get("gain_per_cost"), "+.3f"),
                     flag=flag,
                 )
             )
@@ -2130,10 +1938,7 @@ def write_comparison_report_markdown(
             f" token 占比超过阈值 "
             f"{_format_finite(extrapolation.get('threshold'), '.2%')}"
         )
-        lines.append(
-            "- 未见标签的 NLL 含不可约外推误差：覆盖率不同的两臂不能"
-            "直接比较指标。"
-        )
+        lines.append("- 未见标签的 NLL 含不可约外推误差：覆盖率不同的两臂不能直接比较指标。")
         lines.append("")
 
     pareto = _as_dict(extensions.get("pareto_frontier"))
@@ -2155,16 +1960,13 @@ def write_comparison_report_markdown(
                 "| {cell} | {perf} | {cost} | {front} | {dom} |".format(
                     cell=point.get("cell"),
                     perf=_format_finite(point.get("performance")),
-                    cost=_format_finite(point.get("cost"), '.3e'),
+                    cost=_format_finite(point.get("cost"), ".3e"),
                     front="是" if point.get("on_frontier") else "否",
                     dom=point.get("dominated_by") or "-",
                 )
             )
         lines.append("")
-        lines.append(
-            "> [pareto-dominated] 被支配方案要么给出明确权衡理由，"
-            "要么不应作为推荐方案。"
-        )
+        lines.append("> [pareto-dominated] 被支配方案要么给出明确权衡理由，要么不应作为推荐方案。")
         lines.append("")
 
     hierarchy = _as_dict(extensions.get("hierarchical_multiplicity"))
@@ -2175,16 +1977,14 @@ def write_comparison_report_markdown(
     ):
         lines.append("## 层级化多重比较")
         lines.append("")
-        lines.append(
-            "| 层级 | α | 方法 | 家族规模 | 校正后显著 |"
-        )
+        lines.append("| 层级 | α | 方法 | 家族规模 | 校正后显著 |")
         lines.append("| --- | --- | --- | --- | --- |")
         for name in ("primary", "secondary", "exploratory"):
             layer = _as_dict(hierarchy_layers.get(name))
             lines.append(
                 "| {name} | {alpha} | {method} | {size} | {sig} |".format(
                     name=name,
-                    alpha=_format_finite(layer.get("alpha"), 'g'),
+                    alpha=_format_finite(layer.get("alpha"), "g"),
                     method=layer.get("method"),
                     size=layer.get("family_size"),
                     sig=f"{layer.get('n_significant')}/{layer.get('family_size')}",
@@ -2192,8 +1992,7 @@ def write_comparison_report_markdown(
             )
         lines.append("")
         lines.append(
-            "> 层级由训练前声明（预注册/假设登记）决定，不由 p 值"
-            "决定；探索层结论只作假设生成。"
+            "> 层级由训练前声明（预注册/假设登记）决定，不由 p 值决定；探索层结论只作假设生成。"
         )
         lines.append("")
 
@@ -2202,8 +2001,7 @@ def write_comparison_report_markdown(
         lines.append("## 分析计划覆盖")
         lines.append("")
         lines.append(
-            "- 结论强度：`{strength}`（已生效 {applied} 项，"
-            "缺口 {gaps} 项）".format(
+            "- 结论强度：`{strength}`（已生效 {applied} 项，缺口 {gaps} 项）".format(
                 strength=coverage.get("conclusion_strength"),
                 applied=coverage.get("n_applied"),
                 gaps=coverage.get("n_gaps"),
@@ -2232,8 +2030,7 @@ def write_comparison_report_markdown(
                 if not isinstance(item, dict):
                     continue
                 lines.append(
-                    f"- [{item.get('severity')}] {item.get('title')}："
-                    f"{item.get('action')}"
+                    f"- [{item.get('severity')}] {item.get('title')}：{item.get('action')}"
                 )
             lines.append("")
         lines.append(f"> {coverage.get('note')}")
@@ -2249,12 +2046,8 @@ def write_comparison_report_markdown(
                 looks=sequential.get("n_looks"),
                 shape=sequential.get("boundary"),
                 alpha=sequential.get("alpha"),
-                z=_format_finite(
-                    sequential.get("critical_z_final"), '.4f'
-                ),
-                p=_format_finite(
-                    sequential.get("critical_p_final"), '.4g'
-                ),
+                z=_format_finite(sequential.get("critical_z_final"), ".4f"),
+                p=_format_finite(sequential.get("critical_p_final"), ".4g"),
             )
         )
         changed = sequential.get("n_significance_changed") or 0
@@ -2272,10 +2065,8 @@ def write_comparison_report_markdown(
             lines.append(
                 "| {label} | {p} | {pb} | {sig} | {verdict} |".format(
                     label=entry.get("label"),
-                    p=_format_finite(entry.get("p_value"), '.4g'),
-                    pb=_format_finite(
-                        entry.get("p_value_bonferroni"), '.4g'
-                    ),
+                    p=_format_finite(entry.get("p_value"), ".4g"),
+                    pb=_format_finite(entry.get("p_value_bonferroni"), ".4g"),
                     sig="是" if entry.get("significant_boundary") else "否",
                     verdict=entry.get("verdict"),
                 )
@@ -2291,18 +2082,13 @@ def write_comparison_report_markdown(
         if negative.get("available"):
             lines.append(
                 "- 标签置换零分布下最大单元间差异的 p 值={p}".format(
-                    p=_format_finite(
-                        negative.get("global_p_value"), '.4g'
-                    )
+                    p=_format_finite(negative.get("global_p_value"), ".4g")
                 )
             )
         else:
-            lines.append(
-                f"- 不可用：{negative.get('reason') or '置换零分布不可用'}"
-            )
+            lines.append(f"- 不可用：{negative.get('reason') or '置换零分布不可用'}")
         lines.append(
-            "- 参数检验与置换检验逐对比核对：{checked} 个对比，"
-            "{bad} 个显著性判定不一致".format(
+            "- 参数检验与置换检验逐对比核对：{checked} 个对比，{bad} 个显著性判定不一致".format(
                 checked=negative.get("n_contrasts_checked"),
                 bad=negative.get("n_significance_disagreements"),
             )
@@ -2311,15 +2097,10 @@ def write_comparison_report_markdown(
             if not isinstance(entry, dict):
                 continue
             lines.append(
-                "- [discrepant] {label}：参数检验 p={p1}，置换检验 "
-                "p={p2}".format(
+                "- [discrepant] {label}：参数检验 p={p1}，置换检验 p={p2}".format(
                     label=entry.get("label"),
-                    p1=_format_finite(
-                        entry.get("p_value_parametric"), '.4g'
-                    ),
-                    p2=_format_finite(
-                        entry.get("p_value_randomization"), '.4g'
-                    ),
+                    p1=_format_finite(entry.get("p_value_parametric"), ".4g"),
+                    p2=_format_finite(entry.get("p_value_randomization"), ".4g"),
                 )
             )
         for advisory in negative.get("advisories") or []:
@@ -2334,9 +2115,7 @@ def write_comparison_report_markdown(
             lines.append(f"- 不可用：{multiverse.get('reason') or '未知原因'}")
         else:
             counts = _as_dict(multiverse.get("verdict_counts"))
-            count_text = ", ".join(
-                f"`{key}`={value}" for key, value in sorted(counts.items())
-            )
+            count_text = ", ".join(f"`{key}`={value}" for key, value in sorted(counts.items()))
             lines.append(
                 "- 规范集合：判定指标轴（复用跨指标剖面）× 估计量轴"
                 "（均值 / 截尾均值 / 中位数，截尾比例 "
@@ -2349,20 +2128,14 @@ def write_comparison_report_markdown(
             for entry in multiverse.get("entries") or []:
                 if not isinstance(entry, dict):
                     continue
-                share_text = _format_finite(
-                    entry.get("share_improving"), '.0%'
-                )
+                share_text = _format_finite(entry.get("share_improving"), ".0%")
                 lines.append(
                     "| {label} | {n} | {share} | {median} | {primary} | {verdict} |".format(
                         label=entry.get("label"),
                         n=entry.get("n_specs") or 0,
                         share=share_text,
-                        median=_format_finite(
-                            entry.get("spec_median_improvement"), '+.4g'
-                        ),
-                        primary=_format_finite(
-                            entry.get("primary_improvement"), '+.4g'
-                        ),
+                        median=_format_finite(entry.get("spec_median_improvement"), "+.4g"),
+                        primary=_format_finite(entry.get("primary_improvement"), "+.4g"),
                         verdict=entry.get("verdict"),
                     )
                 )
@@ -2377,14 +2150,10 @@ def write_comparison_report_markdown(
         lines.append("## 种子抽样稳定性（平衡对半切分）")
         lines.append("")
         if not seed_stability.get("available"):
-            lines.append(
-                f"- 不可用：{seed_stability.get('reason') or '未知原因'}"
-            )
+            lines.append(f"- 不可用：{seed_stability.get('reason') or '未知原因'}")
         else:
             counts = _as_dict(seed_stability.get("verdict_counts"))
-            count_text = ", ".join(
-                f"`{key}`={value}" for key, value in sorted(counts.items())
-            )
+            count_text = ", ".join(f"`{key}`={value}" for key, value in sorted(counts.items()))
             lines.append(
                 "- 全部平衡对半切分（穷举、去重互补对）下两个半研究的"
                 f"方向/显著性一致性；裁决分布：{count_text}"
@@ -2399,9 +2168,7 @@ def write_comparison_report_markdown(
                     continue
                 split_half = _as_dict(entry.get("split_half"))
                 prediction = _as_dict(entry.get("prediction"))
-                interval = prediction.get(
-                    "prediction_interval_95_next_seed"
-                )
+                interval = prediction.get("prediction_interval_95_next_seed")
                 interval_low = (
                     interval[0] if isinstance(interval, list) and len(interval) > 1 else None
                 )
@@ -2422,23 +2189,21 @@ def write_comparison_report_markdown(
                         ),
                         disagree=_format_finite(
                             split_half.get("share_half_sign_disagrees_full"),
-                            '.1%',
+                            ".1%",
                         ),
                         sig=_format_finite(
                             split_half.get("share_halves_significant"),
-                            '.1%',
+                            ".1%",
                         ),
                         one=_format_finite(
-                            split_half.get(
-                                "share_splits_exactly_one_half_significant"
-                            ),
-                            '.1%',
+                            split_half.get("share_splits_exactly_one_half_significant"),
+                            ".1%",
                         ),
-                        pi_low=_format_finite(interval_low, '+.4g'),
-                        pi_high=_format_finite(interval_high, '+.4g'),
+                        pi_low=_format_finite(interval_low, "+.4g"),
+                        pi_high=_format_finite(interval_high, "+.4g"),
                         flip=_format_finite(
                             prediction.get("p_next_seed_opposite_sign"),
-                            '.1%',
+                            ".1%",
                         ),
                         verdict=entry.get("verdict"),
                     )
@@ -2454,27 +2219,23 @@ def write_comparison_report_markdown(
         lines.append("## 重分充分性（bootstrap 蒙特卡洛误差）")
         lines.append("")
         if not bootstrap_adequacy.get("available"):
-            lines.append(
-                f"- 不可用：{bootstrap_adequacy.get('reason') or '未知原因'}"
-            )
+            lines.append(f"- 不可用：{bootstrap_adequacy.get('reason') or '未知原因'}")
         else:
             counts = _as_dict(bootstrap_adequacy.get("verdict_counts"))
-            count_text = ", ".join(
-                f"`{key}`={value}" for key, value in sorted(counts.items())
-            )
+            count_text = ", ".join(f"`{key}`={value}" for key, value in sorted(counts.items()))
             lines.append(
                 "- 每个对比做 {reps} 次独立重分（各 B={b}），统计区间边界的"
                 "蒙特卡洛标准误；目标：相对区间宽度 ≤ {target}；裁决分布：{counts}".format(
                     reps=bootstrap_adequacy.get("replications"),
                     b=bootstrap_adequacy.get("n_bootstrap"),
-                    target=_format_finite(
-                        bootstrap_adequacy.get("target_rel_mc_se"), '.0%'
-                    ),
+                    target=_format_finite(bootstrap_adequacy.get("target_rel_mc_se"), ".0%"),
                     counts=count_text,
                 )
             )
             lines.append("")
-            lines.append("| 对比 | 区间（跨复制均值） | MC SE（低/高） | 相对 MC 误差 | 建议 B | 裁决 |")
+            lines.append(
+                "| 对比 | 区间（跨复制均值） | MC SE（低/高） | 相对 MC 误差 | 建议 B | 裁决 |"
+            )
             lines.append("| --- | --- | --- | --- | --- | --- |")
             for entry in bootstrap_adequacy.get("entries") or []:
                 if not isinstance(entry, dict):
@@ -2482,24 +2243,18 @@ def write_comparison_report_markdown(
                 lines.append(
                     "| {label} | [{low}, {high}] | {se_low} / {se_high} | {rel} | {rec_b} | {verdict} |".format(
                         label=entry.get("label"),
-                        low=_format_finite(
-                            entry.get("bounds_low_mean"), '+.4g'
-                        ),
-                        high=_format_finite(
-                            entry.get("bounds_high_mean"), '+.4g'
-                        ),
-                        se_low=_format_finite(entry.get("mc_se_low"), '.2g'),
-                        se_high=_format_finite(entry.get("mc_se_high"), '.2g'),
-                        rel=_format_finite(entry.get("rel_mc_se"), '.1%'),
+                        low=_format_finite(entry.get("bounds_low_mean"), "+.4g"),
+                        high=_format_finite(entry.get("bounds_high_mean"), "+.4g"),
+                        se_low=_format_finite(entry.get("mc_se_low"), ".2g"),
+                        se_high=_format_finite(entry.get("mc_se_high"), ".2g"),
+                        rel=_format_finite(entry.get("rel_mc_se"), ".1%"),
                         rec_b=entry.get("recommended_b") or "-",
                         verdict=entry.get("verdict"),
                     )
                 )
             for item in bootstrap_adequacy.get("excluded") or []:
                 if isinstance(item, dict):
-                    lines.append(
-                        f"- [excluded] {item.get('label')}（{item.get('reason')}）"
-                    )
+                    lines.append(f"- [excluded] {item.get('label')}（{item.get('reason')}）")
             for advisory in bootstrap_adequacy.get("advisories") or []:
                 lines.append(f"- [warn] {advisory}")
         lines.append("")
@@ -2511,9 +2266,7 @@ def write_comparison_report_markdown(
         lines.append("## 效应量领域校准")
         lines.append("")
         if not calibration.get("available"):
-            lines.append(
-                f"- 不可用：{calibration.get('reason') or '未知原因'}"
-            )
+            lines.append(f"- 不可用：{calibration.get('reason') or '未知原因'}")
         else:
             domain = _as_dict(calibration.get("domain"))
             quantiles = _as_dict(domain.get("abs_g_quantiles"))
@@ -2522,10 +2275,10 @@ def write_comparison_report_markdown(
                 "P75={p75}，P90={p90}（|g|）".format(
                     source=domain.get("source"),
                     n=domain.get("n_effects"),
-                    p25=_format_finite(quantiles.get("p25"), '.4g'),
-                    p50=_format_finite(quantiles.get("p50"), '.4g'),
-                    p75=_format_finite(quantiles.get("p75"), '.4g'),
-                    p90=_format_finite(quantiles.get("p90"), '.4g'),
+                    p25=_format_finite(quantiles.get("p25"), ".4g"),
+                    p50=_format_finite(quantiles.get("p50"), ".4g"),
+                    p75=_format_finite(quantiles.get("p75"), ".4g"),
+                    p90=_format_finite(quantiles.get("p90"), ".4g"),
                 )
             )
             lines.append("")
@@ -2537,20 +2290,15 @@ def write_comparison_report_markdown(
                 lines.append(
                     "| {label} | {g} | {pct} | {verdict} | {cohen} |".format(
                         label=entry.get("label"),
-                        g=_format_finite(entry.get("hedges_g"), '+.4g'),
-                        pct=_format_finite(
-                            entry.get("percentile_in_domain"), '.0%'
-                        ),
+                        g=_format_finite(entry.get("hedges_g"), "+.4g"),
+                        pct=_format_finite(entry.get("percentile_in_domain"), ".0%"),
                         verdict=entry.get("domain_verdict"),
                         cohen=entry.get("cohen_label"),
                     )
                 )
             for item in calibration.get("unreadable_sources") or []:
                 if isinstance(item, dict):
-                    lines.append(
-                        f"- [unreadable] {item.get('source')}："
-                        f"{item.get('reason')}"
-                    )
+                    lines.append(f"- [unreadable] {item.get('source')}：{item.get('reason')}")
         lines.append("")
         lines.append(f"> {calibration.get('note')}")
         lines.append("")
@@ -2562,11 +2310,7 @@ def write_comparison_report_markdown(
         if not phenotype.get("available"):
             lines.append(f"- 不可用：{phenotype.get('reason') or '未知原因'}")
         else:
-            clusters = [
-                item
-                for item in phenotype.get("clusters") or []
-                if isinstance(item, dict)
-            ]
+            clusters = [item for item in phenotype.get("clusters") or [] if isinstance(item, dict)]
             lines.append(
                 f"- 已聚类 {phenotype.get('n_clustered')} 条曲线 → "
                 f"{len(clusters)} 个表型（网格 {phenotype.get('grid_points')}，"
@@ -2584,10 +2328,7 @@ def write_comparison_report_markdown(
                     if isinstance(member, dict)
                 )
                 counts = _as_dict(cluster.get("mode_counts"))
-                composition = ", ".join(
-                    f"{key}={value}"
-                    for key, value in sorted(counts.items())
-                )
+                composition = ", ".join(f"{key}={value}" for key, value in sorted(counts.items()))
                 lines.append(
                     "| {label} | {shape} | {n} | {members} | {composition} |".format(
                         label=cluster.get("label"),
@@ -2601,9 +2342,7 @@ def write_comparison_report_markdown(
                 lines.append(f"- [warn] {advisory}")
             for item in phenotype.get("excluded") or []:
                 if isinstance(item, dict):
-                    lines.append(
-                        f"- [excluded] {item.get('run')}：{item.get('reason')}"
-                    )
+                    lines.append(f"- [excluded] {item.get('run')}：{item.get('reason')}")
         lines.append("")
         lines.append(f"> {phenotype.get('note')}")
         lines.append("")
@@ -2613,9 +2352,7 @@ def write_comparison_report_markdown(
         lines.append("## Type S/M 错误分析（显著结论的符号/量级可信度）")
         lines.append("")
         if not type_sm.get("available"):
-            lines.append(
-                f"- 不可用：{type_sm.get('reason') or '未知原因'}"
-            )
+            lines.append(f"- 不可用：{type_sm.get('reason') or '未知原因'}")
         else:
             lines.append(
                 "- 设计状态：α={alpha}；可评估 {evaluable}/{total} 个对比，"
@@ -2631,8 +2368,8 @@ def write_comparison_report_markdown(
             if max_exaggeration is not None:
                 lines.append(
                     "- 全局最大：预期夸大 {exag}×，Type S {type_s}".format(
-                        exag=_format_finite(max_exaggeration, '.2f'),
-                        type_s=_format_finite(max_type_s, '.1%'),
+                        exag=_format_finite(max_exaggeration, ".2f"),
+                        type_s=_format_finite(max_type_s, ".1%"),
                     )
                 )
             lines.append("")
@@ -2650,31 +2387,20 @@ def write_comparison_report_markdown(
                 lines.append(
                     "| {label} | {effect} | {source} | {power} | {type_s} | {exag} | {verdict} |".format(
                         label=entry.get("label"),
-                        effect=_format_finite(
-                            entry.get("design_effect"), '+.4g'
-                        ),
+                        effect=_format_finite(entry.get("design_effect"), "+.4g"),
                         source=source_text.get(
                             str(entry.get("design_effect_source")),
                             str(entry.get("design_effect_source")),
                         ),
-                        power=_format_finite(
-                            nominal.get("power"), '.0%'
-                        ),
-                        type_s=_format_finite(
-                            nominal.get("type_s_error"), '.1%'
-                        ),
-                        exag=_format_finite(
-                            nominal.get("exaggeration_factor"), '.2f'
-                        ),
+                        power=_format_finite(nominal.get("power"), ".0%"),
+                        type_s=_format_finite(nominal.get("type_s_error"), ".1%"),
+                        exag=_format_finite(nominal.get("exaggeration_factor"), ".2f"),
                         verdict=entry.get("verdict"),
                     )
                 )
             for skipped in type_sm.get("skipped") or []:
                 if isinstance(skipped, dict):
-                    lines.append(
-                        f"- [skipped] {skipped.get('label')}："
-                        f"{skipped.get('reason')}"
-                    )
+                    lines.append(f"- [skipped] {skipped.get('label')}：{skipped.get('reason')}")
             for advisory in type_sm.get("advisories") or []:
                 lines.append(f"- [warn] {advisory}")
         lines.append("")
@@ -2685,9 +2411,7 @@ def write_comparison_report_markdown(
     if null_rows:
         lines.append("## 零结果显性登记")
         lines.append("")
-        lines.append(
-            "未显著且未等价的对比同样登记，防止只报显著结果的文件柜效应。"
-        )
+        lines.append("未显著且未等价的对比同样登记，防止只报显著结果的文件柜效应。")
         lines.append("")
         lines.append("| 对比 | Δ | Holm p | 功效 | 原因 |")
         lines.append("| --- | --- | --- | --- | --- |")
@@ -2695,11 +2419,9 @@ def write_comparison_report_markdown(
             lines.append(
                 "| {label} | {delta} | {p} | {power} | {reason} |".format(
                     label=row.get("label"),
-                    delta=_format_finite(row.get("delta"), '+.4f'),
-                    p=_format_finite(row.get("p_value_holm"), '.3g'),
-                    power=_format_finite(
-                        row.get("power_at_effect"), '.0%'
-                    ),
+                    delta=_format_finite(row.get("delta"), "+.4f"),
+                    p=_format_finite(row.get("p_value_holm"), ".3g"),
+                    power=_format_finite(row.get("power_at_effect"), ".0%"),
                     reason=row.get("reason"),
                 )
             )
@@ -2707,20 +2429,16 @@ def write_comparison_report_markdown(
 
     lines.append("## 解读边界")
     lines.append("")
-    lines.append(
-        "- 显著性以家族内 Holm 校正后的 p 值为准；不显著 ≠ 等价。"
-    )
+    lines.append("- 显著性以家族内 Holm 校正后的 p 值为准；不显著 ≠ 等价。")
     lines.append(
         "- 脆弱性、缺失界与功效是描述性敏感性分析，不替代主检验；"
         "「显著」若依赖少数种子，应增加独立种子或调查异常运行。"
     )
     lines.append(
-        "- 跨指标综合效应量按同源指标族汇总，正号表示变体整体更优；"
-        "它用于防止只挑单个指标下结论。"
+        "- 跨指标综合效应量按同源指标族汇总，正号表示变体整体更优；它用于防止只挑单个指标下结论。"
     )
     lines.append(
-        "- 本摘要由 JSON 报告转述，不重算统计量；数字与 "
-        "`comparison_analysis.json` 逐位一致。"
+        "- 本摘要由 JSON 报告转述，不重算统计量；数字与 `comparison_analysis.json` 逐位一致。"
     )
     lines.append("")
 
@@ -2746,7 +2464,6 @@ def write_comparison_report_markdown(
             temp_path.unlink(missing_ok=True)
     print(f"[report-md] 对比分析摘要已写入 {path}")
     return path
-
 
 
 # CSV 导出的对比表列名（顺序固定）。列名只增不改：后续版本
@@ -2899,7 +2616,6 @@ _COMPARISON_CSV_PARETO_COLUMNS = (
 )
 
 
-
 def _comparison_csv_cell(
     value: object,
 ) -> object:
@@ -2913,18 +2629,13 @@ def _comparison_csv_cell(
     return value
 
 
-
 def _comparison_contrast_row(
     contrast: Dict[str, object],
     family: str,
 ) -> Dict[str, object]:
     """把一个对比记录摊平成 CSV 行（缺失字段写空单元格）。"""
-    paired_diagnostics = _as_dict(
-        contrast.get("paired_diagnostics")
-    )
-    variance_diagnostics = _as_dict(
-        contrast.get("variance_diagnostics")
-    )
+    paired_diagnostics = _as_dict(contrast.get("paired_diagnostics"))
+    variance_diagnostics = _as_dict(contrast.get("variance_diagnostics"))
     fragility = _as_dict(contrast.get("fragility"))
     attrition = _as_dict(contrast.get("attrition_bounds"))
     dz_ci = _as_dict(contrast.get("cohens_dz_ci95"))
@@ -2936,10 +2647,7 @@ def _comparison_contrast_row(
     gain_per_cost_ci = cost_efficiency.get("gain_per_cost_ci95")
     gain_per_cost_low = None
     gain_per_cost_high = None
-    if (
-        isinstance(gain_per_cost_ci, (list, tuple))
-        and len(gain_per_cost_ci) == 2
-    ):
+    if isinstance(gain_per_cost_ci, (list, tuple)) and len(gain_per_cost_ci) == 2:
         gain_per_cost_low = gain_per_cost_ci[0]
         gain_per_cost_high = gain_per_cost_ci[1]
     row: Dict[str, object] = {
@@ -2959,12 +2667,8 @@ def _comparison_contrast_row(
         "delta": contrast.get("delta"),
         "ci95_low": contrast.get("ci95_low"),
         "ci95_high": contrast.get("ci95_high"),
-        "ci_family_adjusted_low": contrast.get(
-            "ci_family_adjusted_low"
-        ),
-        "ci_family_adjusted_high": contrast.get(
-            "ci_family_adjusted_high"
-        ),
+        "ci_family_adjusted_low": contrast.get("ci_family_adjusted_low"),
+        "ci_family_adjusted_high": contrast.get("ci_family_adjusted_high"),
         "se": contrast.get("se"),
         "t": contrast.get("t"),
         "df": contrast.get("df"),
@@ -2975,20 +2679,14 @@ def _comparison_contrast_row(
         "p_value": contrast.get("p_value"),
         "p_value_holm": contrast.get("p_value_holm"),
         "p_value_bh": contrast.get("p_value_bh"),
-        "p_value_correction_basis": contrast.get(
-            "p_value_correction_basis"
-        ),
+        "p_value_correction_basis": contrast.get("p_value_correction_basis"),
         "p_value_source": contrast.get("p_value_source"),
         "significant": contrast.get("significant"),
         "significant_raw": contrast.get("significant_raw"),
-        "randomization_p_value": contrast.get(
-            "randomization_p_value"
-        ),
+        "randomization_p_value": contrast.get("randomization_p_value"),
         "wilcoxon_p_value": contrast.get("wilcoxon_p_value"),
         "wilcoxon_method": contrast.get("wilcoxon_method"),
-        "wilcoxon_rank_biserial": contrast.get(
-            "wilcoxon_rank_biserial"
-        ),
+        "wilcoxon_rank_biserial": contrast.get("wilcoxon_rank_biserial"),
         "delta_over_noise": contrast.get("delta_over_noise"),
         "hedges_g": contrast.get("hedges_g"),
         "cohens_dz": contrast.get("cohens_dz"),
@@ -3000,47 +2698,25 @@ def _comparison_contrast_row(
         "cliffs_delta": contrast.get("cliffs_delta"),
         "cliffs_delta_ci95_low": cliff_ci.get("low"),
         "cliffs_delta_ci95_high": cliff_ci.get("high"),
-        "paired_diagnostics_status": paired_diagnostics.get(
-            "status"
-        ),
-        "paired_diagnostics_skewness": paired_diagnostics.get(
-            "skewness"
-        ),
-        "paired_diagnostics_kurtosis": paired_diagnostics.get(
-            "excess_kurtosis"
-        ),
-        "variance_diagnostics_status": variance_diagnostics.get(
-            "status"
-        ),
-        "variance_ratio": variance_diagnostics.get(
-            "variance_ratio"
-        ),
+        "paired_diagnostics_status": paired_diagnostics.get("status"),
+        "paired_diagnostics_skewness": paired_diagnostics.get("skewness"),
+        "paired_diagnostics_kurtosis": paired_diagnostics.get("excess_kurtosis"),
+        "variance_diagnostics_status": variance_diagnostics.get("status"),
+        "variance_ratio": variance_diagnostics.get("variance_ratio"),
         "fragility_verdict": fragility.get("verdict"),
         "attrition_bounds_verdict": attrition.get("verdict"),
         "equivalent": contrast.get("equivalent"),
         "tost_p_value": contrast.get("tost_p_value"),
-        "equivalence_margin_abs": contrast.get(
-            "equivalence_margin_abs"
-        ),
+        "equivalence_margin_abs": contrast.get("equivalence_margin_abs"),
         "verdict": contrast.get("verdict"),
         "cost_verdict": contrast.get("cost_verdict"),
         "result_verdict": result_verdict.get("verdict"),
         "result_verdict_action": result_verdict.get("action"),
-        "cross_metric_consistent": contrast.get(
-            "cross_metric_consistent"
-        ),
-        "cross_metric_divergent": contrast.get(
-            "cross_metric_divergent"
-        ),
-        "cross_metric_composite_cliffs_delta": cross_metric.get(
-            "composite_cliffs_delta"
-        ),
-        "cross_metric_composite_cliffs_delta_iqr": cross_metric.get(
-            "composite_cliffs_delta_iqr"
-        ),
-        "cross_metric_divergent_families": cross_metric.get(
-            "divergent_families"
-        ),
+        "cross_metric_consistent": contrast.get("cross_metric_consistent"),
+        "cross_metric_divergent": contrast.get("cross_metric_divergent"),
+        "cross_metric_composite_cliffs_delta": cross_metric.get("composite_cliffs_delta"),
+        "cross_metric_composite_cliffs_delta_iqr": cross_metric.get("composite_cliffs_delta_iqr"),
+        "cross_metric_divergent_families": cross_metric.get("divergent_families"),
         "cost_inefficient": cost_efficiency.get("cost_inefficient"),
         "cost_unproven": cost_efficiency.get("cost_unproven"),
         "gain_per_cost": cost_efficiency.get("gain_per_cost"),
@@ -3049,7 +2725,6 @@ def _comparison_contrast_row(
         "cost_ratio": cost_efficiency.get("cost_ratio"),
     }
     return row
-
 
 
 def _comparison_aggregate_row(
@@ -3067,9 +2742,7 @@ def _comparison_aggregate_row(
     return {
         "cell": aggregate.get("label"),
         "n_runs": aggregate.get("n_runs"),
-        "effective_seed_count": aggregate.get(
-            "effective_seed_count"
-        ),
+        "effective_seed_count": aggregate.get("effective_seed_count"),
         "deterministic": aggregate.get("deterministic"),
         "duplicate_seeds": bool(aggregate.get("duplicate_seeds")),
         "metric_mean": aggregate.get(f"{metric}_mean"),
@@ -3084,7 +2757,6 @@ def _comparison_aggregate_row(
         "flops_per_forward_mean": flops.get("mean"),
         "latency_ms_per_forward_mean": latency.get("mean"),
     }
-
 
 
 def _comparison_csv_write(
@@ -3115,12 +2787,7 @@ def _comparison_csv_write(
             writer.writeheader()
             for row in rows:
                 writer.writerow(
-                    {
-                        column: _comparison_csv_cell(
-                            row.get(column)
-                        )
-                        for column in columns
-                    }
+                    {column: _comparison_csv_cell(row.get(column)) for column in columns}
                 )
             handle.flush()
             os.fsync(handle.fileno())
@@ -3129,7 +2796,6 @@ def _comparison_csv_write(
     finally:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
-
 
 
 def _comparison_sequential_lookup(
@@ -3150,25 +2816,18 @@ def _comparison_sequential_lookup(
     return lookup
 
 
-
 def _comparison_attach_sequential(
     row: Dict[str, object],
     sequential_by_label: Dict[str, Dict[str, object]],
 ) -> None:
     """把序贯校正字段写进对比行（缺记录时留空）。"""
-    label = "{}→{}".format(
-        row.get("baseline"), row.get("variant")
-    )
+    label = "{}→{}".format(row.get("baseline"), row.get("variant"))
     entry = sequential_by_label.get(label)
     if not entry:
         return
     row["p_value_sequential"] = entry.get("p_value")
-    row["p_value_sequential_bonferroni"] = entry.get(
-        "p_value_bonferroni"
-    )
-    row["significant_sequential_boundary"] = entry.get(
-        "significant_boundary"
-    )
+    row["p_value_sequential_bonferroni"] = entry.get("p_value_bonferroni")
+    row["significant_sequential_boundary"] = entry.get("significant_boundary")
     row["sequential_verdict"] = entry.get("verdict")
 
 
@@ -3195,17 +2854,13 @@ def _comparison_attach_multiverse(
     multiverse_by_label: Dict[str, Dict[str, object]],
 ) -> None:
     """把多重宇宙分析字段写进对比行（缺记录时留空）。"""
-    label = "{}→{}".format(
-        row.get("baseline"), row.get("variant")
-    )
+    label = "{}→{}".format(row.get("baseline"), row.get("variant"))
     entry = multiverse_by_label.get(label)
     if not entry:
         return
     row["multiverse_n_specs"] = entry.get("n_specs")
     row["multiverse_share_improving"] = entry.get("share_improving")
-    row["multiverse_spec_median_improvement"] = entry.get(
-        "spec_median_improvement"
-    )
+    row["multiverse_spec_median_improvement"] = entry.get("spec_median_improvement")
     row["multiverse_primary_outlier"] = entry.get("primary_spec_outlier")
     row["multiverse_verdict"] = entry.get("verdict")
 
@@ -3230,9 +2885,7 @@ def _comparison_attach_seed_stability(
     stability_by_label: Dict[str, Dict[str, object]],
 ) -> None:
     """把种子稳定性诊断字段写进对比行（缺记录时留空）。"""
-    label = "{}→{}".format(
-        row.get("baseline"), row.get("variant")
-    )
+    label = "{}→{}".format(row.get("baseline"), row.get("variant"))
     entry = stability_by_label.get(label)
     if not entry:
         return
@@ -3240,15 +2893,11 @@ def _comparison_attach_seed_stability(
     prediction = _as_dict(entry.get("prediction"))
     interval = prediction.get("prediction_interval_95_next_seed")
     row["seed_stability_verdict"] = entry.get("verdict")
-    row["seed_stability_share_sign_disagree"] = split_half.get(
-        "share_half_sign_disagrees_full"
-    )
+    row["seed_stability_share_sign_disagree"] = split_half.get("share_half_sign_disagrees_full")
     row["seed_stability_share_one_significant"] = split_half.get(
         "share_splits_exactly_one_half_significant"
     )
-    row["seed_stability_p_next_flip"] = prediction.get(
-        "p_next_seed_opposite_sign"
-    )
+    row["seed_stability_p_next_flip"] = prediction.get("p_next_seed_opposite_sign")
     if isinstance(interval, list) and len(interval) > 1:
         row["seed_stability_pi95_low"] = interval[0]
         row["seed_stability_pi95_high"] = interval[1]
@@ -3274,9 +2923,7 @@ def _comparison_attach_bootstrap_adequacy(
     adequacy_by_label: Dict[str, Dict[str, object]],
 ) -> None:
     """把重分充分性诊断字段写进对比行（缺记录时留空）。"""
-    label = "{}→{}".format(
-        row.get("baseline"), row.get("variant")
-    )
+    label = "{}→{}".format(row.get("baseline"), row.get("variant"))
     entry = adequacy_by_label.get(label)
     if not entry:
         return
@@ -3305,15 +2952,11 @@ def _comparison_attach_effect_calibration(
     calibration_by_label: Dict[str, Dict[str, object]],
 ) -> None:
     """把效应量领域校准字段写进对比行（缺记录时留空）。"""
-    label = "{}→{}".format(
-        row.get("baseline"), row.get("variant")
-    )
+    label = "{}→{}".format(row.get("baseline"), row.get("variant"))
     entry = calibration_by_label.get(label)
     if not entry:
         return
-    row["effect_g_percentile_in_domain"] = entry.get(
-        "percentile_in_domain"
-    )
+    row["effect_g_percentile_in_domain"] = entry.get("percentile_in_domain")
     row["effect_domain_verdict"] = entry.get("domain_verdict")
     row["effect_cohen_label"] = entry.get("cohen_label")
 
@@ -3338,30 +2981,19 @@ def _comparison_attach_type_sm(
     type_sm_by_label: Dict[str, Dict[str, object]],
 ) -> None:
     """把 Type S/M 字段写进对比行（缺记录时留空）。"""
-    label = "{}→{}".format(
-        row.get("baseline"), row.get("variant")
-    )
+    label = "{}→{}".format(row.get("baseline"), row.get("variant"))
     entry = type_sm_by_label.get(label)
     if not entry:
         return
     row["type_sm_design_effect"] = entry.get("design_effect")
-    row["type_sm_design_effect_source"] = entry.get(
-        "design_effect_source"
-    )
+    row["type_sm_design_effect_source"] = entry.get("design_effect_source")
     nominal = _as_dict(entry.get("nominal"))
     row["type_s_error"] = nominal.get("type_s_error")
-    row["type_m_exaggeration"] = nominal.get(
-        "exaggeration_factor"
-    )
+    row["type_m_exaggeration"] = nominal.get("exaggeration_factor")
     bonferroni = _as_dict(entry.get("bonferroni"))
-    row["type_s_error_bonferroni"] = bonferroni.get(
-        "type_s_error"
-    )
-    row["type_m_exaggeration_bonferroni"] = bonferroni.get(
-        "exaggeration_factor"
-    )
+    row["type_s_error_bonferroni"] = bonferroni.get("type_s_error")
+    row["type_m_exaggeration_bonferroni"] = bonferroni.get("exaggeration_factor")
     row["type_sm_verdict"] = entry.get("verdict")
-
 
 
 def write_comparison_csv_files(
@@ -3406,14 +3038,10 @@ def write_comparison_csv_files(
                 row = _comparison_contrast_row(entry, family)
                 _comparison_attach_sequential(row, sequential_by_label)
                 _comparison_attach_multiverse(row, multiverse_by_label)
-                _comparison_attach_effect_calibration(
-                    row, calibration_by_label
-                )
+                _comparison_attach_effect_calibration(row, calibration_by_label)
                 _comparison_attach_type_sm(row, type_sm_by_label)
                 _comparison_attach_seed_stability(row, stability_by_label)
-                _comparison_attach_bootstrap_adequacy(
-                    row, adequacy_by_label
-                )
+                _comparison_attach_bootstrap_adequacy(row, adequacy_by_label)
                 contrast_rows.append(row)
     factorial = _as_dict(analysis.get("factorial_effects"))
     effects = factorial.get("effects")
@@ -3423,32 +3051,24 @@ def write_comparison_csv_files(
                 row = _comparison_contrast_row(entry, "factorial")
                 _comparison_attach_sequential(row, sequential_by_label)
                 _comparison_attach_multiverse(row, multiverse_by_label)
-                _comparison_attach_effect_calibration(
-                    row, calibration_by_label
-                )
+                _comparison_attach_effect_calibration(row, calibration_by_label)
                 _comparison_attach_type_sm(row, type_sm_by_label)
                 _comparison_attach_seed_stability(row, stability_by_label)
-                _comparison_attach_bootstrap_adequacy(
-                    row, adequacy_by_label
-                )
+                _comparison_attach_bootstrap_adequacy(row, adequacy_by_label)
                 contrast_rows.append(row)
     aggregate_rows: List[Dict[str, object]] = []
     aggregates = analysis.get("aggregates")
     if isinstance(aggregates, list):
         for aggregate in aggregates:
             if isinstance(aggregate, dict):
-                aggregate_rows.append(
-                    _comparison_aggregate_row(aggregate, metric)
-                )
+                aggregate_rows.append(_comparison_aggregate_row(aggregate, metric))
     path.parent.mkdir(parents=True, exist_ok=True)
     _comparison_csv_write(
         path,
         _COMPARISON_CSV_CONTRAST_COLUMNS,
         contrast_rows,
     )
-    aggregates_path = path.with_name(
-        path.stem + ".aggregates" + path.suffix
-    )
+    aggregates_path = path.with_name(path.stem + ".aggregates" + path.suffix)
     _comparison_csv_write(
         aggregates_path,
         _COMPARISON_CSV_AGGREGATE_COLUMNS,
@@ -3471,25 +3091,17 @@ def write_comparison_csv_files(
                 {
                     "cell": point.get("cell"),
                     "metric": pareto.get("metric"),
-                    "higher_is_better": pareto.get(
-                        "higher_is_better"
-                    ),
+                    "higher_is_better": pareto.get("higher_is_better"),
                     "performance": point.get("performance"),
-                    "performance_ci95_low": performance_ci.get(
-                        "low"
-                    ),
-                    "performance_ci95_high": performance_ci.get(
-                        "high"
-                    ),
+                    "performance_ci95_low": performance_ci.get("low"),
+                    "performance_ci95_high": performance_ci.get("high"),
                     "cost_basis": pareto.get("cost_basis"),
                     "cost": point.get("cost"),
                     "on_frontier": bool(point.get("on_frontier")),
                     "dominated_by": point.get("dominated_by"),
                 }
             )
-        pareto_path = path.with_name(
-            path.stem + ".pareto" + path.suffix
-        )
+        pareto_path = path.with_name(path.stem + ".pareto" + path.suffix)
         _comparison_csv_write(
             pareto_path,
             _COMPARISON_CSV_PARETO_COLUMNS,
@@ -3500,10 +3112,10 @@ def write_comparison_csv_files(
     return written
 
 
-
 # ============================================================
 # Sanity overfit check
 # ============================================================
+
 
 def _expert_parameter_ids(model: nn.Module) -> set:
     """

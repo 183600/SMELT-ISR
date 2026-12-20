@@ -42,11 +42,7 @@ def _content_chunk_duplicate_audit(
             intervals = _subtract_byte_intervals(
                 begin,
                 end,
-                (
-                    dataset.train_excluded_spans
-                    if split == "train"
-                    else []
-                ),
+                (dataset.train_excluded_spans if split == "train" else []),
             )
         else:
             intervals = [
@@ -57,10 +53,7 @@ def _content_chunk_duplicate_audit(
                     begin,
                     end,
                 )
-                if not (
-                    split == "train"
-                    and (span_start, span_end) in excluded
-                )
+                if not (split == "train" and (span_start, span_end) in excluded)
             ]
 
         scan = _content_defined_chunk_scan(
@@ -71,14 +64,10 @@ def _content_chunk_duplicate_audit(
         )
         indices[split] = scan["chunks"]
         per_split[split] = {
-            "content_bytes": sum(
-                stop - start for start, stop in intervals
-            ),
+            "content_bytes": sum(stop - start for start, stop in intervals),
             "chunks": scan["total_chunks"],
             "unique_chunks": scan["unique_chunks"],
-            "within_split_duplicates": scan[
-                "within_duplicates"
-            ],
+            "within_split_duplicates": scan["within_duplicates"],
             "chunk_bytes": scan["total_bytes"],
         }
 
@@ -111,18 +100,17 @@ def _content_chunk_duplicate_audit(
                 len(left_occurrences),
                 len(right_occurrences),
             )
-            length = (
-                left_occurrences[0][1]
-                - left_occurrences[0][0]
-            )
+            length = left_occurrences[0][1] - left_occurrences[0][0]
             shared_chunks += matched
             shared_bytes += matched * length
             if len(examples) < 3:
-                examples.append([
-                    left_occurrences[0][0],
-                    right_occurrences[0][0],
-                    length,
-                ])
+                examples.append(
+                    [
+                        left_occurrences[0][0],
+                        right_occurrences[0][0],
+                        length,
+                    ]
+                )
 
         cross_split[f"{left}_{right}"] = {
             "shared_chunks": shared_chunks,
@@ -136,7 +124,6 @@ def _content_chunk_duplicate_audit(
         "per_split": per_split,
         "cross_split": cross_split,
     }
-
 
 
 def _window_signature_scan(
@@ -172,9 +159,7 @@ def _window_signature_scan(
         }
 
     stride = max(1, math.ceil(total / max_windows))
-    excluded = _merge_byte_intervals(
-        list(exclude_spans or [])
-    )
+    excluded = _merge_byte_intervals(list(exclude_spans or []))
 
     signatures: Dict[bytes, List[int]] = {}
     within_duplicates = 0
@@ -185,25 +170,18 @@ def _window_signature_scan(
     for start in range(0, total, stride):
         absolute_start = offset + start
 
-        while (
-            excluded_index < len(excluded)
-            and excluded[excluded_index][1] <= absolute_start
-        ):
+        while excluded_index < len(excluded) and excluded[excluded_index][1] <= absolute_start:
             excluded_index += 1
 
         if (
             excluded_index < len(excluded)
-            and excluded[excluded_index][0]
-            < absolute_start + window_len
+            and excluded[excluded_index][0] < absolute_start + window_len
         ):
             skipped_excluded += 1
             continue
 
         digest = hashlib.blake2b(
-            raw[
-                absolute_start:
-                absolute_start + window_len
-            ],
+            raw[absolute_start : absolute_start + window_len],
             digest_size=16,
         ).digest()
         sampled += 1
@@ -224,7 +202,6 @@ def _window_signature_scan(
         "skipped_excluded": skipped_excluded,
         "signatures": signatures,
     }
-
 
 
 def _leakage_scan_coverage(
@@ -251,9 +228,7 @@ def _leakage_scan_coverage(
             "sampled": sampled,
             "total": total,
             "stride": stride,
-            "coverage": (
-                round(sampled / max(total, 1), 6) if total > 0 else None
-            ),
+            "coverage": (round(sampled / max(total, 1), 6) if total > 0 else None),
         }
         if total > 0 and stride > 1:
             exhaustive = False
@@ -270,11 +245,7 @@ def _leakage_scan_coverage(
         )
         split_text = ", ".join(
             f"{split}:{info['sampled']}/{info['total']}"
-            + (
-                f"(stride={info['stride']})"
-                if int(info["stride"]) > 1
-                else ""
-            )
+            + (f"(stride={info['stride']})" if int(info["stride"]) > 1 else "")
             for split, info in per_split.items()
             if int(info["total"]) > 0
         )
@@ -291,7 +262,6 @@ def _leakage_scan_coverage(
         "per_split": per_split,
         "residual_risk": residual_risk,
     }
-
 
 
 def _scan_text_integrity(
@@ -328,9 +298,7 @@ def _scan_text_integrity(
     ``warmup=False`` 供逐群组扫描使用：每个群组按独立文本
     解码，不从前一段（分隔符）借状态。
     """
-    decoder = codecs.getincrementaldecoder("utf-8")(
-        errors="surrogateescape"
-    )
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="surrogateescape")
     # chunk 来自审计配置；0/负数会让 position + chunk 不前进，
     # 扫描陷入死循环。按单字节步进处理，保持正数行为不变。
     chunk = max(1, int(chunk))
@@ -341,11 +309,11 @@ def _scan_text_integrity(
     # 多字节序列。若后续字节把它判为非法，surrogateescape 会
     # 在第一个当前块里吐出属于 offset 之前的代理码点。必须跳过
     # 这些前缀代理码点，否则上一段末尾的坏字节会被记到本段
-    #（测试集标签完整性门会因此拒绝一个字节干净的 test）。
+    # （测试集标签完整性门会因此拒绝一个字节干净的 test）。
     pre_offset_pending = 0
     if warmup and offset > 0:
         decoder.decode(
-            bytes(raw[max(0, offset - 3):offset]),
+            bytes(raw[max(0, offset - 3) : offset]),
             final=False,
         )
         pre_offset_pending = len(decoder.getstate()[0])
@@ -412,7 +380,6 @@ def _scan_text_integrity(
     }
 
 
-
 def _invalid_utf8_nul_spans(
     raw: memoryview,
     offset: int,
@@ -431,9 +398,7 @@ def _invalid_utf8_nul_spans(
     续接；``final=False`` 时末尾不完整的多字节序列留给下一个
     split，不会把合法字符的切分点误判为损坏。
     """
-    decoder = codecs.getincrementaldecoder("utf-8")(
-        errors="surrogateescape"
-    )
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="surrogateescape")
     # 与 _scan_text_integrity 相同：非正 chunk 必须钳制为 1，
     # 否则分段循环永远无法推进。
     chunk = max(1, int(chunk))
@@ -447,7 +412,7 @@ def _invalid_utf8_nul_spans(
     pre_offset_pending = 0
     if offset > 0:
         decoder.decode(
-            bytes(raw[max(0, offset - 3):offset]),
+            bytes(raw[max(0, offset - 3) : offset]),
             final=False,
         )
         pre_offset_pending = len(decoder.getstate()[0])
@@ -468,19 +433,14 @@ def _invalid_utf8_nul_spans(
             size = len(encoded)
             codepoint = ord(character)
 
-            if (
-                size == 1
-                and 0xDC80 <= codepoint <= 0xDCFF
-            ):
+            if size == 1 and 0xDC80 <= codepoint <= 0xDCFF:
                 # 前缀遗留的非法字节可能先于本段被吐出；只跳过
                 # 属于 offset 之前的那几个代理码点。
                 if skip_prefix > 0:
                     skip_prefix -= 1
                     continue
                 if cursor < limit:
-                    spans.append(
-                        (cursor, cursor + 1, "invalid_utf8")
-                    )
+                    spans.append((cursor, cursor + 1, "invalid_utf8"))
             elif size > skip_prefix and skip_prefix > 0:
                 # 合法的跨边界字符：只把 offset 之后的字节数
                 # 推进 cursor，跳过整个字符的统计。
@@ -520,7 +480,6 @@ def _invalid_utf8_nul_spans(
     return spans
 
 
-
 def _plan_train_corruption_cleaning(
     raw: bytearray,
     separator: bytes,
@@ -542,10 +501,7 @@ def _plan_train_corruption_cleaning(
     excluded: List[Tuple[int, int]] = []
     stats: Dict[str, object] = {
         "enabled": True,
-        "policy": (
-            "drop train groups containing invalid UTF-8 or NUL "
-            "bytes; val/test untouched"
-        ),
+        "policy": ("drop train groups containing invalid UTF-8 or NUL bytes; val/test untouched"),
         "groups_total": 0,
         "groups_scanned": 0,
         "groups_already_excluded": 0,
@@ -579,10 +535,7 @@ def _plan_train_corruption_cleaning(
             warmup=False,
         )
 
-        if (
-            integrity["utf8_replacements"] <= 0
-            and integrity["nul_bytes"] <= 0
-        ):
+        if integrity["utf8_replacements"] <= 0 and integrity["nul_bytes"] <= 0:
             continue
 
         if integrity["utf8_replacements"] > 0:
@@ -590,32 +543,25 @@ def _plan_train_corruption_cleaning(
         if integrity["nul_bytes"] > 0:
             stats["groups_with_nul"] += 1
 
-        stats["invalid_utf8_replacements"] += integrity[
-            "utf8_replacements"
-        ]
+        stats["invalid_utf8_replacements"] += integrity["utf8_replacements"]
         stats["nul_bytes"] += integrity["nul_bytes"]
         stats["groups_dropped"] += 1
         stats["dropped_bytes"] += span_end - span_start
         excluded.append((span_start, span_end))
         if len(stats["examples"]) < 5:
-            stats["examples"].append([
-                span_start,
-                span_end,
-                integrity["utf8_replacements"],
-                integrity["nul_bytes"],
-            ])
-
-    stats["post_clean_train_bytes"] = (
-        train_end
-        - sum(
-            end - start
-            for start, end in _merge_byte_intervals(
-                list(already_excluded) + excluded
+            stats["examples"].append(
+                [
+                    span_start,
+                    span_end,
+                    integrity["utf8_replacements"],
+                    integrity["nul_bytes"],
+                ]
             )
-        )
+
+    stats["post_clean_train_bytes"] = train_end - sum(
+        end - start for start, end in _merge_byte_intervals(list(already_excluded) + excluded)
     )
     return excluded, stats
-
 
 
 def _plan_train_corruption_cleaning_bytes(
@@ -646,43 +592,22 @@ def _plan_train_corruption_cleaning_bytes(
         if start < train_end
     ]
 
-    invalid_bytes = sum(
-        1
-        for _, _, kind in tagged
-        if kind == "invalid_utf8"
-    )
-    nul_bytes = sum(
-        1
-        for _, _, kind in tagged
-        if kind == "nul"
-    )
-    excluded = _merge_byte_intervals(
-        [(start, end) for start, end, _ in tagged]
-    )
+    invalid_bytes = sum(1 for _, _, kind in tagged if kind == "invalid_utf8")
+    nul_bytes = sum(1 for _, _, kind in tagged if kind == "nul")
+    excluded = _merge_byte_intervals([(start, end) for start, end, _ in tagged])
 
     stats: Dict[str, object] = {
         "enabled": True,
         "scope": "bytes",
-        "policy": (
-            "drop train bytes that are invalid UTF-8 or NUL; "
-            "val/test untouched"
-        ),
+        "policy": ("drop train bytes that are invalid UTF-8 or NUL; val/test untouched"),
         "invalid_utf8_bytes": invalid_bytes,
         "nul_bytes": nul_bytes,
         "excluded_spans": len(excluded),
-        "dropped_bytes": sum(
-            end - start for start, end in excluded
-        ),
-        "examples": [
-            [start, end]
-            for start, end in excluded[:5]
-        ],
+        "dropped_bytes": sum(end - start for start, end in excluded),
+        "examples": [[start, end] for start, end in excluded[:5]],
     }
-    stats["post_clean_train_bytes"] = (
-        train_end - int(stats["dropped_bytes"])
-    )
+    stats["post_clean_train_bytes"] = train_end - int(stats["dropped_bytes"])
     return excluded, stats
-
 
 
 def _group_top_byte_share(
@@ -706,7 +631,6 @@ def _group_top_byte_share(
     )
     top_count = int(counts.max())
     return int(counts.argmax()), top_count / length
-
 
 
 def _plan_train_degenerate_cleaning(
@@ -735,9 +659,7 @@ def _plan_train_degenerate_cleaning(
             "val/test untouched"
         ),
         "min_bytes": _AUDIT_DEGENERATE_GROUP_MIN_BYTES,
-        "top_share_threshold": (
-            _AUDIT_DEGENERATE_GROUP_TOP_SHARE
-        ),
+        "top_share_threshold": (_AUDIT_DEGENERATE_GROUP_TOP_SHARE),
         "groups_total": 0,
         "groups_scanned": 0,
         "groups_already_excluded": 0,
@@ -771,8 +693,7 @@ def _plan_train_degenerate_cleaning(
         )
 
         if (
-            span_end - span_start
-            < _AUDIT_DEGENERATE_GROUP_MIN_BYTES
+            span_end - span_start < _AUDIT_DEGENERATE_GROUP_MIN_BYTES
             or top_share < _AUDIT_DEGENERATE_GROUP_TOP_SHARE
         ):
             continue
@@ -781,24 +702,19 @@ def _plan_train_degenerate_cleaning(
         stats["dropped_bytes"] += span_end - span_start
         excluded.append((span_start, span_end))
         if len(stats["examples"]) < 5:
-            stats["examples"].append([
-                span_start,
-                span_end,
-                top_byte,
-                round(top_share, 6),
-            ])
-
-    stats["post_clean_train_bytes"] = (
-        train_end
-        - sum(
-            end - start
-            for start, end in _merge_byte_intervals(
-                list(already_excluded) + excluded
+            stats["examples"].append(
+                [
+                    span_start,
+                    span_end,
+                    top_byte,
+                    round(top_share, 6),
+                ]
             )
-        )
+
+    stats["post_clean_train_bytes"] = train_end - sum(
+        end - start for start, end in _merge_byte_intervals(list(already_excluded) + excluded)
     )
     return excluded, stats
-
 
 
 def _degenerate_run_spans(
@@ -823,7 +739,6 @@ def _degenerate_run_spans(
     return spans
 
 
-
 def _plan_train_degenerate_run_cleaning(
     raw: bytearray,
     train_end: int,
@@ -841,16 +756,13 @@ def _plan_train_degenerate_run_cleaning(
     片段仍分别接受阈值检查：否则单个被排除字节就能让整条退化
     段逃过清洗，清洗审计反而会继续报告残留退化段。
     """
-    merged_excluded = _merge_byte_intervals(
-        list(already_excluded)
-    )
+    merged_excluded = _merge_byte_intervals(list(already_excluded))
     excluded: List[Tuple[int, int]] = []
     stats: Dict[str, object] = {
         "enabled": True,
         "scope": "bytes",
         "policy": (
-            f"drop train byte runs of one value with length "
-            f">= {min_bytes}; val/test untouched"
+            f"drop train byte runs of one value with length >= {min_bytes}; val/test untouched"
         ),
         "min_bytes": min_bytes,
         "runs_dropped": 0,
@@ -878,23 +790,18 @@ def _plan_train_degenerate_run_cleaning(
             )
             excluded.append((start, end))
             if len(stats["examples"]) < 5:
-                stats["examples"].append([
-                    start,
-                    end,
-                    value,
-                ])
+                stats["examples"].append(
+                    [
+                        start,
+                        end,
+                        value,
+                    ]
+                )
 
-    stats["post_clean_train_bytes"] = (
-        train_end
-        - sum(
-            end - start
-            for start, end in _merge_byte_intervals(
-                list(already_excluded) + excluded
-            )
-        )
+    stats["post_clean_train_bytes"] = train_end - sum(
+        end - start for start, end in _merge_byte_intervals(list(already_excluded) + excluded)
     )
     return excluded, stats
-
 
 
 def _train_degenerate_run_audit(
@@ -937,14 +844,15 @@ def _train_degenerate_run_audit(
                 stop - start,
             )
             if len(stats["examples"]) < 5:
-                stats["examples"].append([
-                    start,
-                    stop,
-                    value,
-                ])
+                stats["examples"].append(
+                    [
+                        start,
+                        stop,
+                        value,
+                    ]
+                )
 
     return stats
-
 
 
 def _plan_train_shared_chunk_cleaning(
@@ -995,8 +903,7 @@ def _plan_train_shared_chunk_cleaning(
     stats: Dict[str, object] = {
         "enabled": True,
         "policy": (
-            "drop train groups sharing content-defined chunks "
-            "with val/test; val/test untouched"
+            "drop train groups sharing content-defined chunks with val/test; val/test untouched"
         ),
         "min_chunk_bytes": min_chunk,
         "max_chunk_bytes": max_chunk,
@@ -1039,23 +946,18 @@ def _plan_train_shared_chunk_cleaning(
         stats["shared_chunks"] += len(common)
         excluded.append((span_start, span_end))
         if len(stats["examples"]) < 5:
-            stats["examples"].append([
-                span_start,
-                span_end,
-                len(common),
-            ])
-
-    stats["post_clean_train_bytes"] = (
-        train_end
-        - sum(
-            end - start
-            for start, end in _merge_byte_intervals(
-                list(already_excluded) + excluded
+            stats["examples"].append(
+                [
+                    span_start,
+                    span_end,
+                    len(common),
+                ]
             )
-        )
+
+    stats["post_clean_train_bytes"] = train_end - sum(
+        end - start for start, end in _merge_byte_intervals(list(already_excluded) + excluded)
     )
     return excluded, stats
-
 
 
 def _near_duplicate_shingle_hashes(
@@ -1088,16 +990,8 @@ def _near_duplicate_shingle_hashes(
     yield value
 
     for position in range(start + shingle_bytes, end):
-        value = (
-            (
-                value
-                - raw[position - shingle_bytes] * base_power
-            )
-            * base
-            + raw[position]
-        ) & mask
+        value = ((value - raw[position - shingle_bytes] * base_power) * base + raw[position]) & mask
         yield value
-
 
 
 def _near_duplicate_bottom_k(
@@ -1131,7 +1025,6 @@ def _near_duplicate_bottom_k(
     return tuple(sorted(-item for item in heap))
 
 
-
 def _near_duplicate_shingle_set(
     raw,
     start: int,
@@ -1147,7 +1040,6 @@ def _near_duplicate_shingle_set(
             shingle_bytes,
         )
     )
-
 
 
 def _near_duplicate_exact_values(
@@ -1190,7 +1082,6 @@ def _near_duplicate_exact_values(
     return values, len(values) * 48 + max(1, end - start)
 
 
-
 def _near_duplicate_threshold_or_default(
     value: object,
 ) -> float:
@@ -1202,7 +1093,6 @@ def _near_duplicate_threshold_or_default(
     if not math.isfinite(number) or not 0.0 < number <= 1.0:
         return _NEAR_DUP_DEFAULT_THRESHOLD
     return number
-
 
 
 def _near_duplicate_shingle_or_default(

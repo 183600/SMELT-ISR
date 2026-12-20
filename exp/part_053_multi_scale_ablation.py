@@ -64,9 +64,7 @@ def build_multi_scale_ablation_plan(
     plan: List[Dict[str, object]] = []
 
     delayed_modes = (
-        list(dict.fromkeys(ablation_modes))
-        if ablation_modes
-        else list(_DELAYED_MERGE_MODES)
+        list(dict.fromkeys(ablation_modes)) if ablation_modes else list(_DELAYED_MERGE_MODES)
     )
     arm_modes = ["local_base", *delayed_modes]
 
@@ -82,14 +80,16 @@ def build_multi_scale_ablation_plan(
             for coefficient in (0.0, balance_coef):
                 label_coefficient = format(coefficient, "g")
                 for seed in seeds:
-                    plan.append({
-                        "label": f"scale_{scale_name}_mode_{mode}_bal{label_coefficient}_seed{seed}",
-                        "mode": mode,
-                        "balance_coef": coefficient,
-                        "seed": seed,
-                        "scale": scale_name,
-                        "scale_config": scale,
-                    })
+                    plan.append(
+                        {
+                            "label": f"scale_{scale_name}_mode_{mode}_bal{label_coefficient}_seed{seed}",
+                            "mode": mode,
+                            "balance_coef": coefficient,
+                            "seed": seed,
+                            "scale": scale_name,
+                            "scale_config": scale,
+                        }
+                    )
 
     return plan
 
@@ -134,13 +134,20 @@ def run_multi_scale_ablation(
 
         # Build command for this run
         cmd = [
-            sys.executable, "experiment.py",
-            "--data", str(args.data),
-            "--mode", run_spec["mode"],
-            "--balance-coef", str(run_spec["balance_coef"]),
-            "--seed", str(run_spec["seed"]),
-            "--out", str(run_dir),
-            "--steps", str(args.steps),
+            sys.executable,
+            "experiment.py",
+            "--data",
+            str(args.data),
+            "--mode",
+            run_spec["mode"],
+            "--balance-coef",
+            str(run_spec["balance_coef"]),
+            "--seed",
+            str(run_spec["seed"]),
+            "--out",
+            str(run_dir),
+            "--steps",
+            str(args.steps),
         ]
 
         # Add scale configuration
@@ -150,12 +157,32 @@ def run_multi_scale_ablation(
                 cmd.extend([f"--{key.replace('_', '-')}", str(value)])
 
         # Add other args that should be consistent
-        for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                    "seq_len", "n_heads", "n_kv_heads", "expert_hidden",
-                    "k1", "k2", "residual_scale", "residual_scaling",
-                    "document_masks", "group_separator", "eval_interval",
-                    "eval_batches", "early_stop_patience", "early_stop_min_delta",
-                    "amp_dtype", "device", "allow_tf32", "grad_checkpoint", "compile"]:
+        for key in [
+            "batch_size",
+            "lr",
+            "warmup_steps",
+            "weight_decay",
+            "grad_clip",
+            "seq_len",
+            "n_heads",
+            "n_kv_heads",
+            "expert_hidden",
+            "k1",
+            "k2",
+            "residual_scale",
+            "residual_scaling",
+            "document_masks",
+            "group_separator",
+            "eval_interval",
+            "eval_batches",
+            "early_stop_patience",
+            "early_stop_min_delta",
+            "amp_dtype",
+            "device",
+            "allow_tf32",
+            "grad_checkpoint",
+            "compile",
+        ]:
             val = getattr(args, key, None)
             if val is not None:
                 cmd.extend([f"--{key.replace('_', '-')}", str(val)])
@@ -175,9 +202,7 @@ def run_multi_scale_ablation(
     # compare_runs 的行不携带 scale（scale 只在计划条目与运行目录
     # 名上）：按 label -> scale 映射回填，否则每个 scale 的行集
     # 恒为空，整套多尺度分析静默输出空报告。
-    scale_by_label = {
-        str(spec["label"]): str(spec["scale"]) for spec in plan
-    }
+    scale_by_label = {str(spec["label"]): str(spec["scale"]) for spec in plan}
     for row in rows:
         label_scale = scale_by_label.get(str(row.get("run")))
         if label_scale is not None:
@@ -219,19 +244,11 @@ def analyze_multi_scale_ablation(
     # 匹配回填，匹配不上的行保持无 scale（会进入 advisories）。
     signature_to_scale: Dict[tuple, object] = {}
     for scale in scales:
-        signature = tuple(
-            sorted(
-                (key, scale.get(key)) for key in SCALE_FACTOR_KEYS
-            )
-        )
+        signature = tuple(sorted((key, scale.get(key)) for key in SCALE_FACTOR_KEYS))
         signature_to_scale[signature] = scale.get("name", "unknown")
     for row in rows:
         if row.get("scale") is None:
-            signature = tuple(
-                sorted(
-                    (key, row.get(key)) for key in SCALE_FACTOR_KEYS
-                )
-            )
+            signature = tuple(sorted((key, row.get(key)) for key in SCALE_FACTOR_KEYS))
             matched = signature_to_scale.get(signature)
             if matched is not None:
                 row["scale"] = matched
@@ -263,6 +280,7 @@ def analyze_multi_scale_ablation(
 
         # Aggregate runs by experimental cell
         from .part_027_aggregation import aggregate_runs
+
         group_keys = [k for k in factors if k not in ("seed", "scale")]
         aggregates = aggregate_runs(scale_rows, group_keys)
 
@@ -275,9 +293,7 @@ def analyze_multi_scale_ablation(
             group_keys,
             metric,
             equivalence_margin=equivalence_margin,
-            controlled_variables=check_controlled_variables(
-                scale_rows, factors
-            ),
+            controlled_variables=check_controlled_variables(scale_rows, factors),
             expected_modes=coverage.get("expected_delayed_modes"),
             rows=scale_rows,
         )
@@ -345,11 +361,7 @@ def _component_direction(
     if mean_effect is None:
         return None
     higher_better = metric_higher_is_better(metric)
-    return (
-        "improvement"
-        if (mean_effect > 0.0) == higher_better
-        else "regression"
-    )
+    return "improvement" if (mean_effect > 0.0) == higher_better else "regression"
 
 
 def analyze_cross_scale_stability(
@@ -389,21 +401,15 @@ def analyze_cross_scale_stability(
                     # （status/reason/evidence），效应量与显著性在
                     # evidence 列表里，不在顶层。
                     entry = _primary_evidence_entry(comp.get("primary"))
-                    mean_effect = (
-                        entry.get("mean_effect") if entry else None
-                    )
+                    mean_effect = entry.get("mean_effect") if entry else None
                     scale_effects[scale_name] = {
                         "status": comp.get("status"),
                         "mean_effect": mean_effect,
                         "significant": bool(
-                            entry.get("significant", False)
-                            if entry is not None
-                            else False
+                            entry.get("significant", False) if entry is not None else False
                         ),
                         "direction": _component_direction(
-                            mean_effect
-                            if isinstance(mean_effect, (int, float))
-                            else None,
+                            mean_effect if isinstance(mean_effect, (int, float)) else None,
                             metric,
                         ),
                     }
@@ -418,9 +424,7 @@ def analyze_cross_scale_stability(
 
         # 方向数据缺失（所有 scale 都拿不到效应量）时记为未知，
         # 不能当成「方向不一致」——那是与事实相反的裁决。
-        direction_consistent: Optional[bool] = (
-            len(set(directions)) <= 1 if directions else None
-        )
+        direction_consistent: Optional[bool] = len(set(directions)) <= 1 if directions else None
         all_supported = all(s == "supported" for s in statuses) if statuses else False
 
         cross_scale["components"][component] = {
@@ -438,13 +442,12 @@ def analyze_cross_scale_stability(
 
         # Fit scaling law if we have numeric effects
         numeric_effects = {
-            k: v["mean_effect"] for k, v in scale_effects.items()
+            k: v["mean_effect"]
+            for k, v in scale_effects.items()
             if v.get("mean_effect") is not None
         }
         if len(numeric_effects) >= 3:
-            cross_scale["scale_interactions"][component] = fit_scaling_law(
-                numeric_effects, scales
-            )
+            cross_scale["scale_interactions"][component] = fit_scaling_law(numeric_effects, scales)
 
     return cross_scale
 
@@ -509,7 +512,9 @@ def fit_scaling_law(
         "intercept": intercept,
         "r_squared": r2,
         "n_points": n,
-        "scale_proxy": {k: math.log(max(v, 1e-12)) for k, v in scale_to_compute.items() if k in scale_effects},
+        "scale_proxy": {
+            k: math.log(max(v, 1e-12)) for k, v in scale_to_compute.items() if k in scale_effects
+        },
         "effects_log": {k: math.log(max(v, 1e-12)) for k, v in scale_effects.items() if v > 0},
     }
 
@@ -628,21 +633,16 @@ def compute_component_stability(
                     # primary 是 _component_evidence_summary 的输出，
                     # 效应量在 evidence 列表里，不在顶层。
                     entry = _primary_evidence_entry(comp.get("primary"))
-                    effect = (
-                        entry.get("mean_effect")
-                        if entry is not None
-                        else None
-                    )
+                    effect = entry.get("mean_effect") if entry is not None else None
                     if isinstance(effect, (int, float)):
-                        directions.append(
-                            _component_direction(
-                                float(effect), metric
-                            )
-                        )
+                        directions.append(_component_direction(float(effect), metric))
                     break
 
         if not scale_statuses:
-            stability["components"][component] = {"status": "missing", "reason": "No data across scales"}
+            stability["components"][component] = {
+                "status": "missing",
+                "reason": "No data across scales",
+            }
             continue
 
         # Check if all supported
@@ -650,9 +650,7 @@ def compute_component_stability(
         all_supported = bool(statuses) and all(s == "supported" for s in statuses)
         # 方向数据缺失时记为未知（None）：没有任何方向证据不能
         # 裁决「方向跨规模翻转」——那是与事实相反的 blocker。
-        direction_consistent: Optional[bool] = (
-            len(set(directions)) <= 1 if directions else None
-        )
+        direction_consistent: Optional[bool] = len(set(directions)) <= 1 if directions else None
 
         if all_supported and direction_consistent is True:
             comp_status = "stable"
@@ -661,9 +659,7 @@ def compute_component_stability(
             stability["blockers"].append(f"{component}: direction flips across scales")
         elif all_supported:
             comp_status = "stable"
-            stability["blockers"].append(
-                f"{component}: 方向数据缺失，无法核对跨规模方向一致性"
-            )
+            stability["blockers"].append(f"{component}: 方向数据缺失，无法核对跨规模方向一致性")
         elif any(s == "supported" for s in statuses):
             comp_status = "partially_stable"
         else:
@@ -680,7 +676,9 @@ def compute_component_stability(
         stability["overall"] = "all_stable"
     elif any(c.get("status") == "direction_inconsistent" for c in stability["components"].values()):
         stability["overall"] = "blocked"
-    elif all(c.get("status") in ("stable", "partially_stable") for c in stability["components"].values()):
+    elif all(
+        c.get("status") in ("stable", "partially_stable") for c in stability["components"].values()
+    ):
         stability["overall"] = "partially_stable"
     else:
         stability["overall"] = "unstable"
@@ -726,7 +724,9 @@ def print_multi_scale_ablation_report(analysis: Dict[str, object]) -> None:
     print("\n--- Scaling Laws ---")
     for comp_name, law in analysis.get("scaling_laws", {}).items():
         if law.get("available"):
-            print(f"  {comp_name}: exponent={law.get('scaling_exponent'):.3f}, R²={law.get('r_squared'):.3f}")
+            print(
+                f"  {comp_name}: exponent={law.get('scaling_exponent'):.3f}, R²={law.get('r_squared'):.3f}"
+            )
 
     # Advisories
     all_advisories = []
@@ -747,7 +747,7 @@ def add_multi_scale_ablation_args(parser: Any) -> None:
     parser.add_argument(
         "--suite-ablation-scales",
         action="store_true",
-        help="Run multi-scale ablation: full factorial at each scale (100M, 200M, 600M, 1.6B)."
+        help="Run multi-scale ablation: full factorial at each scale (100M, 200M, 600M, 1.6B).",
     )
     parser.add_argument(
         "--ablation-scales",
@@ -755,12 +755,12 @@ def add_multi_scale_ablation_args(parser: Any) -> None:
         type=str,
         default=None,
         metavar="SCALE",
-        help="Scales to include in multi-scale ablation (default: all paper scales)."
+        help="Scales to include in multi-scale ablation (default: all paper scales).",
     )
     parser.add_argument(
         "--ablation-scale-config",
         type=str,
         default=None,
         metavar="JSON",
-        help="JSON file with custom scale configurations."
+        help="JSON file with custom scale configurations.",
     )

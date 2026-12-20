@@ -5,7 +5,6 @@ from __future__ import annotations
 # torch.Generator().manual_seed(...) and are unaffected.
 
 
-
 def preregistration_data_error(
     args: argparse.Namespace,
     payload: Dict[str, object],
@@ -24,10 +23,7 @@ def preregistration_data_error(
         return "预注册文件缺少 data 对象"
 
     actual_sha = getattr(dataset, "data_sha256", None)
-    if (
-        not isinstance(actual_sha, str)
-        or actual_sha.lower() != str(data["sha256"]).lower()
-    ):
+    if not isinstance(actual_sha, str) or actual_sha.lower() != str(data["sha256"]).lower():
         return (
             f"预注册 data.sha256={data['sha256']} 与实际语料 "
             f"SHA-256={actual_sha} 不一致：冻结后才能开始确证"
@@ -35,9 +31,7 @@ def preregistration_data_error(
         )
 
     declared_policy = str(data["split_policy"])
-    current_policy = str(
-        getattr(args, "split_policy", "contiguous")
-    )
+    current_policy = str(getattr(args, "split_policy", "contiguous"))
     if declared_policy != current_policy:
         return (
             f"预注册 data.split_policy={declared_policy} 与当前 "
@@ -58,22 +52,14 @@ def preregistration_data_error(
                 abs_tol=1e-12,
             )
         ):
-            return (
-                f"预注册 data.{key}={declared:g} 与实际切分 "
-                f"{key}={actual!r} 不一致"
-            )
+            return f"预注册 data.{key}={declared:g} 与实际切分 {key}={actual!r} 不一致"
 
-    declared_group = data.get(
-        "group_separator", _PREREGISTRATION_MISSING
-    )
+    declared_group = data.get("group_separator", _PREREGISTRATION_MISSING)
     current_group = getattr(args, "group_separator", None)
     # 未声明 group_separator 等价于声明「不使用群组切分」：
     # 否则预注册后再加 --group-separator 会改变切分吸附位置与
     # 实际 train/val/test 字节，绕过数据协议核对。
-    if (
-        declared_group is _PREREGISTRATION_MISSING
-        and current_group is not None
-    ):
+    if declared_group is _PREREGISTRATION_MISSING and current_group is not None:
         return (
             "预注册 data 未声明 group_separator，但当前使用了 "
             f"--group-separator={current_group!r}：群组边界会"
@@ -82,14 +68,10 @@ def preregistration_data_error(
     if declared_group is not _PREREGISTRATION_MISSING:
         try:
             declared_bytes = (
-                None
-                if declared_group is None
-                else parse_group_separator(str(declared_group))
+                None if declared_group is None else parse_group_separator(str(declared_group))
             )
             current_bytes = (
-                None
-                if current_group is None
-                else parse_group_separator(str(current_group))
+                None if current_group is None else parse_group_separator(str(current_group))
             )
         except ValueError as error:
             return f"预注册/命令行群组分隔符无效: {error}"
@@ -107,9 +89,7 @@ def preregistration_data_error(
     # 只声明一个 false 开关、却启用其它清洗项，会改变实际参与
     # 训练/去重的字节范围；预注册文件不能在看到结果后通过
     # 漏写字段绕过核对。
-    declared_cleaning = (
-        cleaning if isinstance(cleaning, dict) else {}
-    )
+    declared_cleaning = cleaning if isinstance(cleaning, dict) else {}
     declared_alias_values = {
         bool(declared_cleaning[key])
         for key in _CLEAN_AGAINST_TEST_ALIASES
@@ -121,11 +101,7 @@ def preregistration_data_error(
             "clean_train_against_test 与 "
             "allow_eval_content_for_cleaning"
         )
-    declared_effective = (
-        next(iter(declared_alias_values))
-        if declared_alias_values
-        else False
-    )
+    declared_effective = next(iter(declared_alias_values)) if declared_alias_values else False
     actual_effective = _clean_against_test_effective(args)
     if actual_effective != declared_effective:
         return (
@@ -151,9 +127,7 @@ def preregistration_data_error(
 
     numeric_defaults = {
         "near_duplicate_threshold": _NEAR_DUP_DEFAULT_THRESHOLD,
-        "near_duplicate_shingle_bytes": (
-            _NEAR_DUP_DEFAULT_SHINGLE_BYTES
-        ),
+        "near_duplicate_shingle_bytes": (_NEAR_DUP_DEFAULT_SHINGLE_BYTES),
     }
     for key, default in numeric_defaults.items():
         expected = declared_cleaning.get(key, default)
@@ -175,9 +149,7 @@ def preregistration_data_error(
     if declared_processing is not None:
         if not isinstance(declared_processing, dict):
             return "data.processing 必须是对象"
-        actual_processing = build_data_processing_record(dataset)[
-            "protocol"
-        ]
+        actual_processing = build_data_processing_record(dataset)["protocol"]
         for key in _PREREGISTRATION_PROCESSING_REQUIRED_FIELDS:
             declared_value = declared_processing.get(key)
             actual_value = actual_processing.get(key)
@@ -200,8 +172,7 @@ def preregistration_data_error(
         path = getattr(args, attr, None)
         if not path:
             return (
-                f"预注册声明了 data.{key}，但当前没有 --"
-                f"{attr.replace('_', '-')}：无法核对清单内容"
+                f"预注册声明了 data.{key}，但当前没有 --{attr.replace('_', '-')}：无法核对清单内容"
             )
         actual = _preregistration_file_sha256(path)
         if actual is None:
@@ -230,7 +201,6 @@ def preregistration_data_error(
     return None
 
 
-
 def preregistration_record(
     payload: Dict[str, object],
     source: object,
@@ -247,9 +217,7 @@ def preregistration_record(
             float(payload["min_effect"]),  # type: ignore[arg-type]
             len(payload["seeds"]),  # type: ignore[arg-type]
             len(payload["comparisons"]),  # type: ignore[arg-type]
-            equivalence_margin=payload.get(
-                "equivalence_margin"
-            ),
+            equivalence_margin=payload.get("equivalence_margin"),
         )
         # 重算只覆盖功效数值；试点校准策略和置信水平也是
         # 预注册声明，必须随记录落盘，否则后续设计计划会退回
@@ -262,15 +230,11 @@ def preregistration_record(
         "file_sha256": file_sha256,
         "study_id": payload.get("study_id"),
         "frozen_commit": payload.get("frozen_commit"),
-        "frozen_script_sha256": payload.get(
-            "frozen_script_sha256"
-        ),
+        "frozen_script_sha256": payload.get("frozen_script_sha256"),
         # 完整源码树锚点：预注册声明值（如有）与当前实际
         # 指纹一并落盘。只记录 experiment.py 的 sha256 无法
         # 证明 exp/ 实现在训练前后未变。
-        "frozen_source_tree_sha256": payload.get(
-            "frozen_source_tree_sha256"
-        ),
+        "frozen_source_tree_sha256": payload.get("frozen_source_tree_sha256"),
         "source_tree_sha256": _source_tree_sha256(),
         "primary_metric": payload.get("primary_metric"),
         "common_step": payload.get("common_step"),
@@ -299,29 +263,18 @@ def preregistration_record(
         # --compare --meta-analysis 据此点名未声明的运行，
         # 而不是事后补齐字段让所有运行都默认可汇总。
         "meta_analysis": payload.get("meta_analysis"),
-        "meta_analyze_eligible": isinstance(
-            payload.get("meta_analysis"), dict
-        ),
-        "min_effect_justification": payload.get(
-            "min_effect_justification"
-        ),
+        "meta_analyze_eligible": isinstance(payload.get("meta_analysis"), dict),
+        "min_effect_justification": payload.get("min_effect_justification"),
         "data": payload.get("data"),
         "applied_fields": list(applied_fields),
         "run_mode": getattr(args, "mode", None),
         "run_seed": getattr(args, "seed", None),
         "run_seeds": getattr(args, "seeds", None),
         "data_sha256": getattr(args, "data_sha256", None),
-        "data_split_sha256": getattr(
-            args, "data_split_sha256", None
-        ),
-        "data_split_policy": getattr(
-            args, "split_policy", "contiguous"
-        ),
-        "data_verified": bool(
-            getattr(args, "data_sha256", None) is not None
-        ),
+        "data_split_sha256": getattr(args, "data_split_sha256", None),
+        "data_split_policy": getattr(args, "split_policy", "contiguous"),
+        "data_verified": bool(getattr(args, "data_sha256", None) is not None),
     }
-
 
 
 def hypothesis_preregistration_error(
@@ -351,12 +304,7 @@ def hypothesis_preregistration_error(
     primary_metric = getattr(args, "primary_metric", None)
     baseline = getattr(args, "hypothesis_baseline", None)
 
-    if (
-        primary_metric is None
-        and direction is None
-        and min_effect is None
-        and baseline is None
-    ):
+    if primary_metric is None and direction is None and min_effect is None and baseline is None:
         return None
 
     if (
@@ -395,8 +343,7 @@ def hypothesis_preregistration_error(
         if primary_metric not in _NGRAM_TUNING_METRIC_KEYS:
             return (
                 f"--primary-metric={primary_metric} 不是 "
-                "n-gram 统计基线可计算的调参指标；可选："
-                + ", ".join(_NGRAM_TUNING_METRIC_KEYS)
+                "n-gram 统计基线可计算的调参指标；可选：" + ", ".join(_NGRAM_TUNING_METRIC_KEYS)
             )
         return None
 
@@ -412,10 +359,8 @@ def hypothesis_preregistration_error(
         )
 
     if primary_metric not in COMPARISON_METRIC_KEYS:
-        return (
-            f"--primary-metric={primary_metric} 不是评估管线"
-            "计算的对比指标；可选："
-            + ", ".join(COMPARISON_METRIC_KEYS)
+        return f"--primary-metric={primary_metric} 不是评估管线计算的对比指标；可选：" + ", ".join(
+            COMPARISON_METRIC_KEYS
         )
 
     if min_effect is not None and direction is None:
@@ -426,20 +371,12 @@ def hypothesis_preregistration_error(
         )
 
     min_effect_number = _finite_float(min_effect)
-    if min_effect is not None and (
-        min_effect_number is None or min_effect_number <= 0.0
-    ):
-        return (
-            "--hypothesis-min-effect 必须是有限正数"
-            "（相对对照臂均值的比例，如 0.02 = 2%）"
-        )
+    if min_effect is not None and (min_effect_number is None or min_effect_number <= 0.0):
+        return "--hypothesis-min-effect 必须是有限正数（相对对照臂均值的比例，如 0.02 = 2%）"
 
     hypothesis_text = args.hypothesis or ""
     mentions = hypothesis_metric_mentions(hypothesis_text)
-    aligned = any(
-        primary_metric in _hypothesis_supported_metrics(name)
-        for name in mentions
-    )
+    aligned = any(primary_metric in _hypothesis_supported_metrics(name) for name in mentions)
     if not aligned:
         return (
             f"--primary-metric={primary_metric} 没有在 "
@@ -457,7 +394,6 @@ def hypothesis_preregistration_error(
         return averaging_mismatch
 
     return None
-
 
 
 def hypothesis_registry(
@@ -539,15 +475,14 @@ def hypothesis_registry(
             mentions = hypothesis_metric_mentions(hypothesis_text)
             if hypothesis_text not in entry["hypotheses"]:
                 entry["hypotheses"].append(hypothesis_text)
-            known = {
-                item["hypothesis"]: item
-                for item in entry["hypotheses_metric_mentions"]
-            }
+            known = {item["hypothesis"]: item for item in entry["hypotheses_metric_mentions"]}
             if hypothesis_text not in known:
-                entry["hypotheses_metric_mentions"].append({
-                    "hypothesis": hypothesis_text,
-                    "metric_mentions": mentions,
-                })
+                entry["hypotheses_metric_mentions"].append(
+                    {
+                        "hypothesis": hypothesis_text,
+                        "metric_mentions": mentions,
+                    }
+                )
 
             # 多分类平均口径歧义：F1 / precision / recall 不注明
             # macro / micro / weighted 时三种口径可能给出不同
@@ -557,61 +492,37 @@ def hypothesis_registry(
                 mentions,
             )
             if ambiguous:
-                entry[
-                    "hypotheses_with_ambiguous_averaging_runs"
-                ].append(run_name)
+                entry["hypotheses_with_ambiguous_averaging_runs"].append(run_name)
                 ambiguous_averaging_runs.append(run_name)
-                ambiguous_averaging_details.append(
-                    f"{run_name}（"
-                    + ", ".join(ambiguous)
-                    + "）"
-                )
+                ambiguous_averaging_details.append(f"{run_name}（" + ", ".join(ambiguous) + "）")
 
             # 预注册的主指标：训练前声明、训练后不可改；
             # 与当前分析指标不一致时可能是事后换指标。
             preregistered = row.get("primary_metric")
             if isinstance(preregistered, str) and preregistered:
                 preregistered_runs.append(run_name)
-                if (
-                    preregistered
-                    not in entry["preregistered_primary_metrics"]
-                ):
-                    entry[
-                        "preregistered_primary_metrics"
-                    ].append(preregistered)
+                if preregistered not in entry["preregistered_primary_metrics"]:
+                    entry["preregistered_primary_metrics"].append(preregistered)
                 if metric is not None and preregistered != metric:
-                    entry["metric_mismatch_runs"].append(
-                        run_name
-                    )
+                    entry["metric_mismatch_runs"].append(run_name)
                     metric_mismatch_runs.append(run_name)
                     metric_mismatch_details.append(
-                        f"{run_name}（预注册 {preregistered}，"
-                        f"当前判定 {metric}）"
+                        f"{run_name}（预注册 {preregistered}，当前判定 {metric}）"
                     )
-                averaging_mismatch = (
-                    hypothesis_averaging_qualifier_mismatch(
-                        preregistered,
-                        hypothesis_text,
-                    )
+                averaging_mismatch = hypothesis_averaging_qualifier_mismatch(
+                    preregistered,
+                    hypothesis_text,
                 )
                 if averaging_mismatch is not None:
-                    entry[
-                        "hypotheses_with_averaging_mismatch_runs"
-                    ].append(run_name)
+                    entry["hypotheses_with_averaging_mismatch_runs"].append(run_name)
                     averaging_mismatch_runs.append(run_name)
-                    averaging_mismatch_details.append(
-                        f"{run_name}（{averaging_mismatch}）"
-                    )
+                    averaging_mismatch_details.append(f"{run_name}（{averaging_mismatch}）")
             elif mode != "ngram":
-                entry["preregistration_missing_runs"].append(
-                    run_name
-                )
+                entry["preregistration_missing_runs"].append(run_name)
                 preregistration_missing_runs.append(run_name)
 
             if not mentions:
-                entry["hypotheses_without_metric_runs"].append(
-                    run_name
-                )
+                entry["hypotheses_without_metric_runs"].append(run_name)
                 hypotheses_without_metric.append(run_name)
                 continue
             # 提到的指标必须在当前评估管线的可判定集合内：
@@ -619,22 +530,12 @@ def hypothesis_registry(
             # 无法判定，不能算「假设已写明判定指标」。
             unverifiable = hypothesis_metric_unverifiable(
                 mentions,
-                routing_available=bool(
-                    row.get("routing_available")
-                ),
+                routing_available=bool(row.get("routing_available")),
             )
             if unverifiable:
-                entry[
-                    "hypotheses_with_unverifiable_metric_runs"
-                ].append(run_name)
-                hypotheses_with_unverifiable_metric.append(
-                    run_name
-                )
-                unverifiable_details.append(
-                    f"{run_name}（"
-                    + ", ".join(unverifiable)
-                    + "）"
-                )
+                entry["hypotheses_with_unverifiable_metric_runs"].append(run_name)
+                hypotheses_with_unverifiable_metric.append(run_name)
+                unverifiable_details.append(f"{run_name}（" + ", ".join(unverifiable) + "）")
             continue
 
         if mode == "ngram":
@@ -644,9 +545,7 @@ def hypothesis_registry(
         entry["missing_hypothesis_runs"].append(run_name)
         missing_runs.append(run_name)
         if row.get("hypothesis_check_skipped"):
-            entry["hypothesis_check_skipped_runs"].append(
-                run_name
-            )
+            entry["hypothesis_check_skipped_runs"].append(run_name)
             skipped_runs.append(run_name)
 
     advisories: List[str] = []
@@ -699,8 +598,7 @@ def hypothesis_registry(
             f"以下运行预注册的主指标与当前判定指标 {metric} "
             "不一致（预注册主指标应在看到结果之前声明；"
             "事后改判指标属于指标选择偏差，结论只能作为"
-            "探索性结果）："
-            + "; ".join(metric_mismatch_details)
+            "探索性结果）：" + "; ".join(metric_mismatch_details)
         )
     if preregistration_missing_runs:
         advisories.append(
@@ -711,9 +609,7 @@ def hypothesis_registry(
         )
     if skipped_runs:
         advisories.append(
-            "以下运行显式跳过了假设检查"
-            "（--skip-hypothesis-check）："
-            + "; ".join(skipped_runs)
+            "以下运行显式跳过了假设检查（--skip-hypothesis-check）：" + "; ".join(skipped_runs)
         )
 
     return {
@@ -721,32 +617,19 @@ def hypothesis_registry(
         "metric": metric,
         "missing_hypothesis_runs": missing_runs,
         "hypotheses_without_metric_runs": hypotheses_without_metric,
-        "hypotheses_with_unverifiable_metric_runs": (
-            hypotheses_with_unverifiable_metric
-        ),
+        "hypotheses_with_unverifiable_metric_runs": (hypotheses_with_unverifiable_metric),
         "unverifiable_metric_details": unverifiable_details,
-        "hypotheses_with_ambiguous_averaging_runs": (
-            ambiguous_averaging_runs
-        ),
-        "ambiguous_averaging_details": (
-            ambiguous_averaging_details
-        ),
-        "hypotheses_with_averaging_mismatch_runs": (
-            averaging_mismatch_runs
-        ),
-        "averaging_mismatch_details": (
-            averaging_mismatch_details
-        ),
+        "hypotheses_with_ambiguous_averaging_runs": (ambiguous_averaging_runs),
+        "ambiguous_averaging_details": (ambiguous_averaging_details),
+        "hypotheses_with_averaging_mismatch_runs": (averaging_mismatch_runs),
+        "averaging_mismatch_details": (averaging_mismatch_details),
         "preregistered_runs": preregistered_runs,
-        "preregistration_missing_runs": (
-            preregistration_missing_runs
-        ),
+        "preregistration_missing_runs": (preregistration_missing_runs),
         "metric_mismatch_runs": metric_mismatch_runs,
         "metric_mismatch_details": metric_mismatch_details,
         "hypothesis_check_skipped_runs": skipped_runs,
         "advisories": advisories,
     }
-
 
 
 def hypothesis_alignment(
@@ -797,10 +680,7 @@ def hypothesis_alignment(
             "min_effect": row.get("hypothesis_min_effect"),
         }
 
-    cell_by_label = {
-        str(aggregate.get("label")): aggregate
-        for aggregate in aggregates
-    }
+    cell_by_label = {str(aggregate.get("label")): aggregate for aggregate in aggregates}
 
     checks: List[Dict[str, object]] = []
     advisories: List[str] = []
@@ -812,18 +692,14 @@ def hypothesis_alignment(
     min_effect_unverified: List[str] = []
 
     for contrast in contrasts:
-        if contrast.get("confounded") or contrast.get(
-            "delta"
-        ) is None:
+        if contrast.get("confounded") or contrast.get("delta") is None:
             continue
         cell = cell_by_label.get(str(contrast.get("variant")))
         if not isinstance(cell, dict):
             continue
 
         cell_declarations = [
-            declarations[run]
-            for run in (cell.get("runs") or [])
-            if run in declarations
+            declarations[run] for run in (cell.get("runs") or []) if run in declarations
         ]
         metric_declarations = [
             declaration
@@ -836,15 +712,10 @@ def hypothesis_alignment(
         declared_min_effects = [
             number
             for declaration in metric_declarations
-            for number in [
-                _finite_float(declaration.get("min_effect"))
-            ]
+            for number in [_finite_float(declaration.get("min_effect"))]
             if number is not None
         ]
-        directions = {
-            str(declaration["direction"])
-            for declaration in metric_declarations
-        }
+        directions = {str(declaration["direction"]) for declaration in metric_declarations}
         entry: Dict[str, object] = {
             "baseline": contrast.get("baseline"),
             "variant": contrast.get("variant"),
@@ -857,15 +728,8 @@ def hypothesis_alignment(
             # 同一实验单元的种子可能分批启动；若各自声明的
             # 最小效应不同，取最严格（最大）阈值，避免用某个
             # 宽松声明把整个单元判成 supported。
-            "min_effect": (
-                max(declared_min_effects)
-                if declared_min_effects
-                else None
-            ),
-            "declared_by": [
-                declaration["run"]
-                for declaration in metric_declarations
-            ],
+            "min_effect": (max(declared_min_effects) if declared_min_effects else None),
+            "declared_by": [declaration["run"] for declaration in metric_declarations],
             "status": None,
         }
 
@@ -875,7 +739,8 @@ def hypothesis_alignment(
             checks.append(entry)
             advisories.append(
                 f"{contrast.get('variant')} 的预注册方向互相"
-                "矛盾（" + ", ".join(sorted(directions))
+                "矛盾（"
+                + ", ".join(sorted(directions))
                 + "）：同一实验单元的方案应有统一的预期方向，"
                 "核对无法进行"
             )
@@ -899,10 +764,7 @@ def hypothesis_alignment(
             baseline_abs = abs(float(baseline_mean))
             if math.isfinite(baseline_abs):
                 candidate = min_effect * baseline_abs
-                if (
-                    math.isfinite(candidate)
-                    and candidate > _HYPOTHESIS_MIN_EFFECT_ABS_FLOOR
-                ):
+                if math.isfinite(candidate) and candidate > _HYPOTHESIS_MIN_EFFECT_ABS_FLOOR:
                     threshold_abs = candidate
                     threshold_defined = True
         entry["min_effect_abs"] = threshold_abs
@@ -913,9 +775,7 @@ def hypothesis_alignment(
         # 小于等于门槛」。这里做方向调整后的门槛检验
         # H0: 改善量 <= threshold_abs，并要求其单侧 p 值显著；
         # 有区间时同时要求方向调整后的 95% 置信下界超过门槛。
-        directional_delta = (
-            -delta if direction == "decrease" else delta
-        )
+        directional_delta = -delta if direction == "decrease" else delta
         ci_low = contrast.get("ci95_low")
         ci_high = contrast.get("ci95_high")
         directional_ci_low = None
@@ -925,11 +785,7 @@ def hypothesis_alignment(
             and isinstance(ci_high, (int, float))
             and not isinstance(ci_high, bool)
         ):
-            directional_ci_low = (
-                -float(ci_high)
-                if direction == "decrease"
-                else float(ci_low)
-            )
+            directional_ci_low = -float(ci_high) if direction == "decrease" else float(ci_low)
         entry["directional_effect"] = directional_delta
         entry["directional_ci95_low"] = directional_ci_low
         min_effect_p_value = None
@@ -937,9 +793,7 @@ def hypothesis_alignment(
         if threshold_abs is not None:
             se = contrast.get("se")
             df = contrast.get("df")
-            alpha_family = contrast.get(
-                "alpha_bonferroni", _SIGNIFICANCE_LEVEL
-            )
+            alpha_family = contrast.get("alpha_bonferroni", _SIGNIFICANCE_LEVEL)
             if (
                 isinstance(se, (int, float))
                 and not isinstance(se, bool)
@@ -947,27 +801,13 @@ def hypothesis_alignment(
                 and isinstance(df, (int, float))
                 and not isinstance(df, bool)
             ):
-                t_stat = (
-                    directional_delta - threshold_abs
-                ) / float(se)
-                p_value_margin = _t_cdf(
-                    t_stat, float(df)
-                )
+                t_stat = (directional_delta - threshold_abs) / float(se)
+                p_value_margin = _t_cdf(t_stat, float(df))
                 if p_value_margin is not None:
-                    min_effect_p_value = (
-                        1.0 - float(p_value_margin)
-                    )
-                    min_effect_verified = bool(
-                        min_effect_p_value
-                        <= float(alpha_family)
-                    )
-            if (
-                not min_effect_verified
-                and directional_ci_low is not None
-            ):
-                min_effect_verified = bool(
-                    directional_ci_low > threshold_abs
-                )
+                    min_effect_p_value = 1.0 - float(p_value_margin)
+                    min_effect_verified = bool(min_effect_p_value <= float(alpha_family))
+            if not min_effect_verified and directional_ci_low is not None:
+                min_effect_verified = bool(directional_ci_low > threshold_abs)
             entry["min_effect_p_value"] = min_effect_p_value
             entry["min_effect_test"] = {
                 "h0": "directional_effect <= min_effect_abs",
@@ -981,31 +821,23 @@ def hypothesis_alignment(
                 "ci95_low_directional": directional_ci_low,
                 "verified": min_effect_verified,
                 "criterion": (
-                    "单侧门槛检验显著，或方向调整后的 95% "
-                    "置信下界超过门槛；仅点估计超门槛不算"
+                    "单侧门槛检验显著，或方向调整后的 95% 置信下界超过门槛；仅点估计超门槛不算"
                 ),
             }
         entry["min_effect_verified"] = min_effect_verified
 
-        conflict = direction == "decrease" and delta > 0.0 or (
-            direction == "increase" and delta < 0.0
+        conflict = (
+            direction == "decrease" and delta > 0.0 or (direction == "increase" and delta < 0.0)
         )
         if delta == 0.0:
             status = "no_effect_observed"
         elif conflict:
-            status = (
-                "refuted"
-                if entry["significant"]
-                else "direction_mismatch_not_significant"
-            )
+            status = "refuted" if entry["significant"] else "direction_mismatch_not_significant"
         elif isinstance(min_effect, float) and not threshold_defined:
             # 有最小效应声明却没有可解释的对照尺度：既不能判
             # supported，也不能把「无法核对」伪装成不显著。
             status = "min_effect_undefined"
-        elif (
-            threshold_abs is not None
-            and abs(delta) < threshold_abs
-        ):
+        elif threshold_abs is not None and abs(delta) < threshold_abs:
             status = "below_declared_min_effect"
         elif entry["significant"] and threshold_abs is None:
             status = "supported"
@@ -1017,10 +849,7 @@ def hypothesis_alignment(
             # 推过门槛，不能声称「达到最小有意义改善」。
             status = (
                 "min_effect_unverifiable"
-                if entry.get("min_effect_test", {}).get(
-                    "p_value"
-                )
-                is None
+                if entry.get("min_effect_test", {}).get("p_value") is None
                 and directional_ci_low is None
                 else "min_effect_not_verified"
             )
@@ -1032,16 +861,11 @@ def hypothesis_alignment(
             # 一致）在预注册最小效应处计算功效；se/df 不可用
             # 时退回同口径 MDE 与阈值比较。功效不足则判为
             # inconclusive_underpowered，而不是 not_significant。
-            if (
-                threshold_abs is not None
-                and threshold_abs > 0.0
-            ):
+            if threshold_abs is not None and threshold_abs > 0.0:
                 power_known = False
                 se = contrast.get("se")
                 df = contrast.get("df")
-                alpha_family = contrast.get(
-                    "alpha_bonferroni"
-                )
+                alpha_family = contrast.get("alpha_bonferroni")
                 if not isinstance(alpha_family, (int, float)):
                     alpha_family = _SIGNIFICANCE_LEVEL
                 if (
@@ -1059,13 +883,9 @@ def hypothesis_alignment(
                     if power is not None:
                         power_known = True
                         entry["power_at_min_effect"] = power
-                        entry["power_at_min_effect_alpha"] = (
-                            float(alpha_family)
-                        )
+                        entry["power_at_min_effect_alpha"] = float(alpha_family)
                         if power < _TARGET_POWER:
-                            status = (
-                                "inconclusive_underpowered"
-                            )
+                            status = "inconclusive_underpowered"
                 if not power_known:
                     mde = contrast.get("mde_80_bonferroni")
                     if not isinstance(mde, (int, float)):
@@ -1075,35 +895,22 @@ def hypothesis_alignment(
                         and not isinstance(mde, bool)
                         and math.isfinite(float(mde))
                     ):
-                        entry["mde_80_vs_min_effect"] = float(
-                            mde
-                        )
+                        entry["mde_80_vs_min_effect"] = float(mde)
                         if float(mde) > threshold_abs:
-                            status = (
-                                "inconclusive_underpowered"
-                            )
+                            status = "inconclusive_underpowered"
         entry["status"] = status
         checks.append(entry)
 
-        label = (
-            f"{contrast.get('baseline')}→"
-            f"{contrast.get('variant')}"
-        )
+        label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
         if status == "refuted":
             refuted.append(
-                f"{label}（Δ={delta:+.4f}，预期 "
-                f"{direction}，Holm p="
-                f"{entry['p_value_holm']}）"
+                f"{label}（Δ={delta:+.4f}，预期 {direction}，Holm p={entry['p_value_holm']}）"
             )
         elif status == "supported":
             supported.append(
                 f"{label}（Δ={delta:+.4f}，预期 "
                 f"{direction}"
-                + (
-                    f"，最小效应 {min_effect:.2%}"
-                    if isinstance(min_effect, float)
-                    else ""
-                )
+                + (f"，最小效应 {min_effect:.2%}" if isinstance(min_effect, float) else "")
                 + "）"
             )
         elif status in {
@@ -1128,8 +935,7 @@ def hypothesis_alignment(
         elif status == "min_effect_undefined":
             baseline_text = (
                 f"{float(baseline_mean):.6g}"
-                if isinstance(baseline_mean, (int, float))
-                and not isinstance(baseline_mean, bool)
+                if isinstance(baseline_mean, (int, float)) and not isinstance(baseline_mean, bool)
                 else "缺失"
             )
             min_effect_undefined.append(
@@ -1145,8 +951,7 @@ def hypothesis_alignment(
             else:
                 mde = entry.get("mde_80_vs_min_effect")
                 power_text = (
-                    f"，家族校正 MDE≈{float(mde):.4f} "
-                    f"> 最小效应阈值 {threshold_abs:.4f}"
+                    f"，家族校正 MDE≈{float(mde):.4f} > 最小效应阈值 {threshold_abs:.4f}"
                     if isinstance(mde, (int, float))
                     else ""
                 )
@@ -1159,30 +964,26 @@ def hypothesis_alignment(
         advisories.append(
             "以下对比的观测效应与预注册方向显著相反（假设"
             "被数据推翻，不能靠事后改写解释；如要提出新"
-            "解释，应作为新的预注册假设重新实验）："
-            + "; ".join(refuted)
+            "解释，应作为新的预注册假设重新实验）：" + "; ".join(refuted)
         )
     if below_min_effect:
         advisories.append(
             "以下对比方向一致但幅度未达预注册的最小有意义"
             "效应：即使统计显著也不能主张支持假设（事先声明"
-            "的最小效应正是用来区分「显著」与「有意义」）："
-            + "; ".join(below_min_effect)
+            "的最小效应正是用来区分「显著」与「有意义」）：" + "; ".join(below_min_effect)
         )
     if min_effect_undefined:
         advisories.append(
             "以下对比声明了相对最小效应，但对照均值为零/近零"
             "或缺失：比例阈值没有可解释的尺度，既不能判为达到"
-            "最小效应，也不能判为不显著，结论应为不可判定："
-            + "; ".join(min_effect_undefined)
+            "最小效应，也不能判为不显著，结论应为不可判定：" + "; ".join(min_effect_undefined)
         )
     if inconclusive_underpowered:
         advisories.append(
             "以下对比方向一致但不显著，且当前设计对预注册"
             "最小效应的功效不足：不显著是样本量不足的预期"
             "结果，不能解读为「无效应」，也不能解读为「等价」；"
-            "需要增加随机种子或降低种子间方差才能判定："
-            + "; ".join(inconclusive_underpowered)
+            "需要增加随机种子或降低种子间方差才能判定：" + "; ".join(inconclusive_underpowered)
         )
     if min_effect_unverified:
         advisories.append(
@@ -1190,8 +991,7 @@ def hypothesis_alignment(
             "但「真实效应达到门槛」本身未被检验支持（门槛"
             "单侧检验不显著，或方向调整后的置信下界未超过"
             "门槛）：不能标记为 supported，需要更多种子/更长"
-            "训练或重新声明一个与效应量相称的门槛："
-            + "; ".join(min_effect_unverified)
+            "训练或重新声明一个与效应量相称的门槛：" + "; ".join(min_effect_unverified)
         )
 
     # 预注册主指标的口径族：频率加权的似然（val_loss / val_ppl /
@@ -1211,10 +1011,7 @@ def hypothesis_alignment(
         if declaration.get("primary_metric")
     }
     for declared_metric in sorted(declared_primary_metrics):
-        declared_base = (
-            _common_step_metric_base(declared_metric)
-            or declared_metric
-        )
+        declared_base = _common_step_metric_base(declared_metric) or declared_metric
         if declared_base in frequency_weighted_metrics:
             advisories.append(
                 f"预注册主指标 {declared_metric} 按 token 频率加权："
@@ -1232,9 +1029,7 @@ def hypothesis_alignment(
                 "不能只报对自己有利的一个"
             )
     mismatched_declared = sorted(
-        declared_metric
-        for declared_metric in declared_primary_metrics
-        if declared_metric != metric
+        declared_metric for declared_metric in declared_primary_metrics if declared_metric != metric
     )
     if mismatched_declared and declarations:
         advisories.append(
@@ -1269,9 +1064,7 @@ def hypothesis_alignment(
         "supported": supported,
         "below_min_effect": below_min_effect,
         "min_effect_undefined": min_effect_undefined,
-        "inconclusive_underpowered": (
-            inconclusive_underpowered
-        ),
+        "inconclusive_underpowered": (inconclusive_underpowered),
         "advisories": advisories,
     }
 
@@ -1348,29 +1141,20 @@ def preregistration_analysis_coverage(
     if isinstance(raw_comparisons, list):
         for pair in raw_comparisons:
             if isinstance(pair, (list, tuple)) and len(pair) == 2:
-                declared_pairs.append(
-                    [str(pair[0]), str(pair[1])]
-                )
-    declared_modes = sorted(
-        {arm for pair in declared_pairs for arm in pair}
-    )
+                declared_pairs.append([str(pair[0]), str(pair[1])])
+    declared_modes = sorted({arm for pair in declared_pairs for arm in pair})
     raw_seeds = payload.get("seeds")
     declared_seeds = sorted(
         {
             seed
             for seed in (
-                _coverage_seed(item)
-                for item in (
-                    raw_seeds if isinstance(raw_seeds, list) else []
-                )
+                _coverage_seed(item) for item in (raw_seeds if isinstance(raw_seeds, list) else [])
             )
             if seed is not None
         }
     )
 
-    row_entries: List[
-        Tuple[Dict[str, object], str, Optional[int], bool]
-    ] = []
+    row_entries: List[Tuple[Dict[str, object], str, Optional[int], bool]] = []
     present_modes = set()
     deterministic_modes = set()
     seeds_by_mode: Dict[str, set] = {}
@@ -1378,9 +1162,7 @@ def preregistration_analysis_coverage(
         mode = row.get("mode")
         if not isinstance(mode, str) or not mode:
             errors.append(
-                "运行 "
-                + str(row.get("run") or row.get("path"))
-                + " 缺少 mode：无法核对预注册覆盖"
+                "运行 " + str(row.get("run") or row.get("path")) + " 缺少 mode：无法核对预注册覆盖"
             )
             continue
         seed = _coverage_seed(row.get("seed"))
@@ -1393,30 +1175,15 @@ def preregistration_analysis_coverage(
             seeds_by_mode.setdefault(mode, set()).add(seed)
 
     for first, second in declared_pairs:
-        absent = [
-            arm
-            for arm in (first, second)
-            if arm not in present_modes
-        ]
+        absent = [arm for arm in (first, second) if arm not in present_modes]
         if absent:
             missing_comparisons.append([first, second])
-            errors.append(
-                f"预注册对比 {first} vs {second} 缺少模式: "
-                + ", ".join(absent)
-            )
+            errors.append(f"预注册对比 {first} vs {second} 缺少模式: " + ", ".join(absent))
             continue
-        if (
-            first not in deterministic_modes
-            and second not in deterministic_modes
-        ):
-            common = seeds_by_mode.get(first, set()) & seeds_by_mode.get(
-                second, set()
-            )
+        if first not in deterministic_modes and second not in deterministic_modes:
+            common = seeds_by_mode.get(first, set()) & seeds_by_mode.get(second, set())
             if not common:
-                errors.append(
-                    f"预注册对比 {first} vs {second} 没有共同种子："
-                    "无法形成配对比较"
-                )
+                errors.append(f"预注册对比 {first} vs {second} 没有共同种子：无法形成配对比较")
 
     declared_seed_set = set(declared_seeds)
     for mode in declared_modes:
@@ -1426,17 +1193,12 @@ def preregistration_analysis_coverage(
         missing = sorted(declared_seed_set - observed)
         extra = sorted(observed - declared_seed_set)
         if missing:
-            missing_seed_cells.append(
-                {"mode": mode, "seeds": missing}
-            )
+            missing_seed_cells.append({"mode": mode, "seeds": missing})
             errors.append(
-                f"模式 {mode} 缺少预注册种子: "
-                + ", ".join(str(seed) for seed in missing)
+                f"模式 {mode} 缺少预注册种子: " + ", ".join(str(seed) for seed in missing)
             )
         if extra:
-            extra_seed_cells.append(
-                {"mode": mode, "seeds": extra}
-            )
+            extra_seed_cells.append({"mode": mode, "seeds": extra})
             errors.append(
                 f"模式 {mode} 含预注册之外的种子: "
                 + ", ".join(str(seed) for seed in extra)
@@ -1459,8 +1221,7 @@ def preregistration_analysis_coverage(
         if not isinstance(record, dict):
             if row.get("execution_status") == "failed":
                 advisories.append(
-                    f"失败运行 {label} 没有预注册落盘记录："
-                    "只能按失败标记计入覆盖，不能作为证据"
+                    f"失败运行 {label} 没有预注册落盘记录：只能按失败标记计入覆盖，不能作为证据"
                 )
             else:
                 prereg_mismatches.append(
@@ -1473,10 +1234,7 @@ def preregistration_analysis_coverage(
                 )
             continue
         record_study = record.get("study_id")
-        if (
-            record_study is not None
-            and str(record_study) != str(study_id)
-        ):
+        if record_study is not None and str(record_study) != str(study_id):
             prereg_mismatches.append(
                 {
                     "run": label,
@@ -1487,8 +1245,7 @@ def preregistration_analysis_coverage(
             )
         record_file = record.get("file_sha256")
         if file_sha256 is not None and (
-            not isinstance(record_file, str)
-            or record_file.lower() != file_sha256.lower()
+            not isinstance(record_file, str) or record_file.lower() != file_sha256.lower()
         ):
             prereg_mismatches.append(
                 {
@@ -1499,10 +1256,7 @@ def preregistration_analysis_coverage(
                 }
             )
         record_mode = record.get("run_mode")
-        if (
-            record_mode is not None
-            and str(record_mode) != mode
-        ):
+        if record_mode is not None and str(record_mode) != mode:
             prereg_mismatches.append(
                 {
                     "run": label,
@@ -1512,11 +1266,7 @@ def preregistration_analysis_coverage(
                 }
             )
         record_seed = _coverage_seed(record.get("run_seed"))
-        if (
-            record_seed is not None
-            and seed is not None
-            and record_seed != seed
-        ):
+        if record_seed is not None and seed is not None and record_seed != seed:
             prereg_mismatches.append(
                 {
                     "run": label,
@@ -1537,8 +1287,7 @@ def preregistration_analysis_coverage(
             actual = provenance.get(field)
             if not isinstance(actual, str):
                 advisories.append(
-                    f"运行 {label} 缺少 {field}：无法核对它是否"
-                    "运行在预注册冻结的代码上"
+                    f"运行 {label} 缺少 {field}：无法核对它是否运行在预注册冻结的代码上"
                 )
             elif actual.lower() != str(declared).lower():
                 prereg_mismatches.append(
@@ -1574,13 +1323,9 @@ def preregistration_analysis_coverage(
             for key in _CLEAN_AGAINST_TEST_ALIASES
             if key in declared_cleaning
         }
-        declared_clean_effective = (
-            next(iter(alias_values)) if alias_values else False
-        )
+        declared_clean_effective = next(iter(alias_values)) if alias_values else False
         for row, _mode, _seed, _deterministic in row_entries:
-            label = str(
-                row.get("run") or row.get("path") or "<unknown>"
-            )
+            label = str(row.get("run") or row.get("path") or "<unknown>")
             protocol = row.get("protocol")
             if not isinstance(protocol, dict):
                 protocol = {}
@@ -1609,9 +1354,7 @@ def preregistration_analysis_coverage(
                     }
                 )
             for key in ("val_fraction", "test_fraction"):
-                if not _coverage_float_equal(
-                    protocol.get(key), data.get(key)
-                ):
+                if not _coverage_float_equal(protocol.get(key), data.get(key)):
                     data_mismatches.append(
                         {
                             "run": label,
@@ -1623,18 +1366,10 @@ def preregistration_analysis_coverage(
             actual_group = protocol.get("group_separator")
             try:
                 declared_bytes = (
-                    None
-                    if declared_group is None
-                    else parse_group_separator(
-                        str(declared_group)
-                    )
+                    None if declared_group is None else parse_group_separator(str(declared_group))
                 )
                 actual_bytes = (
-                    None
-                    if actual_group is None
-                    else parse_group_separator(
-                        str(actual_group)
-                    )
+                    None if actual_group is None else parse_group_separator(str(actual_group))
                 )
             except ValueError:
                 declared_bytes = object()
@@ -1664,17 +1399,13 @@ def preregistration_analysis_coverage(
                     )
             actual_clean_effective = bool(
                 protocol.get("clean_train_against_test", False)
-                or protocol.get(
-                    "allow_eval_content_for_cleaning", False
-                )
+                or protocol.get("allow_eval_content_for_cleaning", False)
             )
             if actual_clean_effective != declared_clean_effective:
                 data_mismatches.append(
                     {
                         "run": label,
-                        "field": (
-                            "cleaning.clean_train_against_test"
-                        ),
+                        "field": ("cleaning.clean_train_against_test"),
                         "declared": declared_clean_effective,
                         "actual": actual_clean_effective,
                     }
@@ -1707,9 +1438,7 @@ def preregistration_analysis_coverage(
             # time_order_manifest_used 是派生键，只在预注册声明
             # 时核对），否则旧版本训练入口漏核对的运行会在
             # 分析期被静默放行。
-            declared_methodology = data.get(
-                "methodology_extensions"
-            )
+            declared_methodology = data.get("methodology_extensions")
             if declared_methodology is None:
                 declared_methodology = {}
             if not isinstance(declared_methodology, dict):
@@ -1730,32 +1459,21 @@ def preregistration_analysis_coverage(
                 data_mismatches.append(
                     {
                         "run": label,
-                        "field": (
-                            "methodology_extensions." + key
-                        ),
-                        "declared": declared_methodology.get(
-                            key
-                        ),
+                        "field": ("methodology_extensions." + key),
+                        "declared": declared_methodology.get(key),
                         "actual": None,
                     }
                 )
-            for key, default in (
-                _DATA_METHODOLOGY_SETTING_DEFAULTS.items()
-            ):
+            for key, default in _DATA_METHODOLOGY_SETTING_DEFAULTS.items():
                 if key == "shift_null_seed" and not (
-                    _coverage_seed(
-                        protocol.get("shift_null_permutations")
-                    )
-                    or 0
+                    _coverage_seed(protocol.get("shift_null_permutations")) or 0
                 ):
                     # 覆盖核对审计的是可能被手工篡改的运行
                     # protocol：list/dict 型损坏值没有 int() 可用，
                     # 与其它字段一样宽松折叠为 0（该 key 不核对），
                     # 不让原生异常炸掉整份覆盖核对。
                     continue
-                if key == (
-                    "near_dup_sensitivity_margin"
-                ) and not (
+                if key == ("near_dup_sensitivity_margin") and not (
                     protocol.get("near_dup_threshold_sensitivity")
                     or protocol.get("near_dup_containment_audit")
                 ):
@@ -1763,42 +1481,26 @@ def preregistration_analysis_coverage(
                 expected = declared_methodology.get(key, default)
                 actual = protocol.get(key, default)
                 if isinstance(default, float):
-                    same = _coverage_float_equal(
-                        actual, expected
-                    )
+                    same = _coverage_float_equal(actual, expected)
                 else:
                     same = actual == expected
                 if not same:
                     data_mismatches.append(
                         {
                             "run": label,
-                            "field": (
-                                "methodology_extensions."
-                                + key
-                            ),
+                            "field": ("methodology_extensions." + key),
                             "declared": expected,
                             "actual": actual,
                         }
                     )
-            if "time_order_manifest_used" in (
-                declared_methodology
-            ):
-                expected_used = bool(
-                    declared_methodology[
-                        "time_order_manifest_used"
-                    ]
-                )
-                actual_used = bool(
-                    protocol.get("time_order_manifest_used")
-                )
+            if "time_order_manifest_used" in (declared_methodology):
+                expected_used = bool(declared_methodology["time_order_manifest_used"])
+                actual_used = bool(protocol.get("time_order_manifest_used"))
                 if expected_used != actual_used:
                     data_mismatches.append(
                         {
                             "run": label,
-                            "field": (
-                                "methodology_extensions."
-                                "time_order_manifest_used"
-                            ),
+                            "field": ("methodology_extensions.time_order_manifest_used"),
                             "declared": expected_used,
                             "actual": actual_used,
                         }
@@ -1813,10 +1515,7 @@ def preregistration_analysis_coverage(
     metric_check = {
         "declared": declared_metric,
         "analyzed": metric,
-        "ok": (
-            metric is None
-            or str(metric) == str(declared_metric)
-        ),
+        "ok": (metric is None or str(metric) == str(declared_metric)),
     }
     if not metric_check["ok"]:
         errors.append(
@@ -1829,16 +1528,10 @@ def preregistration_analysis_coverage(
     baseline_check = {
         "declared": declared_baseline,
         "analyzed": baseline_mode,
-        "ok": (
-            baseline_mode is not None
-            and str(baseline_mode) == str(declared_baseline)
-        ),
+        "ok": (baseline_mode is not None and str(baseline_mode) == str(declared_baseline)),
     }
     if baseline_mode is None:
-        errors.append(
-            "无法从分析中确定对照基线：预注册覆盖核对要求"
-            "明确的分析基线"
-        )
+        errors.append("无法从分析中确定对照基线：预注册覆盖核对要求明确的分析基线")
     elif not baseline_check["ok"]:
         errors.append(
             f"分析基线 {baseline_mode} 与预注册基线 "
@@ -1854,9 +1547,7 @@ def preregistration_analysis_coverage(
         "ok": (
             not common_step_data_dependent
             and common_step is not None
-            and _coverage_float_equal(
-                common_step, declared_common_step
-            )
+            and _coverage_float_equal(common_step, declared_common_step)
         ),
     }
     if common_step_data_dependent:
@@ -1866,10 +1557,7 @@ def preregistration_analysis_coverage(
             "--common-step 指定预注册步数"
         )
     elif common_step is None:
-        errors.append(
-            "分析没有固定共同步数：无法在预注册的比较点上"
-            "判定结论"
-        )
+        errors.append("分析没有固定共同步数：无法在预注册的比较点上判定结论")
     elif not common_step_check["ok"]:
         errors.append(
             f"分析共同步数 {common_step} 与预注册 "
@@ -1884,11 +1572,8 @@ def preregistration_analysis_coverage(
         "ok": True,
     }
     if declared_margin is not None:
-        margin_check["ok"] = (
-            equivalence_margin is not None
-            and _coverage_float_equal(
-                equivalence_margin, declared_margin
-            )
+        margin_check["ok"] = equivalence_margin is not None and _coverage_float_equal(
+            equivalence_margin, declared_margin
         )
         if equivalence_margin is None:
             errors.append(
@@ -1959,8 +1644,7 @@ def preregistration_analysis_coverage(
         "declared_seeds": declared_seeds,
         "analyzed_modes": sorted(present_modes),
         "analyzed_seed_cells": {
-            mode: sorted(seeds)
-            for mode, seeds in sorted(seeds_by_mode.items())
+            mode: sorted(seeds) for mode, seeds in sorted(seeds_by_mode.items())
         },
         "n_runs": len(rows),
         "n_failed_runs": failed_runs,
@@ -1987,13 +1671,8 @@ def print_preregistration_analysis_coverage(
     """打印预注册分析覆盖核对结果。"""
     study_id = coverage.get("study_id")
     digest = coverage.get("preregistration_file_sha256")
-    digest_text = (
-        str(digest)[:12] + "..." if isinstance(digest, str) else "NA"
-    )
-    print(
-        "[prereg-coverage] 预注册分析覆盖核对"
-        f"（study_id={study_id}，file_sha256={digest_text}）"
-    )
+    digest_text = str(digest)[:12] + "..." if isinstance(digest, str) else "NA"
+    print(f"[prereg-coverage] 预注册分析覆盖核对（study_id={study_id}，file_sha256={digest_text}）")
     declared_comparisons = coverage.get("declared_comparisons") or []
     declared_modes = coverage.get("declared_modes")
     declared_seeds = coverage.get("declared_seeds")
@@ -2018,9 +1697,7 @@ def print_preregistration_analysis_coverage(
             declared = boundary_check.get("declared")
             analyzed = boundary_check.get("analyzed")
             if declared is not None:
-                boundary_note = (
-                    f"；序贯边界={analyzed}（预注册 {declared}）"
-                )
+                boundary_note = f"；序贯边界={analyzed}（预注册 {declared}）"
         print(
             "  OK：分析集合覆盖预注册的全部对比、种子单元与"
             "数据/指标/基线/共同步数/等价界" + boundary_note

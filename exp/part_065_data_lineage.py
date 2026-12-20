@@ -18,12 +18,7 @@
 
 def _lineage_escape_label(text: str) -> str:
     """DOT 标签转义（反斜杠、双引号、换行）。"""
-    return (
-        str(text)
-        .replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\n", "\\n")
-    )
+    return str(text).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
 def _lineage_node_id(name: str) -> str:
@@ -39,11 +34,7 @@ def _lineage_format_bytes(num_bytes: int) -> str:
     value = float(num_bytes)
     for unit in ("B", "KiB", "MiB", "GiB"):
         if abs(value) < 1024.0 or unit == "GiB":
-            return (
-                f"{value:.0f}{unit}"
-                if unit == "B"
-                else f"{value:.1f}{unit}"
-            )
+            return f"{value:.0f}{unit}" if unit == "B" else f"{value:.1f}{unit}"
         value /= 1024.0
     return f"{value:.1f}GiB"
 
@@ -92,30 +83,18 @@ def build_data_lineage(
         "shared_chunks",
         "near_duplicate",
     }
-    cleaning = (
-        dataset.train_cleaning
-        if isinstance(dataset.train_cleaning, dict)
-        else {}
-    )
-    cleaning_kinds = [
-        str(kind) for kind in (cleaning.get("cleaning_kinds") or [])
-    ]
+    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
+    cleaning_kinds = [str(kind) for kind in (cleaning.get("cleaning_kinds") or [])]
     eval_side_used: List[str] = []
     if any(kind in eval_dependent_kinds for kind in cleaning_kinds):
         access = (
-            dataset.eval_content_access
-            if isinstance(dataset.eval_content_access, dict)
-            else {}
+            dataset.eval_content_access if isinstance(dataset.eval_content_access, dict) else {}
         )
         eval_side_used = [
-            str(split)
-            for split in (access.get("splits") or [])
-            if split in ("val", "test")
+            str(split) for split in (access.get("splits") or []) if split in ("val", "test")
         ]
     reason_stats = (
-        cleaning.get("reason_stats")
-        if isinstance(cleaning.get("reason_stats"), dict)
-        else {}
+        cleaning.get("reason_stats") if isinstance(cleaning.get("reason_stats"), dict) else {}
     )
 
     nodes: List[Dict[str, object]] = []
@@ -139,9 +118,7 @@ def build_data_lineage(
     )
 
     split_outputs = {}
-    for split, (begin, end) in sorted(
-        dataset.split_bounds.items(), key=lambda item: item[1][0]
-    ):
+    for split, (begin, end) in sorted(dataset.split_bounds.items(), key=lambda item: item[1][0]):
         split_outputs[split] = f"{split}_raw"
         nodes.append(
             {
@@ -159,9 +136,7 @@ def build_data_lineage(
             "id": "split",
             "type": "transform",
             "operation": (
-                f"{split_policy}_split"
-                if split_policy != "contiguous"
-                else "contiguous_split"
+                f"{split_policy}_split" if split_policy != "contiguous" else "contiguous_split"
             ),
             "time_order_manifest_used": bool(
                 getattr(args, "time_order_evidence", None) is not None
@@ -176,9 +151,7 @@ def build_data_lineage(
             ],
         }
     )
-    for split in sorted(
-        split_outputs, key=lambda name: dataset.split_bounds[name][0]
-    ):
+    for split in sorted(split_outputs, key=lambda name: dataset.split_bounds[name][0]):
         _add_edge("split", split_outputs[split])
     _add_edge("raw", "split")
 
@@ -241,9 +214,7 @@ def build_data_lineage(
         {
             "id": "model_training",
             "type": "training",
-            "operation": (
-                f"train_{getattr(args, 'mode', 'unknown')}"
-            ),
+            "operation": (f"train_{getattr(args, 'mode', 'unknown')}"),
             "seed": int(getattr(args, "seed", 0)),
             "inputs": ["effective_train"],
         }
@@ -285,9 +256,7 @@ def _lineage_node_label(node: Dict[str, object]) -> str:
     elif node_type == "source":
         parts.append("raw corpus")
     elif node_type == "split_output":
-        parts.append(
-            f"{node.get('split')} [{node.get('begin')}..{node.get('end')}]"
-        )
+        parts.append(f"{node.get('split')} [{node.get('begin')}..{node.get('end')}]")
     elif node_type == "view":
         parts.append("effective train")
     elif node_type == "statistics":
@@ -303,9 +272,7 @@ def _lineage_node_label(node: Dict[str, object]) -> str:
     sha = node.get("sha256")
     if sha:
         parts.append(_lineage_short_sha(str(sha)))
-    return "\\n".join(
-        _lineage_escape_label(part) for part in parts
-    )
+    return "\\n".join(_lineage_escape_label(part) for part in parts)
 
 
 def export_data_lineage_dot(
@@ -316,14 +283,9 @@ def export_data_lineage_dot(
     lines = ["digraph data_lineage {", '  rankdir="LR";']
     for node in lineage.get("nodes") or []:
         node_id = _lineage_node_id(node["id"])
-        lines.append(
-            f'  "{node_id}" [label="{_lineage_node_label(node)}"];'
-        )
+        lines.append(f'  "{node_id}" [label="{_lineage_node_label(node)}"];')
     for edge in lineage.get("edges") or []:
-        lines.append(
-            f'  "{_lineage_node_id(edge["from"])}" -> '
-            f'"{_lineage_node_id(edge["to"])}";'
-        )
+        lines.append(f'  "{_lineage_node_id(edge["from"])}" -> "{_lineage_node_id(edge["to"])}";')
     lines.append("}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -340,14 +302,9 @@ def export_data_lineage_mermaid(
         operation = node.get("operation")
         if operation:
             label = f"{label}: {operation}"
-        lines.append(
-            f'  {node_id}["{_lineage_escape_label(label)}"]'
-        )
+        lines.append(f'  {node_id}["{_lineage_escape_label(label)}"]')
     for edge in lineage.get("edges") or []:
-        lines.append(
-            f"  {_lineage_node_id(edge['from'])} --> "
-            f"{_lineage_node_id(edge['to'])}"
-        )
+        lines.append(f"  {_lineage_node_id(edge['from'])} --> {_lineage_node_id(edge['to'])}")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

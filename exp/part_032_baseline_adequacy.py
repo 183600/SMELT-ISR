@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 
-
 def baseline_adequacy(
     rows: List[Dict[str, object]],
     baseline_mode: Optional[str],
@@ -64,20 +63,12 @@ def baseline_adequacy(
         )
         return report
 
-    matching_baseline_rows = [
-        row
-        for row in rows
-        if str(row.get("mode")) == baseline_mode
-    ]
+    matching_baseline_rows = [row for row in rows if str(row.get("mode")) == baseline_mode]
     failed_baseline_rows = [
-        row
-        for row in matching_baseline_rows
-        if row.get("numerical_status") == "failed"
+        row for row in matching_baseline_rows if row.get("numerical_status") == "failed"
     ]
     baseline_rows = [
-        row
-        for row in matching_baseline_rows
-        if row.get("numerical_status") != "failed"
+        row for row in matching_baseline_rows if row.get("numerical_status") != "failed"
     ]
     report["n_baseline_runs"] = len(baseline_rows)
     report["n_baseline_runs_failed"] = len(failed_baseline_rows)
@@ -90,10 +81,7 @@ def baseline_adequacy(
             f"{len(failed_baseline_rows)} 个 mode={baseline_mode} "
             "的基线运行存在 NaN/Inf、数值停止或发散，"
             "已从基线合理性核对中排除（"
-            + ", ".join(
-                str(row.get("run"))
-                for row in failed_baseline_rows
-            )
+            + ", ".join(str(row.get("run")) for row in failed_baseline_rows)
             + "）：数值失败运行的 fallback 指标不能证明基线合理"
         )
 
@@ -105,20 +93,14 @@ def baseline_adequacy(
             )
         else:
             report["straw_man"].append(
-                f"未找到 mode={baseline_mode} 的基线运行，"
-                "无法核对基线合理性"
+                f"未找到 mode={baseline_mode} 的基线运行，无法核对基线合理性"
             )
         report["ok"] = False
         return report
 
     baseline_samples = _metric_samples(baseline_rows, metric)
-    collapsed_baseline_samples = _collapse_seed_samples(
-        baseline_samples
-    )
-    baseline_values = [
-        float(sample["value"])
-        for sample in collapsed_baseline_samples
-    ]
+    collapsed_baseline_samples = _collapse_seed_samples(baseline_samples)
+    baseline_values = [float(sample["value"]) for sample in collapsed_baseline_samples]
     duplicate_baseline_seeds = sorted(
         (
             sample.get("seed")
@@ -132,9 +114,7 @@ def baseline_adequacy(
     report["baseline_mean"] = baseline_mean
 
     if baseline_mean is None:
-        report["straw_man"].append(
-            f"基线运行没有可用的 {metric} 指标，无法核对"
-        )
+        report["straw_man"].append(f"基线运行没有可用的 {metric} 指标，无法核对")
         report["ok"] = False
         return report
 
@@ -147,8 +127,7 @@ def baseline_adequacy(
 
     if not reference_supported:
         report["advisories"].append(
-            f"指标 {metric} 没有无上下文参考口径，"
-            "跳过「基线强于稻草人」的核对"
+            f"指标 {metric} 没有无上下文参考口径，跳过「基线强于稻草人」的核对"
         )
     else:
         for row in baseline_rows:
@@ -161,24 +140,17 @@ def baseline_adequacy(
                 row.get("reference_baselines"),
             )
             reference_source = _TRIVIAL_REFERENCE_FIELDS[metric]
-            if reference_value is None and metric == (
-                "val_pr_auc_macro"
-            ):
+            if reference_value is None and metric == ("val_pr_auc_macro"):
                 # 旧运行的 reference_baselines 没有常数预测器
                 # 的 PR-AUC 水平，但该运行自身的
                 # val_pr_auc_macro_chance 就是它的随机水平
                 # （平均 prevalence），拿它做对照同样能完成
                 # 稻草人核对，只是来源不同，需在检查记录里注明。
-                fallback_chance = row.get(
-                    "val_pr_auc_macro_chance"
-                )
+                fallback_chance = row.get("val_pr_auc_macro_chance")
                 fallback_value = _finite_float(fallback_chance)
                 if fallback_value is not None:
                     reference_value = fallback_value
-                    reference_source = (
-                        "val_pr_auc_macro_chance"
-                        "（该运行的 PR-AUC 随机水平）"
-                    )
+                    reference_source = "val_pr_auc_macro_chance（该运行的 PR-AUC 随机水平）"
             if reference_value is None:
                 missing_reference += 1
                 continue
@@ -189,13 +161,15 @@ def baseline_adequacy(
                 if higher_is_better
                 else float(value) < reference_value
             )
-            report["checks"].append({
-                "run": row.get("run"),
-                "value": float(value),
-                "trivial_reference": reference_value,
-                "trivial_reference_source": reference_source,
-                "better_than_trivial": better,
-            })
+            report["checks"].append(
+                {
+                    "run": row.get("run"),
+                    "value": float(value),
+                    "trivial_reference": reference_value,
+                    "trivial_reference_source": reference_source,
+                    "better_than_trivial": better,
+                }
+            )
             if not better:
                 report["straw_man"].append(
                     f"基线 {row.get('run')} 的 {metric}="
@@ -217,32 +191,20 @@ def baseline_adequacy(
     # 与 ngram_rows 是同一批运行，差值恒为 0，会凭空给出
     # 「基线不劣于 ngram」的稻草人判定；统计基线自身在 val 上
     # 做过网格调参，按第 3 步的豁免口径处理。
-    matching_ngram_rows = [
-        row
-        for row in rows
-        if str(row.get("mode")) == "ngram"
-    ]
+    matching_ngram_rows = [row for row in rows if str(row.get("mode")) == "ngram"]
     failed_ngram_rows = [
-        row
-        for row in matching_ngram_rows
-        if row.get("numerical_status") == "failed"
+        row for row in matching_ngram_rows if row.get("numerical_status") == "failed"
     ]
     ngram_rows = [
         row
         for row in matching_ngram_rows
-        if row.get("numerical_status") != "failed"
-        and _finite_float(row.get(metric)) is not None
+        if row.get("numerical_status") != "failed" and _finite_float(row.get(metric)) is not None
     ]
     if failed_ngram_rows and baseline_mode != "ngram":
         report["advisories"].append(
             f"{len(failed_ngram_rows)} 个 ngram 统计基线运行"
             "存在数值失败/发散，已从「基线不劣于 n-gram」的"
-            "对照中排除（"
-            + ", ".join(
-                str(row.get("run"))
-                for row in failed_ngram_rows
-            )
-            + "）"
+            "对照中排除（" + ", ".join(str(row.get("run")) for row in failed_ngram_rows) + "）"
         )
 
     def _ngram_tuning_metric_of(
@@ -258,18 +220,17 @@ def baseline_adequacy(
     for row in ngram_rows:
         ngram_metric = _ngram_tuning_metric_of(row)
         if ngram_metric != metric:
-            ngram_metric_mismatches.append({
-                "run": row.get("run"),
-                "tuning_metric": ngram_metric,
-                "comparison_metric": metric,
-            })
+            ngram_metric_mismatches.append(
+                {
+                    "run": row.get("run"),
+                    "tuning_metric": ngram_metric,
+                    "comparison_metric": metric,
+                }
+            )
     if ngram_metric_mismatches:
-        report["ngram_tuning_metric_mismatch"] = (
-            ngram_metric_mismatches
-        )
+        report["ngram_tuning_metric_mismatch"] = ngram_metric_mismatches
         details = "; ".join(
-            f"{item['run']}（调参口径={item['tuning_metric']}）"
-            for item in ngram_metric_mismatches
+            f"{item['run']}（调参口径={item['tuning_metric']}）" for item in ngram_metric_mismatches
         )
         report["advisories"].append(
             "n-gram 基线的 (order, alpha) 不是在当前判定口径"
@@ -287,17 +248,10 @@ def baseline_adequacy(
         [],
     )
     if ngram_rows and baseline_rows:
-        report["ngram_protocol_compatible"] = ngram_cross_family[
-            "ok"
-        ]
-        report["ngram_protocol_violations"] = (
-            ngram_cross_family["violations"]
-        )
+        report["ngram_protocol_compatible"] = ngram_cross_family["ok"]
+        report["ngram_protocol_violations"] = ngram_cross_family["violations"]
         if ngram_cross_family["violations"]:
-            keys = ", ".join(
-                str(item["key"])
-                for item in ngram_cross_family["violations"]
-            )
+            keys = ", ".join(str(item["key"]) for item in ngram_cross_family["violations"])
             message = (
                 "ngram 统计基线与神经运行的数据/评估口径不一致"
                 f"（{keys}）：两者不能直接比较，"
@@ -314,25 +268,15 @@ def baseline_adequacy(
             "unigram 参考；请用 --statistical-baseline 在同一"
             "数据/评估口径下训练 ngram，并把该运行加入 --compare"
         )
-    if (
-        ngram_rows
-        and baseline_mode != "ngram"
-        and report["ngram_protocol_compatible"] is not False
-    ):
-        ngram_mean = _mean(
-            [float(row[metric]) for row in ngram_rows]
-        )
+    if ngram_rows and baseline_mode != "ngram" and report["ngram_protocol_compatible"] is not False:
+        ngram_mean = _mean([float(row[metric]) for row in ngram_rows])
         baseline_better = (
             baseline_mean > float(ngram_mean)
             if higher_is_better
             else baseline_mean < float(ngram_mean)
         )
         baseline_better_than_ngram = baseline_better
-        ngram_label = (
-            "调优好的 n-gram"
-            if not ngram_metric_mismatches
-            else "n-gram 统计基线"
-        )
+        ngram_label = "调优好的 n-gram" if not ngram_metric_mismatches else "n-gram 统计基线"
         # 均值差必须连同基线自身的种子噪声一起解读：n-gram 是
         # 确定性估计（无抽样方差），而基线均值来自 n 个种子；
         # 单看均值会把种子波动当成「基线强于/弱于统计基线」的
@@ -347,11 +291,7 @@ def baseline_adequacy(
             # 原始差值（基线 - ngram）；方向好坏由
             # baseline_better 与指标方向共同解释。两个有限均值
             # 相减仍可能越过 float 上限，无法表示时按缺失处理。
-            "delta": (
-                delta_value
-                if math.isfinite(delta_value)
-                else None
-            ),
+            "delta": (delta_value if math.isfinite(delta_value) else None),
             "baseline_better": baseline_better,
             "n_baseline_runs": len(baseline_rows),
             "n_baseline_values": len(baseline_values),
@@ -367,10 +307,7 @@ def baseline_adequacy(
             "seeds_to_detect": None,
             "advisories": [],
         }
-        differences = [
-            value - float(ngram_mean)
-            for value in baseline_values
-        ]
+        differences = [value - float(ngram_mean) for value in baseline_values]
         test = _paired_t_test(differences)
         ngram_comparison["test"] = test.get("test")
         for key in ("p_value", "se", "df"):
@@ -381,18 +318,14 @@ def baseline_adequacy(
         se = ngram_comparison["se"]
         df = ngram_comparison["df"]
         if isinstance(p_value, (int, float)):
-            ngram_comparison["significant"] = bool(
-                float(p_value) <= _SIGNIFICANCE_LEVEL
-            )
+            ngram_comparison["significant"] = bool(float(p_value) <= _SIGNIFICANCE_LEVEL)
         if (
             isinstance(se, (int, float))
             and isinstance(df, (int, float))
             and float(se) > 0.0
             and float(df) > 0.0
         ):
-            mde = _minimum_detectable_effect(
-                float(se), float(df)
-            )
+            mde = _minimum_detectable_effect(float(se), float(df))
             if mde is not None:
                 ngram_comparison["mde_80"] = mde
                 if abs(float(baseline_mean)) > 0.0:
@@ -400,14 +333,8 @@ def baseline_adequacy(
                     # 基线均值可以合法地极小：相对 MDE 会越过
                     # float 上限，无法表示时按缺失处理。
                     if math.isfinite(mde_relative):
-                        ngram_comparison["mde_80_relative"] = (
-                            mde_relative
-                        )
-        if (
-            isinstance(delta_value, float)
-            and math.isfinite(delta_value)
-            and abs(delta_value) > 0.0
-        ):
+                        ngram_comparison["mde_80_relative"] = mde_relative
+        if isinstance(delta_value, float) and math.isfinite(delta_value) and abs(delta_value) > 0.0:
             baseline_sd = ngram_comparison["baseline_std"]
             if isinstance(baseline_sd, (int, float)):
                 seeds_needed = _seeds_to_detect(
@@ -415,9 +342,7 @@ def baseline_adequacy(
                     float(baseline_sd),
                 )
                 if seeds_needed is not None:
-                    ngram_comparison["seeds_to_detect"] = (
-                        seeds_needed
-                    )
+                    ngram_comparison["seeds_to_detect"] = seeds_needed
         ngram_comparison_advice: List[str] = []
         if len(baseline_values) < _MIN_SEEDS_FOR_STATS:
             ngram_comparison_advice.append(
@@ -433,8 +358,7 @@ def baseline_adequacy(
                 if isinstance(mde, (int, float))
                 else "无法估计 MDE"
             ) + (
-                f"，约需 {int(seeds_needed)} 个基线种子才能检出"
-                "该差距"
+                f"，约需 {int(seeds_needed)} 个基线种子才能检出该差距"
                 if isinstance(seeds_needed, int)
                 else ""
             )
@@ -452,9 +376,7 @@ def baseline_adequacy(
                 "该比较在统计上可分辨（n-gram 为确定性估计，"
                 "其无抽样方差）"
             )
-        ngram_comparison["advisories"] = (
-            ngram_comparison_advice
-        )
+        ngram_comparison["advisories"] = ngram_comparison_advice
         report["ngram_comparison"] = ngram_comparison
         report["advisories"].extend(ngram_comparison_advice)
         if baseline_better:
@@ -507,10 +429,7 @@ def baseline_adequacy(
                 winner = record.get("winner")
                 if isinstance(winner, dict):
                     winner_lr = winner.get("lr")
-            if (
-                record.get("mode") != baseline_mode
-                or winner_lr is None
-            ):
+            if record.get("mode") != baseline_mode or winner_lr is None:
                 report["advisories"].append(
                     f"基线 {run_name} 的 baseline_tuning 记录"
                     "不完整（缺 mode/winner.lr），无法核对"
@@ -531,9 +450,7 @@ def baseline_adequacy(
                     "统计功效，不能作为基线已调参的证据"
                 )
                 continue
-            recorded_seeds = _baseline_tuning_seed_count(
-                record_seed_plan
-            )
+            recorded_seeds = _baseline_tuning_seed_count(record_seed_plan)
             if recorded_seeds is None:
                 report["advisories"].append(
                     f"基线 {run_name} 的调参来源 seed_plan 缺少"
@@ -541,9 +458,10 @@ def baseline_adequacy(
                     "统计功效，不能作为基线已调参的证据"
                 )
                 continue
-            tuning_underpowered = bool(
-                record_seed_plan.get("underpowered_override")
-            ) or recorded_seeds < _MIN_SEEDS_FOR_STATS
+            tuning_underpowered = (
+                bool(record_seed_plan.get("underpowered_override"))
+                or recorded_seeds < _MIN_SEEDS_FOR_STATS
+            )
             if tuning_underpowered:
                 report["advisories"].append(
                     f"基线 {run_name} 的调参来源在少于 "
@@ -554,8 +472,7 @@ def baseline_adequacy(
                 continue
             record_issues = record.get("issues")
             if isinstance(record_issues, list) and any(
-                "训练协议不一致" in str(issue)
-                for issue in record_issues
+                "训练协议不一致" in str(issue) for issue in record_issues
             ):
                 report["advisories"].append(
                     f"基线 {run_name} 的调参来源存在候选间训练"
@@ -564,10 +481,7 @@ def baseline_adequacy(
                 )
                 continue
             seed_alignment = record.get("seed_alignment")
-            if (
-                isinstance(seed_alignment, dict)
-                and seed_alignment.get("aligned") is False
-            ):
+            if isinstance(seed_alignment, dict) and seed_alignment.get("aligned") is False:
                 report["advisories"].append(
                     f"基线 {run_name} 的调参来源种子集合不一致/"
                     "存在伪重复：候选 Mean ± Std 的差异可能"
@@ -577,10 +491,7 @@ def baseline_adequacy(
                 continue
 
             record_metric = record.get("metric")
-            if (
-                isinstance(record_metric, str)
-                and record_metric != metric
-            ):
+            if isinstance(record_metric, str) and record_metric != metric:
                 # 「调在 val_loss 上」不能证明在 macro F1 /
                 # PR-AUC 上也已调强：tuned 只表示「在当前
                 # 判定口径上调过参」，指标不一致时必须重新
@@ -597,15 +508,15 @@ def baseline_adequacy(
                 continue
 
             tuning_evidence = True
-            report["tuned_runs"].append({
-                "run": run_name,
-                "tuning_metric": record_metric,
-                "winner_lr": winner_lr,
-                "n_candidates": record.get("n_candidates"),
-            })
-            if record.get("winner_at_grid_boundary") or record.get(
-                "best_mean_at_grid_boundary"
-            ):
+            report["tuned_runs"].append(
+                {
+                    "run": run_name,
+                    "tuning_metric": record_metric,
+                    "winner_lr": winner_lr,
+                    "n_candidates": record.get("n_candidates"),
+                }
+            )
+            if record.get("winner_at_grid_boundary") or record.get("best_mean_at_grid_boundary"):
                 report["advisories"].append(
                     f"基线 {run_name} 的调参 winner/最优均值候选"
                     "位于学习率网格边界：最优可能落在网格之外，"
@@ -634,9 +545,7 @@ def baseline_adequacy(
                         "（n-gram 缺失或与当前口径不兼容，比较已跳过）"
                     )
                 else:
-                    ngram_clause = (
-                        "对比集合里也没有它能战胜的调优好的 n-gram"
-                    )
+                    ngram_clause = "对比集合里也没有它能战胜的调优好的 n-gram"
                 message = (
                     f"所选基线 {baseline_mode} 没有任何调参证据"
                     "（config.json 无 baseline_tuning 记录，"
@@ -684,9 +593,7 @@ def baseline_adequacy(
             if value is not None and value > 0.0:
                 baseline_tuned_lrs.append(value)
 
-        unique_lrs = sorted({
-            round(value, 12) for value in baseline_tuned_lrs
-        })
+        unique_lrs = sorted({round(value, 12) for value in baseline_tuned_lrs})
         parity["baseline_winner_lrs"] = unique_lrs
 
         if len(unique_lrs) > 1:
@@ -717,9 +624,7 @@ def baseline_adequacy(
                     rel_tol=1e-9,
                     abs_tol=1e-12,
                 ):
-                    parity["challengers_using_baseline_lr"].append(
-                        run_name
-                    )
+                    parity["challengers_using_baseline_lr"].append(run_name)
                     continue
 
                 record = row.get("baseline_tuning")
@@ -734,35 +639,22 @@ def baseline_adequacy(
                     record_lr = _finite_float(record_winner_lr)
                     record_metric = record.get("metric")
                     seed_plan = record.get("seed_plan")
-                    record_seeds = _baseline_tuning_seed_count(
-                        seed_plan
-                    )
+                    record_seeds = _baseline_tuning_seed_count(seed_plan)
                     underpowered = bool(
-                        isinstance(seed_plan, dict)
-                        and seed_plan.get("underpowered_override")
-                    ) or (
-                        record_seeds is not None
-                        and record_seeds < _MIN_SEEDS_FOR_STATS
-                    )
+                        isinstance(seed_plan, dict) and seed_plan.get("underpowered_override")
+                    ) or (record_seeds is not None and record_seeds < _MIN_SEEDS_FOR_STATS)
                     issues = record.get("issues")
                     inconsistent = bool(
                         isinstance(issues, list)
-                        and any(
-                            "训练协议不一致" in str(issue)
-                            for issue in issues
-                        )
+                        and any("训练协议不一致" in str(issue) for issue in issues)
                     )
-                    seed_alignment = record.get(
-                        "seed_alignment"
-                    )
+                    seed_alignment = record.get("seed_alignment")
                     seeds_misaligned = bool(
-                        isinstance(seed_alignment, dict)
-                        and seed_alignment.get("aligned") is False
+                        isinstance(seed_alignment, dict) and seed_alignment.get("aligned") is False
                     )
                     own_tuning = bool(
                         record_mode == row_mode
-                        and _baseline_tuning_axis_error(record)
-                        is None
+                        and _baseline_tuning_axis_error(record) is None
                         and isinstance(seed_plan, dict)
                         and record_seeds is not None
                         and record_seeds >= _MIN_SEEDS_FOR_STATS
@@ -779,24 +671,21 @@ def baseline_adequacy(
                         and not seeds_misaligned
                     )
                 if own_tuning:
-                    parity["challengers_with_own_tuning"].append(
-                        run_name
-                    )
+                    parity["challengers_with_own_tuning"].append(run_name)
                 else:
-                    parity["challengers_without_tuning_parity"].append({
-                        "run": run_name,
-                        "mode": row_mode,
-                        "lr": challenger_lr,
-                        "baseline_tuned_lr": baseline_lr,
-                    })
+                    parity["challengers_without_tuning_parity"].append(
+                        {
+                            "run": run_name,
+                            "mode": row_mode,
+                            "lr": challenger_lr,
+                            "baseline_tuned_lr": baseline_lr,
+                        }
+                    )
 
             if parity["challengers_without_tuning_parity"]:
                 details = "; ".join(
-                    f"{item['run']}（{item['mode']}, lr="
-                    f"{format(item['lr'], 'g')}）"
-                    for item in parity[
-                        "challengers_without_tuning_parity"
-                    ]
+                    f"{item['run']}（{item['mode']}, lr={format(item['lr'], 'g')}）"
+                    for item in parity["challengers_without_tuning_parity"]
                 )
                 message = (
                     "调参不对称：基线已在 val 上做学习率网格"
@@ -817,11 +706,7 @@ def baseline_adequacy(
         _is_deterministic_run(row) for row in baseline_rows
     )
     report["baseline_deterministic"] = baseline_deterministic
-    baseline_seeds = [
-        row.get("seed")
-        for row in baseline_rows
-        if row.get("seed") is not None
-    ]
+    baseline_seeds = [row.get("seed") for row in baseline_rows if row.get("seed") is not None]
     baseline_independent_seeds = (
         1
         if baseline_deterministic
@@ -830,10 +715,7 @@ def baseline_adequacy(
             baseline_seeds,
         )
     )
-    if (
-        not baseline_deterministic
-        and baseline_independent_seeds < _RECOMMENDED_SEEDS
-    ):
+    if not baseline_deterministic and baseline_independent_seeds < _RECOMMENDED_SEEDS:
         report["advisories"].append(
             f"基线只有 {baseline_independent_seeds} 个种子"
             f"（建议 ≥{_RECOMMENDED_SEEDS}）：基线自身的种子"
@@ -862,9 +744,7 @@ def baseline_adequacy(
             "diverged",
             "diverging",
         ):
-            unconverged_baselines.append(
-                f"{row.get('run')}（curve_status={status}）"
-            )
+            unconverged_baselines.append(f"{row.get('run')}（curve_status={status}）")
     if unconverged_baselines:
         message = (
             "以下基线运行没有训练到收敛/稳定（曲线诊断）："
@@ -891,22 +771,19 @@ def baseline_adequacy(
     ]
     capacity_findings: List[str] = []
     if challengers:
+
         def _finite_cost(value: object) -> Optional[float]:
             return _finite_float(value)
 
         best_challenger = (
             max(
                 challengers,
-                key=lambda row: _finite_float(
-                    row.get(metric)
-                ),
+                key=lambda row: _finite_float(row.get(metric)),
             )
             if higher_is_better
             else min(
                 challengers,
-                key=lambda row: _finite_float(
-                    row.get(metric)
-                ),
+                key=lambda row: _finite_float(row.get(metric)),
             )
         )
         for field, label in (
@@ -920,14 +797,8 @@ def baseline_adequacy(
                 if cost is not None and cost > 0.0
             ]
             baseline_cost = _mean(baseline_costs)
-            challenger_cost = _finite_cost(
-                best_challenger.get(field)
-            )
-            if (
-                baseline_cost is None
-                or challenger_cost is None
-                or challenger_cost <= 0.0
-            ):
+            challenger_cost = _finite_cost(best_challenger.get(field))
+            if baseline_cost is None or challenger_cost is None or challenger_cost <= 0.0:
                 continue
             ratio = challenger_cost / baseline_cost
             if ratio >= _COST_RATIO_MATERIAL:
@@ -939,12 +810,8 @@ def baseline_adequacy(
                 )
     if capacity_findings:
         # 额外诊断：检查是否为参数容量还是 FLOPs 不匹配
-        param_findings = [
-            f for f in capacity_findings if "参数量" in f
-        ]
-        flop_findings = [
-            f for f in capacity_findings if "FLOPs" in f
-        ]
+        param_findings = [f for f in capacity_findings if "参数量" in f]
+        flop_findings = [f for f in capacity_findings if "FLOPs" in f]
         message = (
             "挑战模型与所选基线的容量/计算量不对齐（"
             + "; ".join(capacity_findings)
@@ -976,36 +843,28 @@ def baseline_adequacy(
         top_k = row.get("top_k")
         explicit = row.get("dense_fnn_hidden")
         if not all(
-            isinstance(value, int)
-            and not isinstance(value, bool)
-            and value > 0
+            isinstance(value, int) and not isinstance(value, bool) and value > 0
             for value in (n_experts, expert_hidden, top_k)
         ):
             continue
         effective = (
             int(explicit)
-            if isinstance(explicit, int)
-            and not isinstance(explicit, bool)
-            and explicit > 0
+            if isinstance(explicit, int) and not isinstance(explicit, bool) and explicit > 0
             else int(top_k) * int(expert_hidden)
         )
-        dense_capacities.append((
-            effective,
-            int(n_experts) * int(expert_hidden),
-        ))
+        dense_capacities.append(
+            (
+                effective,
+                int(n_experts) * int(expert_hidden),
+            )
+        )
     if dense_capacities and capacity_findings:
-        current_capacity = max(
-            effective for effective, _ in dense_capacities
-        )
-        parameter_matched = max(
-            matched for _, matched in dense_capacities
-        )
+        current_capacity = max(effective for effective, _ in dense_capacities)
+        parameter_matched = max(matched for _, matched in dense_capacities)
         if current_capacity < parameter_matched:
             report["baseline_capacity"] = {
                 "effective_dense_fnn_hidden": current_capacity,
-                "parameter_matched_dense_fnn_hidden": (
-                    parameter_matched
-                ),
+                "parameter_matched_dense_fnn_hidden": (parameter_matched),
                 "parameter_matched": False,
             }
             report["advisories"].append(
@@ -1021,9 +880,7 @@ def baseline_adequacy(
         else:
             report["baseline_capacity"] = {
                 "effective_dense_fnn_hidden": current_capacity,
-                "parameter_matched_dense_fnn_hidden": (
-                    parameter_matched
-                ),
+                "parameter_matched_dense_fnn_hidden": (parameter_matched),
                 "parameter_matched": True,
             }
             # 额外诊断：即使 FLOPs 对齐，参数容量也可能是决定性因素
@@ -1039,9 +896,7 @@ def baseline_adequacy(
     # 7) n-gram 统计基线对照的稳定性：单次运行的 n-gram 点估计
     #    没有种子间波动可估，拿它当「调优好的强基线」时结论可能
     #    被一次 val 网格搜索的随机性左右；种子数不足时提示。
-    ngram_deterministic = bool(ngram_rows) and all(
-        _is_deterministic_run(row) for row in ngram_rows
-    )
+    ngram_deterministic = bool(ngram_rows) and all(_is_deterministic_run(row) for row in ngram_rows)
     report["ngram_deterministic"] = ngram_deterministic
     if ngram_rows and ngram_deterministic:
         # ngram 的计数与固定窗口评估都是确定性的：重复运行
@@ -1062,13 +917,9 @@ def baseline_adequacy(
                 continue
             run_name = str(row.get("run"))
             for advisory in tuning.get("advisories", []) or []:
-                ngram_tuning_issues.append(
-                    f"{run_name}（{advisory}）"
-                )
+                ngram_tuning_issues.append(f"{run_name}（{advisory}）")
         if ngram_tuning_issues:
-            report["ngram_tuning_diagnostics"] = (
-                ngram_tuning_issues
-            )
+            report["ngram_tuning_diagnostics"] = ngram_tuning_issues
             report["advisories"].append(
                 "n-gram 调参诊断发现选择不确定性："
                 + "; ".join(ngram_tuning_issues)
@@ -1078,11 +929,7 @@ def baseline_adequacy(
     elif ngram_rows:
         ngram_independent_seeds = _independent_seed_count(
             len(ngram_rows),
-            [
-                row.get("seed")
-                for row in ngram_rows
-                if row.get("seed") is not None
-            ],
+            [row.get("seed") for row in ngram_rows if row.get("seed") is not None],
         )
         if ngram_independent_seeds < _RECOMMENDED_SEEDS:
             report["advisories"].append(
@@ -1095,15 +942,10 @@ def baseline_adequacy(
 
     if report["straw_man"]:
         report["ok"] = False
-    elif (
-        reference_supported
-        and checked == len(baseline_samples)
-        and missing_reference == 0
-    ):
+    elif reference_supported and checked == len(baseline_samples) and missing_reference == 0:
         report["ok"] = True
 
     return report
-
 
 
 # 假设「判定指标」的词表：假设必须写明用什么指标判定成败，
@@ -1193,7 +1035,6 @@ _HYPOTHESIS_METRIC_SUPPORT: Dict[str, Tuple[str, ...]] = {
 }
 
 
-
 def _hypothesis_supported_metrics(name: str) -> Tuple[str, ...]:
     """词表名字对应的可判定指标，含共同步数派生口径。"""
     expanded: List[str] = []
@@ -1204,7 +1045,6 @@ def _hypothesis_supported_metrics(name: str) -> Tuple[str, ...]:
         if common_step is not None and common_step not in expanded:
             expanded.append(common_step)
     return tuple(expanded)
-
 
 
 # 路由诊断类判定指标依赖 routing_analysis：dense 基线、
@@ -1247,14 +1087,12 @@ _HYPOTHESIS_AVERAGING_QUALIFIER_PATTERNS = (
 )
 
 
-
 def hypothesis_metric_averaging_qualifier(
     metric: str,
 ) -> Optional[str]:
     """返回指标名自带的平均口径（macro/micro/weighted）。"""
     base = _common_step_metric_base(metric) or metric
     return _HYPOTHESIS_AVERAGING_METRIC_QUALIFIERS.get(base)
-
 
 
 def hypothesis_averaging_qualifier_mismatch(
@@ -1269,15 +1107,11 @@ def hypothesis_averaging_qualifier_mismatch(
     文本同时写了多个口径时，只要包含预注册指标的口径就算兼容
     （例如同时讨论 macro F1 与 weighted recall）。
     """
-    expected = hypothesis_metric_averaging_qualifier(
-        primary_metric
-    )
+    expected = hypothesis_metric_averaging_qualifier(primary_metric)
     if expected is None:
         return None
     found = [
-        name
-        for name, pattern in _HYPOTHESIS_AVERAGING_QUALIFIER_PATTERNS
-        if pattern.search(text)
+        name for name, pattern in _HYPOTHESIS_AVERAGING_QUALIFIER_PATTERNS if pattern.search(text)
     ]
     if not found or expected in found:
         return None
@@ -1286,7 +1120,6 @@ def hypothesis_averaging_qualifier_mismatch(
         f"{expected}，但假设文本写的是 {', '.join(found)}："
         "假设与判定口径必须一致"
     )
-
 
 
 def hypothesis_metric_mentions(text: str) -> List[str]:
@@ -1304,7 +1137,6 @@ def hypothesis_metric_mentions(text: str) -> List[str]:
         if re.search(pattern, lowered) and name not in mentions:
             mentions.append(name)
     return mentions
-
 
 
 def hypothesis_metric_unverifiable(
@@ -1332,16 +1164,11 @@ def hypothesis_metric_unverifiable(
         if not supported:
             unverifiable.append(name)
             continue
-        if (
-            routing_available is False
-            and all(
-                metric in _HYPOTHESIS_ROUTING_METRICS
-                for metric in supported
-            )
+        if routing_available is False and all(
+            metric in _HYPOTHESIS_ROUTING_METRICS for metric in supported
         ):
             unverifiable.append(name)
     return unverifiable
-
 
 
 def hypothesis_ambiguous_averaging_metrics(
@@ -1359,15 +1186,8 @@ def hypothesis_ambiguous_averaging_metrics(
     """
     if mentions is None:
         mentions = hypothesis_metric_mentions(text)
-    if not any(
-        name in _HYPOTHESIS_AVERAGING_METRICS
-        for name in mentions
-    ):
+    if not any(name in _HYPOTHESIS_AVERAGING_METRICS for name in mentions):
         return []
     if _HYPOTHESIS_AVERAGING_QUALIFIER.search(text):
         return []
-    return [
-        name
-        for name in _HYPOTHESIS_AVERAGING_METRICS
-        if name in mentions
-    ]
+    return [name for name in _HYPOTHESIS_AVERAGING_METRICS if name in mentions]

@@ -45,15 +45,9 @@ def _manifest_run_summary(
     if not isinstance(preregistration, dict):
         preregistration = {}
     environment = config.get("environment")
-    environment = (
-        environment if isinstance(environment, dict) else {}
-    )
+    environment = environment if isinstance(environment, dict) else {}
     metadata_environment = metadata.get("environment")
-    metadata_environment = (
-        metadata_environment
-        if isinstance(metadata_environment, dict)
-        else {}
-    )
+    metadata_environment = metadata_environment if isinstance(metadata_environment, dict) else {}
 
     return {
         "study_id": preregistration.get("study_id"),
@@ -61,78 +55,50 @@ def _manifest_run_summary(
         "research_question": config.get("research_question"),
         "run_started_utc": metadata.get("timestamp_utc"),
         "script_sha256": metadata.get("script_sha256"),
-        "source_tree_sha256": metadata.get(
-            "source_tree_sha256"
-        ),
+        "source_tree_sha256": metadata.get("source_tree_sha256"),
         "git_commit": metadata.get("git_commit"),
         "git_dirty": metadata.get("git_dirty"),
         # 环境身份与 environment.json 自身摘要：归档摘要不用
         # 重新解析整份 config 就能核对「结果产自哪套环境」。
         "environment_id": (
-            environment.get("environment_id")
-            or metadata_environment.get("environment_id")
+            environment.get("environment_id") or metadata_environment.get("environment_id")
         ),
-        "environment_schema": (
-            environment.get("schema")
-            or metadata_environment.get("schema")
-        ),
-        "environment_file_sha256": environment.get(
-            "file_sha256"
-        ),
-        "environment_changed_since_start": environment.get(
-            "environment_changed_since_start"
-        ),
+        "environment_schema": (environment.get("schema") or metadata_environment.get("schema")),
+        "environment_file_sha256": environment.get("file_sha256"),
+        "environment_changed_since_start": environment.get("environment_changed_since_start"),
         "data_sha256": data.get("sha256"),
         "data_split_sha256": data.get("split_sha256"),
-        "comparison_protocol_sha256": config.get(
-            "comparison_protocol_sha256"
-        ),
-        "preregistration_file_sha256": preregistration.get(
-            "file_sha256"
-        ),
-        "preregistration_frozen_commit": preregistration.get(
-            "frozen_commit"
-        ),
+        "comparison_protocol_sha256": config.get("comparison_protocol_sha256"),
+        "preregistration_file_sha256": preregistration.get("file_sha256"),
+        "preregistration_frozen_commit": preregistration.get("frozen_commit"),
     }
-
 
 
 def _manifest_current_provenance() -> Dict[str, object]:
     """记录生成清单时的代码与解释器版本，供事后核对。"""
     status = _git_output("status", "--porcelain")
     environment = build_environment_snapshot(
-        torch.device(
-            "cuda" if torch.cuda.is_available() else "cpu"
-        )
+        torch.device("cuda" if torch.cuda.is_available() else "cpu")
     )
     environment_id = environment["environment_id"]
     return {
         "script_sha256": _script_sha256(),
         "source_tree_sha256": _source_tree_sha256(),
         "git_commit": _git_output("rev-parse", "HEAD"),
-        "git_dirty": (
-            bool(status) if status is not None else None
-        ),
+        "git_dirty": (bool(status) if status is not None else None),
         "python_version": platform.python_version(),
         "torch_version": torch.__version__,
-        "numpy_version": (
-            getattr(np, "__version__", None)
-            if np is not None
-            else None
-        ),
+        "numpy_version": (getattr(np, "__version__", None) if np is not None else None),
         "platform": platform.platform(),
         # 清单生成环境的完整身份；在另一台机器上校验归档时
         # 不一致是预期情况，只作为信息字段，不影响完整性判定。
         "environment_id": environment_id,
-        "installed_distributions_sha256": (
-            environment["packages"]["all_sha256"]
-        ),
+        "installed_distributions_sha256": (environment["packages"]["all_sha256"]),
         "cwd": os.getcwd(),
         # 逐参数 shell quote：含空格的路径（--data "my data.txt"）
         # 不能记录成无法复制重放的 "my data.txt"。
         "command": shlex.join(sys.argv),
     }
-
 
 
 def build_artifact_manifest(root: Path) -> Dict[str, object]:
@@ -143,9 +109,7 @@ def build_artifact_manifest(root: Path) -> Dict[str, object]:
     files = _iter_manifest_entries(root)
     return {
         "schema": _ARTIFACT_MANIFEST_SCHEMA,
-        "generated_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         # 只记录目录名而不是绝对路径：归档解压到别处后清单
         # 仍然可用，也不会泄露生成机器的目录结构。
         "root_name": root.name or str(root),
@@ -153,7 +117,6 @@ def build_artifact_manifest(root: Path) -> Dict[str, object]:
         "run": _manifest_run_summary(root),
         "files": files,
     }
-
 
 
 def write_artifact_manifest(root: Path) -> Path:
@@ -193,7 +156,6 @@ def write_artifact_manifest(root: Path) -> Path:
     return path
 
 
-
 def _path_has_symlink_loop(path: Path, root: Path) -> bool:
     """沿路径逐分量前进，检测是否穿过符号链接环。
 
@@ -209,6 +171,7 @@ def _path_has_symlink_loop(path: Path, root: Path) -> bool:
     """
     import os as _os
     import stat as _stat
+
     try:
         current = root
         seen = set()
@@ -225,6 +188,7 @@ def _path_has_symlink_loop(path: Path, root: Path) -> bool:
                 # 如 ELOOP "Too many levels of symbolic links"），
                 # 说明内核已检测到路径中的符号链接环。
                 import errno as _errno
+
                 if getattr(exc, "errno", None) == _errno.ELOOP:
                     return True
                 return False
@@ -283,9 +247,7 @@ def verify_artifact_manifest(
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         result["errors"].append(f"无法读取清单: {error}")
         return result
-    result["manifest_sha256"] = hashlib.sha256(
-        manifest_bytes
-    ).hexdigest()
+    result["manifest_sha256"] = hashlib.sha256(manifest_bytes).hexdigest()
 
     if not isinstance(payload, dict):
         result["errors"].append("清单顶层必须是 JSON 对象")
@@ -295,8 +257,7 @@ def verify_artifact_manifest(
     result["schema"] = schema
     if schema != _ARTIFACT_MANIFEST_SCHEMA:
         result["errors"].append(
-            "清单 schema 不匹配："
-            f"{schema!r}（预期 {_ARTIFACT_MANIFEST_SCHEMA}）"
+            f"清单 schema 不匹配：{schema!r}（预期 {_ARTIFACT_MANIFEST_SCHEMA}）"
         )
 
     files = payload.get("files")
@@ -304,10 +265,7 @@ def verify_artifact_manifest(
         result["errors"].append("清单缺少 files 数组")
         return result
     if len(files) > _ARTIFACT_MANIFEST_MAX_ENTRIES:
-        result["errors"].append(
-            "清单条目数超过上限 "
-            f"{_ARTIFACT_MANIFEST_MAX_ENTRIES}"
-        )
+        result["errors"].append(f"清单条目数超过上限 {_ARTIFACT_MANIFEST_MAX_ENTRIES}")
         return result
 
     root_resolved = root.resolve()
@@ -340,13 +298,9 @@ def verify_artifact_manifest(
         # 清单明确记录符号链接目标而不跟随（见
         # _manifest_file_entry），合法的归档链接可以指向运行
         # 目录之外；跟随解析会把这种合法清单误报为逃逸。
-        check_path = (
-            target.parent if entry_type == "symlink" else target
-        )
+        check_path = target.parent if entry_type == "symlink" else target
         try:
-            check_path.resolve(strict=False).relative_to(
-                root_resolved
-            )
+            check_path.resolve(strict=False).relative_to(root_resolved)
         except (OSError, ValueError):
             fail(relative, "escapes_root")
             continue
@@ -423,11 +377,7 @@ def verify_artifact_manifest(
                     actual=actual_sha256,
                 )
         elif entry_type == "other":
-            if (
-                target.is_file()
-                or target.is_dir()
-                or target.is_symlink()
-            ):
+            if target.is_file() or target.is_dir() or target.is_symlink():
                 fail(relative, "expected_special_file")
         else:
             fail(relative, "unknown_type", value=entry_type)
@@ -438,76 +388,47 @@ def verify_artifact_manifest(
             with_digest=False,
         )
     except (OSError, ValueError) as error:
-        result["errors"].append(
-            f"无法遍历运行目录: {error}"
-        )
+        result["errors"].append(f"无法遍历运行目录: {error}")
         actual_entries = []
     actual_paths = {
-        str(entry.get("path"))
-        for entry in actual_entries
-        if isinstance(entry.get("path"), str)
+        str(entry.get("path")) for entry in actual_entries if isinstance(entry.get("path"), str)
     }
     untracked = sorted(actual_paths - seen)
 
     provenance = payload.get("provenance")
     if isinstance(provenance, dict):
-        result["code_matches_current"] = (
-            provenance.get("script_sha256")
-            == _script_sha256()
-        )
-        recorded_source_tree = provenance.get(
-            "source_tree_sha256"
-        )
+        result["code_matches_current"] = provenance.get("script_sha256") == _script_sha256()
+        recorded_source_tree = provenance.get("source_tree_sha256")
         current_source_tree = _source_tree_sha256()
         result["source_tree_matches_current"] = (
-            None
-            if recorded_source_tree is None
-            else recorded_source_tree == current_source_tree
+            None if recorded_source_tree is None else recorded_source_tree == current_source_tree
         )
         current_snapshot = build_environment_snapshot(
-            torch.device(
-                "cuda" if torch.cuda.is_available() else "cpu"
-            )
+            torch.device("cuda" if torch.cuda.is_available() else "cpu")
         )
         current_environment = {
             "python_version": platform.python_version(),
             "torch_version": torch.__version__,
-            "numpy_version": (
-                getattr(np, "__version__", None)
-                if np is not None
-                else None
-            ),
+            "numpy_version": (getattr(np, "__version__", None) if np is not None else None),
             "platform": platform.platform(),
             "environment_id": current_snapshot["environment_id"],
-            "installed_distributions_sha256": current_snapshot[
-                "packages"
-            ]["all_sha256"],
+            "installed_distributions_sha256": current_snapshot["packages"]["all_sha256"],
         }
-        matches = {
-            key: provenance.get(key) == value
-            for key, value in current_environment.items()
-        }
+        matches = {key: provenance.get(key) == value for key, value in current_environment.items()}
         # 旧清单没有 environment_id 时保持 None（未核对），不能
         # 因为默认值/缺失就把「无法核对」报成「环境一致」。
         if provenance.get("environment_id") is None:
             matches["environment_id"] = None
         result["environment_matches_current"] = matches
-        result["environment_id_matches_current"] = matches.get(
-            "environment_id"
-        )
+        result["environment_id_matches_current"] = matches.get("environment_id")
 
     result["checked"] = len(seen)
     result["missing"] = missing
     result["mismatched"] = mismatched
     result["untracked"] = untracked
-    result["integrity_ok"] = not (
-        result["errors"] or missing or mismatched
-    )
-    result["ok"] = bool(result["integrity_ok"]) and not (
-        strict and untracked
-    )
+    result["integrity_ok"] = not (result["errors"] or missing or mismatched)
+    result["ok"] = bool(result["integrity_ok"]) and not (strict and untracked)
     return result
-
 
 
 def manifest_mode_error(args) -> Optional[str]:
@@ -521,36 +442,17 @@ def manifest_mode_error(args) -> Optional[str]:
     write_mode = getattr(args, "write_manifest", None)
     verify_mode = getattr(args, "verify_manifest", None)
     if write_mode is not None and verify_mode is not None:
-        return (
-            "--write-manifest 与 --verify-manifest 不能同时使用："
-            "先写清单，再单独调用校验"
-        )
+        return "--write-manifest 与 --verify-manifest 不能同时使用：先写清单，再单独调用校验"
     # strict 只对校验模式有意义；与 --write-manifest 同用时也
     # 必须拒绝，不能因为「不是两个模式都缺」就静默忽略。
-    if (
-        getattr(args, "verify_manifest_strict", False)
-        and verify_mode is None
-    ):
-        return (
-            "--verify-manifest-strict 必须与 "
-            "--verify-manifest 一起使用"
-        )
-    expected_manifest_sha = getattr(
-        args, "expect_manifest_sha256", None
-    )
+    if getattr(args, "verify_manifest_strict", False) and verify_mode is None:
+        return "--verify-manifest-strict 必须与 --verify-manifest 一起使用"
+    expected_manifest_sha = getattr(args, "expect_manifest_sha256", None)
     if expected_manifest_sha is not None:
         if verify_mode is None:
-            return (
-                "--expect-manifest-sha256 必须与 "
-                "--verify-manifest 一起使用"
-            )
-        if not re.fullmatch(
-            r"[0-9a-fA-F]{64}", str(expected_manifest_sha)
-        ):
-            return (
-                "--expect-manifest-sha256 必须是 64 位"
-                "十六进制 SHA-256"
-            )
+            return "--expect-manifest-sha256 必须与 --verify-manifest 一起使用"
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", str(expected_manifest_sha)):
+            return "--expect-manifest-sha256 必须是 64 位十六进制 SHA-256"
     if write_mode is None and verify_mode is None:
         return None
 
@@ -558,11 +460,9 @@ def manifest_mode_error(args) -> Optional[str]:
     if conflicts:
         return (
             "清单模式（--write-manifest/--verify-manifest）是"
-            "只读归档工具，不能与以下训练/分析参数同时使用: "
-            + ", ".join(conflicts)
+            "只读归档工具，不能与以下训练/分析参数同时使用: " + ", ".join(conflicts)
         )
     return None
-
 
 
 # ============================================================
@@ -581,19 +481,14 @@ _RUN_AUDIT_SCHEMA = "smelt-isr/run-audit/v1"
 _RUN_AUDIT_REPORT_FILENAME = "reproducibility_audit.json"
 
 
-
 def _audit_digest(value: object) -> bool:
     """是否为 64 位十六进制 SHA-256（大小写不敏感）。"""
-    return isinstance(value, str) and re.fullmatch(
-        r"[0-9a-fA-F]{64}", value
-    ) is not None
-
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{64}", value) is not None
 
 
 def _audit_same(left: object, right: object) -> bool:
     """按稳定表示比较 JSON 值，避免 dict 顺序造成假差异。"""
     return _stable_factor_key(left) == _stable_factor_key(right)
-
 
 
 def _audit_metrics_log(path: Path) -> Dict[str, object]:
@@ -627,9 +522,7 @@ def _audit_metrics_log(path: Path) -> Dict[str, object]:
     record_lines: List[int] = []
     parsed: List[tuple[int, Dict[str, object]]] = []
     last_line_had_error = False
-    for line_number, raw_line in enumerate(
-        raw.splitlines(keepends=True), start=1
-    ):
+    for line_number, raw_line in enumerate(raw.splitlines(keepends=True), start=1):
         last_line_had_error = False
         if not raw_line.strip():
             result["blank_lines"].append(line_number)  # type: ignore[union-attr]
@@ -657,11 +550,7 @@ def _audit_metrics_log(path: Path) -> Dict[str, object]:
     # 只把「末尾无换行且该行无法解析」视为半行。完整的 JSON
     # 对象即使缺少末尾换行也已被完整写入（read_metrics_records
     # 同样接受），不能据此宣称最后一条记录不可信。
-    if (
-        raw
-        and not raw.endswith((b"\n", b"\r"))
-        and last_line_had_error
-    ):
+    if raw and not raw.endswith((b"\n", b"\r")) and last_line_had_error:
         result["trailing_partial"] = True
     result["lines"] = len(raw.splitlines())
     result["records"] = records

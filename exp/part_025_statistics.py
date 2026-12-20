@@ -104,35 +104,23 @@ def _fragility_summary(
             "effect_name": effect_name,
             "verdict": fragility.get("verdict"),
             "significant": bool(contrast.get("significant")),
-            "fragility_index": fragility.get(
-                "min_seed_deletions_to_lose_significance"
-            ),
+            "fragility_index": fragility.get("min_seed_deletions_to_lose_significance"),
             # 删除 fragility_index 个种子后实际得到的 p 值；
             # 不能拿 max_leave_one_out_p_value（单删最大值）
             # 冒充成组删除后的 p。
-            "fragility_index_p_value": fragility.get(
-                "min_seed_deletions_p_value"
-            ),
+            "fragility_index_p_value": fragility.get("min_seed_deletions_p_value"),
             "n": fragility.get("n"),
             "n_positive": fragility.get("n_positive"),
             "n_negative": fragility.get("n_negative"),
-            "sign_test_p_value": (
-                _as_dict(fragility.get("sign_test")).get(
-                    "p_value"
-                )
-            ),
-            "max_leave_one_out_p_value": fragility.get(
-                "max_leave_one_out_p_value"
-            ),
+            "sign_test_p_value": (_as_dict(fragility.get("sign_test")).get("p_value")),
+            "max_leave_one_out_p_value": fragility.get("max_leave_one_out_p_value"),
             "alpha": fragility.get("alpha"),
         }
         # 附加 MDE 与 TOST 信息，帮助阅读者判定「脆弱性」是由
         # 样本量不足还是效应真实超出等价界。
         se = contrast.get("se")
         df = contrast.get("df")
-        baseline_mean = contrast.get("mean_effect") or contrast.get(
-            "delta"
-        )
+        baseline_mean = contrast.get("mean_effect") or contrast.get("delta")
         if se is not None and df is not None and baseline_mean is not None:
             try:
                 se_v = float(se)
@@ -143,76 +131,46 @@ def _fragility_summary(
                     t_crit = _t_critical(df_v, alpha)
                     if t_crit is not None:
                         contrast_mag = abs(float(baseline_mean))
-                        equivalence_margin_needed = (
-                            contrast_mag + t_crit * se_v
-                        )
-                        entry["equivalence_margin_needed"] = (
-                            equivalence_margin_needed
-                        )
+                        equivalence_margin_needed = contrast_mag + t_crit * se_v
+                        entry["equivalence_margin_needed"] = equivalence_margin_needed
                         margin_rel = 0.01  # default 1%
                         # 相对等价界按「基线均值」取基准（与
                         # _attach_power_equivalence 的 TOST 口径
                         # 一致）；缺失基线字段的对比（如全因子
                         # 主效应）退回效应自身量级，不虚构基线。
-                        margin_base = _finite_float(
-                            contrast.get("mean_baseline")
-                        )
-                        if (
-                            margin_base is not None
-                            and margin_base != 0.0
-                        ):
-                            margin_abs = margin_rel * abs(
-                                margin_base
-                            )
+                        margin_base = _finite_float(contrast.get("mean_baseline"))
+                        if margin_base is not None and margin_base != 0.0:
+                            margin_abs = margin_rel * abs(margin_base)
                         else:
                             margin_abs = margin_rel * bl_abs
                         if contrast_mag > margin_abs:
-                            entry["equivalence_blocker"] = (
-                                "effect_exceeds_margin"
-                            )
+                            entry["equivalence_blocker"] = "effect_exceeds_margin"
                         else:
                             sd_observed = _observed_seed_sd(
                                 contrast,
                                 se_v,
                             )
                             if sd_observed is not None and not bl_abs == 0.0:
-                                design = (
-                                    "welch"
-                                    if contrast.get("test") == "welch_t"
-                                    else "paired"
-                                )
-                                seeds_needed = (
-                                    _seeds_to_detect(
-                                        abs(float(baseline_mean)),
-                                        sd_observed,
-                                        design=design,
-                                    )
+                                design = "welch" if contrast.get("test") == "welch_t" else "paired"
+                                seeds_needed = _seeds_to_detect(
+                                    abs(float(baseline_mean)),
+                                    sd_observed,
+                                    design=design,
                                 )
                                 if seeds_needed is not None:
-                                    delta_seeds = (
-                                        seeds_needed
-                                        - int(contrast.get("n_pairs", 0))
-                                    )
+                                    delta_seeds = seeds_needed - int(contrast.get("n_pairs", 0))
                                     if delta_seeds > 0:
-                                        entry[
-                                            "equivalence_blocker"
-                                        ] = f"need_{delta_seeds}_more_seeds"
+                                        entry["equivalence_blocker"] = (
+                                            f"need_{delta_seeds}_more_seeds"
+                                        )
                                     else:
-                                        entry[
-                                            "equivalence_blocker"
-                                        ] = None
+                                        entry["equivalence_blocker"] = None
                                 else:
-                                    entry[
-                                        "equivalence_blocker"
-                                    ] = "cannot_compute_seeds"
+                                    entry["equivalence_blocker"] = "cannot_compute_seeds"
                             else:
-                                entry[
-                                    "equivalence_blocker"
-                                ] = None
+                                entry["equivalence_blocker"] = None
                     else:
-                        entry[
-                            "equivalence_margin_needed"
-                        ] = None
+                        entry["equivalence_margin_needed"] = None
                         entry["equivalence_blocker"] = None
             except (TypeError, ValueError, OverflowError):
                 entry["equivalence_margin_needed"] = None
@@ -225,22 +183,12 @@ def _fragility_summary(
     verdict_counts: Dict[str, int] = {}
     for entry in entries:
         verdict = str(entry.get("verdict"))
-        verdict_counts[verdict] = (
-            verdict_counts.get(verdict, 0) + 1
-        )
+        verdict_counts[verdict] = verdict_counts.get(verdict, 0) + 1
     fragile = [
-        entry for entry in entries
-        if entry.get("verdict") == "fragile"
-        and entry.get("significant")
+        entry for entry in entries if entry.get("verdict") == "fragile" and entry.get("significant")
     ]
-    direction_mixed = [
-        entry for entry in entries
-        if entry.get("verdict") == "direction_mixed"
-    ]
-    not_evaluable = [
-        entry for entry in entries
-        if entry.get("verdict") == "not_evaluable"
-    ]
+    direction_mixed = [entry for entry in entries if entry.get("verdict") == "direction_mixed"]
+    not_evaluable = [entry for entry in entries if entry.get("verdict") == "not_evaluable"]
     advisories: List[str] = []
     if fragile:
         advisories.append(
@@ -310,13 +258,9 @@ def _fragility_summary(
             )
         )
     if not advisories and entries:
-        significant_entries = [
-            entry for entry in entries
-            if entry.get("significant")
-        ]
+        significant_entries = [entry for entry in entries if entry.get("significant")]
         advisories.append(
-            "已检查的显著配对结果未发现单种子脆弱性；"
-            "该检查是描述性的，不替代显著性检验"
+            "已检查的显著配对结果未发现单种子脆弱性；该检查是描述性的，不替代显著性检验"
             if significant_entries
             else "没有校正后显著的配对结果可供脆弱性判定："
             "不要把「未发现脆弱性」读成「存在稳健效应」"
@@ -329,7 +273,6 @@ def _fragility_summary(
         "not_evaluable": not_evaluable,
         "advisories": advisories,
     }
-
 
 
 def _welch_t_test(
@@ -384,18 +327,10 @@ def _welch_t_test(
             se = _finite_float(scaled.get("se"))
             if effect is not None:
                 rescaled_effect = effect * max_abs
-                scaled["effect"] = (
-                    rescaled_effect
-                    if math.isfinite(rescaled_effect)
-                    else None
-                )
+                scaled["effect"] = rescaled_effect if math.isfinite(rescaled_effect) else None
             if se is not None:
                 rescaled_se = se * max_abs
-                scaled["se"] = (
-                    rescaled_se
-                    if math.isfinite(rescaled_se)
-                    else None
-                )
+                scaled["se"] = rescaled_se if math.isfinite(rescaled_se) else None
         return scaled
     mean_a = _mean(values_a)
     mean_b = _mean(values_b)
@@ -447,19 +382,14 @@ def _welch_t_test(
     # 置信区间；这里在平方可能进入次正规范围前就切到缩放路径。
     df = None
     try:
-        old_denominator = (
-            term_a * term_a / max(n_a - 1, 1)
-            + term_b * term_b / max(n_b - 1, 1)
-        )
+        old_denominator = term_a * term_a / max(n_a - 1, 1) + term_b * term_b / max(n_b - 1, 1)
         if (
             old_denominator > 0.0
             and math.isfinite(old_denominator)
             and old_denominator >= sys.float_info.min
             and se_squared >= math.sqrt(sys.float_info.min)
         ):
-            candidate = (
-                se_squared * se_squared / old_denominator
-            )
+            candidate = se_squared * se_squared / old_denominator
             if math.isfinite(candidate):
                 df = candidate
     except OverflowError:
@@ -470,10 +400,7 @@ def _welch_t_test(
             return {"test": "invalid_values"}
         scaled_a = term_a / scale
         scaled_b = term_b / scale
-        denominator = (
-            scaled_a * scaled_a / max(n_a - 1, 1)
-            + scaled_b * scaled_b / max(n_b - 1, 1)
-        )
+        denominator = scaled_a * scaled_a / max(n_a - 1, 1) + scaled_b * scaled_b / max(n_b - 1, 1)
         if denominator <= 0.0 or not math.isfinite(denominator):
             return {"test": "invalid_values"}
         df = (scaled_a + scaled_b) ** 2 / denominator
@@ -486,7 +413,6 @@ def _welch_t_test(
         "effect": delta,
         "se": math.sqrt(se_squared),
     }
-
 
 
 # 纯函数缓存：同一 (df, alpha) 的临界值在功效规划里会被成千上万次
@@ -532,7 +458,6 @@ def _t_critical(
     ):
         return None
 
-
     # Special case: df=1 (Cauchy distribution)
     # P(|T| > |t|) = 1 - (2/pi) * arctan(|t|), so critical = cot(pi*alpha/2)
     if df_value == 1.0:
@@ -542,9 +467,7 @@ def _t_critical(
     # Special case: df=2
     # t = (1-alpha)*sqrt(max(2/(alpha*(2-alpha, 0.0))))
     if df_value == 2.0:
-        critical = (1.0 - alpha_value) * math.sqrt(
-            2.0 / (alpha_value * (2.0 - alpha_value))
-        )
+        critical = (1.0 - alpha_value) * math.sqrt(2.0 / (alpha_value * (2.0 - alpha_value)))
         _t_critical_cache_store(cache_key, critical)
         return critical
 
@@ -589,7 +512,6 @@ def _t_critical(
     return critical
 
 
-
 def _contrast_interval(
     test: Dict[str, object],
 ) -> Dict[str, object]:
@@ -629,7 +551,6 @@ def _contrast_interval(
     }
 
 
-
 def _attach_family_adjusted_intervals(
     items: Sequence[Dict[str, object]],
     alpha: float = _SIGNIFICANCE_LEVEL,
@@ -652,9 +573,7 @@ def _attach_family_adjusted_intervals(
 
     记录 ``ci_family_adjusted_*``；缺少 effect/se/df 的条目跳过。
     """
-    eligible: List[
-        Tuple[Dict[str, object], float, float, float]
-    ] = []
+    eligible: List[Tuple[Dict[str, object], float, float, float]] = []
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -665,21 +584,14 @@ def _attach_family_adjusted_intervals(
             effect = _finite_float(item.get("delta"))
         se = _finite_float(item.get("se"))
         df = _finite_float(item.get("df"))
-        if (
-            effect is None
-            or se is None
-            or df is None
-            or se <= 0.0
-            or df <= 0.0
-        ):
+        if effect is None or se is None or df is None or se <= 0.0 or df <= 0.0:
             continue
         eligible.append((item, effect, se, df))
 
     family_size = sum(
         1
         for item in items
-        if isinstance(item, dict)
-        and _finite_float(item.get("p_value")) is not None
+        if isinstance(item, dict) and _finite_float(item.get("p_value")) is not None
     )
     if family_size == 0:
         family_size = len(eligible)
@@ -703,9 +615,7 @@ def _attach_family_adjusted_intervals(
         item["ci_family_adjusted_alpha"] = adjusted_alpha
         item["ci_family_adjusted_family_size"] = family_size
         item["ci_family_adjusted_critical"] = critical
-        item["ci_family_adjusted_method"] = (
-            "bonferroni_simultaneous_t"
-        )
+        item["ci_family_adjusted_method"] = "bonferroni_simultaneous_t"
         item["ci_family_adjusted_excludes_zero"] = excludes_zero
         # 同时区间不含 0 必然蕴含 Holm 显著（Bonferroni 比
         # Holm 保守）；反向不成立。若出现反向，说明区间与
@@ -719,7 +629,6 @@ def _attach_family_adjusted_intervals(
             "不含 0 是校正后显著的充分条件，但不是必要条件。"
             "逐检验 95% CI 仍只用于描述效应量范围。"
         )
-
 
 
 def _normal_cdf(value: float) -> float:
@@ -736,18 +645,13 @@ def _normal_cdf(value: float) -> float:
     return 1.0 - 0.5 * math.erfc(scaled)
 
 
-
 def _normal_interval_probability(low: float, high: float) -> float:
     """P(low < N(0,1) <= high)，在两端同为正值时避免相减抵消。"""
     if low >= high:
         return 0.0
     if low > 0.0:
-        return (
-            0.5 * math.erfc(low / math.sqrt(2.0))
-            - 0.5 * math.erfc(high / math.sqrt(2.0))
-        )
+        return 0.5 * math.erfc(low / math.sqrt(2.0)) - 0.5 * math.erfc(high / math.sqrt(2.0))
     return _normal_cdf(high) - _normal_cdf(low)
-
 
 
 @functools.lru_cache(maxsize=64)
@@ -787,15 +691,9 @@ def _t_power_nodes(
     log_const = (1.0 - df / 2.0) * math.log(max(2.0, 1e-10)) - log_gamma
 
     if df < 3.0:
-        exponent = max(
-            5, min(1000, int(math.ceil(3.0 / df)))
-        )
+        exponent = max(5, min(1000, int(math.ceil(3.0 / df))))
         t_max = u_max ** (1.0 / exponent)
-        minimum_intervals = (
-            _T_POWER_SMALL_DF_MIN_INTERVALS
-            if df < 1.0
-            else _T_POWER_MIN_INTERVALS
-        )
+        minimum_intervals = _T_POWER_SMALL_DF_MIN_INTERVALS if df < 1.0 else _T_POWER_MIN_INTERVALS
         intervals = max(
             minimum_intervals,
             math.ceil(t_max * 24.0),
@@ -864,14 +762,11 @@ def _t_power_nodes(
             # u^(df-1)：df>1 时为 0；df=1 时 g(0)=sqrt(max(2/π, 0.0))。
             density = math.sqrt(2.0 / math.pi) if df == 1.0 else 0.0
         else:
-            density = math.exp(
-                log_const + (df - 1.0) * math.log(max(u, 1e-10)) - u * u / 2.0
-            )
+            density = math.exp(log_const + (df - 1.0) * math.log(max(u, 1e-10)) - u * u / 2.0)
         u_values.append(u)
         weighted.append(simpson * density)
 
     return tuple(u_values), tuple(weighted)
-
 
 
 def _t_power_large_shift_normal_mix(
@@ -912,19 +807,9 @@ def _t_power_large_shift_normal_mix(
         if log_x < -700.0:
             # u 极小，u² 可能下溢为 0；用 x^a/Γ(a+1) 的
             # 对数形式保留仍可表示的概率。
-            log_probability = (
-                -math.exp(log_x)
-                + shape * log_x
-                - log_gamma_plus_one
-            )
-            return (
-                math.exp(log_probability)
-                if log_probability > -745.0
-                else 0.0
-            )
-        value = _chi_square_cdf(
-            2.0 * math.exp(log_x), df_value
-        )
+            log_probability = -math.exp(log_x) + shape * log_x - log_gamma_plus_one
+            return math.exp(log_probability) if log_probability > -745.0 else 0.0
+        value = _chi_square_cdf(2.0 * math.exp(log_x), df_value)
         return 0.0 if value is None else value
 
     total = 0.0
@@ -943,14 +828,9 @@ def _t_power_large_shift_normal_mix(
         if y == 0.0:
             continue
         log_u = math.log(abs(y)) - log_scale
-        density = math.exp(-0.5 * t * t) / math.sqrt(
-            2.0 * math.pi
-        )
-        total += (
-            simpson * density * _chi_square_cdf_at_log(log_u)
-        )
+        density = math.exp(-0.5 * t * t) / math.sqrt(2.0 * math.pi)
+        total += simpson * density * _chi_square_cdf_at_log(log_u)
     return min(1.0, max(0.0, total))
-
 
 
 def _t_power_small_df_large_scale(
@@ -974,17 +854,11 @@ def _t_power_small_df_large_scale(
     if not math.isfinite(noncentrality):
         return 1.0
     exponent = max(5, min(1000, int(math.ceil(3.0 / df_value))))
-    log_const = (
-        (1.0 - df_value / 2.0) * math.log(max(2.0, 1e-10))
-        - math.lgamma(df_value / 2.0)
-    )
+    log_const = (1.0 - df_value / 2.0) * math.log(max(2.0, 1e-10)) - math.lgamma(df_value / 2.0)
     log_scale = math.log(max(scale, 1e-10))
 
     def _power_factor(w: float) -> float:
-        return (
-            _normal_cdf(-w - noncentrality)
-            + _normal_cdf(noncentrality - w)
-        )
+        return _normal_cdf(-w - noncentrality) + _normal_cdf(noncentrality - w)
 
     terms = []
     # Use higher resolution for df < 1.0 where the chi density singularity
@@ -1027,11 +901,7 @@ def _t_power_small_df_large_scale(
         if log_weight > -745.0:
             terms.append(math.exp(log_weight))
 
-    u_max = (
-        math.sqrt(df_value - 1.0) + _T_POWER_TAIL
-        if df_value > 1.0
-        else _T_POWER_TAIL
-    )
+    u_max = math.sqrt(df_value - 1.0) + _T_POWER_TAIL if df_value > 1.0 else _T_POWER_TAIL
     w_max = min(
         scale * u_max,
         noncentrality + _T_POWER_TAIL,
@@ -1073,7 +943,6 @@ def _t_power_small_df_large_scale(
                 terms.append(math.exp(log_weight))
     total = math.fsum(terms)
     return min(1.0, max(0.0, total))
-
 
 
 def _t_power(
@@ -1125,19 +994,13 @@ def _t_power(
         # 都必然被超过。不能把 inf 带进正态混合积分（那里的
         # chi CDF 在 inf 处会返回 0，反而给出零功效）。
         return 1.0
-    if (
-        not math.isfinite(df_value)
-        or df_value >= _T_POWER_NORMAL_DF
-    ):
+    if not math.isfinite(df_value) or df_value >= _T_POWER_NORMAL_DF:
         # 自由度趋于无穷时非中心 t 退化为均值 δ 的正态分布；
         # 同时避开大 df 下固定 u 网格漏掉 chi 密度尖峰的问题。
         critical = _t_critical(float("inf"), alpha_value)
         if critical is None:
             return None
-        power = (
-            _normal_cdf(-critical - noncentrality)
-            + _normal_cdf(noncentrality - critical)
-        )
+        power = _normal_cdf(-critical - noncentrality) + _normal_cdf(noncentrality - critical)
         return min(1.0, max(0.0, power))
 
     critical = _t_critical(df_value, alpha_value)
@@ -1147,14 +1010,9 @@ def _t_power(
     scale = critical / math.sqrt(max(0.0, df_value))
 
     if scale > 10.0 and noncentrality > 16.0:
-        return _t_power_large_shift_normal_mix(
-            df_value, scale, noncentrality
-        )
+        return _t_power_large_shift_normal_mix(df_value, scale, noncentrality)
 
-    if (
-        3.0 <= df_value < 10.0
-        and 2.0 < scale <= 10.0
-    ):
+    if 3.0 <= df_value < 10.0 and 2.0 < scale <= 10.0:
         # df 在 3–10、临界值较大时，u 网格上的正态转折宽度
         # 约为 1/scale，800–4000 个 Simpson 节点只能把功效
         # 算到约 1e-5 相对误差。改对正态位移积分 chi CDF，
@@ -1176,11 +1034,7 @@ def _t_power(
         # df<3 时改走 ``_t_power_nodes`` 的 t=u^(1/p) 变换：
         # chi 密度在 0 附近的弱奇异项已被变换吸收，既不依赖
         # 固定 u 网格，也不需要尖峰尺度重参数化。
-        u_max = (
-            math.sqrt(df_value - 1.0) + _T_POWER_TAIL
-            if df_value > 1.0
-            else _T_POWER_TAIL
-        )
+        u_max = math.sqrt(df_value - 1.0) + _T_POWER_TAIL if df_value > 1.0 else _T_POWER_TAIL
         w_max = min(
             scale * u_max,
             noncentrality + _T_POWER_TAIL,
@@ -1195,10 +1049,7 @@ def _t_power(
         intervals = min(intervals, 20000)
         step = w_max / intervals
         log_scale = math.log(max(scale, 1e-10))
-        log_const = (
-            (1.0 - df_value / 2.0) * math.log(max(2.0, 1e-10))
-            - math.lgamma(df_value / 2.0)
-        )
+        log_const = (1.0 - df_value / 2.0) * math.log(max(2.0, 1e-10)) - math.lgamma(df_value / 2.0)
         total = 0.0
         for index in range(intervals + 1):
             w = index * step
@@ -1215,17 +1066,12 @@ def _t_power(
                 # Compute log_u in log space to avoid underflow when scale is huge
                 log_u = math.log(max(w, 1e-12)) - log_scale
                 density = math.exp(
-                    log_const
-                    + (df_value - 1.0) * log_u
-                    - math.exp(2.0 * log_u) / 2.0
+                    log_const + (df_value - 1.0) * log_u - math.exp(2.0 * log_u) / 2.0
                 )
             total += (
                 simpson
                 * density
-                * (
-                    _normal_cdf(-w - noncentrality)
-                    + _normal_cdf(noncentrality - w)
-                )
+                * (_normal_cdf(-w - noncentrality) + _normal_cdf(noncentrality - w))
                 / scale
             )
         return min(1.0, max(0.0, total))
@@ -1245,19 +1091,14 @@ def _t_power(
         if weight == 0.0:
             continue
         shift = scale * u
-        total += weight * (
-            _normal_cdf(-shift - noncentrality)
-            + _normal_cdf(noncentrality - shift)
-        )
+        total += weight * (_normal_cdf(-shift - noncentrality) + _normal_cdf(noncentrality - shift))
     return min(1.0, max(0.0, total))
-
 
 
 # 求解最小可检出效应时的初始非中心参数上界。alpha 经家族
 # 校正后可能很小，δ=100 未必足够（如 df=1、alpha=1e-6 时
 # 临界值本身约 6.4e5），因此还会按临界值扩大并继续倍增。
 _MDE_MAX_NONCENTRALITY = 100.0
-
 
 
 def _minimum_detectable_effect(
@@ -1334,7 +1175,6 @@ def _minimum_detectable_effect(
     return mde if math.isfinite(mde) else None
 
 
-
 def _seeds_to_detect(
     effect: float,
     sd: float,
@@ -1378,9 +1218,7 @@ def _seeds_to_detect(
     if sd_value <= 0.0:
         return 1
     if design not in ("paired", "welch"):
-        raise ValueError(
-            "所需种子数的设计口径必须是 paired 或 welch"
-        )
+        raise ValueError("所需种子数的设计口径必须是 paired 或 welch")
 
     for n in range(_MIN_SEEDS_FOR_STATS, max_seeds + 1):
         if design == "welch":
@@ -1400,7 +1238,6 @@ def _seeds_to_detect(
     return None
 
 
-
 def _t_cdf(t: float, df: float) -> Optional[float]:
     """
     Student t 分布 CDF F(t)：由双侧尾概率换算（无 SciPy 依赖）。
@@ -1414,7 +1251,6 @@ def _t_cdf(t: float, df: float) -> Optional[float]:
     if t >= 0.0:
         return 1.0 - two_sided / 2.0
     return two_sided / 2.0
-
 
 
 def _noncentral_t_cdf_large_shift(
@@ -1440,30 +1276,15 @@ def _noncentral_t_cdf_large_shift(
     else:
         # a == 0: value == 0, noncentral_t CDF equals normal CDF
         return _normal_cdf(-noncentrality)
-    if (
-        tail_cutoff is not None
-        and math.isfinite(tail_cutoff)
-        and tail_cutoff > u_max
-    ):
+    if tail_cutoff is not None and math.isfinite(tail_cutoff) and tail_cutoff > u_max:
         u_max = tail_cutoff
-    log_const = (
-        (1.0 - df / 2.0) * math.log(max(2.0, 1e-10))
-        - math.lgamma(df / 2.0)
-    )
+    log_const = (1.0 - df / 2.0) * math.log(max(2.0, 1e-10)) - math.lgamma(df / 2.0)
 
     def density(u: float) -> float:
         if u <= 0.0:
             return 0.0
-        log_density = (
-            log_const
-            + (df - 1.0) * math.log(max(u, 1e-10))
-            - u * u / 2.0
-        )
-        return (
-            math.exp(log_density)
-            if log_density > -745.0
-            else 0.0
-        )
+        log_density = log_const + (df - 1.0) * math.log(max(u, 1e-10)) - u * u / 2.0
+        return math.exp(log_density) if log_density > -745.0 else 0.0
 
     def normal_cdf(argument: float) -> float:
         return 0.5 * math.erfc(-argument / math.sqrt(2.0))
@@ -1482,9 +1303,7 @@ def _noncentral_t_cdf_large_shift(
             for index in range(intervals + 1):
                 argument = low + index * step
                 u = (argument + noncentrality) / a
-                integrand = (
-                    density(u) / a * normal_cdf(argument)
-                )
+                integrand = density(u) / a * normal_cdf(argument)
                 if index == 0 or index == intervals:
                     total += step / 3.0 * integrand
                 elif index % 2 == 0:
@@ -1524,10 +1343,7 @@ def _noncentral_t_cdf_large_shift(
             for index in range(intervals + 1):
                 argument = low + index * step
                 u = (argument + noncentrality) / a
-                integrand = (
-                    density(u) / scale
-                    * normal_cdf(argument)
-                )
+                integrand = density(u) / scale * normal_cdf(argument)
                 if index == 0 or index == intervals:
                     total += step / 3.0 * integrand
                 elif index % 2 == 0:
@@ -1649,9 +1465,11 @@ def _jzs_u_nodes_kernel(
         # ν+1 == N，两者一致；Welch 设计里 N = n₁n₂/(n₁+n₂)，
         # 与 ν+1 无关，用 N/2 会系统性算错 BF（分子分母同时
         # 错，且错误不抵消）。
-        values[positive] = np.exp(-0.5 * (r * r) * np.square(inner)) * (
-            one_plus_ng ** -0.5
-        ) * np.power(lam2, -0.5 * (float(df_value) + 1.0))
+        values[positive] = (
+            np.exp(-0.5 * (r * r) * np.square(inner))
+            * (one_plus_ng**-0.5)
+            * np.power(lam2, -0.5 * (float(df_value) + 1.0))
+        )
         return values
 
     def _simpson_weights(span: float, count: int) -> "np.ndarray":
@@ -1667,9 +1485,7 @@ def _jzs_u_nodes_kernel(
     first = np.linspace(0.0, u_transition, nodes)
     second = np.linspace(u_transition, u_max, nodes)
     u = np.concatenate((first, second[1:]))
-    kernel = np.concatenate(
-        (_integrand(first), _integrand(second[1:]))
-    )
+    kernel = np.concatenate((_integrand(first), _integrand(second[1:])))
     weights_first = _simpson_weights(u_transition, nodes)
     weights_second = _simpson_weights(u_max - u_transition, nodes)
     # 两个 panel 共享过渡节点 u_transition：复合 Simpson 在该
@@ -1677,9 +1493,7 @@ def _jzs_u_nodes_kernel(
     # 一侧（丢掉 second[0]）会把积分系统性低估 (h2/3)·f(u_t)；
     # 先验尺度较小时 f(u_t) 并不小，误差不可忽略。
     weights_first[-1] += weights_second[0]
-    weights = np.concatenate(
-        (weights_first, weights_second[1:])
-    )
+    weights = np.concatenate((weights_first, weights_second[1:]))
     return u, kernel, weights
 
 
@@ -1708,21 +1522,15 @@ def _jzs_log_bayes_factor_10(
         return None
     if abs(t_value) > _BAYES_MAX_T:
         return None
-    _u, kernel, weights = _jzs_u_nodes_kernel(
-        t_value, n_value, df_value, scale
-    )
-    integral = float(np.dot(kernel, weights)) * (
-        2.0 * scale / math.sqrt(2.0 * math.pi)
-    )
+    _u, kernel, weights = _jzs_u_nodes_kernel(t_value, n_value, df_value, scale)
+    integral = float(np.dot(kernel, weights)) * (2.0 * scale / math.sqrt(2.0 * math.pi))
     if not math.isfinite(integral) or integral <= 0.0:
         return None
     # 分母 (1+t²/ν)^(-(ν+1)/2) 在 log 域计算，避免大 t 下溢。
     # 指数是 (ν+1)/2（Rouder et al. 2009 的 JZS 口径）：配对/
     # 单样本设计里 ν+1 == N，与旧实现数值一致；Welch 设计里
     # ν+1 ≠ N，必须用自由度而不是有效样本量。
-    log_denominator = -0.5 * (float(df_value) + 1.0) * math.log1p(
-        t_value * t_value / df_value
-    )
+    log_denominator = -0.5 * (float(df_value) + 1.0) * math.log1p(t_value * t_value / df_value)
     log_numerator = math.log(max(integral, 1e-10))
     log_bf = log_numerator - log_denominator
     if not math.isfinite(log_bf):
@@ -1765,13 +1573,7 @@ def _jzs_posterior_mixture(
     n_value = _finite_float(n_value)
     df_value = _finite_float(df_value)
     scale = _finite_float(scale)
-    if (
-        t_value is None
-        or n_value is None
-        or df_value is None
-        or scale is None
-        or scale <= 0.0
-    ):
+    if t_value is None or n_value is None or df_value is None or scale is None or scale <= 0.0:
         return None
     if n_value < 2.0 or df_value <= 0.0:
         return None
@@ -1786,9 +1588,7 @@ def _jzs_posterior_mixture(
     def _unnorm_density(grid: "np.ndarray") -> "np.ndarray":
         """p(δ|t) 的未归一化密度（δ 网格 × v 积分）。"""
         # v 网格覆盖到 ν + 12√(2ν)（χ² 密度均值 + 12 个标准差）。
-        v_max = df_value + _BAYES_Y_SIGMA_CUT * math.sqrt(
-            2.0 * df_value
-        )
+        v_max = df_value + _BAYES_Y_SIGMA_CUT * math.sqrt(2.0 * df_value)
         v_nodes_count = 257
         v = np.linspace(0.0, v_max, v_nodes_count)
         v_weights = np.ones(v_nodes_count, dtype=np.float64)
@@ -1796,9 +1596,7 @@ def _jzs_posterior_mixture(
         v_weights[2:-1:2] = 2.0
         v_weights[0] = 1.0
         v_weights[-1] = 1.0
-        v_weights = v_weights * (
-            v_max / max(v_nodes_count - 1, 1e-12) / 3.0
-        )
+        v_weights = v_weights * (v_max / max(v_nodes_count - 1, 1e-12) / 3.0)
         # χ²_ν 密度（ν ≥ 2 保证 v→0 处有限）。
         if df_value == 2.0:
             log_chi = -0.5 * v - math.log(2.0)
@@ -1813,21 +1611,14 @@ def _jzs_posterior_mixture(
         s = np.sqrt(v / df_value)
         # φ(t·s − δ·√N)：|argument| > ~38 时下溢为 0（该 v 节点
         # 对该 δ 无贡献，属正常截断）。
-        argument = t_value * s[None, :] - np.asarray(grid)[
-            :, None
-        ] * math.sqrt(n_value)
-        normal = np.exp(-0.5 * np.square(argument)) / math.sqrt(
-            2.0 * math.pi
-        )
+        argument = t_value * s[None, :] - np.asarray(grid)[:, None] * math.sqrt(n_value)
+        normal = np.exp(-0.5 * np.square(argument)) / math.sqrt(2.0 * math.pi)
         integrand = normal * (s * chi_density * v_weights)[None, :]
         return integrand.sum(axis=1)
 
     def _cauchy_log(grid: "np.ndarray") -> "np.ndarray":
         standard = np.asarray(grid) / scale
-        return (
-            -math.log(math.pi * scale)
-            - np.log1p(np.square(standard))
-        )
+        return -math.log(math.pi * scale) - np.log1p(np.square(standard))
 
     # 第一遍：宽网格上的粗糙矩（后验尾部是高斯衰减——似然在
     # |δ|→∞ 时以 exp(-Nδ²/2) 级别压过 Cauchy 先验的多项式尾，
@@ -1838,18 +1629,14 @@ def _jzs_posterior_mixture(
         0.7 * scale,
     )
     width0 = 25.0 * sd_scale + 6.0 * scale
-    grid0 = np.linspace(
-        center0 - width0, center0 + width0, 801
-    )
+    grid0 = np.linspace(center0 - width0, center0 + width0, 801)
     density0 = _unnorm_density(grid0) * np.exp(_cauchy_log(grid0))
     total0 = _trapz_integral(density0, grid0)
     if not math.isfinite(total0) or total0 <= 0.0:
         return None
     density0 = density0 / total0
     mean0 = _trapz_integral(density0 * grid0, grid0)
-    variance0 = _trapz_integral(
-        density0 * np.square(grid0 - mean0), grid0
-    )
+    variance0 = _trapz_integral(density0 * np.square(grid0 - mean0), grid0)
     if not math.isfinite(mean0) or not math.isfinite(variance0):
         return None
     sd0 = math.sqrt(max(variance0, 0.0))
@@ -1863,9 +1650,7 @@ def _jzs_posterior_mixture(
         return None
     density = density / total
     mean = _trapz_integral(density * grid1, grid1)
-    variance = _trapz_integral(
-        density * np.square(grid1 - mean), grid1
-    )
+    variance = _trapz_integral(density * np.square(grid1 - mean), grid1)
     if not math.isfinite(mean) or not math.isfinite(variance):
         return None
     sd = math.sqrt(max(variance, 0.0))
@@ -1897,9 +1682,7 @@ def _jzs_posterior_summaries(
     t≠0 时不对称，等尾区间一般不是 HDI，这里直接算最短区间。
     分位数同时给出（等尾 95% 区间），供与 HDI 对照。
     """
-    mixture = _jzs_posterior_mixture(
-        t_value, n_value, df_value, scale
-    )
+    mixture = _jzs_posterior_mixture(t_value, n_value, df_value, scale)
     if mixture is None:
         return None
     delta_grid = mixture["delta_grid"]
@@ -1923,11 +1706,7 @@ def _jzs_posterior_summaries(
     cumulative = np.concatenate(
         (
             [0.0],
-            np.cumsum(
-                0.5
-                * (density[1:] + density[:-1])
-                * np.diff(delta_grid)
-            ),
+            np.cumsum(0.5 * (density[1:] + density[:-1]) * np.diff(delta_grid)),
         )
     )
     best_low = quantile_low
@@ -1935,10 +1714,7 @@ def _jzs_posterior_summaries(
     best_width = None
     start = 0
     for stop in range(1, len(delta_grid)):
-        while (
-            start < stop
-            and cumulative[stop] - cumulative[start] >= window_mass
-        ):
+        while start < stop and cumulative[stop] - cumulative[start] >= window_mass:
             width = delta_grid[stop] - delta_grid[start]
             if best_width is None or width < best_width:
                 best_width = width
@@ -1976,9 +1752,7 @@ def _trapz_integral(
     grid = np.asarray(grid, dtype=np.float64)
     if values.size < 2:
         return 0.0
-    return float(
-        np.dot(0.5 * (values[1:] + values[:-1]), np.diff(grid))
-    )
+    return float(np.dot(0.5 * (values[1:] + values[:-1]), np.diff(grid)))
 
 
 def _bayesian_contrast(
@@ -2020,19 +1794,12 @@ def _bayesian_contrast(
     elif test_name == "welch_t":
         n_baseline = _finite_float(contrast.get("n_baseline"))
         n_variant = _finite_float(contrast.get("n_variant"))
-        if (
-            n_baseline is None
-            or n_variant is None
-            or n_baseline < 1.0
-            or n_variant < 1.0
-        ):
+        if n_baseline is None or n_variant is None or n_baseline < 1.0 or n_variant < 1.0:
             return {
                 "available": False,
                 "reason": "missing_group_sizes",
             }
-        n_effective = (n_baseline * n_variant) / (
-            n_baseline + n_variant
-        )
+        n_effective = (n_baseline * n_variant) / (n_baseline + n_variant)
         design = "welch"
         if n_effective < 1.0:
             return {
@@ -2044,9 +1811,7 @@ def _bayesian_contrast(
             "available": False,
             "reason": f"unsupported_test:{test_name or 'unknown'}",
         }
-    log_bf10 = _jzs_log_bayes_factor_10(
-        t_value, n_effective, df_value, prior_scale
-    )
+    log_bf10 = _jzs_log_bayes_factor_10(t_value, n_effective, df_value, prior_scale)
     if log_bf10 is None:
         return {
             "available": False,
@@ -2077,14 +1842,10 @@ def _bayesian_contrast(
         # 「效应为正」的概率，后者见 posterior_prob_superior。
         "posterior_prob_alternative": bf10 / (1.0 + bf10),
     }
-    summaries = _jzs_posterior_summaries(
-        t_value, n_effective, df_value, prior_scale
-    )
+    summaries = _jzs_posterior_summaries(t_value, n_effective, df_value, prior_scale)
     if summaries is None:
         entry["posterior_summaries_available"] = False
-        entry["posterior_summaries_reason"] = (
-            "posterior_quadrature_failed"
-        )
+        entry["posterior_summaries_reason"] = "posterior_quadrature_failed"
     else:
         entry["posterior_summaries_available"] = True
         entry.update(summaries)
@@ -2129,17 +1890,12 @@ def _result_fingerprints(
                 values.append(text)
         if not values:
             continue
-        fingerprints[key] = (
-            values[0] if len(values) == 1 else values
-        )
+        fingerprints[key] = values[0] if len(values) == 1 else values
     fingerprints["consistent"] = all(
-        not isinstance(value, list)
-        for key, value in fingerprints.items()
-        if key != "consistent"
+        not isinstance(value, list) for key, value in fingerprints.items() if key != "consistent"
     )
     fingerprints["note"] = (
-        "同一键出现多个取值时列出全部：该轮对比涉及多份数据/"
-        "代码/环境，结论不能整体归因"
+        "同一键出现多个取值时列出全部：该轮对比涉及多份数据/代码/环境，结论不能整体归因"
     )
     return fingerprints
 
@@ -2174,22 +1930,20 @@ def _extrapolation_risk_report(
         for split, info in coverage.items():
             if not isinstance(info, dict):
                 continue
-            share = _finite_float(
-                info.get("unseen_label_token_share")
-            )
+            share = _finite_float(info.get("unseen_label_token_share"))
             if share is None:
                 continue
             if max_share is None or share > max_share:
                 max_share = share
             if share > threshold:
-                affected.append({
-                    "run": str(row.get("run")),
-                    "split": str(split),
-                    "unseen_label_token_share": share,
-                    "unseen_label_classes": info.get(
-                        "unseen_label_classes"
-                    ),
-                })
+                affected.append(
+                    {
+                        "run": str(row.get("run")),
+                        "split": str(split),
+                        "unseen_label_token_share": share,
+                        "unseen_label_classes": info.get("unseen_label_classes"),
+                    }
+                )
     return {
         "available": bool(affected) or bool(unknown_runs),
         "threshold": float(threshold),
@@ -2264,9 +2018,7 @@ def _pareto_frontier_report(
     for aggregate in aggregates:
         if not isinstance(aggregate, dict):
             continue
-        performance = _finite_float(
-            aggregate.get(f"{metric}_mean")
-        )
+        performance = _finite_float(aggregate.get(f"{metric}_mean"))
         if performance is None:
             continue
         costs = _as_dict(aggregate.get("costs"))
@@ -2296,28 +2048,19 @@ def _pareto_frontier_report(
             for aggregate in aggregates:
                 if not isinstance(aggregate, dict):
                     continue
-                performance = _finite_float(
-                    aggregate.get(f"{metric}_mean")
-                )
+                performance = _finite_float(aggregate.get(f"{metric}_mean"))
                 if performance is None:
                     continue
-                entry = _as_dict(
-                    _as_dict(aggregate.get("costs")).get(candidate)
-                )
+                entry = _as_dict(_as_dict(aggregate.get("costs")).get(candidate))
                 value = _finite_float(entry.get("mean"))
-                fallback.append(
-                    value if value is not None else float("nan")
-                )
-            if fallback and not any(
-                math.isnan(value) for value in fallback
-            ):
+                fallback.append(value if value is not None else float("nan"))
+            if fallback and not any(math.isnan(value) for value in fallback):
                 cost_basis = candidate
                 cost_values = fallback
                 break
         else:
             report["note"] = (
-                "没有一种成本字段在全部实验单元上都有测量，"
-                "不完整的成本集无法构成帕累托前沿"
+                "没有一种成本字段在全部实验单元上都有测量，不完整的成本集无法构成帕累托前沿"
             )
             return report
 
@@ -2336,18 +2079,12 @@ def _pareto_frontier_report(
             }
         ]
         report["frontier_cells"] = list(cell_labels)
-        report["note"] = (
-            "只有一个实验单元有完整测量：它平凡地位于前沿上，"
-            "没有可比较的权衡"
-        )
+        report["note"] = "只有一个实验单元有完整测量：它平凡地位于前沿上，没有可比较的权衡"
         return report
 
     # 方向统一为「越小越好」后再做支配判定；higher_is_better
     # 指标取相反数，报告字段保留原值。
-    oriented_performance = [
-        -value if higher_is_better else value
-        for value in performance_values
-    ]
+    oriented_performance = [-value if higher_is_better else value for value in performance_values]
     frontier_indices = _pareto_frontier(
         oriented_performance,
         cost_values,
@@ -2374,8 +2111,7 @@ def _pareto_frontier_report(
         if index not in frontier_set:
             for front_index in frontier_indices:
                 if (
-                    oriented_performance[front_index]
-                    <= oriented_performance[index]
+                    oriented_performance[front_index] <= oriented_performance[index]
                     and cost_values[front_index] <= cost_values[index]
                 ):
                     dominated_by = cell_labels[front_index]
@@ -2404,14 +2140,8 @@ def _pareto_frontier_report(
             "cost_basis": cost_basis,
             "n_cells": len(points),
             "points": points,
-            "frontier_cells": [
-                cell_labels[index] for index in frontier_indices
-            ],
-            "dominated_cells": [
-                point["cell"]
-                for point in points
-                if not point["on_frontier"]
-            ],
+            "frontier_cells": [cell_labels[index] for index in frontier_indices],
+            "dominated_cells": [point["cell"] for point in points if not point["on_frontier"]],
             "hypervolume": hypervolume,
             "reference_point": {
                 "performance_worst": performance_values[
@@ -2480,9 +2210,7 @@ def _hierarchical_multiplicity_report(
         "layers": {
             name: {
                 "alpha": alpha,
-                "method": (
-                    "holm" if name in ("primary", "secondary") else "bh_fdr"
-                ),
+                "method": ("holm" if name in ("primary", "secondary") else "bh_fdr"),
                 "family_size": 0,
                 "entries": [],
                 "n_significant": 0,
@@ -2538,14 +2266,9 @@ def _hierarchical_multiplicity_report(
             return "primary"
         variant_label = str(contrast.get("variant"))
         variant_mode = label_modes.get(variant_label)
-        if (
-            variant_mode is not None
-            and str(variant_mode) in hypothesized_modes
-        ):
+        if variant_mode is not None and str(variant_mode) in hypothesized_modes:
             return "secondary"
-        if contrast.get("factor") is not None and contrast.get(
-            "design"
-        ) is not None:
+        if contrast.get("factor") is not None and contrast.get("design") is not None:
             # 全因子消融的主效应/交互由套件设计预注册。
             return "secondary"
         return "exploratory"
@@ -2603,10 +2326,7 @@ def _hierarchical_multiplicity_report(
             if effect.get("confounded"):
                 report["excluded"].append(  # type: ignore[union-attr]
                     {
-                        "label": (
-                            f"{effect.get('design')}"
-                            f"/{effect.get('effect_name')}"
-                        ),
+                        "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
                         "family": "factorial",
                         "reason": "confounded_unattributable",
                         "note": "混杂的全因子效应不参与多重校正",
@@ -2616,10 +2336,7 @@ def _hierarchical_multiplicity_report(
             p_value = _finite_probability(effect.get("p_value"))
             layers["secondary"]["entries"].append(  # type: ignore[union-attr]
                 {
-                    "label": (
-                        f"{effect.get('design')}"
-                        f"/{effect.get('effect_name')}"
-                    ),
+                    "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
                     "family": "factorial",
                     "layer": "secondary",
                     "p_value": p_value,
@@ -2629,10 +2346,7 @@ def _hierarchical_multiplicity_report(
             )
             report["assignments"].append(  # type: ignore[union-attr]
                 {
-                    "label": (
-                        f"{effect.get('design')}"
-                        f"/{effect.get('effect_name')}"
-                    ),
+                    "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
                     "family": "factorial",
                     "layer": "secondary",
                 }
@@ -2643,9 +2357,7 @@ def _hierarchical_multiplicity_report(
     for name, layer_report in layers.items():
         entries = layer_report["entries"]  # type: ignore[union-attr]
         alpha = float(layer_report["alpha"])  # type: ignore[arg-type]
-        p_values: List[Optional[float]] = [
-            entry.get("p_value") for entry in entries
-        ]
+        p_values: List[Optional[float]] = [entry.get("p_value") for entry in entries]
         if name == "exploratory":
             adjusted = _benjamini_hochberg(p_values)
         else:
@@ -2656,9 +2368,7 @@ def _hierarchical_multiplicity_report(
         significant_count = 0
         for entry, adjusted_p in zip(entries, adjusted):
             entry["adjusted_p"] = adjusted_p
-            entry["significant"] = bool(
-                adjusted_p is not None and adjusted_p <= alpha
-            )
+            entry["significant"] = bool(adjusted_p is not None and adjusted_p <= alpha)
             if entry["significant"]:
                 significant_count += 1
         layer_report["n_significant"] = significant_count  # type: ignore[union-attr]
@@ -2712,9 +2422,7 @@ def build_result_analysis_extensions(
     仍然可用。
     """
     higher_is_better = metric_higher_is_better(metric)
-    reference = _cross_metric_consistency_analysis(
-        reference, metric, aggregates
-    )
+    reference = _cross_metric_consistency_analysis(reference, metric, aggregates)
 
     verdict_entries: List[Dict[str, object]] = []
     cost_entries: List[Dict[str, object]] = []
@@ -2729,13 +2437,9 @@ def build_result_analysis_extensions(
                 continue
             verdict = _result_verdict(contrast)
             contrast["result_verdict"] = verdict
-            cost = _cost_efficiency_assessment(
-                contrast, higher_is_better=higher_is_better
-            )
+            cost = _cost_efficiency_assessment(contrast, higher_is_better=higher_is_better)
             contrast["cost_efficiency"] = cost
-            label = (
-                f"{contrast.get('baseline')}→{contrast.get('variant')}"
-            )
+            label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
             entry = {
                 "family": family,
                 "baseline": contrast.get("baseline"),
@@ -2746,44 +2450,36 @@ def build_result_analysis_extensions(
                 "reasons": verdict.get("reasons"),
                 "significant": verdict.get("significant"),
                 "equivalent": verdict.get("equivalent"),
-                "cross_metric_divergent": bool(
-                    contrast.get("cross_metric_divergent")
-                ),
-                "cost_inefficient": bool(
-                    cost.get("cost_inefficient")
-                ),
+                "cross_metric_divergent": bool(contrast.get("cross_metric_divergent")),
+                "cost_inefficient": bool(cost.get("cost_inefficient")),
             }
             verdict_entries.append(entry)
             key = str(verdict.get("verdict"))
             verdict_counts[key] = verdict_counts.get(key, 0) + 1
             action = str(verdict.get("action"))
             action_counts[action] = action_counts.get(action, 0) + 1
-            cost_entries.append({
-                "family": family,
-                "baseline": contrast.get("baseline"),
-                "variant": contrast.get("variant"),
-                "label": label,
-                "available": bool(cost.get("available")),
-                "basis": cost.get("basis"),
-                "cost_ratio": cost.get("cost_ratio"),
-                "relative_gain": cost.get("relative_gain"),
-                "gain_per_cost": cost.get("gain_per_cost"),
-                "gain_per_cost_ci95": cost.get("gain_per_cost_ci95"),
-                "cost_inefficient": bool(
-                    cost.get("cost_inefficient")
-                ),
-                "cost_unproven": bool(
-                    cost.get("cost_unproven")
-                ),
-                "marker": cost.get("marker"),
-                "reason": cost.get("reason"),
-            })
+            cost_entries.append(
+                {
+                    "family": family,
+                    "baseline": contrast.get("baseline"),
+                    "variant": contrast.get("variant"),
+                    "label": label,
+                    "available": bool(cost.get("available")),
+                    "basis": cost.get("basis"),
+                    "cost_ratio": cost.get("cost_ratio"),
+                    "relative_gain": cost.get("relative_gain"),
+                    "gain_per_cost": cost.get("gain_per_cost"),
+                    "gain_per_cost_ci95": cost.get("gain_per_cost_ci95"),
+                    "cost_inefficient": bool(cost.get("cost_inefficient")),
+                    "cost_unproven": bool(cost.get("cost_unproven")),
+                    "marker": cost.get("marker"),
+                    "reason": cost.get("reason"),
+                }
+            )
 
     routing_fdr = _routing_specialization_fdr(rows, group_keys)
     extrapolation = _extrapolation_risk_report(rows)
-    pareto_report = _pareto_frontier_report(
-        aggregates, metric, higher_is_better
-    )
+    pareto_report = _pareto_frontier_report(aggregates, metric, higher_is_better)
     hierarchy_report = _hierarchical_multiplicity_report(
         contrasts,
         reference,
@@ -2802,8 +2498,7 @@ def build_result_analysis_extensions(
             "n_divergent": sum(
                 1
                 for contrast in contrasts
-                if isinstance(contrast, dict)
-                and contrast.get("cross_metric_divergent")
+                if isinstance(contrast, dict) and contrast.get("cross_metric_divergent")
             ),
         },
         "result_verdicts": {
@@ -2824,9 +2519,7 @@ def _bayesian_analysis_summary(
     prior_scale: float,
 ) -> Dict[str, object]:
     """汇总贝叶斯补充分析条目，供展示与 --compare-report 落盘。"""
-    available_entries = [
-        entry for entry in entries if entry.get("available")
-    ]
+    available_entries = [entry for entry in entries if entry.get("available")]
     unavailable_entries = [
         {
             "baseline": entry.get("baseline"),
@@ -2869,9 +2562,7 @@ def _bayesian_analysis_summary(
         for entry in available_entries:
             category = str(entry.get("evidence_category"))
             categories[category] = categories.get(category, 0) + 1
-        summary["evidence_category_counts"] = dict(
-            sorted(categories.items())
-        )
+        summary["evidence_category_counts"] = dict(sorted(categories.items()))
     return summary
 
 
@@ -2897,19 +2588,13 @@ def _window_size_sensitivity_analysis(
     结论的方向依赖于具体用了哪批窗口，必须显式披露。
     """
     cleaned = _clean_window_differences(per_seed_differences)
-    usable = {
-        seed: values
-        for seed, values in cleaned.items()
-        if len(values) >= 4
-    }
+    usable = {seed: values for seed, values in cleaned.items() if len(values) >= 4}
     if len(usable) < 2:
         return {
             "available": False,
             "reason": "insufficient_seeds_or_windows",
             "n_seeds": len(usable),
-            "n_windows": (
-                len(next(iter(usable.values()))) if usable else 0
-            ),
+            "n_windows": (len(next(iter(usable.values()))) if usable else 0),
             "note": (
                 "评估集规模敏感性至少需要 2 个种子且每个种子至少 "
                 "4 个评估窗口；不足时不伪造敏感性结论"
@@ -2931,9 +2616,7 @@ def _window_size_sensitivity_analysis(
         }
 
     window_count = window_counts.pop()
-    seed_means = {
-        seed: float(_mean(usable[seed])) for seed in seed_order
-    }
+    seed_means = {seed: float(_mean(usable[seed])) for seed in seed_order}
     full_mean = float(_mean(list(seed_means.values())))
     if full_mean is None or not math.isfinite(full_mean):
         return {
@@ -2954,14 +2637,10 @@ def _window_size_sensitivity_analysis(
         if math.isfinite(variance):
             window_variances.append(variance)
     window_level_se = (
-        math.sqrt(sum(window_variances) / len(window_variances))
-        if window_variances
-        else None
+        math.sqrt(sum(window_variances) / len(window_variances)) if window_variances else None
     )
     window_level_variance = (
-        window_level_se * window_level_se
-        if window_level_se is not None
-        else None
+        window_level_se * window_level_se if window_level_se is not None else None
     )
 
     def _subset_mean(seed: int, start: int, stop: int) -> Optional[float]:
@@ -2986,15 +2665,8 @@ def _window_size_sensitivity_analysis(
             else:
                 start = (window_count - size) // 2
                 stop = start + size
-            subset_means = {
-                seed: _subset_mean(seed, start, stop)
-                for seed in seed_order
-            }
-            usable_means = [
-                value
-                for value in subset_means.values()
-                if value is not None
-            ]
+            subset_means = {seed: _subset_mean(seed, start, stop) for seed in seed_order}
+            usable_means = [value for value in subset_means.values() if value is not None]
             if not usable_means:
                 continue
             subset_mean = float(_mean(usable_means))
@@ -3012,43 +2684,34 @@ def _window_size_sensitivity_analysis(
                 # window_level_variance·n/size；直接再除 size 会
                 # 把子集标准误低估 √n 倍，伪报子集显著性翻转。
                 subset_se = math.sqrt(
-                    window_level_variance
-                    * float(window_count)
-                    / float(max(size, 1))
+                    window_level_variance * float(window_count) / float(max(size, 1))
                 )
                 if subset_se > 0.0:
-                    subset_significant = bool(
-                        abs(subset_mean) > 1.959963984540054 * subset_se
-                    )
+                    subset_significant = bool(abs(subset_mean) > 1.959963984540054 * subset_se)
             full_significant = None
             if window_level_se is not None and window_level_se > 0.0:
-                full_significant = bool(
-                    abs(full_mean) > 1.959963984540054 * window_level_se
-                )
+                full_significant = bool(abs(full_mean) > 1.959963984540054 * window_level_se)
             significance_same = None
-            if (
-                subset_significant is not None
-                and full_significant is not None
-            ):
-                significance_same = bool(
-                    subset_significant == full_significant
-                )
+            if subset_significant is not None and full_significant is not None:
+                significance_same = bool(subset_significant == full_significant)
             relative_drift = None
             if abs(full_mean) > 1e-12:
                 relative_drift = abs(drift) / abs(full_mean)
-            subsets.append({
-                "subset": f"{anchor}_{int(round(fraction * 100))}pct",
-                "fraction": float(fraction),
-                "anchor": anchor,
-                "n_windows": size,
-                "mean_diff": subset_mean,
-                "drift": drift,
-                "relative_drift": relative_drift,
-                "direction_same_as_full": direction_same,
-                "subset_se": subset_se,
-                "subset_significant": subset_significant,
-                "significance_same_as_full": significance_same,
-            })
+            subsets.append(
+                {
+                    "subset": f"{anchor}_{int(round(fraction * 100))}pct",
+                    "fraction": float(fraction),
+                    "anchor": anchor,
+                    "n_windows": size,
+                    "mean_diff": subset_mean,
+                    "drift": drift,
+                    "relative_drift": relative_drift,
+                    "direction_same_as_full": direction_same,
+                    "subset_se": subset_se,
+                    "subset_significant": subset_significant,
+                    "significance_same_as_full": significance_same,
+                }
+            )
 
     drifts = [
         abs(float(entry["drift"]))
@@ -3057,14 +2720,10 @@ def _window_size_sensitivity_analysis(
     ]
     max_abs_drift = max(drifts) if drifts else None
     direction_flipped = [
-        str(entry["subset"])
-        for entry in subsets
-        if not entry.get("direction_same_as_full")
+        str(entry["subset"]) for entry in subsets if not entry.get("direction_same_as_full")
     ]
     significance_flipped = [
-        str(entry["subset"])
-        for entry in subsets
-        if entry.get("significance_same_as_full") is False
+        str(entry["subset"]) for entry in subsets if entry.get("significance_same_as_full") is False
     ]
     exceeds_noise = None
     material_drift = None
@@ -3075,9 +2734,7 @@ def _window_size_sensitivity_analysis(
         # 只看相对量会把与效应无关的小噪声判成敏感。
         exceeds_noise = bool(max_abs_drift > 2.0 * window_level_se)
     if max_abs_drift is not None and abs(full_mean) > 1e-12:
-        material_drift = bool(
-            max_abs_drift > 0.2 * abs(full_mean)
-        )
+        material_drift = bool(max_abs_drift > 0.2 * abs(full_mean))
     if direction_flipped or significance_flipped:
         verdict = "sensitive"
     elif exceeds_noise and material_drift:
@@ -3091,9 +2748,7 @@ def _window_size_sensitivity_analysis(
         "n_seeds": len(seed_order),
         "n_windows": window_count,
         "full_mean_diff": full_mean,
-        "seed_mean_differences": {
-            str(seed): seed_means[seed] for seed in seed_order
-        },
+        "seed_mean_differences": {str(seed): seed_means[seed] for seed in seed_order},
         "window_level_se": window_level_se,
         "max_abs_drift": max_abs_drift,
         "drift_exceeds_window_noise": exceeds_noise,
@@ -3136,18 +2791,10 @@ def _cross_metric_effect_profile(
     的指标当作三份独立证据，会人为放大「一致性」。
     """
     if metrics is None:
-        metrics = tuple(
-            name
-            for _family, names in _CROSS_METRIC_FAMILIES
-            for name in names
-        )
+        metrics = tuple(name for _family, names in _CROSS_METRIC_FAMILIES for name in names)
     samples_a = _as_dict(cell_a.get("samples"))
     samples_b = _as_dict(cell_b.get("samples"))
-    family_of = {
-        name: family
-        for family, names in _CROSS_METRIC_FAMILIES
-        for name in names
-    }
+    family_of = {name: family for family, names in _CROSS_METRIC_FAMILIES for name in names}
 
     entries: List[Dict[str, object]] = []
     for metric in metrics:
@@ -3159,12 +2806,8 @@ def _cross_metric_effect_profile(
             continue
         collapsed_a = _collapse_seed_samples(raw_a)
         collapsed_b = _collapse_seed_samples(raw_b)
-        values_a = [
-            float(sample["value"]) for sample in collapsed_a
-        ]
-        values_b = [
-            float(sample["value"]) for sample in collapsed_b
-        ]
+        values_a = [float(sample["value"]) for sample in collapsed_a]
+        values_b = [float(sample["value"]) for sample in collapsed_b]
         if not values_a or not values_b:
             continue
         mean_a = _mean(values_a)
@@ -3182,79 +2825,59 @@ def _cross_metric_effect_profile(
             direction = "degrades"
         else:
             direction = "tie"
-        relative_delta = (
-            delta / abs(mean_a)
-            if abs(mean_a) > 1e-12
-            else None
-        )
+        relative_delta = delta / abs(mean_a) if abs(mean_a) > 1e-12 else None
         cliffs = _cliffs_delta(values_a, values_b)
         # Cliff's δ 以「基线 - 变体」为符号：正值表示基线更大。
         # 折算成「变体是否更好」：越低越好的指标取原值，越高越
         # 好的指标取相反数。
         improvement_cliffs = (
-            cliffs if not higher_is_better else (
-                None if cliffs is None else -cliffs
-            )
+            cliffs if not higher_is_better else (None if cliffs is None else -cliffs)
         )
         test = _contrast_test(list(raw_a), list(raw_b))
         p_value = _finite_float(test.get("p_value"))
         hedges = _compute_cohens_d(values_a, values_b, apply_correction=True)
         improvement_hedges = (
-            hedges if not higher_is_better else (
-                None if hedges is None else -hedges
-            )
+            hedges if not higher_is_better else (None if hedges is None else -hedges)
         )
-        entries.append({
-            "metric": metric,
-            "family": family_of.get(metric, "other"),
-            "higher_is_better": bool(higher_is_better),
-            "n_baseline": len(values_a),
-            "n_variant": len(values_b),
-            "mean_baseline": mean_a,
-            "mean_variant": mean_b,
-            "delta": delta,
-            "relative_delta": relative_delta,
-            "improvement": improvement,
-            "improvement_direction": direction,
-            "cliffs_delta": cliffs,
-            "improvement_cliffs_delta": improvement_cliffs,
-            "hedges_g": hedges,
-            "improvement_hedges_g": improvement_hedges,
-            "test": test.get("test"),
-            "p_value": p_value,
-            "significant": bool(
-                p_value is not None and p_value <= _SIGNIFICANCE_LEVEL
-            ),
-        })
+        entries.append(
+            {
+                "metric": metric,
+                "family": family_of.get(metric, "other"),
+                "higher_is_better": bool(higher_is_better),
+                "n_baseline": len(values_a),
+                "n_variant": len(values_b),
+                "mean_baseline": mean_a,
+                "mean_variant": mean_b,
+                "delta": delta,
+                "relative_delta": relative_delta,
+                "improvement": improvement,
+                "improvement_direction": direction,
+                "cliffs_delta": cliffs,
+                "improvement_cliffs_delta": improvement_cliffs,
+                "hedges_g": hedges,
+                "improvement_hedges_g": improvement_hedges,
+                "test": test.get("test"),
+                "p_value": p_value,
+                "significant": bool(p_value is not None and p_value <= _SIGNIFICANCE_LEVEL),
+            }
+        )
 
     families: List[Dict[str, object]] = []
     for family, names in _CROSS_METRIC_FAMILIES:
-        family_entries = [
-            entry for entry in entries if entry["family"] == family
-        ]
+        family_entries = [entry for entry in entries if entry["family"] == family]
         if not family_entries:
             continue
         cliffs_values = [
             float(entry["improvement_cliffs_delta"])
             for entry in family_entries
-            if _finite_float(entry.get("improvement_cliffs_delta"))
-            is not None
+            if _finite_float(entry.get("improvement_cliffs_delta")) is not None
         ]
-        family_cliffs = (
-            float(_median(cliffs_values)) if cliffs_values else None
-        )
-        significant_entries = [
-            entry
-            for entry in family_entries
-            if entry.get("significant")
-        ]
+        family_cliffs = float(_median(cliffs_values)) if cliffs_values else None
+        significant_entries = [entry for entry in family_entries if entry.get("significant")]
         significant_directions = {
-            str(entry["improvement_direction"])
-            for entry in significant_entries
+            str(entry["improvement_direction"]) for entry in significant_entries
         }
-        if "improves" in significant_directions and (
-            "degrades" in significant_directions
-        ):
+        if "improves" in significant_directions and ("degrades" in significant_directions):
             family_direction = "mixed"
         elif significant_directions == {"improves"}:
             family_direction = "improves"
@@ -3273,17 +2896,17 @@ def _cross_metric_effect_profile(
                 family_direction = "tie"
         else:
             family_direction = "undetermined"
-        families.append({
-            "family": family,
-            "metrics": [str(entry["metric"]) for entry in family_entries],
-            "n_metrics": len(family_entries),
-            "median_improvement_cliffs_delta": family_cliffs,
-            "improvement_direction": family_direction,
-            "significant_metrics": [
-                str(entry["metric"]) for entry in significant_entries
-            ],
-            "n_significant": len(significant_entries),
-        })
+        families.append(
+            {
+                "family": family,
+                "metrics": [str(entry["metric"]) for entry in family_entries],
+                "n_metrics": len(family_entries),
+                "median_improvement_cliffs_delta": family_cliffs,
+                "improvement_direction": family_direction,
+                "significant_metrics": [str(entry["metric"]) for entry in significant_entries],
+                "n_significant": len(significant_entries),
+            }
+        )
 
     return {
         "schema": "smelt-isr/cross-metric-profile/v1",
@@ -3291,10 +2914,7 @@ def _cross_metric_effect_profile(
         "n_metrics": len(entries),
         "metrics": entries,
         "families": families,
-        "metric_families": {
-            family: list(names)
-            for family, names in _CROSS_METRIC_FAMILIES
-        },
+        "metric_families": {family: list(names) for family, names in _CROSS_METRIC_FAMILIES},
         "note": (
             "所有指标都在**最终评估点**上计算（不含共同步数/等"
             "计算量等派生口径）；方向统一折算成「变体相对基线是"
@@ -3335,9 +2955,7 @@ def _cross_metric_consistency_report(
     for family in families:
         if not isinstance(family, dict):
             continue
-        family_directions[str(family.get("family"))] = str(
-            family.get("improvement_direction")
-        )
+        family_directions[str(family.get("family"))] = str(family.get("improvement_direction"))
 
     # 分歧只看「有显著证据」的族：没有显著证据的族方向只是噪声，
     # 拿它判定分歧会把正常的无效应指标误报成结论冲突。
@@ -3348,14 +2966,9 @@ def _cross_metric_consistency_report(
     }
     divergent = bool(
         "mixed" in informative.values()
-        or ("improves" in informative.values()
-            and "degrades" in informative.values())
+        or ("improves" in informative.values() and "degrades" in informative.values())
     )
-    divergent_families = [
-        name
-        for name, direction in informative.items()
-        if direction == "mixed"
-    ]
+    divergent_families = [name for name, direction in informative.items() if direction == "mixed"]
     if divergent and not divergent_families:
         divergent_families = sorted(informative)
 
@@ -3363,14 +2976,9 @@ def _cross_metric_consistency_report(
         float(family["median_improvement_cliffs_delta"])
         for family in families
         if isinstance(family, dict)
-        and _finite_float(
-            family.get("median_improvement_cliffs_delta")
-        )
-        is not None
+        and _finite_float(family.get("median_improvement_cliffs_delta")) is not None
     ]
-    composite = (
-        float(_median(family_cliffs)) if family_cliffs else None
-    )
+    composite = float(_median(family_cliffs)) if family_cliffs else None
     iqr = None
     if len(family_cliffs) >= 2:
         ordered = sorted(family_cliffs)
@@ -3442,14 +3050,10 @@ def _result_verdict(
         return {
             "verdict": "confounded",
             "action": "fix_protocol",
-            "reasons": [
-                "同时改变了多个因子，统计显著也不能归因到待验证模块"
-            ],
+            "reasons": ["同时改变了多个因子，统计显著也不能归因到待验证模块"],
             "significant": bool(contrast.get("significant")),
             "equivalent": bool(contrast.get("equivalent")),
-            "note": (
-                "混杂对比必须先统一协议重跑；本裁决不解读统计量"
-            ),
+            "note": ("混杂对比必须先统一协议重跑；本裁决不解读统计量"),
         }
 
     significant = bool(contrast.get("significant"))
@@ -3466,22 +3070,16 @@ def _result_verdict(
         if fragility_verdict == "fragile":
             verdict = "inconclusive_fragile"
             action = "add_seeds"
-            reasons.append(
-                "删除少量随机种子后显著性即消失：结论依赖个别种子"
-            )
+            reasons.append("删除少量随机种子后显著性即消失：结论依赖个别种子")
         elif attrition_verdict in ("crosses_zero", "unbounded") or (
             attrition.get("sign_robust") is False
         ):
             verdict = "inconclusive_attrition"
             action = "complete_runs"
             reasons.append(
-                "缺失/失败运行的极端赋值可改变效应方向：显著结论"
-                "可能由「哪些运行留下了」驱动"
+                "缺失/失败运行的极端赋值可改变效应方向：显著结论可能由「哪些运行留下了」驱动"
             )
-        elif (
-            power_at_effect is not None
-            and power_at_effect < _TARGET_POWER
-        ):
+        elif power_at_effect is not None and power_at_effect < _TARGET_POWER:
             verdict = "significant_underpowered"
             action = "add_seeds"
             reasons.append(
@@ -3489,9 +3087,7 @@ def _result_verdict(
                 f"{_TARGET_POWER:.0%} 目标：结论方向可用，强度不足"
             )
         else:
-            reasons.append(
-                "Holm 校正后显著，且未触发脆弱性/缺失/低功效标记"
-            )
+            reasons.append("Holm 校正后显著，且未触发脆弱性/缺失/低功效标记")
     elif equivalent:
         verdict = "equivalent"
         reasons.append("TOST 通过：支持两臂无实质差异")
@@ -3499,8 +3095,7 @@ def _result_verdict(
         if blocker == "effect_exceeds_margin":
             verdict = "reject_equivalence"
             reasons.append(
-                "点估计已超出等价界：不显著不是「无差异」，而是确有"
-                "差异，增加种子只会让这一点更确定"
+                "点估计已超出等价界：不显著不是「无差异」，而是确有差异，增加种子只会让这一点更确定"
             )
         elif blocker == "insufficient_precision":
             verdict = "inconclusive_precision"
@@ -3513,28 +3108,21 @@ def _result_verdict(
             verdict = "underpowered"
             action = "add_seeds"
             reasons.append(
-                f"观测效应的功效仅 {power_at_effect:.0%}：本轮"
-                "没有能力区分「无效应」与「未检出」"
+                f"观测效应的功效仅 {power_at_effect:.0%}：本轮没有能力区分「无效应」与「未检出」"
             )
         else:
             verdict = "not_significant"
-            reasons.append(
-                "未检出显著差异，且等价性与功效均未给出额外判定"
-            )
+            reasons.append("未检出显著差异，且等价性与功效均未给出额外判定")
 
     window_paired = _as_dict(contrast.get("window_paired"))
     components = _as_dict(window_paired.get("variance_components"))
     dominant = components.get("dominant_source")
     if dominant == "evaluation_windows":
-        reasons.append(
-            "方差分解显示不确定性主要来自评估窗口：扩大评估集比"
-            "加种子更经济"
-        )
+        reasons.append("方差分解显示不确定性主要来自评估窗口：扩大评估集比加种子更经济")
         action = "expand_eval_set"
     elif dominant in ("seed_window_interaction", "mixed"):
         reasons.append(
-            "方差分解显示种子×窗口交互或混合来源占主导：需要同时"
-            "增加独立种子并扩大评估集"
+            "方差分解显示种子×窗口交互或混合来源占主导：需要同时增加独立种子并扩大评估集"
         )
         action = "add_seeds_and_expand_eval_set"
 
@@ -3627,9 +3215,7 @@ def _cost_efficiency_assessment(
             "note": "基线均值为 0，相对增益无定义",
         }
 
-    relative_gain = (
-        (mean_variant - mean_baseline) / abs(mean_baseline)
-    )
+    relative_gain = (mean_variant - mean_baseline) / abs(mean_baseline)
     if not higher_is_better:
         relative_gain = -relative_gain
     extra_cost_ratio = cost_ratio - 1.0
@@ -3648,13 +3234,9 @@ def _cost_efficiency_assessment(
             "cost_inefficient": False,
             "cost_unproven": False,
             "marker": None,
-            "reason": (
-                f"成本倍率 {cost_ratio:.2f}× ≤1：变体没有额外成本，"
-                "不存在效率取舍"
-            ),
+            "reason": (f"成本倍率 {cost_ratio:.2f}× ≤1：变体没有额外成本，不存在效率取舍"),
             "note": (
-                "gain_per_cost = 相对增益 / 额外成本倍率"
-                "（cost_ratio − 1）；>1 表示额外代价被赚回"
+                "gain_per_cost = 相对增益 / 额外成本倍率（cost_ratio − 1）；>1 表示额外代价被赚回"
             ),
         }
     gain_per_cost = relative_gain / extra_cost_ratio
@@ -3670,9 +3252,7 @@ def _cost_efficiency_assessment(
         # 还原（与显著性判定同一个 t 临界值），不另造口径。
         se = _finite_float(contrast.get("se"))
         df = _finite_float(contrast.get("df"))
-        critical = (
-            _t_critical(df) if df is not None else None
-        )
+        critical = _t_critical(df) if df is not None else None
         if se is not None and critical is not None:
             ci_low = delta - critical * se
             ci_high = delta + critical * se
@@ -3735,14 +3315,10 @@ def _cost_efficiency_assessment(
         )
     elif material:
         reason = (
-            f"成本倍率 {cost_ratio:.2f}×（≥1.5×），但增益/额外成本区间"
-            "仍在 1 以上：代价与收益成比例"
+            f"成本倍率 {cost_ratio:.2f}×（≥1.5×），但增益/额外成本区间仍在 1 以上：代价与收益成比例"
         )
     else:
-        reason = (
-            f"成本倍率 {cost_ratio:.2f}× 未达 1.5× 门槛：效率代价"
-            "相对收益不构成取舍问题"
-        )
+        reason = f"成本倍率 {cost_ratio:.2f}× 未达 1.5× 门槛：效率代价相对收益不构成取舍问题"
     marker = None
     if cost_inefficient:
         marker = "[cost-inefficient]"
@@ -3776,12 +3352,15 @@ def _cost_efficiency_assessment(
     }
 
 
-def _benjamini_hochberg_fdr(p_values: List[float], alpha: float = 0.05) -> Tuple[List[float], List[bool]]:
+def _benjamini_hochberg_fdr(
+    p_values: List[float], alpha: float = 0.05
+) -> Tuple[List[float], List[bool]]:
     """Benjamini-Hochberg FDR correction.
 
     Returns (adjusted_p_values, rejected_hypotheses).
     """
     import numpy as np
+
     p = np.array(p_values, dtype=float)
     n = len(p)
     if n == 0:
@@ -3834,6 +3413,7 @@ def _compute_cohens_d(group1, group2, apply_correction=False):
     值（无噪声分离，sign * 1e6），避免把确定性差异误报为零效应。
     """
     import numpy as np
+
     n1, n2 = len(group1), len(group2)
     if n1 < 2 or n2 < 2:
         return 0.0
@@ -3871,7 +3451,6 @@ def _t_test_summary(
         float(t_stat) if t_stat is not None else 0.0,
         float(p_value) if p_value is not None else 1.0,
     )
-
 
 
 def welch_t_test(

@@ -31,10 +31,7 @@ def print_methodology_section_summaries(
             if not isinstance(pair_report, dict):
                 continue
             for summary in pair_report.values():
-                if (
-                    isinstance(summary, dict)
-                    and summary.get("exceeds_null_p99")
-                ):
+                if isinstance(summary, dict) and summary.get("exceeds_null_p99"):
                     exceeded += 1
         lines.append(
             "[data]   方法论扩展 shift_null_calibration: "
@@ -54,10 +51,7 @@ def print_methodology_section_summaries(
                 f"first_vs_last_js={_format_finite(drift.get('first_vs_last_js'))}"
             )
         else:
-            lines.append(
-                "[data]   方法论扩展 train_drift: 不可用"
-                f"（{drift.get('reason')}）"
-            )
+            lines.append(f"[data]   方法论扩展 train_drift: 不可用（{drift.get('reason')}）")
 
     lengths = report.get("group_length_diagnostics")
     if isinstance(lengths, dict):
@@ -66,21 +60,15 @@ def print_methodology_section_summaries(
             imbalance = ", ".join(
                 f"{split}:max/median={info.get('max_over_median')}"
                 for split, info in splits_summary.items()
-                if isinstance(info, dict)
-                and info.get("max_over_median") is not None
+                if isinstance(info, dict) and info.get("max_over_median") is not None
             )
             lines.append(
                 "[data]   方法论扩展 group_length_diagnostics: "
-                + (
-                    imbalance
-                    if imbalance
-                    else "无群组长度失衡数据"
-                )
+                + (imbalance if imbalance else "无群组长度失衡数据")
             )
         else:
             lines.append(
-                "[data]   方法论扩展 group_length_diagnostics: "
-                f"不可用（{lengths.get('reason')}）"
+                f"[data]   方法论扩展 group_length_diagnostics: 不可用（{lengths.get('reason')}）"
             )
 
     sensitivity = report.get("near_dup_threshold_sensitivity")
@@ -93,11 +81,7 @@ def print_methodology_section_summaries(
         else:
             near_miss = sensitivity.get("near_miss_band") or {}
             flagged_map = sensitivity.get("flagged_by_jaccard")
-            flagged_total = (
-                flagged_map.get("all")
-                if isinstance(flagged_map, dict)
-                else None
-            )
+            flagged_total = flagged_map.get("all") if isinstance(flagged_map, dict) else None
             lines.append(
                 "[data]   方法论扩展 near_dup_threshold_sensitivity: "
                 f"threshold={sensitivity.get('threshold')}, "
@@ -111,8 +95,7 @@ def print_methodology_section_summaries(
     if isinstance(containment, dict):
         if containment.get("available") is False:
             lines.append(
-                "[data]   方法论扩展 near_dup_containment: "
-                f"不可用（{containment.get('reason')}）"
+                f"[data]   方法论扩展 near_dup_containment: 不可用（{containment.get('reason')}）"
             )
         else:
             lines.append(
@@ -146,8 +129,7 @@ def print_data_audit(report: Dict[str, object]) -> None:
             f"{name}={info['bytes']}B"
             + (
                 f"(有效 {info['effective_bytes']}B)"
-                if info.get("effective_bytes")
-                != info.get("bytes")
+                if info.get("effective_bytes") != info.get("bytes")
                 else ""
             )
         )
@@ -163,14 +145,11 @@ def print_data_audit(report: Dict[str, object]) -> None:
             + "，bounds="
             + ", ".join(
                 f"{name}={bounds[0]}..{bounds[1]}"
-                for name, bounds in (
-                    isolation.get("bounds") or {}
-                ).items()
+                for name, bounds in (isolation.get("bounds") or {}).items()
             )
             + (
                 "，连续且无重叠"
-                if isolation.get("contiguous")
-                and int(isolation.get("overlap_bytes", 0)) == 0
+                if isolation.get("contiguous") and int(isolation.get("overlap_bytes", 0)) == 0
                 else "，边界异常"
             )
         )
@@ -179,10 +158,7 @@ def print_data_audit(report: Dict[str, object]) -> None:
     if fractions:
         print(
             "[data]   实际 split 占比: "
-            + ", ".join(
-                f"{name}:{_format_finite(value)}"
-                for name, value in fractions.items()
-            )
+            + ", ".join(f"{name}:{_format_finite(value)}" for name, value in fractions.items())
         )
 
     groups = report.get("groups")
@@ -191,29 +167,19 @@ def print_data_audit(report: Dict[str, object]) -> None:
         print(
             "[data]   群组划分: 分隔符长度 "
             f"{groups.get('separator_length')}B, "
-            "groups="
-            + ", ".join(
-                f"{name}:{count}"
-                for name, count in per_split.items()
-            )
+            "groups=" + ", ".join(f"{name}:{count}" for name, count in per_split.items())
         )
 
     cleaning = report.get("train_cleaning")
     if isinstance(cleaning, dict):
-        kinds = ", ".join(
-            str(kind)
-            for kind in (cleaning.get("cleaning_kinds") or [])
-        )
+        kinds = ", ".join(str(kind) for kind in (cleaning.get("cleaning_kinds") or []))
         detail_parts: List[str] = []
         if cleaning.get("groups_total") is not None:
             detail_parts.append(
-                f"drop={cleaning.get('groups_dropped')}"
-                f"/{cleaning.get('groups_total')} 群组"
+                f"drop={cleaning.get('groups_dropped')}/{cleaning.get('groups_total')} 群组"
             )
         if cleaning.get("dropped_bytes") is not None:
-            detail_parts.append(
-                f"{cleaning.get('dropped_bytes')}B"
-            )
+            detail_parts.append(f"{cleaning.get('dropped_bytes')}B")
         if cleaning.get("valid_window_starts") is not None:
             detail_parts.append(
                 "valid_starts="
@@ -240,16 +206,12 @@ def print_data_audit(report: Dict[str, object]) -> None:
                 + (
                     "（删除非随机，清洗前后分布不可直接比较）"
                     if (
-                        _finite_float(bias.get("drop_fraction"))
-                        is not None
-                        and _finite_float(bias.get("drop_fraction"))
-                        > _AUDIT_DELETION_DROP_WARN
+                        _finite_float(bias.get("drop_fraction")) is not None
+                        and _finite_float(bias.get("drop_fraction")) > _AUDIT_DELETION_DROP_WARN
                     )
                     or (
-                        _finite_float(bias.get("byte_js"))
-                        is not None
-                        and _finite_float(bias.get("byte_js"))
-                        > _AUDIT_DELETION_BIAS_WARN
+                        _finite_float(bias.get("byte_js")) is not None
+                        and _finite_float(bias.get("byte_js")) > _AUDIT_DELETION_BIAS_WARN
                     )
                     else ""
                 )
@@ -259,9 +221,7 @@ def print_data_audit(report: Dict[str, object]) -> None:
     train_coverage = label_coverage.get("train")
     if isinstance(train_coverage, dict):
         print(
-            "[data]   训练集标签覆盖: "
-            f"{train_coverage.get('observed_byte_classes')}/256 "
-            "个字节类"
+            f"[data]   训练集标签覆盖: {train_coverage.get('observed_byte_classes')}/256 个字节类"
         )
     for split, info in label_coverage.items():
         if split == "train" or not isinstance(info, dict):
@@ -287,39 +247,26 @@ def print_data_audit(report: Dict[str, object]) -> None:
             )
 
         duplicates = groups.get("content_duplicates") or {}
-        for pair, info in (
-            duplicates.get("cross_split") or {}
-        ).items():
-            print(
-                f"[data]   群组内容重复 {pair} = "
-                f"{info.get('shared_groups')}"
-            )
+        for pair, info in (duplicates.get("cross_split") or {}).items():
+            print(f"[data]   群组内容重复 {pair} = {info.get('shared_groups')}")
 
     for key, distance in report.get(
         "distribution_shift",
         {},
     ).items():
-        print(
-            f"[data]   {key} 字节分布 JS 距离 = "
-            f"{_format_finite(distance)}"
-        )
+        print(f"[data]   {key} 字节分布 JS 距离 = {_format_finite(distance)}")
 
     for key, distance in report.get(
         "distribution_shift_bigram",
         {},
     ).items():
-        print(
-            f"[data]   {key} 字节二元组分布 JS 距离 = "
-            f"{_format_finite(distance)}"
-        )
+        print(f"[data]   {key} 字节二元组分布 JS 距离 = {_format_finite(distance)}")
 
     for key, distance in report.get(
         "distribution_shift_conditional",
         {},
     ).items():
-        unseen_share = (
-            report.get("unseen_transition_share", {}).get(key, 0.0)
-        )
+        unseen_share = report.get("unseen_transition_share", {}).get(key, 0.0)
         print(
             f"[data]   {key} 条件标签分布 JS 距离 = "
             f"{_format_finite(distance)} "
@@ -332,10 +279,7 @@ def print_data_audit(report: Dict[str, object]) -> None:
         {},
     ).items():
         if "shared_signatures" in info:
-            print(
-                f"[data]   {key} 共享窗口签名数 = "
-                f"{info['shared_signatures']}"
-            )
+            print(f"[data]   {key} 共享窗口签名数 = {info['shared_signatures']}")
 
     coverage = report.get("leakage_scan_coverage") or {}
     per_split_coverage = coverage.get("per_split") or {}
@@ -344,30 +288,18 @@ def print_data_audit(report: Dict[str, object]) -> None:
             "[data]   泄露窗口扫描覆盖: "
             + ", ".join(
                 f"{name}:{info['sampled']}/{info['total']}"
-                + (
-                    f"(stride={info['stride']})"
-                    if int(info["stride"]) > 1
-                    else ""
-                )
+                + (f"(stride={info['stride']})" if int(info["stride"]) > 1 else "")
                 for name, info in per_split_coverage.items()
                 if int(info["total"]) > 0
             )
-            + (
-                "（穷尽扫描）"
-                if coverage.get("exhaustive")
-                else "（抽样扫描，零发现 ≠ 无泄露）"
-            )
+            + ("（穷尽扫描）" if coverage.get("exhaustive") else "（抽样扫描，零发现 ≠ 无泄露）")
         )
 
     chunks = report.get("content_chunks") or {}
-    for key, info in (
-        chunks.get("cross_split") or {}
-    ).items():
+    for key, info in (chunks.get("cross_split") or {}).items():
         if info.get("shared_chunks", 0) > 0:
             print(
-                f"[data]   {key} 共享内容定义块 = "
-                f"{info['shared_chunks']} "
-                f"({info['shared_bytes']}B)"
+                f"[data]   {key} 共享内容定义块 = {info['shared_chunks']} ({info['shared_bytes']}B)"
             )
 
     near = report.get("near_duplicates")
@@ -379,16 +311,10 @@ def print_data_audit(report: Dict[str, object]) -> None:
             f"Jaccard>={near.get('threshold')}, "
             f"shingle={near.get('shingle_bytes')}B, "
             f"candidates={near.get('candidate_pairs')}"
-            + (
-                "（含 test 内容）"
-                if near.get("test_content_used")
-                else "（仅 val）"
-            )
+            + ("（含 test 内容）" if near.get("test_content_used") else "（仅 val）")
         )
         for example in (near.get("examples") or [])[:3]:
-            if not isinstance(example, (list, tuple)) or len(
-                example
-            ) < 6:
+            if not isinstance(example, (list, tuple)) or len(example) < 6:
                 continue
             print(
                 "[data]     近重复示例: "
@@ -404,15 +330,9 @@ def print_data_audit(report: Dict[str, object]) -> None:
             f"Jaccard>={eval_near.get('threshold')}, "
             f"shingle={eval_near.get('shingle_bytes')}B, "
             f"candidates={eval_near.get('candidate_pairs')}"
-            + (
-                "（含 test 内容）"
-                if eval_near.get("test_content_used")
-                else "（仅 val）"
-            )
+            + ("（含 test 内容）" if eval_near.get("test_content_used") else "（仅 val）")
         )
-        for split, info in (
-            eval_near.get("per_split") or {}
-        ).items():
+        for split, info in (eval_near.get("per_split") or {}).items():
             print(
                 f"[data]     {split}: 可比群组 "
                 f"{info.get('groups_scanned')}, "
@@ -422,15 +342,10 @@ def print_data_audit(report: Dict[str, object]) -> None:
                 "最大簇 "
                 f"{info.get('largest_cluster_groups')}"
             )
-        for pair, info in (
-            eval_near.get("cross_split") or {}
-        ).items():
+        for pair, info in (eval_near.get("cross_split") or {}).items():
             if int(info.get("pairs", 0)) <= 0:
                 continue
-            print(
-                f"[data]     {pair} 跨 split 近重复对 = "
-                f"{info.get('pairs')}"
-            )
+            print(f"[data]     {pair} 跨 split 近重复对 = {info.get('pairs')}")
 
     violation_set = set(report.get("violations", []))
 
@@ -444,7 +359,6 @@ def print_data_audit(report: Dict[str, object]) -> None:
 
     for violation in report.get("violations", []):
         print(f"[data] 严重: {violation}")
-
 
 
 # ============================================================
@@ -484,7 +398,6 @@ _AUC_SOFTMAX_CHUNK_ROWS = 8192
 _AUC_SORT_CHUNK_ELEMENTS = 1_600_000
 
 
-
 def _auc_uniform_sample_positions(
     total_positions: int,
     capacity: int,
@@ -504,12 +417,9 @@ def _auc_uniform_sample_positions(
             dtype=torch.int64,
         )
     step = float(total_positions - 1) / float(capacity - 1)
-    positions = torch.round(
-        torch.arange(capacity, dtype=torch.float64) * step
-    ).to(torch.int64)
+    positions = torch.round(torch.arange(capacity, dtype=torch.float64) * step).to(torch.int64)
     positions.clamp_(0, total_positions - 1)
     return torch.unique(positions)
-
 
 
 def confusion_matrix_metrics(
@@ -566,12 +476,7 @@ def confusion_matrix_metrics(
     denominator = precision + recall
     f1 = torch.zeros_like(true_positive)
     nonzero = denominator > 0.0
-    f1[nonzero] = (
-        2.0
-        * precision[nonzero]
-        * recall[nonzero]
-        / denominator[nonzero]
-    )
+    f1[nonzero] = 2.0 * precision[nonzero] * recall[nonzero] / denominator[nonzero]
 
     present = support > 0.0
 
@@ -579,28 +484,17 @@ def confusion_matrix_metrics(
         # ``total > 0`` 已在上面保证；分母加绝对 epsilon 会让
         # 指标随样本数改变精度，也破坏 token_accuracy 与
         # micro_f1 的恒等性，故所有分母都不添加。
-        "token_accuracy": float(
-            true_positive.sum() / max(total, 1)
-        ),
+        "token_accuracy": float(true_positive.sum() / max(total, 1)),
         "micro_f1": float(true_positive.sum() / max(total, 1)),
         "macro_f1": float(f1[present].mean()),
-        "weighted_f1": float(
-            (f1 * support).sum() / max(total, 1)
-        ),
+        "weighted_f1": float((f1 * support).sum() / max(total, 1)),
         "precision_macro": float(precision[present].mean()),
-        "precision_weighted": float(
-            (precision * support).sum() / max(total, 1)
-        ),
+        "precision_weighted": float((precision * support).sum() / max(total, 1)),
         "recall_macro": float(recall[present].mean()),
-        "recall_weighted": float(
-            (recall * support).sum() / max(total, 1)
-        ),
-        "majority_accuracy": float(
-            support.max() / max(total, 1)
-        ),
+        "recall_weighted": float((recall * support).sum() / max(total, 1)),
+        "majority_accuracy": float(support.max() / max(total, 1)),
         "classes_present": float(present.sum()),
     }
-
 
 
 def class_balanced_loss_metrics(
@@ -651,7 +545,6 @@ def class_balanced_loss_metrics(
     }
 
 
-
 # 评估集不确定性：对固定评估窗口做有放回重采样。窗口是
 # 评估协议的最小独立单位（同一窗口内 token 高度相关），
 # 逐 token 重采样会低估不确定性。
@@ -677,7 +570,6 @@ _EVAL_WINDOW_BOOTSTRAP_REPLICATES = 2000
 _MAX_BOOTSTRAP_REPLICATES = 10_000_000
 
 
-
 def _eval_bootstrap_seed(
     data_sha256: str,
     split: str,
@@ -691,15 +583,13 @@ def _eval_bootstrap_seed(
     不使用全局 RNG：最终/测试评估的置信区间必须在同一
     运行内可复现，且不能扰动训练或数据采样轨迹。
     """
-    material = (
-        f"{data_sha256}|{split}|{batches}|{batch_size}|"
-        f"{seq_len}|bootstrap-v1"
-    ).encode("utf-8")
+    material = (f"{data_sha256}|{split}|{batches}|{batch_size}|{seq_len}|bootstrap-v1").encode(
+        "utf-8"
+    )
     return int.from_bytes(
         hashlib.blake2b(material, digest_size=8).digest(),
         "big",
     )
-
 
 
 def _percentile_interval(
@@ -717,7 +607,6 @@ def _percentile_interval(
         ),
     )
     return float(quantiles[0]), float(quantiles[1])
-
 
 
 def _lag1_autocorrelation(
@@ -766,7 +655,6 @@ def _lag1_autocorrelation(
     return max(-1.0, min(1.0, raw_rho))
 
 
-
 def _ar1_effective_windows(
     n_windows: int,
     rho1: Optional[float],
@@ -790,16 +678,13 @@ def _ar1_effective_windows(
             1.0,
             min(
                 float(n_windows),
-                float(n_windows)
-                * (1.0 - rho1)
-                / (1.0 + rho1),
+                float(n_windows) * (1.0 - rho1) / (1.0 + rho1),
             ),
         )
     inflation = 1.0
     if rho1 >= _EVAL_WINDOW_AUTOCORRELATION:
         inflation = math.sqrt(float(n_windows) / effective)
     return effective, inflation
-
 
 
 def _ar1_adjusted_mean_test(
@@ -902,7 +787,6 @@ def _ar1_adjusted_mean_test(
     return result
 
 
-
 # ============================================================
 # 文档/群组 cluster bootstrap
 # ============================================================
@@ -914,10 +798,7 @@ def _ar1_adjusted_mean_test(
 # 以群组为 resampling unit；没有群组边界时不伪造簇。
 _GROUP_STATS_SCHEMA = "smelt-isr/eval-group-stats/v1"
 
-_GROUP_ASSIGNMENT = (
-    "split_group_starts_gaps_to_preceding_v1"
-)
-
+_GROUP_ASSIGNMENT = "split_group_starts_gaps_to_preceding_v1"
 
 
 def _parse_group_stats(
@@ -948,11 +829,7 @@ def _parse_group_stats(
         if len(record) < 4:
             return None
         group_id = record[0]
-        if (
-            not isinstance(group_id, int)
-            or isinstance(group_id, bool)
-            or group_id < 0
-        ):
+        if not isinstance(group_id, int) or isinstance(group_id, bool) or group_id < 0:
             return None
         tokens = _finite_float(record[1])
         loss_sum = _finite_float(record[2])
@@ -983,7 +860,6 @@ def _parse_group_stats(
     }
 
 
-
 def _group_stats_bootstrap_ci(
     point_values: torch.Tensor,
     weights: torch.Tensor,
@@ -996,10 +872,7 @@ def _group_stats_bootstrap_ci(
         replicate_count = int(replicates)
     except (TypeError, ValueError, OverflowError):
         return None
-    if (
-        isinstance(ci_level, bool)
-        or not isinstance(ci_level, (int, float))
-    ):
+    if isinstance(ci_level, bool) or not isinstance(ci_level, (int, float)):
         return None
     try:
         level = float(ci_level)
@@ -1008,11 +881,7 @@ def _group_stats_bootstrap_ci(
     if not 0.0 < level < 1.0:
         return None
     n_groups = int(point_values.numel())
-    if (
-        n_groups < 2
-        or replicate_count <= 1
-        or replicate_count > _MAX_BOOTSTRAP_REPLICATES
-    ):
+    if n_groups < 2 or replicate_count <= 1 or replicate_count > _MAX_BOOTSTRAP_REPLICATES:
         return None
     if (
         point_values.dim() != 1
@@ -1043,10 +912,7 @@ def _group_stats_bootstrap_ci(
     valid = sampled_weights > 0.0
     if not bool(valid.any()):
         return None
-    sampled = (
-        (point_values[indices] * weights[indices]).sum(dim=1)
-        / sampled_weights
-    )
+    sampled = (point_values[indices] * weights[indices]).sum(dim=1) / sampled_weights
     sampled = sampled[valid]
     if sampled.numel() == 0:
         return None
@@ -1056,7 +922,6 @@ def _group_stats_bootstrap_ci(
     if not (math.isfinite(low) and math.isfinite(high)):
         return None
     return low, high
-
 
 
 def _build_eval_group_stats(
@@ -1108,12 +973,14 @@ def _build_eval_group_stats(
         ):
             return None
         seen.add(group_id)
-        groups.append([
-            int(group_id),
-            float(tokens_value),
-            float(loss_value),
-            float(correct_value),
-        ])
+        groups.append(
+            [
+                int(group_id),
+                float(tokens_value),
+                float(loss_value),
+                float(correct_value),
+            ]
+        )
     if not groups:
         return None
     groups.sort(key=lambda item: item[0])
@@ -1124,7 +991,6 @@ def _build_eval_group_stats(
         "group_separator_sha256": fingerprint,
         "groups": groups,
     }
-
 
 
 def _group_cluster_eval_intervals(
@@ -1142,17 +1008,17 @@ def _group_cluster_eval_intervals(
     替代窗口级区间，而是回答「换一批同分布文档」时点估计有
     多不确定；没有群组记录时返回不可用。
     """
-    parsed = _parse_group_stats({
-        "group_stats": group_stats,
-    })
+    parsed = _parse_group_stats(
+        {
+            "group_stats": group_stats,
+        }
+    )
     if parsed is None:
         return {
             "available": False,
             "reason": "missing_or_invalid_group_stats",
         }
-    if isinstance(ci_level, bool) or not isinstance(
-        ci_level, (int, float)
-    ):
+    if isinstance(ci_level, bool) or not isinstance(ci_level, (int, float)):
         return {
             "available": False,
             "reason": "invalid_ci_level",
@@ -1200,9 +1066,7 @@ def _group_cluster_eval_intervals(
         }
     mapping = parsed["mapping"]
     if not isinstance(mapping, dict):
-        raise TypeError(
-            f"mapping 必须是 dict，实际类型: {type(mapping)}"
-        )
+        raise TypeError(f"mapping 必须是 dict，实际类型: {type(mapping)}")
     group_ids = sorted(mapping)
     if len(group_ids) < 2:
         return {
@@ -1252,7 +1116,7 @@ def _group_cluster_eval_intervals(
         loss_scaled = loss_point
     accuracy_point = correct / tokens
     try:
-        seed_value = int(seed) % (2 ** 64)
+        seed_value = int(seed) % (2**64)
     except (TypeError, ValueError, OverflowError):
         return {
             "available": False,
@@ -1291,9 +1155,7 @@ def _group_cluster_eval_intervals(
     result: Dict[str, object] = {
         "available": True,
         "n_groups": len(group_ids),
-        "tokens": (
-            token_total if math.isfinite(token_total) else None
-        ),
+        "tokens": (token_total if math.isfinite(token_total) else None),
         "bootstrap_replicates": replicate_count,
         "bootstrap_ci_level": level,
         "bootstrap_unit": "document_group",
@@ -1309,10 +1171,6 @@ def _group_cluster_eval_intervals(
         ),
     }
     if accuracy_interval is not None:
-        result["token_accuracy_ci95_low"] = min(
-            1.0, max(0.0, accuracy_interval[0])
-        )
-        result["token_accuracy_ci95_high"] = min(
-            1.0, max(0.0, accuracy_interval[1])
-        )
+        result["token_accuracy_ci95_low"] = min(1.0, max(0.0, accuracy_interval[0]))
+        result["token_accuracy_ci95_high"] = min(1.0, max(0.0, accuracy_interval[1]))
     return result

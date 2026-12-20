@@ -7,7 +7,6 @@ from .part_019_diagnostics import _as_dict
 from .part_043_order_sweep import _pilot_calibration_setting
 
 
-
 def _pilot_seed_values(value: object) -> Tuple[object, ...]:
     """把 seed/证据容器归一化为可迭代元组，损坏标量不崩溃。"""
     if value is None:
@@ -18,7 +17,6 @@ def _pilot_seed_values(value: object) -> Tuple[object, ...]:
         return tuple(value)  # type: ignore[arg-type]
     except TypeError:
         return (value,)
-
 
 
 def _pilot_seed_int(value: object) -> Optional[int]:
@@ -47,7 +45,6 @@ def _pilot_seed_int(value: object) -> Optional[int]:
     return None
 
 
-
 def _pilot_seed_overlap(
     pilot_evidence: Dict[str, object],
     planned_seeds: Sequence[object],
@@ -60,9 +57,7 @@ def _pilot_seed_overlap(
     reused_cells: List[Dict[str, object]] = []
     reused_total = 0
     pilot_evidence = _as_dict(pilot_evidence)
-    for cell in _pilot_seed_values(
-        pilot_evidence.get("cells")
-    ):
+    for cell in _pilot_seed_values(pilot_evidence.get("cells")):
         if not isinstance(cell, dict):
             continue
         seed_values = cell.get("seed_values")
@@ -76,10 +71,12 @@ def _pilot_seed_overlap(
         reused = sorted(pilot_seeds & planned)
         if reused:
             reused_total += len(reused)
-            reused_cells.append({
-                "cell": cell.get("label"),
-                "reused_seeds": reused,
-            })
+            reused_cells.append(
+                {
+                    "cell": cell.get("label"),
+                    "reused_seeds": reused,
+                }
+            )
     return {
         "planned_seed_count": len(planned),
         "reused_seed_count": reused_total,
@@ -94,7 +91,6 @@ def _pilot_seed_overlap(
     }
 
 
-
 def _pilot_comparability_report(
     rows: Sequence[Dict[str, object]],
     expected: Optional[Dict[str, object]],
@@ -105,25 +101,17 @@ def _pilot_comparability_report(
     items: List[Dict[str, object]] = []
     for group, keys, severity in _PILOT_COMPARABILITY_GROUPS:
         for key in keys:
-            items.append(
-                _pilot_comparability_item(
-                    key, group, severity, expected, rows
-                )
-            )
+            items.append(_pilot_comparability_item(key, group, severity, expected, rows))
     blocking_mismatches = [
-        item for item in items
-        if item["severity"] == "blocking"
-        and item["status"] == "mismatch"
+        item for item in items if item["severity"] == "blocking" and item["status"] == "mismatch"
     ]
     advisory_mismatches = [
-        item for item in items
-        if item["severity"] == "advisory"
-        and item["status"] == "mismatch"
+        item for item in items if item["severity"] == "advisory" and item["status"] == "mismatch"
     ]
     unverified = [
-        item for item in items
-        if item["severity"] == "blocking"
-        and item["status"] in ("not_recorded", "partial")
+        item
+        for item in items
+        if item["severity"] == "blocking" and item["status"] in ("not_recorded", "partial")
     ]
     seed_overlap = _pilot_seed_overlap(
         pilot_evidence,
@@ -135,24 +123,16 @@ def _pilot_comparability_report(
             "试点协议与正式计划不可比："
             f"{item['group']}.{item['key']} "
             f"期望 {item['expected']!r}，"
-            "试点值 " + ", ".join(
-                f"{name}={value!r}"
-                for name, value in list(
-                    item["values"].items()
-                )[:4]
-            )
+            "试点值 "
+            + ", ".join(f"{name}={value!r}" for name, value in list(item["values"].items())[:4])
         )
     for item in advisory_mismatches:
         warnings.append(
             "试点与正式环境/数值条件不同："
             f"{item['group']}.{item['key']} "
             f"期望 {item['expected']!r}，"
-            "试点值 " + ", ".join(
-                f"{name}={value!r}"
-                for name, value in list(
-                    item["values"].items()
-                )[:4]
-            )
+            "试点值 "
+            + ", ".join(f"{name}={value!r}" for name, value in list(item["values"].items())[:4])
         )
     if unverified:
         warnings.append(
@@ -183,14 +163,12 @@ def _pilot_comparability_report(
         comparable = True
         usable = True
     return {
-        "schema": (
-            "smelt-isr/design-pilot-comparability/"
-            f"v{_PILOT_COMPARABILITY_SCHEMA_VERSION}"
-        ),
+        "schema": (f"smelt-isr/design-pilot-comparability/v{_PILOT_COMPARABILITY_SCHEMA_VERSION}"),
         "status": status,
         "comparable": comparable,
         "usable_for_calibration": usable,
-        "verified": status in (
+        "verified": status
+        in (
             "comparable",
             "comparable_with_cautions",
         ),
@@ -220,7 +198,6 @@ def _pilot_comparability_report(
             "改变种子间波动"
         ),
     }
-
 
 
 def build_pilot_power_evidence(
@@ -274,14 +251,10 @@ def build_pilot_power_evidence(
     annotation_report: Optional[Dict[str, object]] = None
     if metric in _COMMON_STEP_METRICS:
         annotation_kind = "common_step"
-        annotation_report = annotate_common_step_metrics(
-            rows, target_step=target_step
-        )
+        annotation_report = annotate_common_step_metrics(rows, target_step=target_step)
     elif metric == _CURVE_MEAN_METRIC:
         annotation_kind = "curve_mean"
-        annotation_report = annotate_curve_metrics(
-            rows, target_step=target_step
-        )
+        annotation_report = annotate_curve_metrics(rows, target_step=target_step)
     elif metric == _COMPUTE_MATCHED_METRIC:
         annotation_kind = "matched_flops"
         annotation_report = annotate_compute_matched_metrics(rows)
@@ -293,55 +266,27 @@ def build_pilot_power_evidence(
         # ``val_loss`` 等记录值没有共同步数/计算量口径：
         # 不能把命令行 --common-step 写进这里冒充「该指标
         # 取自共同步数」。只有派生指标才带 target_step。
-        "target_step": (
-            None if annotation_kind == "recorded_metric"
-            else target_step
-        ),
-        "target_step_rule": (
-            "not_applicable"
-            if annotation_kind == "recorded_metric"
-            else None
-        ),
-        "target_step_data_dependent": (
-            False if annotation_kind == "recorded_metric"
-            else None
-        ),
+        "target_step": (None if annotation_kind == "recorded_metric" else target_step),
+        "target_step_rule": ("not_applicable" if annotation_kind == "recorded_metric" else None),
+        "target_step_data_dependent": (False if annotation_kind == "recorded_metric" else None),
     }
     if isinstance(annotation_report, dict):
         if annotation_kind == "curve_mean":
-            annotation["target_step"] = annotation_report.get(
-                "end_step", target_step
-            )
-            annotation["target_step_rule"] = annotation_report.get(
-                "end_rule"
-            )
-            annotation["target_step_data_dependent"] = (
-                annotation_report.get("end_data_dependent")
-            )
+            annotation["target_step"] = annotation_report.get("end_step", target_step)
+            annotation["target_step_rule"] = annotation_report.get("end_rule")
+            annotation["target_step_data_dependent"] = annotation_report.get("end_data_dependent")
         elif annotation_kind == "matched_flops":
-            annotation["target_step"] = annotation_report.get(
-                "target_flops"
-            )
-            annotation["target_step_rule"] = (
-                "min_last_curve_flops"
-            )
+            annotation["target_step"] = annotation_report.get("target_flops")
+            annotation["target_step_rule"] = "min_last_curve_flops"
             annotation["target_step_data_dependent"] = True
         else:
-            annotation["target_step"] = annotation_report.get(
-                "target_step", target_step
-            )
-            annotation["target_step_rule"] = annotation_report.get(
-                "target_step_rule"
-            )
-            annotation["target_step_data_dependent"] = (
-                annotation_report.get(
-                    "target_step_data_dependent"
-                )
+            annotation["target_step"] = annotation_report.get("target_step", target_step)
+            annotation["target_step_rule"] = annotation_report.get("target_step_rule")
+            annotation["target_step_data_dependent"] = annotation_report.get(
+                "target_step_data_dependent"
             )
         if annotation_report.get("advisories"):
-            annotation["advisories"] = list(
-                annotation_report["advisories"]
-            )
+            annotation["advisories"] = list(annotation_report["advisories"])
 
     warnings: List[str] = []
     source_runs: List[Dict[str, object]] = []
@@ -355,26 +300,26 @@ def build_pilot_power_evidence(
         run_name = str(row.get("run"))
         value = _finite_float(row.get(metric))
         status = row.get("numerical_status")
-        source_runs.append({
-            "run": run_name,
-            "path": row.get("path"),
-            "mode": mode,
-            "balance_coef": row.get("balance_coef"),
-            "seed": seed,
-            "numerical_status": status,
-            "value": value,
-        })
-        if (
-            mode is None
-            or isinstance(seed, bool)
-            or not isinstance(seed, int)
-        ):
-            unassigned.append(run_name)
-            unassigned_rows.append({
+        source_runs.append(
+            {
                 "run": run_name,
-                "value": value,
+                "path": row.get("path"),
+                "mode": mode,
+                "balance_coef": row.get("balance_coef"),
+                "seed": seed,
                 "numerical_status": status,
-            })
+                "value": value,
+            }
+        )
+        if mode is None or isinstance(seed, bool) or not isinstance(seed, int):
+            unassigned.append(run_name)
+            unassigned_rows.append(
+                {
+                    "run": run_name,
+                    "value": value,
+                    "numerical_status": status,
+                }
+            )
             continue
         key = _pilot_treatment_key(row)
         cell = cells.setdefault(
@@ -423,47 +368,27 @@ def build_pilot_power_evidence(
         n_usable = len(values_by_seed)
         n_failed = max(0, n_attempted - n_usable)
         if duplicates:
-            duplicate_seeds.append(
-                f"{cell['label']} seed={sorted(duplicates)}"
-            )
+            duplicate_seeds.append(f"{cell['label']} seed={sorted(duplicates)}")
         cell["n_attempted"] = n_attempted
         cell["n_usable"] = n_usable
         cell["n_failed"] = n_failed
-        cell["attrition_rate"] = (
-            n_failed / n_attempted if n_attempted else None
-        )
+        cell["attrition_rate"] = n_failed / n_attempted if n_attempted else None
         cell["attrition_upper_confidence_bound"] = (
-            _binomial_upper_confidence_bound(
-                n_failed, n_attempted, confidence
-            )
+            _binomial_upper_confidence_bound(n_failed, n_attempted, confidence)
             if n_attempted
             else None
         )
-        cell["seed_values"] = {
-            str(seed): value
-            for seed, value in sorted(values_by_seed.items())
-        }
-        cell["seed_sd_abs"] = _sample_std(
-            list(values_by_seed.values())
-        )
+        cell["seed_values"] = {str(seed): value for seed, value in sorted(values_by_seed.items())}
+        cell["seed_sd_abs"] = _sample_std(list(values_by_seed.values()))
         cell_mean = _mean(list(values_by_seed.values()))
         cell["mean"] = cell_mean
         cell_sd_relative = None
-        if (
-            cell["seed_sd_abs"] is not None
-            and cell_mean is not None
-            and cell_mean != 0.0
-        ):
+        if cell["seed_sd_abs"] is not None and cell_mean is not None and cell_mean != 0.0:
             try:
-                cell_sd_relative = (
-                    cell["seed_sd_abs"] / abs(cell_mean)
-                )
+                cell_sd_relative = cell["seed_sd_abs"] / abs(cell_mean)
             except OverflowError:
                 cell_sd_relative = None
-            if (
-                cell_sd_relative is not None
-                and not math.isfinite(cell_sd_relative)
-            ):
+            if cell_sd_relative is not None and not math.isfinite(cell_sd_relative):
                 cell_sd_relative = None
         cell["seed_sd_relative"] = cell_sd_relative
         finalized_cells.append(cell)
@@ -492,11 +417,7 @@ def build_pilot_power_evidence(
                 )
                 if cell.get(field) is not None
             )
-            candidate = (
-                f"{base_label}[{suffix}]"
-                if suffix
-                else f"{base_label}#{index + 1}"
-            )
+            candidate = f"{base_label}[{suffix}]" if suffix else f"{base_label}#{index + 1}"
         # 极端情况下 repr 仍可能相同（如 1 与 "1" 的稳定键
         # 不同但文本相同）；用序号兜底保证 pair 可区分。
         while candidate in used_labels:
@@ -506,89 +427,56 @@ def build_pilot_power_evidence(
 
     pairs: List[Dict[str, object]] = []
     for index, first in enumerate(finalized_cells):
-        for second in finalized_cells[index + 1:]:
+        for second in finalized_cells[index + 1 :]:
             first_values = first["seed_values"]
             second_values = second["seed_values"]
-            common = sorted(
-                set(first_values) & set(second_values), key=str
-            )
+            common = sorted(set(first_values) & set(second_values), key=str)
             differences = [
-                float(second_values[seed])
-                - float(first_values[seed])
-                for seed in common
+                float(second_values[seed]) - float(first_values[seed]) for seed in common
             ]
             paired_sd = _sample_std(differences)
-            first_mean = _mean(
-                [float(first_values[seed]) for seed in common]
-            )
-            second_mean = _mean(
-                [float(second_values[seed]) for seed in common]
-            )
+            first_mean = _mean([float(first_values[seed]) for seed in common])
+            second_mean = _mean([float(second_values[seed]) for seed in common])
             denominator = None
             if first_mean is not None and second_mean is not None:
-                denominator = min(
-                    abs(first_mean), abs(second_mean)
-                )
+                denominator = min(abs(first_mean), abs(second_mean))
             paired_sd_relative = None
-            if (
-                paired_sd is not None
-                and denominator is not None
-                and denominator > 0.0
-            ):
+            if paired_sd is not None and denominator is not None and denominator > 0.0:
                 try:
                     paired_sd_relative = paired_sd / denominator
                 except OverflowError:
                     paired_sd_relative = None
-                if (
-                    paired_sd_relative is not None
-                    and not math.isfinite(paired_sd_relative)
-                ):
+                if paired_sd_relative is not None and not math.isfinite(paired_sd_relative):
                     paired_sd_relative = None
-            paired_sd_upper = _sd_upper_confidence_bound(
-                paired_sd, len(common), confidence
-            )
+            paired_sd_upper = _sd_upper_confidence_bound(paired_sd, len(common), confidence)
             paired_sd_relative_upper = None
-            if (
-                paired_sd_upper is not None
-                and denominator is not None
-                and denominator > 0.0
-            ):
+            if paired_sd_upper is not None and denominator is not None and denominator > 0.0:
                 try:
-                    paired_sd_relative_upper = (
-                        paired_sd_upper / denominator
-                    )
+                    paired_sd_relative_upper = paired_sd_upper / denominator
                 except OverflowError:
                     paired_sd_relative_upper = None
-                if (
-                    paired_sd_relative_upper is not None
-                    and not math.isfinite(
-                        paired_sd_relative_upper
-                    )
+                if paired_sd_relative_upper is not None and not math.isfinite(
+                    paired_sd_relative_upper
                 ):
                     paired_sd_relative_upper = None
-            pairs.append({
-                "first": first["label"],
-                "second": second["label"],
-                "n_pairs": len(common),
-                "seeds": [int(seed) for seed in common],
-                "paired_sd_abs": paired_sd,
-                "paired_sd_relative": paired_sd_relative,
-                "paired_sd_abs_upper_confidence_bound": (
-                    paired_sd_upper
-                ),
-                "paired_sd_relative_upper_confidence_bound": (
-                    paired_sd_relative_upper
-                ),
-                "relative_denominator": denominator,
-                "evaluable": bool(
-                    len(common) >= _DESIGN_PILOT_MIN_PAIRS
-                    and paired_sd is not None
-                ),
-            })
+            pairs.append(
+                {
+                    "first": first["label"],
+                    "second": second["label"],
+                    "n_pairs": len(common),
+                    "seeds": [int(seed) for seed in common],
+                    "paired_sd_abs": paired_sd,
+                    "paired_sd_relative": paired_sd_relative,
+                    "paired_sd_abs_upper_confidence_bound": (paired_sd_upper),
+                    "paired_sd_relative_upper_confidence_bound": (paired_sd_relative_upper),
+                    "relative_denominator": denominator,
+                    "evaluable": bool(
+                        len(common) >= _DESIGN_PILOT_MIN_PAIRS and paired_sd is not None
+                    ),
+                }
+            )
 
-    evaluable_pairs = [
-        pair for pair in pairs if pair.get("evaluable")
-    ]
+    evaluable_pairs = [pair for pair in pairs if pair.get("evaluable")]
     observed_sd_abs = None
     observed_sd_relative = None
     absolute_values = [
@@ -610,39 +498,25 @@ def build_pilot_power_evidence(
     absolute_upper_values = [
         float(pair["paired_sd_abs_upper_confidence_bound"])
         for pair in evaluable_pairs
-        if _finite_float(
-            pair.get("paired_sd_abs_upper_confidence_bound")
-        )
-        is not None
+        if _finite_float(pair.get("paired_sd_abs_upper_confidence_bound")) is not None
     ]
     relative_upper_values = [
-        float(
-            pair[
-                "paired_sd_relative_upper_confidence_bound"
-            ]
-        )
+        float(pair["paired_sd_relative_upper_confidence_bound"])
         for pair in evaluable_pairs
-        if _finite_float(
-            pair.get(
-                "paired_sd_relative_upper_confidence_bound"
-            )
-        )
-        is not None
+        if _finite_float(pair.get("paired_sd_relative_upper_confidence_bound")) is not None
     ]
     if absolute_upper_values:
         observed_sd_abs_upper = max(absolute_upper_values)
     if relative_upper_values:
-        observed_sd_relative_upper = max(
-            relative_upper_values
-        )
+        observed_sd_relative_upper = max(relative_upper_values)
 
     # 缺少 mode/seed 的运行无法归入处理单元，但如果它本身是
     # 数值失败或缺指标，静默丢掉就会把脱落率低估为 0。把它
     # 当作一个不可配对的保守单元计入脱落率上界，并显式告警。
     unassigned_unusable = [
-        item for item in unassigned_rows
-        if item.get("numerical_status") == "failed"
-        or item.get("value") is None
+        item
+        for item in unassigned_rows
+        if item.get("numerical_status") == "failed" or item.get("value") is None
     ]
     # 置信水平不是「越高越好」：95% 上界在 3~6 个试点配对上
     # 可能宽到无法支持任何设计。把 0.8/0.9/0.95/0.99 的结果
@@ -659,20 +533,10 @@ def build_pilot_power_evidence(
             for pair in evaluable_pairs
         ]
         level_relative_values = []
-        for pair, upper in zip(
-            evaluable_pairs, level_sd_values
-        ):
-            denominator = _finite_float(
-                pair.get("relative_denominator")
-            )
-            if (
-                upper is not None
-                and denominator is not None
-                and denominator > 0.0
-            ):
-                    level_relative_values.append(
-                        upper / denominator
-                    )
+        for pair, upper in zip(evaluable_pairs, level_sd_values):
+            denominator = _finite_float(pair.get("relative_denominator"))
+            if upper is not None and denominator is not None and denominator > 0.0:
+                level_relative_values.append(upper / denominator)
         level_attrition_values = [
             _binomial_upper_confidence_bound(
                 int(cell.get("n_failed") or 0),
@@ -691,35 +555,19 @@ def build_pilot_power_evidence(
                 )
             )
         finite_attrition = [
-            float(value)
-            for value in level_attrition_values
-            if _finite_float(value) is not None
+            float(value) for value in level_attrition_values if _finite_float(value) is not None
         ]
         ucb_sensitivity[f"{level:g}"] = {
-            "paired_sd_relative": (
-                max(level_relative_values)
-                if level_relative_values
-                else None
-            ),
-            "attrition_rate": (
-                max(finite_attrition)
-                if finite_attrition
-                else None
-            ),
+            "paired_sd_relative": (max(level_relative_values) if level_relative_values else None),
+            "attrition_rate": (max(finite_attrition) if finite_attrition else None),
         }
 
-    attempted = [
-        int(cell["n_attempted"])
-        for cell in finalized_cells
-        if cell.get("n_attempted")
-    ]
-    failed = [
-        int(cell["n_failed"])
-        for cell in finalized_cells
-        if cell.get("n_attempted")
-    ]
+    attempted = [int(cell["n_attempted"]) for cell in finalized_cells if cell.get("n_attempted")]
+    failed = [int(cell["n_failed"]) for cell in finalized_cells if cell.get("n_attempted")]
     unassigned_attrition = (
-        len(unassigned_unusable) / max(len(unassigned_rows), 1) if unassigned_rows else 0.0
+        len(unassigned_unusable) / max(len(unassigned_rows), 1)
+        if unassigned_rows
+        else 0.0
         if unassigned_rows
         else None
     )
@@ -740,10 +588,7 @@ def build_pilot_power_evidence(
     cell_attrition_upper = [
         float(cell["attrition_upper_confidence_bound"])
         for cell in finalized_cells
-        if _finite_float(
-            cell.get("attrition_upper_confidence_bound")
-        )
-        is not None
+        if _finite_float(cell.get("attrition_upper_confidence_bound")) is not None
     ]
     if cell_attrition_upper:
         observed_attrition_upper = max(cell_attrition_upper)
@@ -760,32 +605,24 @@ def build_pilot_power_evidence(
             )
     total_attempted = sum(attempted) + len(unassigned_rows)
     total_failed = sum(failed) + len(unassigned_unusable)
-    overall_attrition = (
-        total_failed / total_attempted if total_attempted else None
-    )
+    overall_attrition = total_failed / total_attempted if total_attempted else None
 
     if unassigned:
         warnings.append(
-            "以下试点运行缺少 mode/整数 seed，无法归入处理单元: "
-            + ", ".join(unassigned[:5])
+            "以下试点运行缺少 mode/整数 seed，无法归入处理单元: " + ", ".join(unassigned[:5])
         )
     if unassigned_unusable:
         warnings.append(
             "以下无法归入处理单元的试点运行自身是数值失败/缺"
             "指标，已按保守口径计入脱落率上界: "
-            + ", ".join(
-                str(item.get("run"))
-                for item in unassigned_unusable[:5]
-            )
+            + ", ".join(str(item.get("run")) for item in unassigned_unusable[:5])
         )
     if duplicate_seeds:
         warnings.append(
             "试点运行存在同一处理内重复 seed，已按一个独立"
             "观测折叠: " + "; ".join(duplicate_seeds[:5])
         )
-    insufficient = [
-        pair for pair in pairs if not pair.get("evaluable")
-    ]
+    insufficient = [pair for pair in pairs if not pair.get("evaluable")]
     if insufficient:
         warnings.append(
             f"{len(insufficient)} 个处理单元对的共同 seed 少于 "
@@ -794,53 +631,32 @@ def build_pilot_power_evidence(
         )
     if len(paths) < 6:
         warnings.append(
-            "试点运行少于 6 个，配对 sd 的点估计很不稳定；"
-            "这里只能作为下界预警，不能当作精确方差"
+            "试点运行少于 6 个，配对 sd 的点估计很不稳定；这里只能作为下界预警，不能当作精确方差"
         )
     pilot_modes = {
-        str(cell.get("mode"))
-        for cell in finalized_cells
-        if cell.get("mode") is not None
+        str(cell.get("mode")) for cell in finalized_cells if cell.get("mode") is not None
     }
-    planned_mode_set = {
-        str(mode)
-        for mode in (planned_modes or [])
-        if mode is not None
-    }
+    planned_mode_set = {str(mode) for mode in (planned_modes or []) if mode is not None}
     missing_modes = sorted(planned_mode_set - pilot_modes)
     extra_modes = sorted(pilot_modes - planned_mode_set)
     if missing_modes:
         warnings.append(
-            "试点运行未覆盖计划中的模式，sd 估计不能代表这些臂: "
-            + ", ".join(missing_modes)
+            "试点运行未覆盖计划中的模式，sd 估计不能代表这些臂: " + ", ".join(missing_modes)
         )
     if extra_modes:
         warnings.append(
-            "试点运行包含计划外的模式（只作参考，不改变计划）: "
-            + ", ".join(extra_modes)
+            "试点运行包含计划外的模式（只作参考，不改变计划）: " + ", ".join(extra_modes)
         )
     if observed_attrition is not None and observed_attrition >= 1.0:
         warnings.append(
-            "至少一个处理单元的全部试点运行都不可用："
-            "该臂在当前口径下没有可估计的脱落率与方差"
+            "至少一个处理单元的全部试点运行都不可用：该臂在当前口径下没有可估计的脱落率与方差"
         )
 
-    sd_status = _pilot_declared_check(
-        declared_sd, observed_sd_relative
-    )
-    attrition_status = _pilot_declared_check(
-        declared_attrition, observed_attrition
-    )
-    sd_upper_status = _pilot_declared_check(
-        declared_sd, observed_sd_relative_upper
-    )
-    attrition_upper_status = _pilot_declared_check(
-        declared_attrition, observed_attrition_upper
-    )
-    if (
-        sd_upper_status == "declared_below_observed"
-        and sd_status != "declared_below_observed"
-    ):
+    sd_status = _pilot_declared_check(declared_sd, observed_sd_relative)
+    attrition_status = _pilot_declared_check(declared_attrition, observed_attrition)
+    sd_upper_status = _pilot_declared_check(declared_sd, observed_sd_relative_upper)
+    attrition_upper_status = _pilot_declared_check(declared_attrition, observed_attrition_upper)
+    if sd_upper_status == "declared_below_observed" and sd_status != "declared_below_observed":
         warnings.append(
             "试点配对 sd 的点估计不高于预注册值，但 "
             f"{confidence:.0%} 单侧置信上界高于预注册值："
@@ -860,40 +676,23 @@ def build_pilot_power_evidence(
             "pilot_calibration 设为 upper_confidence_bound"
         )
     observed_over_declared = None
-    if (
-        observed_sd_relative is not None
-        and declared_sd
-        and declared_sd > 0.0
-    ):
+    if observed_sd_relative is not None and declared_sd and declared_sd > 0.0:
         try:
-            observed_over_declared = (
-                observed_sd_relative / declared_sd
-            )
+            observed_over_declared = observed_sd_relative / declared_sd
         except OverflowError:
             observed_over_declared = None
-        if (
-            observed_over_declared is not None
-            and not math.isfinite(observed_over_declared)
-        ):
+        if observed_over_declared is not None and not math.isfinite(observed_over_declared):
             observed_over_declared = None
     sd_check = {
         "declared": declared_sd,
         "observed": observed_sd_relative,
         "observed_absolute": observed_sd_abs,
-        "observed_upper_confidence_bound": (
-            observed_sd_relative_upper
-        ),
-        "observed_absolute_upper_confidence_bound": (
-            observed_sd_abs_upper
-        ),
+        "observed_upper_confidence_bound": (observed_sd_relative_upper),
+        "observed_absolute_upper_confidence_bound": (observed_sd_abs_upper),
         "upper_confidence_level": confidence,
-        "upper_confidence_bound_method": (
-            "chi_square_normal_paired_differences"
-        ),
+        "upper_confidence_bound_method": ("chi_square_normal_paired_differences"),
         "upper_confidence_bound_status": sd_upper_status,
-        "declared_below_upper_confidence_bound": bool(
-            sd_upper_status == "declared_below_observed"
-        ),
+        "declared_below_upper_confidence_bound": bool(sd_upper_status == "declared_below_observed"),
         "ratio_observed_over_declared": observed_over_declared,
         "status": sd_status,
         "min_pairs": _DESIGN_PILOT_MIN_PAIRS,
@@ -908,26 +707,16 @@ def build_pilot_power_evidence(
     attrition_check = {
         "declared": declared_attrition,
         "observed": observed_attrition,
-        "observed_upper_confidence_bound": (
-            observed_attrition_upper
-        ),
+        "observed_upper_confidence_bound": (observed_attrition_upper),
         "upper_confidence_level": confidence,
-        "upper_confidence_bound_method": (
-            "clopper_pearson_exact_binomial"
-        ),
-        "upper_confidence_bound_status": (
-            attrition_upper_status
-        ),
+        "upper_confidence_bound_method": ("clopper_pearson_exact_binomial"),
+        "upper_confidence_bound_status": (attrition_upper_status),
         "declared_below_upper_confidence_bound": bool(
-            attrition_upper_status
-            == "declared_below_observed"
+            attrition_upper_status == "declared_below_observed"
         ),
         "observed_overall": overall_attrition,
         "status": attrition_status,
-        "unusable": bool(
-            observed_attrition is not None
-            and observed_attrition >= 1.0
-        ),
+        "unusable": bool(observed_attrition is not None and observed_attrition >= 1.0),
         "unassigned_runs": len(unassigned_rows),
         "unassigned_unusable": len(unassigned_unusable),
         "note": (
@@ -950,25 +739,15 @@ def build_pilot_power_evidence(
         "source_runs": source_runs,
         "observed_paired_sd_abs": observed_sd_abs,
         "observed_paired_sd_relative": observed_sd_relative,
-        "observed_paired_sd_abs_upper_confidence_bound": (
-            observed_sd_abs_upper
-        ),
-        "observed_paired_sd_relative_upper_confidence_bound": (
-            observed_sd_relative_upper
-        ),
+        "observed_paired_sd_abs_upper_confidence_bound": (observed_sd_abs_upper),
+        "observed_paired_sd_relative_upper_confidence_bound": (observed_sd_relative_upper),
         "observed_attrition_rate": observed_attrition,
-        "observed_attrition_rate_upper_confidence_bound": (
-            observed_attrition_upper
-        ),
+        "observed_attrition_rate_upper_confidence_bound": (observed_attrition_upper),
         "observed_overall_attrition_rate": overall_attrition,
         "uncertainty": {
             "confidence_level": confidence,
-            "sd_method": (
-                "chi_square_upper_bound_normal_paired_differences"
-            ),
-            "attrition_method": (
-                "clopper_pearson_exact_binomial"
-            ),
+            "sd_method": ("chi_square_upper_bound_normal_paired_differences"),
+            "attrition_method": ("clopper_pearson_exact_binomial"),
             "by_confidence_level": ucb_sensitivity,
             "note": (
                 "上界只描述「若试点是固定样本、配对差值近似"
@@ -1002,15 +781,11 @@ def build_pilot_power_evidence(
         evidence,
     )
     evidence["comparability"] = comparability
-    warnings.extend(
-        str(item)
-        for item in comparability.get("warnings") or []
-    )
+    warnings.extend(str(item) for item in comparability.get("warnings") or [])
     # 配置字段可能来自手工编辑/旧运行的 JSON（含 NaN/Inf），
     # 直接回传会让 pilot_evidence 无法按标准 JSON 写出。这里
     # 统一把非有限浮点降级为 None，保留字段本身。
     return _json_safe(evidence)
-
 
 
 def _apply_pilot_evidence_to_power(
@@ -1030,9 +805,7 @@ def _apply_pilot_evidence_to_power(
     if comparability.get("usable_for_calibration") is False:
         evidence["applied_to_power"] = False
         evidence["adjusted_power_inputs"] = None
-        evidence["not_applied_reason"] = (
-            "pilot_protocol_incomparable"
-        )
+        evidence["not_applied_reason"] = "pilot_protocol_incomparable"
         return power, False
     policy, confidence = _pilot_calibration_setting(power)
     adjusted = dict(power)
@@ -1041,63 +814,39 @@ def _apply_pilot_evidence_to_power(
     changed = False
     sd_adjusted = False
     attrition_adjusted = False
-    sd_point = _finite_float(
-        evidence.get("observed_paired_sd_relative")
-    )
-    sd_upper = _finite_float(
-        evidence.get(
-            "observed_paired_sd_relative_upper_confidence_bound"
-        )
-    )
+    sd_point = _finite_float(evidence.get("observed_paired_sd_relative"))
+    sd_upper = _finite_float(evidence.get("observed_paired_sd_relative_upper_confidence_bound"))
     if policy == "upper_confidence_bound" and sd_upper is not None:
         sd_effective = sd_upper
         sd_basis = "upper_confidence_bound"
     else:
         sd_effective = sd_point
         sd_basis = "point"
-        if (
-            policy == "upper_confidence_bound"
-            and sd_point is not None
-        ):
+        if policy == "upper_confidence_bound" and sd_point is not None:
             sd_basis = "point_fallback_no_upper_bound"
-    declared_sd = _finite_float(
-        power.get("expected_seed_sd_relative")
-    )
+    declared_sd = _finite_float(power.get("expected_seed_sd_relative"))
     if (
         sd_effective is not None
         and sd_effective > 0.0
-        and _pilot_declared_check(declared_sd, sd_effective)
-        == "declared_below_observed"
+        and _pilot_declared_check(declared_sd, sd_effective) == "declared_below_observed"
     ):
-        adjusted["pilot_declared_expected_seed_sd_relative"] = (
-            power.get("expected_seed_sd_relative")
+        adjusted["pilot_declared_expected_seed_sd_relative"] = power.get(
+            "expected_seed_sd_relative"
         )
         adjusted["expected_seed_sd_relative"] = sd_effective
-        adjusted["pilot_adjusted_expected_seed_sd_relative"] = (
-            sd_effective
-        )
+        adjusted["pilot_adjusted_expected_seed_sd_relative"] = sd_effective
         sd_adjusted = True
         changed = True
-    attrition_point = _finite_float(
-        evidence.get("observed_attrition_rate")
-    )
-    attrition_upper = _finite_float(
-        evidence.get(
-            "observed_attrition_rate_upper_confidence_bound"
-        )
-    )
+    attrition_point = _finite_float(evidence.get("observed_attrition_rate"))
+    attrition_upper = _finite_float(evidence.get("observed_attrition_rate_upper_confidence_bound"))
     calibration_unusable = None
     if (
         policy == "upper_confidence_bound"
         and attrition_upper is not None
         and attrition_upper >= 1.0
     ):
-        calibration_unusable = (
-            "attrition_upper_confidence_bound_reaches_one"
-        )
-        adjusted["pilot_calibration_unusable"] = (
-            calibration_unusable
-        )
+        calibration_unusable = "attrition_upper_confidence_bound_reaches_one"
+        adjusted["pilot_calibration_unusable"] = calibration_unusable
     else:
         adjusted.pop("pilot_calibration_unusable", None)
     if policy == "upper_confidence_bound" and attrition_upper is not None:
@@ -1106,33 +855,18 @@ def _apply_pilot_evidence_to_power(
     else:
         attrition_effective = attrition_point
         attrition_basis = "point"
-        if (
-            policy == "upper_confidence_bound"
-            and attrition_point is not None
-        ):
-            attrition_basis = (
-                "point_fallback_no_upper_bound"
-            )
-    declared_attrition = _finite_float(
-        power.get("expected_attrition_rate")
-    )
+        if policy == "upper_confidence_bound" and attrition_point is not None:
+            attrition_basis = "point_fallback_no_upper_bound"
+    declared_attrition = _finite_float(power.get("expected_attrition_rate"))
     if (
         attrition_effective is not None
         and 0.0 <= attrition_effective < 1.0
-        and _pilot_declared_check(
-            declared_attrition, attrition_effective
-        )
+        and _pilot_declared_check(declared_attrition, attrition_effective)
         == "declared_below_observed"
     ):
-        adjusted["pilot_declared_expected_attrition_rate"] = (
-            power.get("expected_attrition_rate")
-        )
-        adjusted["expected_attrition_rate"] = (
-            attrition_effective
-        )
-        adjusted["pilot_adjusted_expected_attrition_rate"] = (
-            attrition_effective
-        )
+        adjusted["pilot_declared_expected_attrition_rate"] = power.get("expected_attrition_rate")
+        adjusted["expected_attrition_rate"] = attrition_effective
+        adjusted["pilot_adjusted_expected_attrition_rate"] = attrition_effective
         attrition_adjusted = True
         changed = True
     evidence["calibration"] = {
@@ -1147,8 +881,7 @@ def _apply_pilot_evidence_to_power(
         "attrition_upper_confidence_bound": attrition_upper,
         "attrition_effective_input": attrition_effective,
         "upper_bound_unavailable": bool(
-            policy == "upper_confidence_bound"
-            and (sd_upper is None or attrition_upper is None)
+            policy == "upper_confidence_bound" and (sd_upper is None or attrition_upper is None)
         ),
         "unusable": calibration_unusable,
         "note": (
@@ -1166,24 +899,15 @@ def _apply_pilot_evidence_to_power(
             "calibration_confidence": confidence,
             "sd_basis": sd_basis,
             "attrition_basis": attrition_basis,
-            "declared_expected_seed_sd_relative": power.get(
-                "expected_seed_sd_relative"
-            ),
-            "effective_expected_seed_sd_relative": adjusted.get(
-                "expected_seed_sd_relative"
-            ),
-            "declared_expected_attrition_rate": power.get(
-                "expected_attrition_rate"
-            ),
-            "effective_expected_attrition_rate": adjusted.get(
-                "expected_attrition_rate"
-            ),
+            "declared_expected_seed_sd_relative": power.get("expected_seed_sd_relative"),
+            "effective_expected_seed_sd_relative": adjusted.get("expected_seed_sd_relative"),
+            "declared_expected_attrition_rate": power.get("expected_attrition_rate"),
+            "effective_expected_attrition_rate": adjusted.get("expected_attrition_rate"),
         }
         if changed
         else None
     )
     return adjusted, changed
-
 
 
 def _pilot_gate_note(evidence: object) -> str:
@@ -1194,23 +918,17 @@ def _pilot_gate_note(evidence: object) -> str:
     if comparability.get("usable_for_calibration") is False:
         blocking_keys = [
             f"{item.get('group')}.{item.get('key')}"
-            for item in (
-                comparability.get("blocking_mismatches") or []
-            )
+            for item in (comparability.get("blocking_mismatches") or [])
             if isinstance(item, dict)
         ]
         advisory_keys = [
             f"{item.get('group')}.{item.get('key')}"
-            for item in (
-                comparability.get("advisory_mismatches") or []
-            )
+            for item in (comparability.get("advisory_mismatches") or [])
             if isinstance(item, dict)
         ]
         unverified_keys = [
             f"{item.get('group')}.{item.get('key')}"
-            for item in (
-                comparability.get("unverified_keys") or []
-            )
+            for item in (comparability.get("unverified_keys") or [])
             if isinstance(item, dict)
         ]
         reasons: List[str] = []
@@ -1243,8 +961,7 @@ def _pilot_gate_note(evidence: object) -> str:
     sd_check = _as_dict(evidence.get("sd_check"))
     if (
         calibration.get("sd_basis") == "upper_confidence_bound"
-        and sd_check.get("upper_confidence_bound_status")
-        == "declared_below_observed"
+        and sd_check.get("upper_confidence_bound_status") == "declared_below_observed"
     ):
         parts.append(
             "试点配对差值 sd 的 "
@@ -1263,11 +980,8 @@ def _pilot_gate_note(evidence: object) -> str:
         )
     attrition_check = _as_dict(evidence.get("attrition_check"))
     if (
-        calibration.get("attrition_basis") == (
-            "upper_confidence_bound"
-        )
-        and attrition_check.get("upper_confidence_bound_status")
-        == "declared_below_observed"
+        calibration.get("attrition_basis") == ("upper_confidence_bound")
+        and attrition_check.get("upper_confidence_bound_status") == "declared_below_observed"
     ):
         parts.append(
             "试点脱落率的 "
@@ -1287,10 +1001,7 @@ def _pilot_gate_note(evidence: object) -> str:
     if attrition_check.get("unusable"):
         parts.append("至少一个处理单元的全部试点运行都不可用")
     if calibration.get("unusable"):
-        parts.append(
-            "试点校准不可用："
-            + str(calibration.get("unusable"))
-        )
+        parts.append("试点校准不可用：" + str(calibration.get("unusable")))
     if not parts:
         return ""
     # ``applied_to_power`` 只表示输入被上调；旧/手工 power
@@ -1298,25 +1009,18 @@ def _pilot_gate_note(evidence: object) -> str:
     # 沿用「已重算」的说法。
     applied = bool(evidence.get("applied_to_power"))
     recompute_ok = evidence.get("power_recompute_ok")
-    recomputed = (
-        bool(recompute_ok)
-        if recompute_ok is not None
-        else applied
-    )
+    recomputed = bool(recompute_ok) if recompute_ok is not None else applied
     return (
         "；".join(parts)
         + (
             "；设计计划已按试点观测值重算功效"
             if recomputed
             else (
-                "；设计计划未能按试点观测值重算功效"
-                if applied
-                else "；试点证据未改变设计功效输入"
+                "；设计计划未能按试点观测值重算功效" if applied else "；试点证据未改变设计功效输入"
             )
         )
         + "。"
     )
-
 
 
 def _data_file_preflight(
@@ -1361,9 +1065,7 @@ def _data_file_preflight(
         )
     size_bytes = int(path.stat().st_size)
     sha256 = _sha256_file(path)
-    prereg_data = (
-        prereg.get("data") if isinstance(prereg, dict) else None
-    )
+    prereg_data = prereg.get("data") if isinstance(prereg, dict) else None
     declared_sha256: Optional[str] = None
     if isinstance(prereg_data, dict):
         declared = prereg_data.get("sha256")
@@ -1380,18 +1082,12 @@ def _data_file_preflight(
                 "语料版本；若确要换语料，属于新研究阶段，必须"
                 "更新预注册并重新冻结，不能沿用旧设计"
             )
-    prereg_fractions = (
-        prereg_data if isinstance(prereg_data, dict) else {}
-    )
+    prereg_fractions = prereg_data if isinstance(prereg_data, dict) else {}
     val_fraction = _finite_float(
-        prereg_fractions.get(
-            "val_fraction", getattr(args, "val_fraction", None)
-        )
+        prereg_fractions.get("val_fraction", getattr(args, "val_fraction", None))
     )
     test_fraction = _finite_float(
-        prereg_fractions.get(
-            "test_fraction", getattr(args, "test_fraction", None)
-        )
+        prereg_fractions.get("test_fraction", getattr(args, "test_fraction", None))
     )
     if val_fraction is None or not 0.0 <= val_fraction < 1.0:
         val_fraction = 0.05
@@ -1536,19 +1232,13 @@ def _wall_clock_estimate(
         if n_planned > 0:
             # 保守口径：用试点观测的最大步耗时外推。
             seconds_per_run = steps * max_ms / 1000.0
-            entry["estimated_training_seconds_per_run"] = (
-                seconds_per_run
-            )
-            entry["estimated_training_hours_per_run"] = (
-                seconds_per_run / 3600.0
-            )
+            entry["estimated_training_seconds_per_run"] = seconds_per_run
+            entry["estimated_training_hours_per_run"] = seconds_per_run / 3600.0
             total_seconds += seconds_per_run * n_planned
             covered_runs += n_planned
         per_mode[mode] = entry
     uncovered_modes = sorted(
-        mode
-        for mode, count in planned_counts.items()
-        if mode not in samples and count > 0
+        mode for mode, count in planned_counts.items() if mode not in samples and count > 0
     )
     return {
         "available": covered_runs > 0,
@@ -1559,9 +1249,7 @@ def _wall_clock_estimate(
         "uncovered_runs": len(plan) - covered_runs,
         "uncovered_modes": uncovered_modes,
         "per_mode": per_mode,
-        "estimated_total_training_hours": (
-            total_seconds / 3600.0 if covered_runs else None
-        ),
+        "estimated_total_training_hours": (total_seconds / 3600.0 if covered_runs else None),
         "note": (
             "由试点运行的 efficiency.training_ms_per_step（前向+"
             "反向中位计时，取各 mode 试点观测的最大值）外推："
@@ -1590,11 +1278,9 @@ def _training_budget_summary(
         "runs": int(n_runs),
         "total_tokens": tokens_per_run * int(n_runs),
         "note": (
-            "解析预算：steps × batch_size × seq_len；不含评估、"
-            "重算与优化器开销，也不是墙钟时间估计"
+            "解析预算：steps × batch_size × seq_len；不含评估、重算与优化器开销，也不是墙钟时间估计"
         ),
     }
-
 
 
 # ============================================================
@@ -1606,7 +1292,20 @@ _PILOT_SIZE_SCHEMA_VERSION = 1
 # 试点规模规划的候选共同配对种子数网格。上限只影响求解搜索；
 # 超过 64 个共同种子的「试点」通常已经接近正式规模。
 _PILOT_SIZE_PAIR_GRID = (
-    2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64,
+    2,
+    3,
+    4,
+    5,
+    6,
+    8,
+    10,
+    12,
+    16,
+    20,
+    24,
+    32,
+    48,
+    64,
 )
 
 # sd 置信上界乘数的默认容差：试点 UCB 口径下允许先验 sd 被
@@ -1663,9 +1362,7 @@ def plan_pilot_size(
     """
     if not isinstance(power, dict):
         return None
-    declared_sd = _finite_float(
-        power.get("expected_seed_sd_relative")
-    )
+    declared_sd = _finite_float(power.get("expected_seed_sd_relative"))
     if declared_sd is None or declared_sd <= 0.0:
         return None
     try:
@@ -1685,14 +1382,8 @@ def plan_pilot_size(
     if min_effect_value is None or min_effect_value < 0.0:
         min_effect_value = 0.0
     policy, confidence = _pilot_calibration_setting(power)
-    raw_attrition = _finite_float(
-        power.get("expected_attrition_rate", 0.0)
-    )
-    attrition = (
-        raw_attrition
-        if raw_attrition is not None and 0.0 <= raw_attrition < 1.0
-        else 0.0
-    )
+    raw_attrition = _finite_float(power.get("expected_attrition_rate", 0.0))
+    attrition = raw_attrition if raw_attrition is not None and 0.0 <= raw_attrition < 1.0 else 0.0
     declared_plan = preregistration_power_plan(
         power,
         min_effect_value,
@@ -1702,14 +1393,8 @@ def plan_pilot_size(
         equivalence_margin=equivalence_margin,
     )
     binding = declared_plan.get("binding_contrast")
-    required_at_declared = _finite_float(
-        declared_plan.get("required_seeds_with_attrition")
-    )
-    required_at_declared = (
-        int(required_at_declared)
-        if required_at_declared is not None
-        else None
-    )
+    required_at_declared = _finite_float(declared_plan.get("required_seeds_with_attrition"))
+    required_at_declared = int(required_at_declared) if required_at_declared is not None else None
 
     def _plan_at_sd(sd_value: float) -> Optional[int]:
         scaled = dict(power)
@@ -1722,9 +1407,7 @@ def plan_pilot_size(
             contrast_types=contrast_types,
             equivalence_margin=equivalence_margin,
         )
-        implied = _finite_float(
-            scaled_plan.get("required_seeds_with_attrition")
-        )
+        implied = _finite_float(scaled_plan.get("required_seeds_with_attrition"))
         return int(implied) if implied is not None else None
 
     policy_binds = policy == "upper_confidence_bound"
@@ -1732,22 +1415,21 @@ def plan_pilot_size(
     sd_min_pairs: Optional[int] = None
     for n_pairs in _PILOT_SIZE_PAIR_GRID:
         degrees = n_pairs - 1
-        quantile = _chi_square_quantile(
-            1.0 - confidence, degrees
-        )
+        quantile = _chi_square_quantile(1.0 - confidence, degrees)
         if quantile is None or quantile <= 0.0:
             continue
         multiplier = math.sqrt(degrees / quantile)
         implied = _plan_at_sd(declared_sd * multiplier)
-        sd_rows.append({
-            "pilot_pairs": n_pairs,
-            "sd_ucb_multiplier": multiplier,
-            "implied_required_seeds_with_attrition": implied,
-            "within_planned_seeds": bool(
-                implied is not None
-                and implied <= planned_seeds_value
-            ),
-        })
+        sd_rows.append(
+            {
+                "pilot_pairs": n_pairs,
+                "sd_ucb_multiplier": multiplier,
+                "implied_required_seeds_with_attrition": implied,
+                "within_planned_seeds": bool(
+                    implied is not None and implied <= planned_seeds_value
+                ),
+            }
+        )
         if sd_min_pairs is None and multiplier <= tolerance:
             sd_min_pairs = n_pairs
     if sd_min_pairs is None:
@@ -1755,9 +1437,7 @@ def plan_pilot_size(
     else:
         sd_achievable = True
     sd_planning: Dict[str, object] = {
-        "criterion": (
-            "sd_ucb_multiplier_tolerance"
-        ),
+        "criterion": ("sd_ucb_multiplier_tolerance"),
         "binding_for_calibration": policy_binds,
         "tolerance": tolerance,
         "confidence": confidence,
@@ -1787,58 +1467,41 @@ def plan_pilot_size(
         "ceil(required / (1 - ucb)) 折算"
     )
     if required_at_declared is None:
-        attrition_note = (
-            "声明先验下的所需种子数不可判定（功效不可达），"
-            "脱落率判据无从计算"
-        )
+        attrition_note = "声明先验下的所需种子数不可判定（功效不可达），脱落率判据无从计算"
     elif planned_seeds_value < required_at_declared:
-        attrition_note = (
-            "计划启动种子数本身低于声明先验下的所需种子数，"
-            "没有可吸收脱落的余量"
-        )
+        attrition_note = "计划启动种子数本身低于声明先验下的所需种子数，没有可吸收脱落的余量"
     else:
-        attrition_slack = 1.0 - (
-            float(required_at_declared) / float(planned_seeds_value)
-        )
+        attrition_slack = 1.0 - (float(required_at_declared) / float(planned_seeds_value))
         for n_runs in _PILOT_SIZE_PAIR_GRID:
             expected_failures = min(
                 n_runs,
                 int(math.ceil(attrition * n_runs)),
             )
-            ucb = _binomial_upper_confidence_bound(
-                expected_failures, n_runs, confidence
-            )
+            ucb = _binomial_upper_confidence_bound(expected_failures, n_runs, confidence)
             if ucb is None:
                 continue
-            implied_launch = int(
-                math.ceil(
-                    float(required_at_declared) / (1.0 - ucb)
-                )
+            implied_launch = (
+                int(math.ceil(float(required_at_declared) / (1.0 - ucb)) if ucb < 1.0 else None)
                 if ucb < 1.0
                 else None
-            ) if ucb < 1.0 else None
-            attrition_rows.append({
-                "pilot_runs_per_cell": n_runs,
-                "assumed_failures": expected_failures,
-                "attrition_ucb": ucb,
-                "implied_required_seeds_with_attrition": (
-                    implied_launch
-                ),
-                "within_planned_seeds": bool(
-                    implied_launch is not None
-                    and implied_launch <= planned_seeds_value
-                ),
-            })
-            if (
-                attrition_min_runs is None
-                and ucb <= attrition_slack
-            ):
+            )
+            attrition_rows.append(
+                {
+                    "pilot_runs_per_cell": n_runs,
+                    "assumed_failures": expected_failures,
+                    "attrition_ucb": ucb,
+                    "implied_required_seeds_with_attrition": (implied_launch),
+                    "within_planned_seeds": bool(
+                        implied_launch is not None and implied_launch <= planned_seeds_value
+                    ),
+                }
+            )
+            if attrition_min_runs is None and ucb <= attrition_slack:
                 attrition_min_runs = n_runs
         attrition_achievable = attrition_min_runs is not None
         if attrition_achievable:
             attrition_note = (
-                attrition_note
-                + f"；判据为 ucb ≤ 计划余量 "
+                attrition_note + f"；判据为 ucb ≤ 计划余量 "
                 f"{attrition_slack:.4g}（= 1 - "
                 f"{required_at_declared}/{planned_seeds_value}）"
             )
@@ -1846,9 +1509,7 @@ def plan_pilot_size(
         "criterion": "attrition_ucb_within_planned_slack",
         "binding_for_calibration": policy_binds,
         "declared_expected_attrition_rate": attrition,
-        "required_seeds_with_attrition_at_declared": (
-            required_at_declared
-        ),
+        "required_seeds_with_attrition_at_declared": (required_at_declared),
         "planned_seeds": planned_seeds_value,
         "confidence": confidence,
         "min_pilot_runs_per_cell": attrition_min_runs,
@@ -1870,8 +1531,7 @@ def plan_pilot_size(
     if policy_binds and required_at_declared is not None:
         if planned_seeds_value < required_at_declared:
             warnings.append(
-                "计划启动种子数低于声明先验下的所需种子数："
-                "脱落率判据不可满足，请先满足种子数硬门"
+                "计划启动种子数低于声明先验下的所需种子数：脱落率判据不可满足，请先满足种子数硬门"
             )
         elif not attrition_achievable:
             warnings.append(
@@ -1889,29 +1549,21 @@ def plan_pilot_size(
 
     floor = int(_DESIGN_PILOT_MIN_PAIRS)
     candidate_counts = [
-        count
-        for count in (sd_min_pairs, attrition_min_runs, floor)
-        if count is not None
+        count for count in (sd_min_pairs, attrition_min_runs, floor) if count is not None
     ]
     recommended_per_cell = max(candidate_counts)
     recommended_total = recommended_per_cell * n_cells_value
     return {
-        "schema": (
-            f"smelt-isr/pilot-size-plan/v{_PILOT_SIZE_SCHEMA_VERSION}"
-        ),
+        "schema": (f"smelt-isr/pilot-size-plan/v{_PILOT_SIZE_SCHEMA_VERSION}"),
         "calibration_policy": policy,
         "confidence": confidence,
         "declared_expected_seed_sd_relative": declared_sd,
         "declared_expected_attrition_rate": attrition,
         "min_effect_relative": min_effect_value,
         "planned_seeds": planned_seeds_value,
-        "planned_comparisons": declared_plan.get(
-            "planned_comparisons"
-        ),
+        "planned_comparisons": declared_plan.get("planned_comparisons"),
         "binding_contrast": binding,
-        "required_seeds_with_attrition_at_declared": (
-            required_at_declared
-        ),
+        "required_seeds_with_attrition_at_declared": (required_at_declared),
         "n_cells": n_cells_value,
         "sd_planning": sd_planning,
         "attrition_planning": attrition_planning,
@@ -1927,7 +1579,6 @@ def plan_pilot_size(
             "成功目录会把脱落率低估为 0"
         ),
     }
-
 
 
 def _design_plan_id(payload: Dict[str, object]) -> str:

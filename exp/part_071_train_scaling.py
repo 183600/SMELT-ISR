@@ -65,8 +65,7 @@ def validate_train_scale(value: object) -> float:
     scale = float(value)
     if not math.isfinite(scale) or not 0.0 < scale <= 1.0:
         raise ValueError(
-            "--train-scale 必须是 (0, 1] 内的有限数"
-            "（训练内容的保留比例；1.0 = 显式不缩放）"
+            "--train-scale 必须是 (0, 1] 内的有限数（训练内容的保留比例；1.0 = 显式不缩放）"
         )
     return scale
 
@@ -96,10 +95,7 @@ def train_scale_cut_start(
         if remaining <= span:
             return low + remaining - 1
         remaining -= span
-    raise ValueError(
-        "keep 超过清洗后的合法窗口起点数：缩放支持与合法起点"
-        "区间不一致"
-    )
+    raise ValueError("keep 超过清洗后的合法窗口起点数：缩放支持与合法起点区间不一致")
 
 
 def train_scale_first_discarded(
@@ -151,9 +147,7 @@ def build_train_scaling_record(
     if unscaled_window_starts <= 0:
         raise ValueError("未缩放窗口起点数必须是正数")
     if not 0 < kept_window_starts <= unscaled_window_starts:
-        raise ValueError(
-            "保留窗口起点数必须落在 (0, 未缩放窗口起点数]"
-        )
+        raise ValueError("保留窗口起点数必须落在 (0, 未缩放窗口起点数]")
     realized = kept_window_starts / unscaled_window_starts
     determinants = {
         "data_sha256": str(data_sha256),
@@ -179,14 +173,10 @@ def build_train_scaling_record(
         "unscaled_window_starts": int(unscaled_window_starts),
         "kept_window_starts": int(kept_window_starts),
         "realized_fraction": round(realized, 9),
-        "discarded_window_starts": int(
-            unscaled_window_starts - kept_window_starts
-        ),
+        "discarded_window_starts": int(unscaled_window_starts - kept_window_starts),
         "last_kept_start": int(cut_start),
         "first_discarded_start": (
-            None
-            if first_discarded_start is None
-            else int(first_discarded_start)
+            None if first_discarded_start is None else int(first_discarded_start)
         ),
         "cleaning_computed_on_full_train": True,
         "val_test_untouched": True,

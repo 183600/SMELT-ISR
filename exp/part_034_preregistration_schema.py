@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 
 
-
 def preregistration_schema_error(
     payload: Dict[str, object],
 ) -> Optional[str]:
@@ -18,27 +17,17 @@ def preregistration_schema_error(
     核对本次运行的臂是否属于同一项研究，二者都会把预注册
     退化成事后说明。
     """
-    missing = [
-        key
-        for key in _PREREGISTRATION_REQUIRED_FIELDS
-        if key not in payload
-    ]
+    missing = [key for key in _PREREGISTRATION_REQUIRED_FIELDS if key not in payload]
     if missing:
         return "缺少必需字段: " + ", ".join(missing)
     unknown = sorted(
-        set(payload)
-        - set(_PREREGISTRATION_REQUIRED_FIELDS)
-        - set(_PREREGISTRATION_OPTIONAL_FIELDS)
+        set(payload) - set(_PREREGISTRATION_REQUIRED_FIELDS) - set(_PREREGISTRATION_OPTIONAL_FIELDS)
     )
     if unknown:
-        return "含未知字段（拼写错误会让协议静默失效）: " + ", ".join(
-            unknown
-        )
+        return "含未知字段（拼写错误会让协议静默失效）: " + ", ".join(unknown)
     if "notes" in payload and not isinstance(payload["notes"], str):
         return "notes 必须是字符串"
-    if "metadata" in payload and not isinstance(
-        payload["metadata"], dict
-    ):
+    if "metadata" in payload and not isinstance(payload["metadata"], dict):
         return "metadata 必须是对象"
 
     study_id = payload.get("study_id")
@@ -51,10 +40,7 @@ def preregistration_schema_error(
         return "study_id 必须是非空单行字符串"
 
     frozen_commit = payload.get("frozen_commit")
-    if (
-        not isinstance(frozen_commit, str)
-        or not re.fullmatch(r"[0-9a-fA-F]{7,64}", frozen_commit)
-    ):
+    if not isinstance(frozen_commit, str) or not re.fullmatch(r"[0-9a-fA-F]{7,64}", frozen_commit):
         return (
             "frozen_commit 必须是 7~64 位十六进制 git commit "
             "（冻结代码版本，不能用分支名或工作区状态代替）"
@@ -72,17 +58,10 @@ def preregistration_schema_error(
         primary_metric not in COMPARISON_METRIC_KEYS
         and primary_metric not in _NGRAM_TUNING_METRIC_KEYS
     ):
-        return (
-            f"primary_metric={primary_metric} 不是评估管线计算的"
-            "指标"
-        )
+        return f"primary_metric={primary_metric} 不是评估管线计算的指标"
 
     common_step = payload.get("common_step")
-    if (
-        isinstance(common_step, bool)
-        or not isinstance(common_step, int)
-        or common_step <= 0
-    ):
+    if isinstance(common_step, bool) or not isinstance(common_step, int) or common_step <= 0:
         return "common_step 必须是正整数（训练前固定的比较步）"
 
     min_effect = payload.get("min_effect")
@@ -102,14 +81,8 @@ def preregistration_schema_error(
         return "direction 必须是 decrease 或 increase"
 
     baseline_mode = payload.get("baseline_mode")
-    if (
-        not isinstance(baseline_mode, str)
-        or baseline_mode not in Config.ALL_MODES
-    ):
-        return (
-            "baseline_mode 必须是已知模式: "
-            + ", ".join(sorted(Config.ALL_MODES))
-        )
+    if not isinstance(baseline_mode, str) or baseline_mode not in Config.ALL_MODES:
+        return "baseline_mode 必须是已知模式: " + ", ".join(sorted(Config.ALL_MODES))
 
     comparisons = payload.get("comparisons")
     if not isinstance(comparisons, list) or not comparisons:
@@ -120,30 +93,15 @@ def preregistration_schema_error(
         if (
             not isinstance(pair, (list, tuple))
             or len(pair) != 2
-            or not all(
-                isinstance(arm, str) and arm for arm in pair
-            )
+            or not all(isinstance(arm, str) and arm for arm in pair)
         ):
-            return (
-                f"comparisons[{index}] 必须是长度为 2 的模式名"
-                "列表（如 [\"smelt\", \"A\"]）"
-            )
+            return f'comparisons[{index}] 必须是长度为 2 的模式名列表（如 ["smelt", "A"]）'
         first, second = str(pair[0]), str(pair[1])
         if first == second:
-            return (
-                f"comparisons[{index}] 的两臂相同（{first}）："
-                "自比较没有信息量"
-            )
-        unknown = [
-            arm
-            for arm in (first, second)
-            if arm not in Config.ALL_MODES
-        ]
+            return f"comparisons[{index}] 的两臂相同（{first}）：自比较没有信息量"
+        unknown = [arm for arm in (first, second) if arm not in Config.ALL_MODES]
         if unknown:
-            return (
-                f"comparisons[{index}] 含未知模式: "
-                + ", ".join(unknown)
-            )
+            return f"comparisons[{index}] 含未知模式: " + ", ".join(unknown)
         canonical = tuple(sorted((first, second)))
         if canonical in seen_pairs:
             return f"comparisons 存在重复对比: {first} vs {second}"
@@ -161,14 +119,10 @@ def preregistration_schema_error(
     # 只能说明「方案整体更好」，不能宣称机制有效。协议文档把
     # local_base_k2（A）与 B_early（B）列为强制对照，这里在 schema
     # 层强制，避免协议文档与实现漂移。
-    if "local_base" in declared_modes and (
-        declared_modes & {"A", "B"}
-    ):
+    if "local_base" in declared_modes and (declared_modes & {"A", "B"}):
         missing_controls = [
             f"{mode} 需要 {control}"
-            for mode, control in sorted(
-                _DELAYED_MERGE_MECHANISM_CONTROLS.items()
-            )
+            for mode, control in sorted(_DELAYED_MERGE_MECHANISM_CONTROLS.items())
             if mode in declared_modes and control not in declared_modes
         ]
         if missing_controls:
@@ -185,18 +139,10 @@ def preregistration_schema_error(
         return "seeds 必须是非空的整数列表"
     normalized_seeds = []
     for index, seed in enumerate(seeds):
-        if (
-            isinstance(seed, bool)
-            or not isinstance(seed, int)
-            or seed < 0
-            or seed > MAX_SEED
-        ):
+        if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0 or seed > MAX_SEED:
             # 与 seed_error/set_seed 使用同一个合法域，避免
             # 预注册文件通过 schema 后到 NumPy 播种才抛错。
-            return (
-                f"seeds[{index}] 必须是 [0, {MAX_SEED}] 内的"
-                "整数"
-            )
+            return f"seeds[{index}] 必须是 [0, {MAX_SEED}] 内的整数"
         normalized_seeds.append(seed)
     if len(set(normalized_seeds)) != len(normalized_seeds):
         return "seeds 存在重复随机种子"
@@ -215,13 +161,9 @@ def preregistration_schema_error(
     if power is not _PREREGISTRATION_MISSING:
         if not isinstance(power, dict):
             return "power 必须是对象"
-        unknown_power = sorted(
-            set(power) - set(_POWER_KEYS)
-        )
+        unknown_power = sorted(set(power) - set(_POWER_KEYS))
         if unknown_power:
-            return "power 含未知字段: " + ", ".join(
-                unknown_power
-            )
+            return "power 含未知字段: " + ", ".join(unknown_power)
         for key in (
             "expected_seed_sd_relative",
             "target_power",
@@ -237,10 +179,7 @@ def preregistration_schema_error(
         if error is not None:
             return error
         if float(power["expected_seed_sd_relative"]) <= 0.0:
-            return (
-                "power.expected_seed_sd_relative 必须是正数"
-                "（相对基线均值的种子间标准差）"
-            )
+            return "power.expected_seed_sd_relative 必须是正数（相对基线均值的种子间标准差）"
         error = _preregistration_finite_number(
             power["target_power"],
             "power.target_power",
@@ -261,9 +200,7 @@ def preregistration_schema_error(
             return error
         if not 0.0 < float(power["alpha"]) < 0.5:
             return "power.alpha 必须在 (0, 0.5) 内"
-        planned_comparisons = power.get(
-            "planned_comparisons", len(comparisons)
-        )
+        planned_comparisons = power.get("planned_comparisons", len(comparisons))
         if (
             isinstance(planned_comparisons, bool)
             or not isinstance(planned_comparisons, int)
@@ -275,9 +212,7 @@ def preregistration_schema_error(
                 "power.planned_comparisons 小于 comparisons 数量："
                 "家族规模被低估会让功效与多重比较校正过于乐观"
             )
-        attrition = power.get(
-            "expected_attrition_rate", 0.0
-        )
+        attrition = power.get("expected_attrition_rate", 0.0)
         error = _preregistration_finite_number(
             attrition,
             "power.expected_attrition_rate",
@@ -292,9 +227,7 @@ def preregistration_schema_error(
                 "（预期因数值失败/数据问题而不可用的运行比例；"
                 "1 表示全部运行都会脱落，无法设计）"
             )
-        pilot_calibration = power.get(
-            "pilot_calibration", "point"
-        )
+        pilot_calibration = power.get("pilot_calibration", "point")
         if pilot_calibration not in _PILOT_CALIBRATION_POLICIES:
             return (
                 "power.pilot_calibration 必须是 "
@@ -311,16 +244,10 @@ def preregistration_schema_error(
             if error is not None:
                 return error
             if not 0.5 < float(power["pilot_confidence"]) < 1.0:
-                return (
-                    "power.pilot_confidence 必须在 (0.5, 1) 内"
-                )
-        plan_equivalence = power.get(
-            "plan_equivalence", False
-        )
+                return "power.pilot_confidence 必须在 (0.5, 1) 内"
+        plan_equivalence = power.get("plan_equivalence", False)
         if not isinstance(plan_equivalence, bool):
-            return (
-                "power.plan_equivalence 必须是布尔值"
-            )
+            return "power.plan_equivalence 必须是布尔值"
         if plan_equivalence:
             declared_margin = payload.get(
                 "equivalence_margin",
@@ -344,17 +271,11 @@ def preregistration_schema_error(
                 return error
             if float(declared_margin) <= 0.0:
                 return "equivalence_margin 必须是正数"
-        acknowledged = power.get(
-            "underpowered_acknowledged", False
-        )
+        acknowledged = power.get("underpowered_acknowledged", False)
         if not isinstance(acknowledged, bool):
-            return (
-                "power.underpowered_acknowledged 必须是布尔值"
-            )
+            return "power.underpowered_acknowledged 必须是布尔值"
         justification = power.get("justification")
-        if justification is not None and not isinstance(
-            justification, str
-        ):
+        if justification is not None and not isinstance(justification, str):
             return "power.justification 必须是字符串"
         if acknowledged and not str(justification or "").strip():
             return (
@@ -362,9 +283,7 @@ def preregistration_schema_error(
                 " non-empty justification，说明为何仍要在功效"
                 "不足的设计上运行"
             )
-        planned_contrasts = power.get(
-            "planned_contrasts", ["pairwise"]
-        )
+        planned_contrasts = power.get("planned_contrasts", ["pairwise"])
         contrast_error = _contrast_types_error(planned_contrasts)
         if contrast_error is not None:
             return contrast_error
@@ -373,9 +292,7 @@ def preregistration_schema_error(
             float(min_effect),
             len(normalized_seeds),
             len(comparisons),
-            contrast_types=_normalize_contrast_types(
-                planned_contrasts
-            ),
+            contrast_types=_normalize_contrast_types(planned_contrasts),
             equivalence_margin=(
                 None
                 if payload.get(
@@ -392,12 +309,8 @@ def preregistration_schema_error(
             and not plan.get("equivalence_adequate")
         ):
             equivalence = plan.get("equivalence") or {}
-            eq_required = equivalence.get(
-                "required_seeds_with_attrition"
-            )
-            eq_margin_needed = equivalence.get(
-                "margin_for_target_power"
-            )
+            eq_required = equivalence.get("required_seeds_with_attrition")
+            eq_margin_needed = equivalence.get("margin_for_target_power")
             eq_required_text = (
                 f"至少需要 {eq_required} 个启动种子"
                 if eq_required is not None
@@ -414,8 +327,7 @@ def preregistration_schema_error(
                 f"{plan['planned_seeds']} 个（计划可用 "
                 f"{plan['planned_usable_seeds']} 个）。"
                 + (
-                    f"当前精度在目标功效下只能支持约 ±"
-                    f"{float(eq_margin_needed):g} 的等价界；"
+                    f"当前精度在目标功效下只能支持约 ±{float(eq_margin_needed):g} 的等价界；"
                     if eq_margin_needed is not None
                     else ""
                 )
@@ -463,18 +375,11 @@ def preregistration_schema_error(
     if run_order is not _PREREGISTRATION_MISSING:
         if not isinstance(run_order, dict):
             return "run_order 必须是对象"
-        unknown_order = sorted(
-            set(run_order) - set(_RUN_ORDER_KEYS)
-        )
+        unknown_order = sorted(set(run_order) - set(_RUN_ORDER_KEYS))
         if unknown_order:
-            return "run_order 含未知字段: " + ", ".join(
-                unknown_order
-            )
+            return "run_order 含未知字段: " + ", ".join(unknown_order)
         if run_order.get("scheme") not in _RUN_ORDER_SCHEMES:
-            return (
-                "run_order.scheme 必须是 "
-                + " / ".join(_RUN_ORDER_SCHEMES)
-            )
+            return "run_order.scheme 必须是 " + " / ".join(_RUN_ORDER_SCHEMES)
         order_seed = run_order.get("seed")
         if (
             isinstance(order_seed, bool)
@@ -482,21 +387,13 @@ def preregistration_schema_error(
             or order_seed < 0
             or order_seed > MAX_SEED
         ):
-            return (
-                "run_order.seed 必须是 [0, "
-                f"{MAX_SEED}] 内的整数（随机化顺序的可复现"
-                "种子）"
-            )
+            return f"run_order.seed 必须是 [0, {MAX_SEED}] 内的整数（随机化顺序的可复现种子）"
 
     budget_match = payload.get("budget_match")
     if budget_match is not None and (
-        not isinstance(budget_match, str)
-        or budget_match not in Config.MODEL_MODES
+        not isinstance(budget_match, str) or budget_match not in Config.MODEL_MODES
     ):
-        return (
-            "budget_match 必须是 null 或模型模式之一: "
-            + ", ".join(sorted(Config.MODEL_MODES))
-        )
+        return "budget_match 必须是 null 或模型模式之一: " + ", ".join(sorted(Config.MODEL_MODES))
     # A/B/local_base 与 smelt 的预算并不天然相同；预注册若声明
     # 这类比较却不给 budget_match，就会在分析期把「机制收益」
     # 与「多算」混在一起。base/smelt 的循环次数不同，不能套用
@@ -504,19 +401,14 @@ def preregistration_schema_error(
     if budget_match is None:
         for first, second in comparisons:
             arms = {str(first), str(second)}
-            if (
-                "smelt" in arms
-                and arms & {"A", "B", "local_base"}
-            ):
+            if "smelt" in arms and arms & {"A", "B", "local_base"}:
                 return (
                     "comparisons 声明了延迟合并与 smelt 的对照，"
                     "但 budget_match=null：必须用完整计算图预算门"
                     "（如 budget_match=smelt）报告等计算量口径"
                 )
 
-    equivalence_margin = payload.get(
-        "equivalence_margin", _PREREGISTRATION_MISSING
-    )
+    equivalence_margin = payload.get("equivalence_margin", _PREREGISTRATION_MISSING)
     if equivalence_margin is not _PREREGISTRATION_MISSING:
         error = _preregistration_finite_number(
             equivalence_margin,
@@ -553,41 +445,24 @@ def preregistration_schema_error(
 
     steps = payload.get("steps", _PREREGISTRATION_MISSING)
     if steps is not _PREREGISTRATION_MISSING:
-        if (
-            isinstance(steps, bool)
-            or not isinstance(steps, int)
-            or steps <= 0
-        ):
+        if isinstance(steps, bool) or not isinstance(steps, int) or steps <= 0:
             return "steps 必须是正整数"
         if int(steps) < int(common_step):
-            return (
-                "steps 小于 common_step：训练预算内取不到"
-                "预注册的共同步数指标"
-            )
+            return "steps 小于 common_step：训练预算内取不到预注册的共同步数指标"
 
     # 可选的训练墙钟预算（compute_budget）：设计计划会用试点
     # 运行的实测步耗时外推总训练墙钟，超出声明上限且未显式
     # 豁免时，正式套件在第一个子进程前拒绝启动。上限必须在
     # 训练前声明；看到估计结果后再改属于修改研究协议。
-    compute_budget = payload.get(
-        "compute_budget", _PREREGISTRATION_MISSING
-    )
+    compute_budget = payload.get("compute_budget", _PREREGISTRATION_MISSING)
     if compute_budget is not _PREREGISTRATION_MISSING:
         if not isinstance(compute_budget, dict):
             return "compute_budget 必须是对象"
-        unknown_budget = sorted(
-            set(compute_budget)
-            - set(_COMPUTE_BUDGET_KEYS)
-        )
+        unknown_budget = sorted(set(compute_budget) - set(_COMPUTE_BUDGET_KEYS))
         if unknown_budget:
-            return "compute_budget 含未知字段: " + ", ".join(
-                unknown_budget
-            )
+            return "compute_budget 含未知字段: " + ", ".join(unknown_budget)
         if "max_total_training_hours" not in compute_budget:
-            return (
-                "compute_budget 缺少必需字段: "
-                "max_total_training_hours"
-            )
+            return "compute_budget 缺少必需字段: max_total_training_hours"
         max_hours = compute_budget["max_total_training_hours"]
         error = _preregistration_finite_number(
             max_hours,
@@ -614,32 +489,20 @@ def preregistration_schema_error(
             if error is not None:
                 return error
             if float(device_gb) <= 0.0:  # type: ignore[arg-type]
-                return (
-                    "compute_budget.device_memory_gb 必须是正数"
-                    "（训练设备的可用显存声明，GiB）"
-                )
+                return "compute_budget.device_memory_gb 必须是正数（训练设备的可用显存声明，GiB）"
 
     # 停止规则：固定样本设计在训练前声明「最多跑多少次运行」。
     # 没有预先声明的上限，按结果逐步加种子的序贯偷看无法与
     # 「设计如此」区分；设计计划与启动门按该上限拒绝扩展。
-    stopping_rules = payload.get(
-        "stopping_rules", _PREREGISTRATION_MISSING
-    )
+    stopping_rules = payload.get("stopping_rules", _PREREGISTRATION_MISSING)
     if stopping_rules is not _PREREGISTRATION_MISSING:
         if not isinstance(stopping_rules, dict):
             return "stopping_rules 必须是对象"
-        unknown_stopping = sorted(
-            set(stopping_rules) - set(_STOPPING_RULES_KEYS)
-        )
+        unknown_stopping = sorted(set(stopping_rules) - set(_STOPPING_RULES_KEYS))
         if unknown_stopping:
-            return (
-                "stopping_rules 含未知字段: "
-                + ", ".join(unknown_stopping)
-            )
+            return "stopping_rules 含未知字段: " + ", ".join(unknown_stopping)
         if "max_total_runs" not in stopping_rules:
-            return (
-                "stopping_rules 缺少必需字段: max_total_runs"
-            )
+            return "stopping_rules 缺少必需字段: max_total_runs"
         max_total_runs = stopping_rules["max_total_runs"]
         if (
             isinstance(max_total_runs, bool)
@@ -656,36 +519,21 @@ def preregistration_schema_error(
                 "stopping_rules.max_total_runs 小于 seeds 数量："
                 "计划本身已超过声明的运行上限，预注册自相矛盾"
             )
-        interim_look_steps = stopping_rules.get(
-            "interim_look_steps"
-        )
+        interim_look_steps = stopping_rules.get("interim_look_steps")
         if interim_look_steps is not None:
             if not isinstance(interim_look_steps, list) or any(
-                isinstance(step, bool)
-                or not isinstance(step, int)
-                or step < 1
+                isinstance(step, bool) or not isinstance(step, int) or step < 1
                 for step in interim_look_steps
             ):
                 return (
-                    "stopping_rules.interim_look_steps 必须是"
-                    "正整数列表（允许做中期汇总的训练步数）"
+                    "stopping_rules.interim_look_steps 必须是正整数列表（允许做中期汇总的训练步数）"
                 )
-            if len(set(interim_look_steps)) != len(
-                interim_look_steps
-            ):
-                return (
-                    "stopping_rules.interim_look_steps 存在"
-                    "重复步数"
-                )
-            declared_steps = payload.get(
-                "steps", _PREREGISTRATION_MISSING
-            )
-            if (
-                declared_steps is not _PREREGISTRATION_MISSING
-                and any(
-                    int(step) > int(declared_steps)  # type: ignore[arg-type]
-                    for step in interim_look_steps
-                )
+            if len(set(interim_look_steps)) != len(interim_look_steps):
+                return "stopping_rules.interim_look_steps 存在重复步数"
+            declared_steps = payload.get("steps", _PREREGISTRATION_MISSING)
+            if declared_steps is not _PREREGISTRATION_MISSING and any(
+                int(step) > int(declared_steps)  # type: ignore[arg-type]
+                for step in interim_look_steps
             ):
                 return (
                     "stopping_rules.interim_look_steps 含有"
@@ -696,8 +544,7 @@ def preregistration_schema_error(
         if boundary_shape is not None:
             if (
                 not isinstance(boundary_shape, str)
-                or boundary_shape
-                not in _STOPPING_RULES_BOUNDARY_SHAPES
+                or boundary_shape not in _STOPPING_RULES_BOUNDARY_SHAPES
             ):
                 return (
                     "stopping_rules.boundary_shape 必须是 "
@@ -706,57 +553,32 @@ def preregistration_schema_error(
                     "换一个更容易通过的形状，等价于用 α 花费公式"
                     "挑选 p 值）"
                 )
-        extension_flag = stopping_rules.get(
-            "extension_requires_new_preregistration"
-        )
-        if extension_flag is not None and not isinstance(
-            extension_flag, bool
-        ):
-            return (
-                "stopping_rules."
-                "extension_requires_new_preregistration "
-                "必须是布尔值"
-            )
+        extension_flag = stopping_rules.get("extension_requires_new_preregistration")
+        if extension_flag is not None and not isinstance(extension_flag, bool):
+            return "stopping_rules.extension_requires_new_preregistration 必须是布尔值"
 
     # 排除标准：数值失败的自动检测只覆盖 NaN/Inf/数值停止；
     # 其它排除规则必须在训练前写死，事后排除才能与「设计
     # 如此」区分。没有该块时不强制——已有运行的旧协议不受
     # 影响；一旦声明，字段内容随 config.json 落盘并参与归档。
-    exclusion_criteria = payload.get(
-        "exclusion_criteria", _PREREGISTRATION_MISSING
-    )
+    exclusion_criteria = payload.get("exclusion_criteria", _PREREGISTRATION_MISSING)
     if exclusion_criteria is not _PREREGISTRATION_MISSING:
         if not isinstance(exclusion_criteria, dict):
             return "exclusion_criteria 必须是对象"
-        unknown_exclusion = sorted(
-            set(exclusion_criteria)
-            - set(_EXCLUSION_CRITERIA_KEYS)
-        )
+        unknown_exclusion = sorted(set(exclusion_criteria) - set(_EXCLUSION_CRITERIA_KEYS))
         if unknown_exclusion:
-            return (
-                "exclusion_criteria 含未知字段: "
-                + ", ".join(unknown_exclusion)
-            )
-        attrition_definition = exclusion_criteria.get(
-            "attrition_definition"
-        )
-        if (
-            not isinstance(attrition_definition, str)
-            or not attrition_definition.strip()
-        ):
+            return "exclusion_criteria 含未知字段: " + ", ".join(unknown_exclusion)
+        attrition_definition = exclusion_criteria.get("attrition_definition")
+        if not isinstance(attrition_definition, str) or not attrition_definition.strip():
             return (
                 "exclusion_criteria.attrition_definition 必须是"
                 "非空字符串（声明什么算不可用运行：除自动数值"
                 "失败检测外，按什么口径把运行排除出分析）"
             )
-        exclusion_rules = exclusion_criteria.get(
-            "exclusion_rules"
-        )
+        exclusion_rules = exclusion_criteria.get("exclusion_rules")
         if exclusion_rules is not None:
             if not isinstance(exclusion_rules, list) or any(
-                not isinstance(rule, str)
-                or not rule.strip()
-                for rule in exclusion_rules
+                not isinstance(rule, str) or not rule.strip() for rule in exclusion_rules
             ):
                 return (
                     "exclusion_criteria.exclusion_rules 必须是"
@@ -764,9 +586,7 @@ def preregistration_schema_error(
                     "不在此列表中的排除都是协议违反）"
                 )
         exclusion_note = exclusion_criteria.get("note")
-        if exclusion_note is not None and not isinstance(
-            exclusion_note, str
-        ):
+        if exclusion_note is not None and not isinstance(exclusion_note, str):
             return "exclusion_criteria.note 必须是字符串"
 
     # 元分析前置声明：跨研究汇总的可汇总性（效应量标准、随机
@@ -779,14 +599,9 @@ def preregistration_schema_error(
     if meta_analysis is not _PREREGISTRATION_MISSING:
         if not isinstance(meta_analysis, dict):
             return "meta_analysis 必须是对象"
-        unknown_meta = sorted(
-            set(meta_analysis) - set(_META_ANALYSIS_KEYS)
-        )
+        unknown_meta = sorted(set(meta_analysis) - set(_META_ANALYSIS_KEYS))
         if unknown_meta:
-            return (
-                "meta_analysis 含未知字段: "
-                + ", ".join(unknown_meta)
-            )
+            return "meta_analysis 含未知字段: " + ", ".join(unknown_meta)
         effect_size = meta_analysis.get("effect_size")
         if effect_size not in _META_ANALYSIS_EFFECT_SIZES:
             return (
@@ -794,9 +609,7 @@ def preregistration_schema_error(
                 + ", ".join(_META_ANALYSIS_EFFECT_SIZES)
                 + "（与分析层实际计算的标准化效应量口径一致）"
             )
-        random_effects_model = meta_analysis.get(
-            "random_effects_model"
-        )
+        random_effects_model = meta_analysis.get("random_effects_model")
         if random_effects_model not in _META_ANALYSIS_MODELS:
             implemented = ", ".join(_META_ANALYSIS_MODELS)
             return (
@@ -816,14 +629,9 @@ def preregistration_schema_error(
             if error is not None:
                 return error
             if not 0.0 < float(meta_alpha) < 1.0:  # type: ignore[arg-type]
-                return (
-                    "meta_analysis.alpha 必须落在 (0, 1)"
-                    "（跨研究汇总的显著性水平）"
-                )
+                return "meta_analysis.alpha 必须落在 (0, 1)（跨研究汇总的显著性水平）"
         meta_note = meta_analysis.get("note")
-        if meta_note is not None and not isinstance(
-            meta_note, str
-        ):
+        if meta_note is not None and not isinstance(meta_note, str):
             return "meta_analysis.note 必须是字符串"
 
     # 时间-质量目标声明：收敛速度的「首达步」口径取决于目标值，
@@ -835,14 +643,9 @@ def preregistration_schema_error(
     if time_to_quality is not _PREREGISTRATION_MISSING:
         if not isinstance(time_to_quality, dict):
             return "time_to_quality 必须是对象"
-        unknown_t2q = sorted(
-            set(time_to_quality) - set(_TIME_TO_QUALITY_KEYS)
-        )
+        unknown_t2q = sorted(set(time_to_quality) - set(_TIME_TO_QUALITY_KEYS))
         if unknown_t2q:
-            return (
-                "time_to_quality 含未知字段: "
-                + ", ".join(unknown_t2q)
-            )
+            return "time_to_quality 含未知字段: " + ", ".join(unknown_t2q)
         t2q_basis = time_to_quality.get("basis")
         if t2q_basis not in _TIME_TO_QUALITY_BASES:
             return (
@@ -860,10 +663,7 @@ def preregistration_schema_error(
             if error is not None:
                 return error
             if float(t2q_value) <= 0.0:  # type: ignore[arg-type]
-                return (
-                    "time_to_quality.value 必须是正数"
-                    "（判定指标的目标值；训练 loss 不会 <= 0）"
-                )
+                return "time_to_quality.value 必须是正数（判定指标的目标值；训练 loss 不会 <= 0）"
         else:
             error = _preregistration_finite_number(
                 t2q_value,
@@ -886,28 +686,19 @@ def preregistration_schema_error(
     # 研究者自由度登记：训练前冻结分析侧的选择点（指标选择、
     # 对比挑选、窗口选择、排除规则、子组分析），防止看到结果
     # 后再挑指标/对比/窗口（p-hacking）。
-    adof = payload.get(
-        "analysis_degrees_of_freedom", _PREREGISTRATION_MISSING
-    )
+    adof = payload.get("analysis_degrees_of_freedom", _PREREGISTRATION_MISSING)
     if adof is not _PREREGISTRATION_MISSING:
         if not isinstance(adof, dict):
             return "analysis_degrees_of_freedom 必须是对象"
-        unknown_adof = sorted(
-            set(adof) - set(_ANALYSIS_DEGREES_OF_FREEDOM_KEYS)
-        )
+        unknown_adof = sorted(set(adof) - set(_ANALYSIS_DEGREES_OF_FREEDOM_KEYS))
         if unknown_adof:
-            return (
-                "analysis_degrees_of_freedom 含未知字段: "
-                + ", ".join(unknown_adof)
-            )
+            return "analysis_degrees_of_freedom 含未知字段: " + ", ".join(unknown_adof)
         declared_metrics = adof.get("declared_metrics")
         if declared_metrics is not None:
             if (
                 not isinstance(declared_metrics, list)
                 or not declared_metrics
-                or not all(
-                    isinstance(m, str) and m for m in declared_metrics
-                )
+                or not all(isinstance(m, str) and m for m in declared_metrics)
                 or len(set(declared_metrics)) != len(declared_metrics)
             ):
                 return (
@@ -917,26 +708,19 @@ def preregistration_schema_error(
         declared_comparisons = adof.get("declared_comparisons")
         if declared_comparisons is not None:
             if not isinstance(declared_comparisons, list):
-                return (
-                    "analysis_degrees_of_freedom.declared_comparisons "
-                    "必须是 [arm_a, arm_b] 列表"
-                )
+                return "analysis_degrees_of_freedom.declared_comparisons 必须是 [arm_a, arm_b] 列表"
             seen = set()
             for index, pair in enumerate(declared_comparisons):
                 if (
                     not isinstance(pair, (list, tuple))
                     or len(pair) != 2
-                    or not all(
-                        isinstance(arm, str) and arm for arm in pair
-                    )
+                    or not all(isinstance(arm, str) and arm for arm in pair)
                 ):
                     return (
                         f"analysis_degrees_of_freedom.declared_comparisons[{index}] "
                         "必须是长度为 2 的模式名列表"
                     )
-                canonical = tuple(
-                    sorted((str(pair[0]), str(pair[1])))
-                )
+                canonical = tuple(sorted((str(pair[0]), str(pair[1]))))
                 if canonical in seen:
                     return (
                         "analysis_degrees_of_freedom.declared_comparisons "
@@ -947,43 +731,28 @@ def preregistration_schema_error(
         if window_policy is not None and window_policy not in (
             _ANALYSIS_DEGREES_OF_FREEDOM_WINDOW_POLICIES
         ):
-            return (
-                "analysis_degrees_of_freedom.window_policy 必须是 "
-                + " / ".join(
-                    _ANALYSIS_DEGREES_OF_FREEDOM_WINDOW_POLICIES
-                )
+            return "analysis_degrees_of_freedom.window_policy 必须是 " + " / ".join(
+                _ANALYSIS_DEGREES_OF_FREEDOM_WINDOW_POLICIES
             )
         exclusion_policy = adof.get("exclusion_policy")
         if exclusion_policy is not None and exclusion_policy not in (
             _ANALYSIS_DEGREES_OF_FREEDOM_EXCLUSION_POLICIES
         ):
-            return (
-                "analysis_degrees_of_freedom.exclusion_policy 必须是 "
-                + " / ".join(
-                    _ANALYSIS_DEGREES_OF_FREEDOM_EXCLUSION_POLICIES
-                )
+            return "analysis_degrees_of_freedom.exclusion_policy 必须是 " + " / ".join(
+                _ANALYSIS_DEGREES_OF_FREEDOM_EXCLUSION_POLICIES
             )
         subgroup_analysis = adof.get("subgroup_analysis")
-        if subgroup_analysis is not None and not isinstance(
-            subgroup_analysis, bool
-        ):
-            return (
-                "analysis_degrees_of_freedom.subgroup_analysis 必须是布尔值"
-            )
+        if subgroup_analysis is not None and not isinstance(subgroup_analysis, bool):
+            return "analysis_degrees_of_freedom.subgroup_analysis 必须是布尔值"
         subgroup_definitions = adof.get("subgroup_definitions")
         if subgroup_definitions is not None:
             if (
                 not isinstance(subgroup_definitions, list)
-                or not all(
-                    isinstance(d, str) and d
-                    for d in subgroup_definitions
-                )
-                or len(set(subgroup_definitions))
-                != len(subgroup_definitions)
+                or not all(isinstance(d, str) and d for d in subgroup_definitions)
+                or len(set(subgroup_definitions)) != len(subgroup_definitions)
             ):
                 return (
-                    "analysis_degrees_of_freedom.subgroup_definitions "
-                    "必须是不重复的非空字符串列表"
+                    "analysis_degrees_of_freedom.subgroup_definitions 必须是不重复的非空字符串列表"
                 )
         if subgroup_analysis and not subgroup_definitions:
             return (
@@ -996,48 +765,30 @@ def preregistration_schema_error(
     # 不强制（旧协议不受影响），但声明时必须是实质性内容，
     # 不能用空白占位绕过「要不要写依据」的决定。
     if "min_effect_justification" in payload:
-        min_effect_justification = payload[
-            "min_effect_justification"
-        ]
-        if (
-            not isinstance(min_effect_justification, str)
-            or not min_effect_justification.strip()
-        ):
+        min_effect_justification = payload["min_effect_justification"]
+        if not isinstance(min_effect_justification, str) or not min_effect_justification.strip():
             return (
                 "min_effect_justification 必须是非空字符串"
                 "（说明最小有意义效应的依据：领域效应量、"
                 "先前研究、成本-收益权衡等；留空等于没有依据）"
             )
 
-    frozen_script = payload.get(
-        "frozen_script_sha256", _PREREGISTRATION_MISSING
-    )
-    if (
-        frozen_script is not _PREREGISTRATION_MISSING
-        and not _preregistration_sha256_text(frozen_script)
+    frozen_script = payload.get("frozen_script_sha256", _PREREGISTRATION_MISSING)
+    if frozen_script is not _PREREGISTRATION_MISSING and not _preregistration_sha256_text(
+        frozen_script
     ):
         return "frozen_script_sha256 必须是 64 位十六进制 SHA-256"
 
-    frozen_source = payload.get(
-        "frozen_source_tree_sha256", _PREREGISTRATION_MISSING
-    )
-    if (
-        frozen_source is not _PREREGISTRATION_MISSING
-        and not _preregistration_sha256_text(frozen_source)
+    frozen_source = payload.get("frozen_source_tree_sha256", _PREREGISTRATION_MISSING)
+    if frozen_source is not _PREREGISTRATION_MISSING and not _preregistration_sha256_text(
+        frozen_source
     ):
-        return (
-            "frozen_source_tree_sha256 必须是 64 位十六进制 "
-            "SHA-256"
-        )
+        return "frozen_source_tree_sha256 必须是 64 位十六进制 SHA-256"
 
     data = payload.get("data")
     if not isinstance(data, dict):
         return "data 必须是对象"
-    missing_data = [
-        key
-        for key in _PREREGISTRATION_DATA_REQUIRED_FIELDS
-        if key not in data
-    ]
+    missing_data = [key for key in _PREREGISTRATION_DATA_REQUIRED_FIELDS if key not in data]
     if missing_data:
         return "data 缺少必需字段: " + ", ".join(missing_data)
     unknown_data = sorted(
@@ -1046,20 +797,11 @@ def preregistration_schema_error(
         - set(_PREREGISTRATION_DATA_OPTIONAL_FIELDS)
     )
     if unknown_data:
-        return (
-            "data 含未知字段（拼写错误会让协议静默失效）: "
-            + ", ".join(unknown_data)
-        )
+        return "data 含未知字段（拼写错误会让协议静默失效）: " + ", ".join(unknown_data)
     data_sha256 = data.get("sha256")
     if not _preregistration_sha256_text(data_sha256):
-        if (
-            isinstance(data_sha256, str)
-            and data_sha256.strip("0") == ""
-        ):
-            return (
-                "data.sha256 不能是全零占位符：必须填入实际训练"
-                "语料的 SHA-256 指纹"
-            )
+        if isinstance(data_sha256, str) and data_sha256.strip("0") == "":
+            return "data.sha256 不能是全零占位符：必须填入实际训练语料的 SHA-256 指纹"
         return "data.sha256 必须是 64 位十六进制 SHA-256"
     if data.get("split_policy") not in ("contiguous", "chronological"):
         return "data.split_policy 必须是 contiguous 或 chronological"
@@ -1077,18 +819,13 @@ def preregistration_schema_error(
     val_fraction = float(data["val_fraction"])  # type: ignore[arg-type]
     test_fraction = float(data["test_fraction"])  # type: ignore[arg-type]
     if not 0.0 < val_fraction < 1.0:
-        return (
-            "data.val_fraction 必须落在 (0, 1)"
-            "（验证集用于选型/早停，不能为空）"
-        )
+        return "data.val_fraction 必须落在 (0, 1)（验证集用于选型/早停，不能为空）"
     if not 0.0 <= test_fraction < 1.0:
         return "data.test_fraction 必须落在 [0, 1)"
     if val_fraction + test_fraction >= 1.0:
         return "data.val_fraction + data.test_fraction 必须小于 1"
 
-    group_separator = data.get(
-        "group_separator", _PREREGISTRATION_MISSING
-    )
+    group_separator = data.get("group_separator", _PREREGISTRATION_MISSING)
     if (
         group_separator is not _PREREGISTRATION_MISSING
         and group_separator is not None
@@ -1106,15 +843,10 @@ def preregistration_schema_error(
     # 与 preregistration_data_error 的「None 视为未声明」以及
     # group_separator: null 的口径保持一致；否则同一份文件会
     # 被 schema 拒绝却被数据核对接受。
-    if (
-        cleaning is not _PREREGISTRATION_MISSING
-        and cleaning is not None
-    ):
+    if cleaning is not _PREREGISTRATION_MISSING and cleaning is not None:
         if not isinstance(cleaning, dict):
             return "data.cleaning 必须是对象或 null"
-        unknown = sorted(
-            set(cleaning) - set(_PREREGISTRATION_CLEANING_KEYS)
-        )
+        unknown = sorted(set(cleaning) - set(_PREREGISTRATION_CLEANING_KEYS))
         if unknown:
             return "data.cleaning 含未知开关: " + ", ".join(unknown)
         for key, value in cleaning.items():
@@ -1130,18 +862,13 @@ def preregistration_schema_error(
                     or not math.isfinite(threshold)
                     or not 0.0 < threshold <= 1.0
                 ):
-                    return (
-                        "data.cleaning.near_duplicate_threshold "
-                        "必须是 (0, 1] 内的有限数"
-                    )
+                    return "data.cleaning.near_duplicate_threshold 必须是 (0, 1] 内的有限数"
                 continue
             if key == "near_duplicate_shingle_bytes":
                 if (
                     not isinstance(value, int)
                     or isinstance(value, bool)
-                    or not 1
-                    <= value
-                    <= _NEAR_DUP_MAX_SHINGLE_BYTES
+                    or not 1 <= value <= _NEAR_DUP_MAX_SHINGLE_BYTES
                 ):
                     return (
                         "data.cleaning.near_duplicate_shingle_bytes "
@@ -1152,9 +879,7 @@ def preregistration_schema_error(
             if not isinstance(value, bool):
                 return f"data.cleaning.{key} 必须是布尔值"
         declared_alias_values = {
-            bool(cleaning[key])
-            for key in _CLEAN_AGAINST_TEST_ALIASES
-            if key in cleaning
+            bool(cleaning[key]) for key in _CLEAN_AGAINST_TEST_ALIASES if key in cleaning
         }
         if len(declared_alias_values) > 1:
             return (
@@ -1163,13 +888,8 @@ def preregistration_schema_error(
                 "是同义开关，不能给出相反的取值"
             )
 
-    methodology = data.get(
-        "methodology_extensions", _PREREGISTRATION_MISSING
-    )
-    if (
-        methodology is not _PREREGISTRATION_MISSING
-        and methodology is not None
-    ):
+    methodology = data.get("methodology_extensions", _PREREGISTRATION_MISSING)
+    if methodology is not _PREREGISTRATION_MISSING and methodology is not None:
         if not isinstance(methodology, dict):
             return "data.methodology_extensions 必须是对象或 null"
         unknown_methodology = sorted(
@@ -1178,57 +898,31 @@ def preregistration_schema_error(
             - {"time_order_manifest_used"}
         )
         if unknown_methodology:
-            return (
-                "data.methodology_extensions 含未知键: "
-                + ", ".join(unknown_methodology)
-            )
+            return "data.methodology_extensions 含未知键: " + ", ".join(unknown_methodology)
         for key, value in methodology.items():
             if key == "time_order_manifest_used":
                 if not isinstance(value, bool):
-                    return (
-                        "data.methodology_extensions."
-                        "time_order_manifest_used 必须是布尔值"
-                    )
+                    return "data.methodology_extensions.time_order_manifest_used 必须是布尔值"
                 continue
             default = _DATA_METHODOLOGY_SETTING_DEFAULTS[key]
             if isinstance(default, bool):
                 if not isinstance(value, bool):
-                    return (
-                        f"data.methodology_extensions.{key} "
-                        "必须是布尔值"
-                    )
+                    return f"data.methodology_extensions.{key} 必须是布尔值"
             elif isinstance(default, int):
-                if isinstance(value, bool) or not isinstance(
-                    value, int
-                ):
-                    return (
-                        f"data.methodology_extensions.{key} "
-                        "必须是整数"
-                    )
+                if isinstance(value, bool) or not isinstance(value, int):
+                    return f"data.methodology_extensions.{key} 必须是整数"
             else:
-                if isinstance(value, bool) or not isinstance(
-                    value, (int, float)
-                ):
-                    return (
-                        f"data.methodology_extensions.{key} "
-                        "必须是数值"
-                    )
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    return f"data.methodology_extensions.{key} 必须是数值"
 
     # 评估窗口功效设计（part_074）：结构与取值域在 schema 层
     # 一次性校验；与当前命令行/切分的一致性由
     # preregistration_evaluation_design_error 在训练入口重算
     # 规划后核对。允许显式 null（等价于未声明），与 cleaning /
     # methodology_extensions 的可选口径一致。
-    evaluation_design = data.get(
-        "evaluation_design", _PREREGISTRATION_MISSING
-    )
-    if (
-        evaluation_design is not _PREREGISTRATION_MISSING
-        and evaluation_design is not None
-    ):
-        evaluation_design_error = evaluation_design_schema_error(
-            evaluation_design
-        )
+    evaluation_design = data.get("evaluation_design", _PREREGISTRATION_MISSING)
+    if evaluation_design is not _PREREGISTRATION_MISSING and evaluation_design is not None:
+        evaluation_design_error = evaluation_design_schema_error(evaluation_design)
         if evaluation_design_error is not None:
             return evaluation_design_error
 
@@ -1237,45 +931,25 @@ def preregistration_schema_error(
         if not isinstance(processing, dict):
             return "data.processing 必须是对象"
         missing_processing = [
-            key
-            for key in _PREREGISTRATION_PROCESSING_REQUIRED_FIELDS
-            if key not in processing
+            key for key in _PREREGISTRATION_PROCESSING_REQUIRED_FIELDS if key not in processing
         ]
         if missing_processing:
-            return (
-                "data.processing 缺少必需字段: "
-                + ", ".join(missing_processing)
-            )
+            return "data.processing 缺少必需字段: " + ", ".join(missing_processing)
         unknown_processing = sorted(
-            set(processing)
-            - set(_PREREGISTRATION_PROCESSING_REQUIRED_FIELDS)
+            set(processing) - set(_PREREGISTRATION_PROCESSING_REQUIRED_FIELDS)
         )
         if unknown_processing:
-            return (
-                "data.processing 含未知字段: "
-                + ", ".join(unknown_processing)
-            )
-        if processing.get("schema") != (
-            "smelt-isr/data-processing/v1"
-        ):
-            return (
-                "data.processing.schema 必须是 "
-                "smelt-isr/data-processing/v1"
-            )
+            return "data.processing 含未知字段: " + ", ".join(unknown_processing)
+        if processing.get("schema") != ("smelt-isr/data-processing/v1"):
+            return "data.processing.schema 必须是 smelt-isr/data-processing/v1"
         if processing.get("statistical_fit_scope") != "train_only":
-            return (
-                "data.processing.statistical_fit_scope 必须是 "
-                "train_only"
-            )
-        dependencies = processing.get(
-            "sample_selection_dependencies"
-        )
+            return "data.processing.statistical_fit_scope 必须是 train_only"
+        dependencies = processing.get("sample_selection_dependencies")
         if (
             not isinstance(dependencies, list)
             or not dependencies
             or any(
-                not isinstance(split, str)
-                or split not in ("train", "val", "test")
+                not isinstance(split, str) or split not in ("train", "val", "test")
                 for split in dependencies
             )
             or "train" not in dependencies
@@ -1287,51 +961,27 @@ def preregistration_schema_error(
             )
         for key in ("raw_train_bytes", "effective_train_bytes"):
             value = processing.get(key)
-            if (
-                not isinstance(value, int)
-                or isinstance(value, bool)
-                or value < 0
-            ):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 return f"data.processing.{key} 必须是非负整数"
-        if int(processing["effective_train_bytes"]) > int(
-            processing["raw_train_bytes"]
-        ):
-            return (
-                "data.processing.effective_train_bytes 不能大于 "
-                "raw_train_bytes"
-            )
-        if not _preregistration_sha256_text(
-            processing.get("effective_train_sha256")
-        ):
-            return (
-                "data.processing.effective_train_sha256 必须是 "
-                "64 位十六进制 SHA-256"
-            )
+        if int(processing["effective_train_bytes"]) > int(processing["raw_train_bytes"]):
+            return "data.processing.effective_train_bytes 不能大于 raw_train_bytes"
+        if not _preregistration_sha256_text(processing.get("effective_train_sha256")):
+            return "data.processing.effective_train_sha256 必须是 64 位十六进制 SHA-256"
         split_fingerprints = processing.get("split_sha256")
         if not isinstance(split_fingerprints, dict):
             return "data.processing.split_sha256 必须是对象"
         if set(split_fingerprints) != {"train", "val", "test"}:
-            return (
-                "data.processing.split_sha256 必须包含 train/val/test"
-            )
+            return "data.processing.split_sha256 必须包含 train/val/test"
         for split, digest in split_fingerprints.items():
             if not _preregistration_sha256_text(digest):
-                return (
-                    "data.processing.split_sha256."
-                    f"{split} 必须是 64 位十六进制 SHA-256"
-                )
+                return f"data.processing.split_sha256.{split} 必须是 64 位十六进制 SHA-256"
         cleaning_kinds = processing.get("cleaning_kinds")
         if (
             not isinstance(cleaning_kinds, list)
-            or any(
-                not isinstance(kind, str)
-                for kind in cleaning_kinds
-            )
+            or any(not isinstance(kind, str) for kind in cleaning_kinds)
             or len(set(cleaning_kinds)) != len(cleaning_kinds)
         ):
-            return (
-                "data.processing.cleaning_kinds 必须是无重复字符串列表"
-            )
+            return "data.processing.cleaning_kinds 必须是无重复字符串列表"
 
     for key in (
         "entity_manifest_sha256",
@@ -1339,15 +989,10 @@ def preregistration_schema_error(
     ):
         # 显式 null 与缺省同义（数据核对也只把非 None 值当作
         # 已声明清单），不能让两个校验器给出相反结论。
-        if (
-            key in data
-            and data[key] is not None
-            and not _preregistration_sha256_text(data[key])
-        ):
+        if key in data and data[key] is not None and not _preregistration_sha256_text(data[key]):
             return f"data.{key} 必须是 64 位十六进制 SHA-256"
 
     return None
-
 
 
 def load_preregistration(
@@ -1370,9 +1015,7 @@ def load_preregistration(
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as error:
-        raise ValueError(
-            f"{file_path} 不是 UTF-8 文本: {error}"
-        ) from error
+        raise ValueError(f"{file_path} 不是 UTF-8 文本: {error}") from error
 
     def reject_constant(value: str) -> object:
         raise ValueError(f"不允许非有限数值常量 {value}")
@@ -1392,19 +1035,14 @@ def load_preregistration(
             object_pairs_hook=no_duplicate_keys,
         )
     except ValueError as error:
-        raise ValueError(
-            f"{file_path} 不是合法 JSON: {error}"
-        ) from error
+        raise ValueError(f"{file_path} 不是合法 JSON: {error}") from error
 
     if not isinstance(payload, dict):
         raise ValueError(f"{file_path} 必须是 JSON 对象")
     schema_error = preregistration_schema_error(payload)
     if schema_error is not None:
-        raise ValueError(
-            f"{file_path} 预注册无效: {schema_error}"
-        )
+        raise ValueError(f"{file_path} 预注册无效: {schema_error}")
     return payload, hashlib.sha256(raw).hexdigest()
-
 
 
 def preregistration_frozen_commit_status(
@@ -1471,7 +1109,6 @@ def preregistration_frozen_commit_status(
     return unchanged.returncode == 0
 
 
-
 def preregistration_apply(
     args: argparse.Namespace,
     payload: Dict[str, object],
@@ -1509,9 +1146,7 @@ def preregistration_apply(
         respect_explicit: bool = False,
     ) -> Optional[str]:
         current = getattr(args, attr, None)
-        if respect_explicit and not _argv_has_flag(
-            "--" + attr.replace("_", "-")
-        ):
+        if respect_explicit and not _argv_has_flag("--" + attr.replace("_", "-")):
             current = None
         if current is None:
             setattr(args, attr, expected)
@@ -1523,10 +1158,7 @@ def preregistration_apply(
                 # 舍入而把不同取值判成相同，从而静默接受与预
                 # 注册不一致的 common_step/steps。稳定键保留
                 # 整数精度，同时维持 int/float 同值等价。
-                same = (
-                    _stable_factor_key(current)
-                    == _stable_factor_key(expected)
-                )
+                same = _stable_factor_key(current) == _stable_factor_key(expected)
             except (TypeError, ValueError, OverflowError):
                 same = False
         else:
@@ -1547,12 +1179,8 @@ def preregistration_apply(
     if current_commit:
         same_commit = (
             current_commit.lower() == frozen_commit.lower()
-            or current_commit.lower().startswith(
-                frozen_commit.lower()
-            )
-            or frozen_commit.lower().startswith(
-                current_commit.lower()
-            )
+            or current_commit.lower().startswith(frozen_commit.lower())
+            or frozen_commit.lower().startswith(current_commit.lower())
         )
         if not same_commit and frozen_code_matches is not True:
             return applied, (
@@ -1573,8 +1201,7 @@ def preregistration_apply(
             )
         if (
             not current_script_sha256
-            or str(expected_script).lower()
-            != str(current_script_sha256).lower()
+            or str(expected_script).lower() != str(current_script_sha256).lower()
         ):
             return applied, (
                 "当前 experiment.py 的 SHA-256 与预注册 "
@@ -1595,19 +1222,14 @@ def preregistration_apply(
                 "当前 experiment.py 的 SHA-256：不能把未核对的"
                 "脚本当作冻结版本"
             )
-        if (
-            str(expected_script).lower()
-            != str(current_script_sha256).lower()
-        ):
+        if str(expected_script).lower() != str(current_script_sha256).lower():
             return applied, (
                 "当前 experiment.py 的 SHA-256 与预注册 "
                 "frozen_script_sha256 不一致：同一 commit 的"
                 "脚本内容也必须是冻结内容"
             )
 
-    expected_source_tree = payload.get(
-        "frozen_source_tree_sha256"
-    )
+    expected_source_tree = payload.get("frozen_source_tree_sha256")
     if expected_source_tree is not None:
         if current_source_tree_sha256 is None:
             return applied, (
@@ -1615,10 +1237,7 @@ def preregistration_apply(
                 "读取当前完整源码树指纹（experiment.py + exp/ + "
                 "selfcheck/）：不能把未核对的实现当作冻结版本"
             )
-        if (
-            str(expected_source_tree).lower()
-            != str(current_source_tree_sha256).lower()
-        ):
+        if str(expected_source_tree).lower() != str(current_source_tree_sha256).lower():
             return applied, (
                 "当前源码树指纹与预注册 frozen_source_tree_sha256"
                 " 不一致：exp/ 或 selfcheck/ 的实现已在冻结后"
@@ -1695,9 +1314,7 @@ def preregistration_apply(
     # 成冲突；未显式给出时由文件补齐（--compare 入口的覆盖
     # 核对按同一口径核对分析实际使用的形状）。
     declared_stopping = payload.get("stopping_rules")
-    if isinstance(declared_stopping, dict) and (
-        "boundary_shape" in declared_stopping
-    ):
+    if isinstance(declared_stopping, dict) and ("boundary_shape" in declared_stopping):
         error = assign(
             "sequential_boundary",
             "stopping_rules.boundary_shape",
@@ -1720,10 +1337,7 @@ def preregistration_apply(
     # 将要实际展开的模式集合核对，而不是只看 --mode 默认值：
     # 否则 `--suite-modes A`（默认 mode=B 不在该 study）会被
     # 误拒。
-    if (
-        not getattr(args, "statistical_baseline", False)
-        and getattr(args, "resume", None) is None
-    ):
+    if not getattr(args, "statistical_baseline", False) and getattr(args, "resume", None) is None:
         declared_modes = {
             str(arm)
             for pair in payload["comparisons"]  # type: ignore[union-attr]
@@ -1734,35 +1348,25 @@ def preregistration_apply(
             planned_modes.add("local_base")
             delayed_modes = [
                 str(mode)
-                for mode in (
-                    getattr(args, "ablation_modes", None)
-                    or _DELAYED_MERGE_MODES
-                )
+                for mode in (getattr(args, "ablation_modes", None) or _DELAYED_MERGE_MODES)
             ]
             planned_modes.update(delayed_modes)
-            if bool(
-                getattr(args, "ablation_mechanism_controls", False)
-            ):
+            if bool(getattr(args, "ablation_mechanism_controls", False)):
                 planned_modes.update(
                     str(control)
                     for control in (
-                        _DELAYED_MERGE_MECHANISM_CONTROLS.get(mode)
-                        for mode in delayed_modes
+                        _DELAYED_MERGE_MECHANISM_CONTROLS.get(mode) for mode in delayed_modes
                     )
                     if control
                 )
         elif getattr(args, "suite_modes", None):
-            planned_modes.update(
-                str(mode) for mode in args.suite_modes
-            )
+            planned_modes.update(str(mode) for mode in args.suite_modes)
         else:
             planned_modes.add(str(getattr(args, "mode", "")))
         undeclared = sorted(planned_modes - declared_modes)
         if undeclared:
             return applied, (
-                "计划运行的臂 "
-                + ", ".join(undeclared)
-                + " 不在预注册 comparisons 声明的模式中："
+                "计划运行的臂 " + ", ".join(undeclared) + " 不在预注册 comparisons 声明的模式中："
                 "该运行不是预注册研究的一部分"
             )
     # resume 的实际模式来自检查点，入口看到的只是 --mode 的
@@ -1775,9 +1379,7 @@ def preregistration_apply(
     ]
     current_seeds = getattr(args, "seeds", None)
     if current_seeds is not None:
-        if set(int(seed) for seed in current_seeds) != set(
-            preregistered_seeds
-        ):
+        if set(int(seed) for seed in current_seeds) != set(preregistered_seeds):
             return applied, (
                 f"--seeds={list(current_seeds)} 与预注册 seeds="
                 f"{preregistered_seeds} 不一致：确证套件的种子"
@@ -1790,10 +1392,7 @@ def preregistration_apply(
         # _preregistration_restored_seed_error），否则原运行
         # seed 不是默认值时合法续跑会被误拒。
         pass
-    elif (
-        _argv_has_flag("--seed")
-        or bool(getattr(args, "evaluate_test", False))
-    ):
+    elif _argv_has_flag("--seed") or bool(getattr(args, "evaluate_test", False)):
         # 最终 test 解封是单条轨迹，不能展开成多种子套件；
         # 它只能使用预注册种子之一。
         if int(getattr(args, "seed", -1)) not in preregistered_seeds:
@@ -1807,7 +1406,6 @@ def preregistration_apply(
         applied.append("seeds")
 
     return applied, None
-
 
 
 def _preregistration_restored_seed_error(
@@ -1830,13 +1428,8 @@ def _preregistration_restored_seed_error(
     if not isinstance(seeds, list):
         return None
     restored_seed = getattr(args, "seed", None)
-    if isinstance(restored_seed, bool) or not isinstance(
-        restored_seed, int
-    ):
-        return (
-            f"续跑恢复的 --seed={restored_seed!r} 不是整数，"
-            "无法核对预注册种子集合"
-        )
+    if isinstance(restored_seed, bool) or not isinstance(restored_seed, int):
+        return f"续跑恢复的 --seed={restored_seed!r} 不是整数，无法核对预注册种子集合"
     normalized = []
     for seed in seeds:
         if isinstance(seed, int) and not isinstance(seed, bool):
@@ -1848,7 +1441,6 @@ def _preregistration_restored_seed_error(
             "预注册种子之一"
         )
     return None
-
 
 
 def _preregistration_restored_mode_error(
@@ -1887,7 +1479,6 @@ def _preregistration_restored_mode_error(
     return None
 
 
-
 def _preregistration_file_sha256(
     path: object,
 ) -> Optional[str]:
@@ -1895,7 +1486,6 @@ def _preregistration_file_sha256(
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()
     except OSError:
         return None
-
 
 
 def preregistration_sweep_error(
@@ -1921,24 +1511,16 @@ def preregistration_sweep_error(
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             missing.append(Path(path).name)
             continue
-        record = (
-            config.get("preregistration")
-            if isinstance(config, dict)
-            else None
-        )
+        record = config.get("preregistration") if isinstance(config, dict) else None
         if not isinstance(record, dict):
             missing.append(Path(path).name)
             continue
         if record.get("file_sha256") != expected_file_sha256:
-            mismatched.append(
-                f"{Path(path).name}"
-                f"（{record.get('file_sha256')}）"
-            )
+            mismatched.append(f"{Path(path).name}（{record.get('file_sha256')}）")
     if missing:
         return (
             "以下子运行缺少预注册核对记录（config.json 不可读或"
-            "不是 --preregistration 入口产生）: "
-            + ", ".join(sorted(missing))
+            "不是 --preregistration 入口产生）: " + ", ".join(sorted(missing))
         )
     if mismatched:
         return (

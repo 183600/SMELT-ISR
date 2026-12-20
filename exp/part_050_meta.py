@@ -39,9 +39,7 @@ def _meta_lgamma(value: float) -> float:
     return math.lgamma(value)
 
 
-def _meta_gamma_upper_regularized(
-    shape: float, value: float
-) -> float:
+def _meta_gamma_upper_regularized(shape: float, value: float) -> float:
     """
     正则化上不完全 Gamma 函数 Q(shape, value)（NR 算法，
     gser/gcf 双路，无 SciPy 依赖）。用于 χ² 上尾 p 值。
@@ -85,15 +83,13 @@ def _meta_gamma_upper_regularized(
         h_value *= delta
         if abs(delta - 1.0) < 1e-15:
             break
-    q_value = math.exp(
-        -value + shape * math.log(max(value, 1e-300)) - _meta_lgamma(shape)
-    ) * h_value
+    q_value = (
+        math.exp(-value + shape * math.log(max(value, 1e-300)) - _meta_lgamma(shape)) * h_value
+    )
     return max(0.0, min(1.0, q_value))
 
 
-def _meta_betai(
-    a_value: float, b_value: float, x_value: float
-) -> float:
+def _meta_betai(a_value: float, b_value: float, x_value: float) -> float:
     """正则化不完全 Beta 函数 I_x(a, b)（NR 算法）。"""
     if a_value <= 0.0 or b_value <= 0.0:
         raise ValueError("beta 参数必须为正")
@@ -101,24 +97,16 @@ def _meta_betai(
         return 0.0
     if x_value >= 1.0:
         return 1.0
-    ln_beta = _meta_lgamma(a_value + b_value) - _meta_lgamma(
-        a_value
-    ) - _meta_lgamma(b_value)
+    ln_beta = _meta_lgamma(a_value + b_value) - _meta_lgamma(a_value) - _meta_lgamma(b_value)
     front = math.exp(
         ln_beta + a_value * math.log(max(x_value, 1e-300)) + b_value * math.log1p(-x_value)
     )
     if x_value < (a_value + 1.0) / (a_value + b_value + 2.0):
-        return front * _meta_beta_continued(
-            a_value, b_value, x_value
-        ) / a_value
-    return 1.0 - front * _meta_beta_continued(
-        b_value, a_value, 1.0 - x_value
-    ) / b_value
+        return front * _meta_beta_continued(a_value, b_value, x_value) / a_value
+    return 1.0 - front * _meta_beta_continued(b_value, a_value, 1.0 - x_value) / b_value
 
 
-def _meta_beta_continued(
-    a_value: float, b_value: float, x_value: float
-) -> float:
+def _meta_beta_continued(a_value: float, b_value: float, x_value: float) -> float:
     """Lentz 连分式计算 betacf。"""
     tiny = 1e-300
     qab = a_value + b_value
@@ -132,9 +120,7 @@ def _meta_beta_continued(
     h_value = d_value
     for index in range(1, 301):
         m2 = 2 * index
-        aa = index * (b_value - index) * x_value / (
-            (qam + m2) * (a_value + m2)
-        )
+        aa = index * (b_value - index) * x_value / ((qam + m2) * (a_value + m2))
         d_value = 1.0 + aa * d_value
         if abs(d_value) < tiny:
             d_value = tiny
@@ -143,9 +129,7 @@ def _meta_beta_continued(
             c_value = tiny
         d_value = 1.0 / d_value
         h_value *= d_value * c_value
-        aa = -(a_value + index) * (qab + index) * x_value / (
-            (a_value + m2) * (qap + m2)
-        )
+        aa = -(a_value + index) * (qab + index) * x_value / ((a_value + m2) * (qap + m2))
         d_value = 1.0 + aa * d_value
         if abs(d_value) < tiny:
             d_value = tiny
@@ -225,9 +209,7 @@ def meta_analyze(
     若各套件其实共享同一份有偏数据/同一实现，汇总不会修复偏差。
     """
     if len(effects) != len(variances):
-        raise ValueError(
-            f"effects 与 variances 长度不一致: {len(effects)} vs {len(variances)}"
-        )
+        raise ValueError(f"effects 与 variances 长度不一致: {len(effects)} vs {len(variances)}")
     k = len(effects)
     if k < _META_MIN_STUDIES:
         raise ValueError(
@@ -235,9 +217,7 @@ def meta_analyze(
             "单个对比的显著性请直接看 --compare 的结果"
         )
     if labels is not None and len(labels) != k:
-        raise ValueError(
-            f"labels 长度与 effects 不一致: {len(labels)} vs {k}"
-        )
+        raise ValueError(f"labels 长度与 effects 不一致: {len(labels)} vs {k}")
     clean_effects: List[float] = []
     clean_variances: List[float] = []
     clean_labels: List[str] = []
@@ -245,9 +225,7 @@ def meta_analyze(
         effect = float(effects[index])
         variance = float(variances[index])
         if not math.isfinite(effect) or not math.isfinite(variance):
-            raise ValueError(
-                f"第 {index} 个套件的效应/方差不是有限数"
-            )
+            raise ValueError(f"第 {index} 个套件的效应/方差不是有限数")
         if variance <= 0.0:
             raise ValueError(
                 f"第 {index} 个套件的方差必须为正（收到 {variance}）；"
@@ -255,9 +233,7 @@ def meta_analyze(
             )
         clean_effects.append(effect)
         clean_variances.append(variance)
-        clean_labels.append(
-            str(labels[index]) if labels is not None else f"study_{index}"
-        )
+        clean_labels.append(str(labels[index]) if labels is not None else f"study_{index}")
     weights_fixed = [1.0 / v for v in clean_variances]
     total_weight = sum(weights_fixed)
     if total_weight <= 0.0 or not math.isfinite(total_weight):
@@ -266,37 +242,24 @@ def meta_analyze(
         # 校验口径拒绝，而不是用 max(total_weight, 1) 把汇总
         # 静默地拉向 0（Σw<1 时除以 1 会同时错估 θ̂ 与 se）。
         raise ValueError("套件方差过大：逆方差权重之和不可用")
-    theta_fixed = sum(
-        w * y for w, y in zip(weights_fixed, clean_effects)
-    ) / total_weight
+    theta_fixed = sum(w * y for w, y in zip(weights_fixed, clean_effects)) / total_weight
     se_fixed = math.sqrt(1.0 / total_weight)
-    q_value = sum(
-        w * (y - theta_fixed) ** 2
-        for w, y in zip(weights_fixed, clean_effects)
-    )
+    q_value = sum(w * (y - theta_fixed) ** 2 for w, y in zip(weights_fixed, clean_effects))
     df = k - 1
     q_p_value = _meta_chi_square_sf(q_value, df)
-    c_value = total_weight - sum(
-        w * w for w in weights_fixed
-    ) / total_weight
+    c_value = total_weight - sum(w * w for w in weights_fixed) / total_weight
     tau_squared = 0.0
     if c_value > 0.0:
         tau_squared = max(0.0, (q_value - df) / c_value)
     weights_random = [1.0 / (v + tau_squared) for v in clean_variances]
     total_weight_random = sum(weights_random)
-    theta_random = sum(
-        w * y for w, y in zip(weights_random, clean_effects)
-    ) / total_weight_random
+    theta_random = sum(w * y for w, y in zip(weights_random, clean_effects)) / total_weight_random
     se_random = math.sqrt(1.0 / total_weight_random)
     i_squared = max(0.0, (q_value - df) / q_value) if q_value > 0 else 0.0
     h_squared = q_value / df if df > 0 else float("inf")
-    t_random = (
-        theta_random / se_random if se_random > 0 else None
-    )
+    t_random = theta_random / se_random if se_random > 0 else None
     t_critical = _meta_t_critical_975(df)
-    prediction_half_width = t_critical * math.sqrt(
-        se_random * se_random + tau_squared
-    )
+    prediction_half_width = t_critical * math.sqrt(se_random * se_random + tau_squared)
     # 随机效应汇总的置信区间和 p 值使用 t 分布（df = k−1）而非正态近似。
     # 正态近似在套件数较少时严重低估不确定性（如 k=3 时 z_{0.975}=1.96
     # 而 t_{0.975,2}=4.30），导致置信区间过窄、p 值偏小、假阳性率膨胀。
@@ -344,9 +307,7 @@ def meta_analyze(
         },
         # 漏斗图不对称 / 出版偏倚 / 小样本效应：只有 k≥3 时才可计算，
         # k 小时结果仅作描述性证据，不应单独用来否定汇总结论。
-        "funnel_asymmetry": eggers_regression_test(
-            clean_effects, clean_variances, clean_labels
-        ),
+        "funnel_asymmetry": eggers_regression_test(clean_effects, clean_variances, clean_labels),
         "note": (
             "元分析汇总的是效应量与标准误，不重新训练、也不修复"
             "系统性偏差：各套件共享同一混杂（同一数据泄露、同一"
@@ -383,15 +344,11 @@ def meta_analyze_contrasts(
             else f"contrast_{index}"
         )
         if contrast.get("confounded"):
-            excluded.append(
-                {"label": label, "reason": "confounded_contrast"}
-            )
+            excluded.append({"label": label, "reason": "confounded_contrast"})
             continue
         effect = contrast.get(effect_key)
         se = contrast.get("se")
-        if not isinstance(effect, (int, float)) or isinstance(
-            effect, bool
-        ):
+        if not isinstance(effect, (int, float)) or isinstance(effect, bool):
             excluded.append({"label": label, "reason": "missing_effect"})
             continue
         if not isinstance(se, (int, float)) or isinstance(se, bool):
@@ -399,20 +356,15 @@ def meta_analyze_contrasts(
             continue
         effect_value = float(effect)
         se_value = float(se)
-        if not math.isfinite(effect_value) or not math.isfinite(
-            se_value
-        ) or se_value <= 0.0:
-            excluded.append(
-                {"label": label, "reason": "non_finite_or_bad_se"}
-            )
+        if not math.isfinite(effect_value) or not math.isfinite(se_value) or se_value <= 0.0:
+            excluded.append({"label": label, "reason": "non_finite_or_bad_se"})
             continue
         effects.append(effect_value)
         variances.append(se_value * se_value)
         labels.append(str(label))
     if len(effects) < _META_MIN_STUDIES:
         raise ValueError(
-            f"可用套件不足（{len(effects)} < {_META_MIN_STUDIES}）；"
-            f"被剔除: {excluded or '无'}"
+            f"可用套件不足（{len(effects)} < {_META_MIN_STUDIES}）；被剔除: {excluded or '无'}"
         )
     result = meta_analyze(effects, variances, labels)
     result["excluded"] = excluded
@@ -436,20 +388,14 @@ def _weighted_least_squares_intercept(
         return None, None
     xw = sum(w * x for w, x in zip(weights, xs)) / sw
     yw = sum(w * y for w, y in zip(weights, ys)) / sw
-    sxx = sum(
-        w * (x - xw) ** 2 for w, x, y in zip(weights, xs, ys)
-    )
+    sxx = sum(w * (x - xw) ** 2 for w, x, y in zip(weights, xs, ys))
     if sxx <= 0.0 or not math.isfinite(sxx):
         return None, None
-    sxy = sum(
-        w * (x - xw) * (y - yw) for w, x, y in zip(weights, xs, ys)
-    )
+    sxy = sum(w * (x - xw) * (y - yw) for w, x, y in zip(weights, xs, ys))
     slope = sxy / sxx
     intercept = yw - slope * xw
     residuals = [y - intercept - slope * x for x, y in zip(xs, ys)]
-    sigma2 = sum(
-        w * r * r for w, r in zip(weights, residuals)
-    ) / max(len(xs) - 2, 1)
+    sigma2 = sum(w * r * r for w, r in zip(weights, residuals)) / max(len(xs) - 2, 1)
     se_a_sq = sigma2 * (1.0 / sw + xw * xw / sxx)
     if not math.isfinite(se_a_sq) or se_a_sq < 0.0:
         return intercept, None
@@ -486,37 +432,25 @@ def eggers_regression_test(
     if k < _EGGER_MIN_STUDIES:
         return {
             "available": False,
-            "reason": (
-                f"Egger 检验至少需要 {_EGGER_MIN_STUDIES} 个研究（收到 {k}）"
-            ),
+            "reason": (f"Egger 检验至少需要 {_EGGER_MIN_STUDIES} 个研究（收到 {k}）"),
             "k": k,
         }
     clean: List[Tuple[float, float, float, str]] = []
     for i in range(k):
         effect = effects[i]
         variance = variances[i]
-        if (
-            not math.isfinite(effect)
-            or not math.isfinite(variance)
-            or variance <= 0.0
-        ):
+        if not math.isfinite(effect) or not math.isfinite(variance) or variance <= 0.0:
             continue
         se = math.sqrt(variance)
         snd = effect / se
         precision = 1.0 / se
         weight = 1.0 / variance
-        label = (
-            str(labels[i])
-            if labels is not None and i < len(labels)
-            else f"study_{i}"
-        )
+        label = str(labels[i]) if labels is not None and i < len(labels) else f"study_{i}"
         clean.append((snd, precision, weight, label))
     if len(clean) < _EGGER_MIN_STUDIES:
         return {
             "available": False,
-            "reason": (
-                f"可用于 Egger 检验的有效研究不足（{len(clean)} < {_EGGER_MIN_STUDIES}）"
-            ),
+            "reason": (f"可用于 Egger 检验的有效研究不足（{len(clean)} < {_EGGER_MIN_STUDIES}）"),
             "k": len(clean),
         }
     xs = [c[1] for c in clean]
@@ -596,24 +530,19 @@ def format_meta_summary(result: Dict[str, object]) -> str:
             f"df={funnel.get('df')}, "
             f"p={_format_finite(funnel.get('p_value'), '.4f')}) "
             + (
-                "显著非零（p<0.05）：提示小样本效应/出版偏倚，"
-                "汇总结论应谨慎解读"
+                "显著非零（p<0.05）：提示小样本效应/出版偏倚，汇总结论应谨慎解读"
                 if funnel.get("significant")
-                else "未显著：未检测到漏斗图不对称（k 小时功效低，"
-                "仅作描述性证据）"
+                else "未显著：未检测到漏斗图不对称（k 小时功效低，仅作描述性证据）"
             )
         )
     elif funnel.get("reason"):
-        lines.append(
-            f"  Egger 漏斗图不对称: 不可计算（{funnel.get('reason')}）"
-        )
+        lines.append(f"  Egger 漏斗图不对称: 不可计算（{funnel.get('reason')}）")
     excluded = result.get("excluded") or []
     if excluded:
         lines.append(
             "  已剔除套件: "
             + "; ".join(
-                f"{entry.get('label', entry.get('index'))}"
-                f"（{entry.get('reason')}）"
+                f"{entry.get('label', entry.get('index'))}（{entry.get('reason')}）"
                 for entry in excluded
             )
         )
@@ -649,17 +578,10 @@ def meta_eligibility_report(
         label = str(row.get("run") or row.get("path") or "unknown")
         total += 1
         record = row.get("preregistration_record")
-        declared = (
-            record.get("meta_analysis")
-            if isinstance(record, dict)
-            else None
-        )
+        declared = record.get("meta_analysis") if isinstance(record, dict) else None
         # 显式 false 的 meta_analyze_eligible（理论上不会写出）
         # 与缺失记录同等对待：没有冻结口径就是不可汇总。
-        if (
-            isinstance(record, dict)
-            and record.get("meta_analyze_eligible") is False
-        ):
+        if isinstance(record, dict) and record.get("meta_analyze_eligible") is False:
             declared = None
         if not isinstance(declared, dict):
             undeclared.append({"run": label})
@@ -674,13 +596,9 @@ def meta_eligibility_report(
             if model not in declared_models:
                 declared_models.append(model)
             if model != "der_simonian_laird":
-                model_mismatches.append(
-                    {"run": label, "declared": model}
-                )
+                model_mismatches.append({"run": label, "declared": model})
     undeclared_labels = sorted(
-        str(entry.get("run"))
-        for entry in undeclared
-        if isinstance(entry, dict)
+        str(entry.get("run")) for entry in undeclared if isinstance(entry, dict)
     )
     eligible_labels = sorted(eligible)
     n_undeclared = len(undeclared_labels)
@@ -700,13 +618,10 @@ def meta_eligibility_report(
         )
     if model_mismatches:
         note_parts.append(
-            "存在声明了未实现随机效应模型的运行：汇总按实现的 "
-            "DerSimonian-Laird 计算，与声明不一致"
+            "存在声明了未实现随机效应模型的运行：汇总按实现的 DerSimonian-Laird 计算，与声明不一致"
         )
     if not note_parts:
-        note_parts.append(
-            "全部运行在训练前冻结了汇总口径，且声明与实现一致"
-        )
+        note_parts.append("全部运行在训练前冻结了汇总口径，且声明与实现一致")
     return {
         "schema": "smelt-isr/meta-eligibility/v1",
         "n_runs": total,
@@ -718,9 +633,7 @@ def meta_eligibility_report(
         "declared_models": declared_models,
         "model_mismatches": model_mismatches,
         "consistent": bool(
-            n_undeclared == 0
-            and len(declared_effect_sizes) <= 1
-            and not model_mismatches
+            n_undeclared == 0 and len(declared_effect_sizes) <= 1 and not model_mismatches
         ),
         "note": "；".join(note_parts),
     }
@@ -735,9 +648,7 @@ def format_meta_eligibility_summary(report: Dict[str, object]) -> str:
     undeclared = report.get("undeclared_runs") or []
     if undeclared:
         shown = ", ".join(str(item) for item in undeclared[:5])
-        suffix = (
-            f" 等 {len(undeclared)} 个" if len(undeclared) > 5 else ""
-        )
+        suffix = f" 等 {len(undeclared)} 个" if len(undeclared) > 5 else ""
         lines.append(f"  [meta-undeclared] 未声明: {shown}{suffix}")
     if len(report.get("declared_effect_sizes") or []) > 1:
         lines.append(

@@ -27,22 +27,12 @@ def _jaccard_from_values(
                 assume_unique=True,
             ).size
         )
-        union = (
-            int(left_values.size)
-            + int(right_values.size)
-            - intersection
-        )
+        union = int(left_values.size) + int(right_values.size) - intersection
     else:
         if not left_values or not right_values:
             return 0.0
-        intersection = len(
-            left_values & right_values
-        )
-        union = (
-            len(left_values)
-            + len(right_values)
-            - intersection
-        )
+        intersection = len(left_values & right_values)
+        union = len(left_values) + len(right_values) - intersection
     if union <= 0:
         return 0.0
     return intersection / max(union, 1e-8)
@@ -83,48 +73,27 @@ def _plan_train_near_duplicate_cleaning(
     except (TypeError, ValueError, OverflowError) as error:
         raise ValueError("near-duplicate threshold 必须是数值") from error
     if not math.isfinite(threshold) or not 0.0 < threshold <= 1.0:
-        raise ValueError(
-            "near-duplicate threshold 必须落在 (0, 1]"
-        )
+        raise ValueError("near-duplicate threshold 必须落在 (0, 1]")
     if (
         not isinstance(shingle_bytes, int)
         or isinstance(shingle_bytes, bool)
         or not 1 <= shingle_bytes <= _NEAR_DUP_MAX_SHINGLE_BYTES
     ):
         raise ValueError(
-            "near-duplicate shingle_bytes 必须是 1.."
-            f"{_NEAR_DUP_MAX_SHINGLE_BYTES} 的整数"
+            f"near-duplicate shingle_bytes 必须是 1..{_NEAR_DUP_MAX_SHINGLE_BYTES} 的整数"
         )
     if (
         not isinstance(sketch_size, int)
         or isinstance(sketch_size, bool)
         or not 8 <= sketch_size <= _NEAR_DUP_MAX_SKETCH_SIZE
     ):
-        raise ValueError(
-            "near-duplicate sketch_size 必须是 8.."
-            f"{_NEAR_DUP_MAX_SKETCH_SIZE} 的整数"
-        )
+        raise ValueError(f"near-duplicate sketch_size 必须是 8..{_NEAR_DUP_MAX_SKETCH_SIZE} 的整数")
     if separator is None or len(separator) == 0:
-        raise ValueError(
-            "near-duplicate 扫描需要非空群组分隔符"
-        )
+        raise ValueError("near-duplicate 扫描需要非空群组分隔符")
 
-    excluded_set = set(
-        (int(start), int(end))
-        for start, end in already_excluded
-    )
-    eval_order = [
-        split
-        for split in ("val", "test")
-        if split in eval_ranges
-    ]
-    eval_order.extend(
-        sorted(
-            split
-            for split in eval_ranges
-            if split not in ("val", "test")
-        )
-    )
+    excluded_set = set((int(start), int(end)) for start, end in already_excluded)
+    eval_order = [split for split in ("val", "test") if split in eval_ranges]
+    eval_order.extend(sorted(split for split in eval_ranges if split not in ("val", "test")))
 
     eval_groups: List[Tuple[str, int, int]] = []
     eval_index: Dict[int, List[int]] = {}
@@ -159,21 +128,15 @@ def _plan_train_near_duplicate_cleaning(
                 continue
 
             group_index = len(eval_groups)
-            eval_groups.append(
-                (split, span_start, span_end)
-            )
+            eval_groups.append((split, span_start, span_end))
             for value in sketch:
-                eval_index.setdefault(value, []).append(
-                    group_index
-                )
+                eval_index.setdefault(value, []).append(group_index)
 
     # 精确复核缓存：按 (start, end) 复用完整 shingle 集合。
     # NumPy 可用时用 uint64 数组（每个 shingle 8 字节）并调用
     # intersect1d；没有 NumPy 时退回 Python set。缓存按近似
     # 占用限界，避免大语料把内存吃满。
-    exact_cache: "OrderedDict[Tuple[int, int], Tuple[object, int]]" = (
-        OrderedDict()
-    )
+    exact_cache: "OrderedDict[Tuple[int, int], Tuple[object, int]]" = OrderedDict()
     exact_cache_bytes = 0
 
     def _full_shingle_values(
@@ -212,18 +175,10 @@ def _plan_train_near_duplicate_cleaning(
             )
             values = value_set
             # Python set 中每个 int 对象加哈希槽远大于 8 字节。
-            size = len(value_set) * 48 + (
-                span[1] - span[0]
-            )
+            size = len(value_set) * 48 + (span[1] - span[0])
 
-        while (
-            exact_cache
-            and exact_cache_bytes + size
-            > _NEAR_DUP_EXACT_CACHE_BYTES
-        ):
-            _, (_, old_size) = exact_cache.popitem(
-                last=False
-            )
+        while exact_cache and exact_cache_bytes + size > _NEAR_DUP_EXACT_CACHE_BYTES:
+            _, (_, old_size) = exact_cache.popitem(last=False)
             exact_cache_bytes -= old_size
         exact_cache[span] = (values, size)
         exact_cache_bytes += size
@@ -334,9 +289,7 @@ def _plan_train_near_duplicate_cleaning(
         # 示例在不同 PYTHONHASHSEED 下完全一致。
         for origin, index in sorted(candidates):
             if origin == "eval":
-                reason, other_start, other_end = eval_groups[
-                    index
-                ]
+                reason, other_start, other_end = eval_groups[index]
             else:
                 reason = "train"
                 other_start, other_end = prior_spans[index]
@@ -364,19 +317,20 @@ def _plan_train_near_duplicate_cleaning(
             stats["groups_flagged"] += 1
             stats["flagged_bytes"] += length
             stats["flagged_duplicate_of"][best_reason] = (
-                stats["flagged_duplicate_of"].get(best_reason, 0)
-                + 1
+                stats["flagged_duplicate_of"].get(best_reason, 0) + 1
             )
             flagged_spans.append(span)
             if len(stats["examples"]) < 5:
-                stats["examples"].append([
-                    span_start,
-                    span_end,
-                    best_reason,
-                    round(best_jaccard, 6),
-                    best_other[0],
-                    best_other[1],
-                ])
+                stats["examples"].append(
+                    [
+                        span_start,
+                        span_end,
+                        best_reason,
+                        round(best_jaccard, 6),
+                        best_other[0],
+                        best_other[1],
+                    ]
+                )
 
             if apply_cleaning:
                 stats["groups_dropped"] += 1
@@ -391,37 +345,21 @@ def _plan_train_near_duplicate_cleaning(
         prior_position = len(prior_spans)
         prior_spans.append(span)
         for value in sketch:
-            prior_index.setdefault(value, []).append(
-                prior_position
-            )
+            prior_index.setdefault(value, []).append(prior_position)
 
     merged = _merge_byte_intervals(
-        sorted(
-            list(excluded_set)
-            + (flagged_spans if apply_cleaning else [])
-        )
+        sorted(list(excluded_set) + (flagged_spans if apply_cleaning else []))
     )
-    projected = _merge_byte_intervals(
-        sorted(list(excluded_set) + flagged_spans)
-    )
-    stats["groups_kept"] = (
-        int(stats["groups_scanned"])
-        - int(stats["groups_dropped"])
-    )
-    stats["groups_unflagged"] = (
-        int(stats["groups_scanned"])
-        - int(stats["groups_flagged"])
-    )
-    stats["post_clean_train_bytes"] = (
-        train_end - sum(end - start for start, end in merged)
-    )
-    stats["projected_train_bytes_if_flagged_dropped"] = (
-        train_end - sum(end - start for start, end in projected)
+    projected = _merge_byte_intervals(sorted(list(excluded_set) + flagged_spans))
+    stats["groups_kept"] = int(stats["groups_scanned"]) - int(stats["groups_dropped"])
+    stats["groups_unflagged"] = int(stats["groups_scanned"]) - int(stats["groups_flagged"])
+    stats["post_clean_train_bytes"] = train_end - sum(end - start for start, end in merged)
+    stats["projected_train_bytes_if_flagged_dropped"] = train_end - sum(
+        end - start for start, end in projected
     )
     if apply_cleaning:
         return flagged_spans, stats
     return [], stats
-
 
 
 def _eval_near_duplicate_audit(
@@ -458,16 +396,9 @@ def _eval_near_duplicate_audit(
     try:
         checked_threshold = float(threshold)
     except (TypeError, ValueError, OverflowError) as error:
-        raise ValueError(
-            "evaluation near-duplicate threshold 必须是数值"
-        ) from error
-    if (
-        not math.isfinite(checked_threshold)
-        or not 0.0 < checked_threshold <= 1.0
-    ):
-        raise ValueError(
-            "evaluation near-duplicate threshold 必须落在 (0, 1]"
-        )
+        raise ValueError("evaluation near-duplicate threshold 必须是数值") from error
+    if not math.isfinite(checked_threshold) or not 0.0 < checked_threshold <= 1.0:
+        raise ValueError("evaluation near-duplicate threshold 必须落在 (0, 1]")
     if (
         not isinstance(shingle_bytes, int)
         or isinstance(shingle_bytes, bool)
@@ -483,27 +414,19 @@ def _eval_near_duplicate_audit(
         or not 8 <= sketch_size <= _NEAR_DUP_MAX_SKETCH_SIZE
     ):
         raise ValueError(
-            "evaluation near-duplicate sketch_size 必须是 8.."
-            f"{_NEAR_DUP_MAX_SKETCH_SIZE} 的整数"
+            f"evaluation near-duplicate sketch_size 必须是 8..{_NEAR_DUP_MAX_SKETCH_SIZE} 的整数"
         )
     if separator is None or len(separator) == 0:
-        raise ValueError(
-            "evaluation near-duplicate 扫描需要非空群组分隔符"
-        )
+        raise ValueError("evaluation near-duplicate 扫描需要非空群组分隔符")
 
     split_order = [
         split
         for split in ("val", "test")
-        if (
-            split in ranges
-            and int(ranges[split][1]) > int(ranges[split][0])
-        )
+        if (split in ranges and int(ranges[split][1]) > int(ranges[split][0]))
     ]
 
     groups: List[Tuple[str, int, int]] = []
-    split_group_indices: Dict[str, List[int]] = {
-        split: [] for split in split_order
-    }
+    split_group_indices: Dict[str, List[int]] = {split: [] for split in split_order}
     per_split: Dict[str, Dict[str, object]] = {}
     for split in split_order:
         per_split[split] = {
@@ -520,9 +443,7 @@ def _eval_near_duplicate_audit(
         }
 
     candidate_pairs = 0
-    exact_cache: "OrderedDict[Tuple[int, int], Tuple[object, int]]" = (
-        OrderedDict()
-    )
+    exact_cache: "OrderedDict[Tuple[int, int], Tuple[object, int]]" = OrderedDict()
     exact_cache_bytes = 0
 
     def _full_shingle_set(
@@ -540,14 +461,8 @@ def _eval_near_duplicate_audit(
             span[1],
             shingle_bytes,
         )
-        while (
-            exact_cache
-            and exact_cache_bytes + size
-            > _NEAR_DUP_EXACT_CACHE_BYTES
-        ):
-            _, (_, old_size) = exact_cache.popitem(
-                last=False
-            )
+        while exact_cache and exact_cache_bytes + size > _NEAR_DUP_EXACT_CACHE_BYTES:
+            _, (_, old_size) = exact_cache.popitem(last=False)
             exact_cache_bytes -= old_size
         exact_cache[span] = (values, size)
         exact_cache_bytes += size
@@ -606,17 +521,13 @@ def _eval_near_duplicate_audit(
 
             candidates = set()
             for value in sketch:
-                for other_index in sketch_index.get(
-                    value, ()
-                ):
+                for other_index in sketch_index.get(value, ()):
                     candidates.add(other_index)
 
             span = (span_start, span_end)
             for other_index in sorted(candidates):
                 candidate_pairs += 1
-                other_split, other_start, other_end = groups[
-                    other_index
-                ]
+                other_split, other_start, other_end = groups[other_index]
                 jaccard = _exact_jaccard(
                     span,
                     (other_start, other_end),
@@ -624,18 +535,12 @@ def _eval_near_duplicate_audit(
                 if jaccard + 1e-12 < checked_threshold:
                     continue
                 if other_split == split:
-                    within_pairs.append(
-                        (group_index, other_index, jaccard)
-                    )
+                    within_pairs.append((group_index, other_index, jaccard))
                 else:
-                    cross_pairs.append(
-                        (group_index, other_index, jaccard)
-                    )
+                    cross_pairs.append((group_index, other_index, jaccard))
 
             for value in sketch:
-                sketch_index.setdefault(value, []).append(
-                    group_index
-                )
+                sketch_index.setdefault(value, []).append(group_index)
 
     # 并查集只在 split 内部合并：同一近重复簇是一个「独立内容
     # 单元」，跨 split 的近似内容不计入 split 内部有效群组数。
@@ -672,19 +577,13 @@ def _eval_near_duplicate_audit(
         clusters = len(root_sizes)
         scanned = int(info["groups_scanned"])
         info["within_pairs"] = sum(
-            1
-            for left, right, _jaccard in within_pairs
-            if groups[left][0] == split
+            1 for left, right, _jaccard in within_pairs if groups[left][0] == split
         )
         info["clusters"] = clusters
         info["effective_groups"] = clusters
         info["redundant_groups"] = max(0, scanned - clusters)
-        info["effective_fraction"] = (
-            clusters / scanned if scanned > 0 else None
-        )
-        info["largest_cluster_groups"] = (
-            max(root_sizes.values()) if root_sizes else 0
-        )
+        info["effective_fraction"] = clusters / scanned if scanned > 0 else None
+        info["largest_cluster_groups"] = max(root_sizes.values()) if root_sizes else 0
         examples = []
         for left, right, jaccard in within_pairs:
             if groups[left][0] != split:
@@ -693,13 +592,15 @@ def _eval_near_duplicate_audit(
                 break
             # 先报告较晚出现的群组，再报告其更早的匹配对象，
             # 与训练集近重复审计的示例口径一致。
-            examples.append([
-                groups[left][1],
-                groups[left][2],
-                groups[right][1],
-                groups[right][2],
-                round(jaccard, 6),
-            ])
+            examples.append(
+                [
+                    groups[left][1],
+                    groups[left][2],
+                    groups[right][1],
+                    groups[right][2],
+                    round(jaccard, 6),
+                ]
+            )
         info["examples"] = examples
 
     cross_split: Dict[str, Dict[str, object]] = {}
@@ -714,7 +615,8 @@ def _eval_near_duplicate_audit(
                 if {
                     groups[i][0],
                     groups[j][0],
-                } == {left, right}
+                }
+                == {left, right}
             ]
             cross_split[key] = {
                 "pairs": len(entries),
@@ -757,7 +659,6 @@ def _eval_near_duplicate_audit(
     }
 
 
-
 def _train_group_health_audit(
     dataset: ByteDataset,
 ) -> Optional[Dict[str, object]]:
@@ -776,9 +677,7 @@ def _train_group_health_audit(
     excluded = set(dataset.train_excluded_spans)
     stats: Dict[str, object] = {
         "min_bytes": _AUDIT_DEGENERATE_GROUP_MIN_BYTES,
-        "top_share_threshold": (
-            _AUDIT_DEGENERATE_GROUP_TOP_SHARE
-        ),
+        "top_share_threshold": (_AUDIT_DEGENERATE_GROUP_TOP_SHARE),
         "groups_checked": 0,
         "long_groups_checked": 0,
         "degenerate_groups": 0,
@@ -818,15 +717,16 @@ def _train_group_health_audit(
         stats["degenerate_groups"] += 1
         stats["degenerate_bytes"] += length
         if len(stats["examples"]) < 5:
-            stats["examples"].append([
-                span_start,
-                span_end,
-                top_byte,
-                round(top_share, 6),
-            ])
+            stats["examples"].append(
+                [
+                    span_start,
+                    span_end,
+                    top_byte,
+                    round(top_share, 6),
+                ]
+            )
 
     return stats
-
 
 
 def _group_content_duplicate_audit(
@@ -868,9 +768,7 @@ def _group_content_duplicate_audit(
             begin,
             end,
         ):
-            if split == "train" and (
-                (span_start, span_end) in excluded
-            ):
+            if split == "train" and ((span_start, span_end) in excluded):
                 continue
 
             digest = _group_content_digest(
@@ -885,9 +783,7 @@ def _group_content_duplicate_audit(
         per_split[split] = {
             "groups": groups,
             "unique_groups": len(index),
-            "within_split_duplicates": (
-                groups - len(index)
-            ),
+            "within_split_duplicates": (groups - len(index)),
         }
 
     cross_split: Dict[str, object] = {}

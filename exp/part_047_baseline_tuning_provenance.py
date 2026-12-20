@@ -15,20 +15,17 @@ def load_baseline_tuning(path: Path) -> Dict[str, object]:
 
     校验失败抛 ValueError，由入口转为明确的参数错误。
     """
+
     def reject_constant(value: str) -> object:
         raise ValueError(f"不允许非有限数值常量 {value}")
 
     try:
         with open(path, encoding="utf-8") as f:
-            payload = json.load(
-                f, parse_constant=reject_constant
-            )
+            payload = json.load(f, parse_constant=reject_constant)
     except OSError as error:
         raise ValueError(f"无法读取 {path}: {error}") from error
     except json.JSONDecodeError as error:
-        raise ValueError(
-            f"{path} 不是合法 JSON: {error}"
-        ) from error
+        raise ValueError(f"{path} 不是合法 JSON: {error}") from error
 
     if not isinstance(payload, dict):
         raise ValueError(f"{path} 不是调参报告对象")
@@ -42,28 +39,15 @@ def load_baseline_tuning(path: Path) -> Dict[str, object]:
     if not isinstance(payload.get("metric"), str):
         raise ValueError(f"{path} 缺少 metric 字段")
     winner = payload.get("winner")
-    winner_lr = (
-        _finite_float(winner.get("lr"))
-        if isinstance(winner, dict)
-        else None
-    )
+    winner_lr = _finite_float(winner.get("lr")) if isinstance(winner, dict) else None
     if winner_lr is None or winner_lr <= 0.0:
         raise ValueError(
-            f"{path} 没有有效 winner（winner.lr 必须是有限"
-            "正数）；调参失败的报告不能作为基线来源"
+            f"{path} 没有有效 winner（winner.lr 必须是有限正数）；调参失败的报告不能作为基线来源"
         )
-    winner_metric = (
-        _finite_float(winner.get("metric_mean"))
-        if isinstance(winner, dict)
-        else None
-    )
+    winner_metric = _finite_float(winner.get("metric_mean")) if isinstance(winner, dict) else None
     if winner_metric is None:
-        raise ValueError(
-            f"{path} 的 winner 没有可用指标均值（必须是"
-            "有限数值），不能作为基线来源"
-        )
+        raise ValueError(f"{path} 的 winner 没有可用指标均值（必须是有限数值），不能作为基线来源")
     return payload
-
 
 
 def _protocol_value_text(value: object) -> str:
@@ -74,7 +58,6 @@ def _protocol_value_text(value: object) -> str:
         ensure_ascii=False,
         default=str,
     )
-
 
 
 def baseline_tuning_provenance_error(
@@ -115,8 +98,7 @@ def baseline_tuning_provenance_error(
     # from 读取的报告。多轴报告缺 axes 时不能退回只看 winner.lr
     # 的旧单轴逻辑，否则其余轴完全没有被核对。
     if (
-        payload.get("multi_axis") is True
-        or payload.get("design") == "coordinate"
+        payload.get("multi_axis") is True or payload.get("design") == "coordinate"
     ) and "axes" not in payload:
         return (
             "调参报告声明为多轴设计但缺少 axes：无法逐轴核对"
@@ -125,11 +107,7 @@ def baseline_tuning_provenance_error(
 
     axis_error = _baseline_tuning_axis_error(payload)
     if axis_error is not None:
-        return (
-            axis_error
-            + "。不完整的坐标式调参报告不能作为基线来源；"
-            "请补齐所有轴的候选后重新调参"
-        )
+        return axis_error + "。不完整的坐标式调参报告不能作为基线来源；请补齐所有轴的候选后重新调参"
 
     # 调参轴与推荐取值：单轴报告（学习率）取 winner.lr；多轴
     # （坐标式）报告逐轴取该轴 winner——推荐配置是各轴 winner
@@ -159,11 +137,7 @@ def baseline_tuning_provenance_error(
         if key == "lr":
             current: object = lr
         else:
-            current = (
-                protocol.get(key)
-                if isinstance(protocol, dict)
-                else None
-            )
+            current = protocol.get(key) if isinstance(protocol, dict) else None
         if current is None or not _axis_value_equal(
             current,
             expected,
@@ -206,10 +180,7 @@ def baseline_tuning_provenance_error(
             "调参的独立种子数与统计功效，请用新版 "
             "--suite-baseline-tuning 重新生成调参报告"
         )
-    if (
-        seed_plan.get("underpowered_override")
-        or tuning_seeds < _MIN_SEEDS_FOR_STATS
-    ):
+    if seed_plan.get("underpowered_override") or tuning_seeds < _MIN_SEEDS_FOR_STATS:
         return (
             "调参报告在少于 "
             f"{_MIN_SEEDS_FOR_STATS} 个独立随机种子的情况下"
@@ -222,10 +193,7 @@ def baseline_tuning_provenance_error(
     # 种子差异的产物。字段缺失（旧版报告）保持兼容，但显式
     # 标记为不一致时必须拒绝。
     seed_alignment = payload.get("seed_alignment")
-    if (
-        isinstance(seed_alignment, dict)
-        and seed_alignment.get("aligned") is False
-    ):
+    if isinstance(seed_alignment, dict) and seed_alignment.get("aligned") is False:
         return (
             "调参报告的候选种子集合不一致（或同一候选内存在"
             "重复种子）：winner 的均值差可能来自种子/伪重复"
@@ -237,8 +205,7 @@ def baseline_tuning_provenance_error(
     # 报告本身已标为不可用。
     tuning_issues = payload.get("issues")
     if isinstance(tuning_issues, list) and any(
-        "训练协议不一致" in str(issue)
-        for issue in tuning_issues
+        "训练协议不一致" in str(issue) for issue in tuning_issues
     ):
         return (
             "调参报告的候选之间存在训练协议不一致：调参结果与"
@@ -248,10 +215,7 @@ def baseline_tuning_provenance_error(
 
     config = payload.get("training_config")
     if not isinstance(config, dict):
-        return (
-            "调参报告的 training_config 缺失或格式非法："
-            "来源记录不足以核对训练协议一致"
-        )
+        return "调参报告的 training_config 缺失或格式非法：来源记录不足以核对训练协议一致"
 
     # 旧版报告只有 total_steps / batch_size / data_sha256，
     # 缺协议字段时不能默认为通过——那等于把「调参来源」当
@@ -261,9 +225,7 @@ def baseline_tuning_provenance_error(
         for key in _BASELINE_TUNING_PROVENANCE_KEYS
         if key not in config
         or (
-            config.get(key) is None
-            and isinstance(protocol, dict)
-            and protocol.get(key) is not None
+            config.get(key) is None and isinstance(protocol, dict) and protocol.get(key) is not None
         )
     ]
     if missing_keys:
@@ -286,10 +248,7 @@ def baseline_tuning_provenance_error(
     record_steps = config.get("total_steps")
     if record_steps is not None:
         record_steps_value = _finite_float(record_steps)
-        if (
-            record_steps_value is None
-            or not record_steps_value.is_integer()
-        ):
+        if record_steps_value is None or not record_steps_value.is_integer():
             return (
                 "调参报告的 training_config.total_steps 不是"
                 "有限整数：无法核对训练步数，拒绝把损坏的报告"
@@ -323,10 +282,7 @@ def baseline_tuning_provenance_error(
         and data_sha256 is not None
         and record_sha != data_sha256
     ):
-        return (
-            "当前数据指纹与调参时的数据不一致：学习率是在"
-            "原数据上调出来的，换数据后应重新调参"
-        )
+        return "当前数据指纹与调参时的数据不一致：学习率是在原数据上调出来的，换数据后应重新调参"
 
     # 完整协议逐项核对：warmup / lr_schedule / weight_decay /
     # grad_clip / val/test_fraction / group_separator /
@@ -339,9 +295,7 @@ def baseline_tuning_provenance_error(
             continue
         record_value = config.get(key)
         current_value = protocol.get(key)
-        if _protocol_value_text(
-            record_value
-        ) != _protocol_value_text(current_value):
+        if _protocol_value_text(record_value) != _protocol_value_text(current_value):
             return (
                 f"当前训练的协议项 {key}="
                 f"{_protocol_value_text(current_value)} 与调参"
@@ -352,7 +306,6 @@ def baseline_tuning_provenance_error(
             )
 
     return None
-
 
 
 def baseline_tuning_provenance_record(
@@ -373,9 +326,7 @@ def baseline_tuning_provenance_record(
             axis_winner = axis_report.get("winner")
             if not isinstance(axis_winner, dict):
                 continue
-            axis_winners[str(axis_report.get("name"))] = (
-                axis_winner.get("value")
-            )
+            axis_winners[str(axis_report.get("name"))] = axis_winner.get("value")
     recommended = payload.get("recommended_config")
     return {
         "comparison_family": "baseline_tuning",
@@ -394,12 +345,8 @@ def baseline_tuning_provenance_record(
         "seed_plan": payload.get("seed_plan"),
         "seed_alignment": payload.get("seed_alignment"),
         "issues": payload.get("issues"),
-        "winner_at_grid_boundary": payload.get(
-            "winner_at_grid_boundary"
-        ),
-        "best_mean_at_grid_boundary": payload.get(
-            "best_mean_at_grid_boundary"
-        ),
+        "winner_at_grid_boundary": payload.get("winner_at_grid_boundary"),
+        "best_mean_at_grid_boundary": payload.get("best_mean_at_grid_boundary"),
         # 多轴（坐标式）调参：各轴 winner、组合出的推荐配置，
         # 以及「该组合是否在网格里被直接评估过」必须落盘——
         # 未评估过的组合只是各轴结论的拼接，读者据此判断
@@ -408,11 +355,8 @@ def baseline_tuning_provenance_record(
         "multi_axis": bool(payload.get("multi_axis", False)),
         "axis_winners": axis_winners,
         "recommended_config": recommended,
-        "recommended_config_evaluated": payload.get(
-            "recommended_config_evaluated"
-        ),
+        "recommended_config_evaluated": payload.get("recommended_config_evaluated"),
     }
-
 
 
 def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
@@ -424,12 +368,8 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
     metric, metric_source = resolve_baseline_tuning_metric(args)
     lrs = list(args.baseline_tuning_lrs)
     seeds = list(args.seeds) if args.seeds is not None else [] if args.seeds is not None else []
-    dense_hiddens = list(
-        getattr(args, "baseline_tuning_dense_hiddens", None) or []
-    )
-    weight_decays = list(
-        getattr(args, "baseline_tuning_weight_decays", None) or []
-    )
+    dense_hiddens = list(getattr(args, "baseline_tuning_dense_hiddens", None) or [])
+    weight_decays = list(getattr(args, "baseline_tuning_weight_decays", None) or [])
     mode = args.baseline_tuning_mode
 
     # dense 的 FFN 宽度只对 dense 模式生效：非 dense 模式上传
@@ -448,11 +388,7 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
     base_dense_hidden = (
         int(args.dense_fnn_hidden)
         if args.dense_fnn_hidden is not None
-        else (
-            int(args.top_k) * int(args.expert_hidden)
-            if dense_hiddens
-            else None
-        )
+        else (int(args.top_k) * int(args.expert_hidden) if dense_hiddens else None)
     )
 
     base_argv = strip_sweep_args(sys.argv[1:])
@@ -467,12 +403,8 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
         # 单轴（旧）路径保持原样：只改学习率，其余训练配置全部
         # 继承命令行；多轴路径才需要显式的基线配置坐标。
         base_lr=base_lr if multi_axis else None,
-        base_dense_hidden=(
-            base_dense_hidden if multi_axis else None
-        ),
-        base_weight_decay=(
-            base_weight_decay if multi_axis else None
-        ),
+        base_dense_hidden=(base_dense_hidden if multi_axis else None),
+        base_weight_decay=(base_weight_decay if multi_axis else None),
     )
 
     out_root = Path(args.out)
@@ -497,14 +429,12 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
         f"{mode}, 学习率候选="
         + ", ".join(format(lr, "g") for lr in lrs)
         + (
-            ", dense 宽度候选="
-            + ", ".join(str(value) for value in dense_hiddens)
+            ", dense 宽度候选=" + ", ".join(str(value) for value in dense_hiddens)
             if dense_hiddens
             else ""
         )
         + (
-            ", 权重衰减候选="
-            + ", ".join(format(value, "g") for value in weight_decays)
+            ", 权重衰减候选=" + ", ".join(format(value, "g") for value in weight_decays)
             if weight_decays
             else ""
         )
@@ -517,11 +447,7 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
             "相对基线配置只改一个轴，其余轴固定在基线值"
             f"（lr={format(base_lr, 'g')}, "
             f"weight_decay={format(base_weight_decay, 'g')}"
-            + (
-                f", dense_fnn_hidden={base_dense_hidden}"
-                if base_dense_hidden is not None
-                else ""
-            )
+            + (f", dense_fnn_hidden={base_dense_hidden}" if base_dense_hidden is not None else "")
             + "）"
         )
         if len(seeds) < 3:
@@ -531,16 +457,12 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
             )
             raise SystemExit(1)
 
-    execution = _execute_sweep_plan(
-        base_argv, plan, out_root, design=design
-    )
+    execution = _execute_sweep_plan(base_argv, plan, out_root, design=design)
     run_paths = execution["run_paths"]
 
     # 套件必须使用同一份预注册文件：若文件在运行中途被编辑，
     # 各子运行实际执行的协议就不再相同，不能合并成一项研究。
-    prereg_record = getattr(
-        args, "preregistration_record", None
-    )
+    prereg_record = getattr(args, "preregistration_record", None)
     if isinstance(prereg_record, dict):
         sweep_prereg_error = preregistration_sweep_error(
             run_paths,
@@ -549,9 +471,7 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
         if sweep_prereg_error is not None:
             raise SystemExit(sweep_prereg_error)
 
-    design_error = design_plan_consistency_error(
-        run_paths, str(design["plan_id"])
-    )
+    design_error = design_plan_consistency_error(run_paths, str(design["plan_id"]))
     if design_error is not None:
         raise SystemExit(design_error)
 
@@ -571,23 +491,25 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
             },
         ]
         if dense_hiddens:
-            axes.append({
-                "name": "dense_fnn_hidden",
-                "protocol_key": "dense_fnn_hidden",
-                "label": "dense FFN 隐藏宽度",
-                "values": [int(value) for value in dense_hiddens],
-                "base_value": base_dense_hidden,
-            })
+            axes.append(
+                {
+                    "name": "dense_fnn_hidden",
+                    "protocol_key": "dense_fnn_hidden",
+                    "label": "dense FFN 隐藏宽度",
+                    "values": [int(value) for value in dense_hiddens],
+                    "base_value": base_dense_hidden,
+                }
+            )
         if weight_decays:
-            axes.append({
-                "name": "weight_decay",
-                "protocol_key": "weight_decay",
-                "label": "权重衰减",
-                "values": [
-                    float(value) for value in weight_decays
-                ],
-                "base_value": base_weight_decay,
-            })
+            axes.append(
+                {
+                    "name": "weight_decay",
+                    "protocol_key": "weight_decay",
+                    "label": "权重衰减",
+                    "values": [float(value) for value in weight_decays],
+                    "base_value": base_weight_decay,
+                }
+            )
         report = analyze_baseline_tuning_axes(
             rows,
             metric,
@@ -661,7 +583,6 @@ def run_baseline_tuning_sweep(args: argparse.Namespace) -> None:
             )
 
 
-
 def build_sweep_execution(
     args: argparse.Namespace,
     out_root: Path,
@@ -698,13 +619,9 @@ def build_sweep_execution(
             order_seed,
             args,
             kind="cleaning_ablation",
-            planned_comparisons=planned_comparisons_for_plan(
-                plan
-            ),
+            planned_comparisons=planned_comparisons_for_plan(plan),
         )
-        return ordered, design, int(
-            design.get("planned_comparisons") or 1
-        )
+        return ordered, design, int(design.get("planned_comparisons") or 1)
 
     ablation_scales = None
     if getattr(args, "suite_ablation_scales", False):
@@ -720,13 +637,15 @@ def build_sweep_execution(
                 cell = paper_cell(name, 95, "smelt")  # 95% sparsity as default
                 preset = paper_preset(name, 95, "smelt")
                 config = preset["config"]
-                ablation_scales.append({
-                    "name": name,
-                    "d_model": config["d_model"],
-                    "n_layers": config["n_layers"],
-                    "n_experts": config["n_experts"],
-                    "top_k": config["top_k"],
-                })
+                ablation_scales.append(
+                    {
+                        "name": name,
+                        "d_model": config["d_model"],
+                        "n_layers": config["n_layers"],
+                        "n_experts": config["n_experts"],
+                        "top_k": config["top_k"],
+                    }
+                )
             except Exception:
                 # Fallback to default scales
                 for default_scale in DEFAULT_ABLATION_SCALES:
@@ -736,52 +655,32 @@ def build_sweep_execution(
 
     plan = build_sweep_plan(
         seeds=list(args.seeds),
-        modes=(
-            list(args.suite_modes)
-            if args.suite_modes
-            else None
-        ),
+        modes=(list(args.suite_modes) if args.suite_modes else None),
         ablation=bool(args.suite_ablation),
         balance_coef=args.balance_coef,
         default_mode=args.mode,
         ablation_modes=(
-            list(args.ablation_modes)
-            if args.suite_ablation and args.ablation_modes
-            else None
+            list(args.ablation_modes) if args.suite_ablation and args.ablation_modes else None
         ),
-        mechanism_controls=bool(
-            getattr(args, "ablation_mechanism_controls", False)
-        ),
+        mechanism_controls=bool(getattr(args, "ablation_mechanism_controls", False)),
         multi_scale_ablation=bool(getattr(args, "suite_ablation_scales", False)),
         ablation_scales=ablation_scales,
     )
     scheme, order_seed = resolve_run_order(args)
     prereg_record = getattr(args, "preregistration_record", None)
-    prereg_power = (
-        prereg_record.get("power")
-        if isinstance(prereg_record, dict)
-        else None
-    )
+    prereg_power = prereg_record.get("power") if isinstance(prereg_record, dict) else None
     actual_comparisons = planned_comparisons_for_plan(plan)
     if (
         isinstance(prereg_power, dict)
-        and isinstance(
-            prereg_power.get("planned_comparisons"), int
-        )
-        and not isinstance(
-            prereg_power.get("planned_comparisons"), bool
-        )
+        and isinstance(prereg_power.get("planned_comparisons"), int)
+        and not isinstance(prereg_power.get("planned_comparisons"), bool)
     ):
-        declared_comparisons = int(
-            prereg_power["planned_comparisons"]
-        )
+        declared_comparisons = int(prereg_power["planned_comparisons"])
         # 预注册声明的家族规模可能小于实际计划展开的对比数
         # （例如 comparisons 只写了星形对照，但套件包含所有
         # 两两臂）。家族校正与种子计划必须按更大的实际规模，
         # 否则稳健符号翻转门槛会被低估。
-        planned_comparisons = max(
-            declared_comparisons, actual_comparisons
-        )
+        planned_comparisons = max(declared_comparisons, actual_comparisons)
         if planned_comparisons > declared_comparisons:
             print(
                 "[design][warn] 预注册 power.planned_comparisons="
@@ -801,7 +700,6 @@ def build_sweep_execution(
         planned_comparisons=planned_comparisons,
     )
     return ordered, design, planned_comparisons
-
 
 
 def print_design_summary(design: Dict[str, object]) -> None:
@@ -824,9 +722,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
         if isinstance(data_file, dict):
             if data_file.get("available"):
                 matches = data_file.get("matches_preregistration")
-                epochs = _finite_float(
-                    data_file.get("estimated_epochs_per_run")
-                )
+                epochs = _finite_float(data_file.get("estimated_epochs_per_run"))
                 print(
                     "[design][data] 语料预检："
                     f"{data_file.get('size_bytes')} 字节，"
@@ -841,15 +737,12 @@ def print_design_summary(design: Dict[str, object]) -> None:
                         )
                     )
                     + (
-                        "；计划 token 预算 ≈ "
-                        f"{epochs:.2f} epoch/train 切分"
+                        f"；计划 token 预算 ≈ {epochs:.2f} epoch/train 切分"
                         if epochs is not None
                         else ""
                     )
                 )
-                for warning in list(
-                    data_file.get("warnings") or []
-                ):
+                for warning in list(data_file.get("warnings") or []):
                     print(f"[design][data][warn] {warning}")
             else:
                 print(
@@ -859,22 +752,14 @@ def print_design_summary(design: Dict[str, object]) -> None:
                     "冻结设计前带上 --data 重新预检"
                 )
         wall_clock = budget.get("wall_clock")
-        if isinstance(wall_clock, dict) and wall_clock.get(
-            "available"
-        ):
-            hours = _finite_float(
-                wall_clock.get("estimated_total_training_hours")
-            )
+        if isinstance(wall_clock, dict) and wall_clock.get("available"):
+            hours = _finite_float(wall_clock.get("estimated_total_training_hours"))
             covered = wall_clock.get("covered_runs")
             planned = wall_clock.get("planned_runs")
             print(
                 "[design][wall-clock] 训练墙钟估计（试点步耗时"
                 "外推，不含评估/优化器更新/排队）：总计 ≈ "
-                + (
-                    f"{hours:.2f} 小时"
-                    if hours is not None
-                    else "NA"
-                )
+                + (f"{hours:.2f} 小时" if hours is not None else "NA")
                 + f"（覆盖 {covered}/{planned} 个计划运行；"
                 "未覆盖模式不计入，估计为下界）"
             )
@@ -896,23 +781,15 @@ def print_design_summary(design: Dict[str, object]) -> None:
         memory = budget.get("memory_feasibility")
         if isinstance(memory, dict) and memory.get("available"):
             binding = str(memory.get("binding_unit") or "?")
-            planning_gib = _finite_float(
-                memory.get("binding_planning_gib")
-            )
-            available_gib = _finite_float(
-                memory.get("available_memory_gib")
-            )
+            planning_gib = _finite_float(memory.get("binding_planning_gib"))
+            available_gib = _finite_float(memory.get("available_memory_gib"))
             source = str(memory.get("available_source") or "未知")
             within = memory.get("within_budget")
             print(
                 "[design][memory] 每运行显存峰值估计（解析上界 × "
                 f"安全系数 {memory.get('safety_factor')}）：最吃显存"
                 f"单元 {binding} ≈ "
-                + (
-                    f"{planning_gib:.2f} GiB"
-                    if planning_gib is not None
-                    else "NA"
-                )
+                + (f"{planning_gib:.2f} GiB" if planning_gib is not None else "NA")
                 + "；可用显存 "
                 + (
                     f"{available_gib:.2f} GiB（来源 {source}）"
@@ -922,8 +799,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 + (
                     ""
                     if within is not None
-                    else "；启动门不拦截（无声明/探测的可用显存），"
-                    "也不代表显存充足"
+                    else "；启动门不拦截（无声明/探测的可用显存），也不代表显存充足"
                 )
             )
             if within is False:
@@ -934,21 +810,15 @@ def print_design_summary(design: Dict[str, object]) -> None:
                     "落盘，不能称为按显存预算执行的设计）"
                 )
         elif isinstance(memory, dict) and not memory.get("available"):
-            print(
-                "[design][memory][warn] 没有可评估的处理单元，"
-                "显存可行性未判定"
-            )
+            print("[design][memory][warn] 没有可评估的处理单元，显存可行性未判定")
         print_budget_design_summary(design.get("budget_design"))
     failure_policy = design.get("failure_policy")
     if failure_policy == "continue":
         print(
-            "[design] 失败策略：continue（训练期失败保留目录并继续"
-            "剩余计划；启动前失败仍立即停止）"
+            "[design] 失败策略：continue（训练期失败保留目录并继续剩余计划；启动前失败仍立即停止）"
         )
     elif failure_policy == "stop":
-        print(
-            "[design] 失败策略：stop（首个失败即停止后续运行）"
-        )
+        print("[design] 失败策略：stop（首个失败即停止后续运行）")
     balance = design.get("order_balance")
     if isinstance(balance, dict) and balance.get("available"):
         if balance.get("balanced"):
@@ -1032,9 +902,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
             )
     power = design.get("power")
     if isinstance(power, dict):
-        recompute_failed = (
-            power.get("adequacy_recomputed") is False
-        )
+        recompute_failed = power.get("adequacy_recomputed") is False
         if recompute_failed:
             print(
                 "[design][power][warn] 无法按实际家族/对比类型或"
@@ -1046,39 +914,21 @@ def print_design_summary(design: Dict[str, object]) -> None:
                     else ""
                 )
             )
-        status = (
-            "无法重算"
-            if recompute_failed
-            else ("充足" if power.get("adequate") else "不足")
-        )
-        attrition = _finite_float(
-            power.get("expected_attrition_rate")
-        )
+        status = "无法重算" if recompute_failed else ("充足" if power.get("adequate") else "不足")
+        attrition = _finite_float(power.get("expected_attrition_rate"))
         if attrition is None:
             attrition = 0.0
         required = power.get(
             "required_seeds_with_attrition",
             power.get("required_seeds"),
         )
-        required_text = (
-            str(required) if required is not None else "NA"
-        )
+        required_text = str(required) if required is not None else "NA"
         required_t = power.get("required_seeds_for_t")
-        required_robust = power.get(
-            "required_seeds_for_robust_sign_flip"
-        )
+        required_robust = power.get("required_seeds_for_robust_sign_flip")
         planned_text = power.get("planned_seeds")
-        planned_text = (
-            f"{planned_text} 个"
-            if planned_text is not None
-            else "未知"
-        )
+        planned_text = f"{planned_text} 个" if planned_text is not None else "未知"
         usable_text = power.get("planned_usable_seeds")
-        usable_text = (
-            f"{usable_text} 个"
-            if usable_text is not None
-            else "未知"
-        )
+        usable_text = f"{usable_text} 个" if usable_text is not None else "未知"
         print(
             "[design][power] 先验功效："
             f"计划 {planned_text}种子，"
@@ -1086,17 +936,11 @@ def print_design_summary(design: Dict[str, object]) -> None:
             f"{required_t if required_t is not None else 'NA'}, "
             "稳健符号翻转="
             f"{required_robust if required_robust is not None else 'NA'}）"
-            + (
-                f"，预期脱落 {attrition:.0%}、计划可用 "
-                f"{usable_text}"
-                if attrition > 0.0
-                else ""
-            )
+            + (f"，预期脱落 {attrition:.0%}、计划可用 {usable_text}" if attrition > 0.0 else "")
             + f" → {status}"
             + (
                 "；已显式承认功效不足"
-                if power.get("underpowered_acknowledged")
-                and not power.get("adequate")
+                if power.get("underpowered_acknowledged") and not power.get("adequate")
                 else ""
             )
         )
@@ -1106,44 +950,30 @@ def print_design_summary(design: Dict[str, object]) -> None:
             print(
                 "[design][power] 计划可用种子下："
                 + (
-                    "对最小效应的功效≈"
-                    f"{_format_finite(achieved, '.2f')}"
+                    f"对最小效应的功效≈{_format_finite(achieved, '.2f')}"
                     if _finite_float(achieved) is not None
                     else "功效无法计算"
                 )
                 + (
-                    "，80% 功效 MDE≈"
-                    f"{_format_finite(mde, '.2%')}"
+                    f"，80% 功效 MDE≈{_format_finite(mde, '.2%')}"
                     if _finite_float(mde) is not None
                     else ""
                 )
             )
         contrast_power = power.get("contrast_power")
-        if (
-            isinstance(contrast_power, dict)
-            and len(contrast_power) > 1
-        ):
+        if isinstance(contrast_power, dict) and len(contrast_power) > 1:
             parts = []
             for contrast in _CONTRAST_ORDER:
                 entry = contrast_power.get(contrast)
                 if not isinstance(entry, dict):
                     continue
-                required_contrast = entry.get(
-                    "required_seeds_for_t"
-                )
+                required_contrast = entry.get("required_seeds_for_t")
                 parts.append(
                     f"{contrast}="
-                    + (
-                        str(required_contrast)
-                        if required_contrast is not None
-                        else "NA"
-                    )
+                    + (str(required_contrast) if required_contrast is not None else "NA")
                 )
             binding = power.get("binding_contrast")
-            print(
-                "[design][power] 各对比类型所需种子（"
-                f"binding={binding}）：" + ", ".join(parts)
-            )
+            print(f"[design][power] 各对比类型所需种子（binding={binding}）：" + ", ".join(parts))
             binding_entry = contrast_power.get(binding)
             if binding_entry is not None:
                 var_factor = binding_entry.get("contrast_variance_factor")
@@ -1164,18 +994,10 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 )
         equivalence = power.get("equivalence")
         if isinstance(equivalence, dict):
-            eq_power = equivalence.get(
-                "power_at_null_difference"
-            )
-            eq_required = equivalence.get(
-                "required_seeds_with_attrition"
-            )
-            eq_margin_needed = equivalence.get(
-                "margin_for_target_power"
-            )
-            claim = "硬门" if equivalence.get(
-                "claim_planned"
-            ) else "信息性"
+            eq_power = equivalence.get("power_at_null_difference")
+            eq_required = equivalence.get("required_seeds_with_attrition")
+            eq_margin_needed = equivalence.get("margin_for_target_power")
+            claim = "硬门" if equivalence.get("claim_planned") else "信息性"
             margin_relative = equivalence.get("margin_relative")
             if margin_relative is None:
                 margin_relative = 0.0
@@ -1185,8 +1007,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 f"{_format_finite(margin_relative, '.2%')}，"
                 "真实差异为零时 "
                 + (
-                    "功效≈"
-                    f"{_format_finite(eq_power, '.2f')}"
+                    f"功效≈{_format_finite(eq_power, '.2f')}"
                     if _finite_float(eq_power) is not None
                     else "功效无法计算"
                 )
@@ -1196,8 +1017,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
                     else "，128 个种子内无法达到目标功效"
                 )
                 + (
-                    "；当前精度可支持的最小界≈"
-                    f"±{_format_finite(eq_margin_needed, '.2%')}"
+                    f"；当前精度可支持的最小界≈±{_format_finite(eq_margin_needed, '.2%')}"
                     if _finite_float(eq_margin_needed) is not None
                     else ""
                 )
@@ -1231,9 +1051,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
             f"{annotation.get('kind')}，target_step="
             f"{_format_finite(annotation.get('target_step'), 'g')}）"
         )
-        comparability = _as_dict(
-            pilot.get("comparability")
-        )
+        comparability = _as_dict(pilot.get("comparability"))
         if comparability:
             status = comparability.get("status")
             print(
@@ -1244,8 +1062,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
                     if comparability.get("verified")
                     else (
                         "（不可比：禁止用于功效校准）"
-                        if comparability.get("status")
-                        == "incomparable"
+                        if comparability.get("status") == "incomparable"
                         else "（缺少记录，未核实）"
                     )
                 )
@@ -1254,9 +1071,7 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 "未核对项 "
                 f"{comparability.get('unverified_key_count')}"
             )
-            seed_overlap = _as_dict(
-                comparability.get("seed_overlap")
-            )
+            seed_overlap = _as_dict(comparability.get("seed_overlap"))
             if seed_overlap.get("reused_seed_count"):
                 print(
                     "[design][pilot][warn] 试点 seed 与正式计划"
@@ -1342,27 +1157,15 @@ def print_design_summary(design: Dict[str, object]) -> None:
         for warning in list(pilot.get("warnings") or [])[:4]:
             print(f"[design][pilot][warn] {warning}")
     pilot_size = design.get("pilot_size_plan")
-    if isinstance(pilot_size, dict) and pilot_size.get(
-        "available"
-    ) is not False:
+    if isinstance(pilot_size, dict) and pilot_size.get("available") is not False:
         sd_planning = _as_dict(pilot_size.get("sd_planning"))
-        attrition_planning = _as_dict(
-            pilot_size.get("attrition_planning")
-        )
+        attrition_planning = _as_dict(pilot_size.get("attrition_planning"))
         policy = pilot_size.get("calibration_policy")
-        per_cell = pilot_size.get(
-            "recommended_pilot_runs_per_cell"
-        )
+        per_cell = pilot_size.get("recommended_pilot_runs_per_cell")
         total = pilot_size.get("recommended_total_pilot_runs")
         sd_min = sd_planning.get("min_pilot_pairs")
-        attrition_min = attrition_planning.get(
-            "min_pilot_runs_per_cell"
-        )
-        binding_text = (
-            "硬判据"
-            if sd_planning.get("binding_for_calibration")
-            else "信息性"
-        )
+        attrition_min = attrition_planning.get("min_pilot_runs_per_cell")
+        binding_text = "硬判据" if sd_planning.get("binding_for_calibration") else "信息性"
         print(
             "[design][pilot-size] 试点规模建议（校准策略="
             f"{policy}，sd 上界判据 {binding_text}）：每个处理"
@@ -1384,14 +1187,8 @@ def print_design_summary(design: Dict[str, object]) -> None:
             "增加种子/臂必须作为新研究阶段重新预注册，"
             "不能在同一份预注册下扩展"
         )
-    print_design_simulation_summary(
-        design.get("design_simulation")
-    )
-    print(
-        f"[design] 设计计划已写入 {design['path']}"
-        "（子进程开跑前会重新核对指纹与自己的分配）"
-    )
-
+    print_design_simulation_summary(design.get("design_simulation"))
+    print(f"[design] 设计计划已写入 {design['path']}（子进程开跑前会重新核对指纹与自己的分配）")
 
 
 def design_power_gate_error(
@@ -1416,16 +1213,12 @@ def design_power_gate_error(
     # 只承认后者，不能把错误数据来源变成可用校准证据，因此该
     # 检查必须放在 allow_underpowered 的早退之前。
     if isinstance(pilot_evidence, dict):
-        comparability = _as_dict(
-            pilot_evidence.get("comparability")
-        )
-        if (
-            comparability.get("usable_for_calibration") is False
-            and pilot_evidence.get("applied_to_power")
+        comparability = _as_dict(pilot_evidence.get("comparability"))
+        if comparability.get("usable_for_calibration") is False and pilot_evidence.get(
+            "applied_to_power"
         ):
             return (
-                pilot_note
-                + "设计计划把不可比的试点证据用于功效校准："
+                pilot_note + "设计计划把不可比的试点证据用于功效校准："
                 "同一份设计不能再声称 adequate。请用可比试点"
                 "重算，或去掉 --design-pilot-runs 只使用预注册"
                 "声明的先验值，并用新的 --out 重新生成计划"
@@ -1436,17 +1229,11 @@ def design_power_gate_error(
     # 且与错误信息里「或加 --allow-underpowered」矛盾。
     if allow_underpowered:
         return None
-    acknowledged = (
-        isinstance(power, dict)
-        and bool(power.get("underpowered_acknowledged"))
-    )
+    acknowledged = isinstance(power, dict) and bool(power.get("underpowered_acknowledged"))
     if acknowledged:
         return None
-    if (
-        isinstance(pilot_evidence, dict)
-        and _as_dict(
-            pilot_evidence.get("attrition_check")
-        ).get("unusable")
+    if isinstance(pilot_evidence, dict) and _as_dict(pilot_evidence.get("attrition_check")).get(
+        "unusable"
     ):
         return (
             "设计计划显示试点运行证据不可用："
@@ -1459,13 +1246,10 @@ def design_power_gate_error(
             "underpowered_acknowledged=true 并写明 justification"
         )
     if isinstance(pilot_evidence, dict):
-        pilot_cells = _finite_float(
-            pilot_evidence.get("cell_count")
-        )
+        pilot_cells = _finite_float(pilot_evidence.get("cell_count"))
         if pilot_cells is not None and pilot_cells <= 0.0:
             return (
-                pilot_note
-                + "设计计划显示试点证据没有任何可归入处理单元"
+                pilot_note + "设计计划显示试点证据没有任何可归入处理单元"
                 "的运行（每个运行都必须有 mode 与整数 seed）："
                 "无法从这批证据核对声明 sd/脱落率。请补齐 "
                 "config.json 中的 mode/seed，或传入正确的运行"
@@ -1478,8 +1262,7 @@ def design_power_gate_error(
     if power.get("adequacy_recomputed") is False:
         reason = power.get("adequacy_recompute_error")
         return (
-            pilot_note
-            + "设计计划无法按实际家族/对比类型或试点观测值"
+            pilot_note + "设计计划无法按实际家族/对比类型或试点观测值"
             "重算先验功效"
             + (f"（{reason}）" if reason else "")
             + "：不能沿用旧记录里的 adequacy；请补全预注册 "
@@ -1489,20 +1272,13 @@ def design_power_gate_error(
         )
     if power.get("adequate"):
         return None
-    if (
-        power.get("plan_equivalence")
-        and not power.get("equivalence_adequate")
-    ):
+    if power.get("plan_equivalence") and not power.get("equivalence_adequate"):
         # 旧/手工编辑的 design_plan 可能把 equivalence 写成
         # 标量或列表；损坏字段按空对象处理，不能让整份启动门
         # 在标量上调用 .get 崩溃。
         equivalence = _as_dict(power.get("equivalence"))
-        eq_required = equivalence.get(
-            "required_seeds_with_attrition"
-        )
-        eq_margin_needed = equivalence.get(
-            "margin_for_target_power"
-        )
+        eq_required = equivalence.get("required_seeds_with_attrition")
+        eq_margin_needed = equivalence.get("margin_for_target_power")
         eq_required_text = (
             f"至少需要 {eq_required} 个启动种子"
             if eq_required is not None
@@ -1511,26 +1287,15 @@ def design_power_gate_error(
         margin_relative = equivalence.get("margin_relative")
         if margin_relative is None:
             margin_relative = 0.0
-        target_text = _format_finite(
-            power.get("target_power"), "g"
-        )
+        target_text = _format_finite(power.get("target_power"), "g")
         if target_text == "-":
             target_text = "未知"
         family_text = power.get("planned_comparisons")
-        family_text = (
-            str(family_text)
-            if family_text is not None
-            else "未知"
-        )
+        family_text = str(family_text) if family_text is not None else "未知"
         planned_text = power.get("planned_seeds")
-        planned_text = (
-            f"{planned_text} 个"
-            if planned_text is not None
-            else "未知"
-        )
+        planned_text = f"{planned_text} 个" if planned_text is not None else "未知"
         return (
-            pilot_note
-            + "设计计划显示等价性（TOST）功效不足：等价界 ±"
+            pilot_note + "设计计划显示等价性（TOST）功效不足：等价界 ±"
             f"{_format_finite(margin_relative, 'g')}、"
             "真实差异为零、目标功效 "
             f"{target_text}、家族规模 "
@@ -1538,8 +1303,7 @@ def design_power_gate_error(
             f"{eq_required_text}，计划只有 "
             f"{planned_text}"
             + (
-                "；当前精度可支持的最小界约 ±"
-                f"{_format_finite(eq_margin_needed, 'g')}"
+                f"；当前精度可支持的最小界约 ±{_format_finite(eq_margin_needed, 'g')}"
                 if _finite_float(eq_margin_needed) is not None
                 else ""
             )
@@ -1552,8 +1316,7 @@ def design_power_gate_error(
         )
     binding = str(power.get("binding_contrast") or "pairwise")
     binding_label = str(
-        power.get("binding_contrast_label")
-        or _CONTRAST_LABELS.get(binding, binding)
+        power.get("binding_contrast_label") or _CONTRAST_LABELS.get(binding, binding)
     )
     required = power.get("required_seeds_with_attrition")
     if required is None:
@@ -1564,21 +1327,14 @@ def design_power_gate_error(
         if required is not None
         else "在当前精度/显著性水平下无法计算的启动种子数"
     )
-    planned_text = (
-        f"{planned} 个" if planned is not None else "未知"
-    )
-    target_text = _format_finite(
-        power.get("target_power"), "g"
-    )
+    planned_text = f"{planned} 个" if planned is not None else "未知"
+    target_text = _format_finite(power.get("target_power"), "g")
     if target_text == "-":
         target_text = "未知"
     family_text = power.get("planned_comparisons")
-    family_text = (
-        str(family_text) if family_text is not None else "未知"
-    )
+    family_text = str(family_text) if family_text is not None else "未知"
     return (
-        pilot_note
-        + "设计计划显示先验功效不足：计划实际展开的最吃种子对比"
+        pilot_note + "设计计划显示先验功效不足：计划实际展开的最吃种子对比"
         f"类型是 {binding}（{binding_label}），至少需要 "
         f"{required_text}，计划只有 {planned_text}；"
         f"家族规模 {family_text}、目标功效 "
@@ -1625,16 +1381,8 @@ def design_budget_gate_error(
         return None
     estimated = declared.get("estimated_total_training_hours")
     maximum = declared.get("declared_max_total_training_hours")
-    estimated_text = (
-        f"{estimated:.2f} 小时"
-        if isinstance(estimated, (int, float))
-        else "未知"
-    )
-    maximum_text = (
-        f"{maximum:g} 小时"
-        if isinstance(maximum, (int, float))
-        else "未知"
-    )
+    estimated_text = f"{estimated:.2f} 小时" if isinstance(estimated, (int, float)) else "未知"
+    maximum_text = f"{maximum:g} 小时" if isinstance(maximum, (int, float)) else "未知"
     return (
         "设计计划的训练墙钟估计超出预注册 compute_budget：估计约 "
         f"{estimated_text}，声明上限 {maximum_text}。请减少计划"

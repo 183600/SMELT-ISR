@@ -7,8 +7,11 @@ import random
 
 from .part_021_comparison import compare_runs
 from .part_025_statistics import (
-    paired_t_test, welch_t_test, cohens_d,
-    _t_critical, _SIGNIFICANCE_LEVEL,
+    paired_t_test,
+    welch_t_test,
+    cohens_d,
+    _t_critical,
+    _SIGNIFICANCE_LEVEL,
 )
 from .part_023_factorial_helpers import (
     _finite_float,
@@ -59,10 +62,7 @@ def _sequential_seed_order(
     else:
         if not isinstance(seeds, list) or not seeds:
             raise ValueError("seeds 必须是非空整数列表")
-        if any(
-            isinstance(seed, bool) or not isinstance(seed, int) or seed < 0
-            for seed in seeds
-        ):
+        if any(isinstance(seed, bool) or not isinstance(seed, int) or seed < 0 for seed in seeds):
             raise ValueError("seeds 必须只包含非负整数")
         if len(set(seeds)) != len(seeds):
             raise ValueError("seeds 存在重复随机种子")
@@ -176,24 +176,54 @@ def run_sequential_ablation(
                 run_dir.mkdir(parents=True, exist_ok=True)
 
                 cmd = [
-                    sys.executable, "experiment.py",
-                    "--data", str(base_config["data"]),
-                    "--mode", mode,
-                    "--balance-coef", str(coefficient),
-                    "--seed", str(seed),
-                    "--out", str(run_dir),
-                    "--steps", str(base_config.get("steps", 1000)),
+                    sys.executable,
+                    "experiment.py",
+                    "--data",
+                    str(base_config["data"]),
+                    "--mode",
+                    mode,
+                    "--balance-coef",
+                    str(coefficient),
+                    "--seed",
+                    str(seed),
+                    "--out",
+                    str(run_dir),
+                    "--steps",
+                    str(base_config.get("steps", 1000)),
                 ]
 
-                for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                            "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
-                            "expert_hidden", "top_k", "k1", "k2", "residual_scale", "residual_scaling",
-                            "n_kv_heads", "init_scheme", "dense_fnn_hidden",
-                            "document_masks", "group_separator",
-                            "eval_interval", "eval_batches",
-                            "early_stop_patience", "early_stop_min_delta",
-                            "amp_dtype", "device", "allow_tf32",
-                            "grad_checkpoint", "compile"]:
+                for key in [
+                    "batch_size",
+                    "lr",
+                    "warmup_steps",
+                    "weight_decay",
+                    "grad_clip",
+                    "seq_len",
+                    "d_model",
+                    "n_heads",
+                    "n_layers",
+                    "n_experts",
+                    "expert_hidden",
+                    "top_k",
+                    "k1",
+                    "k2",
+                    "residual_scale",
+                    "residual_scaling",
+                    "n_kv_heads",
+                    "init_scheme",
+                    "dense_fnn_hidden",
+                    "document_masks",
+                    "group_separator",
+                    "eval_interval",
+                    "eval_batches",
+                    "early_stop_patience",
+                    "early_stop_min_delta",
+                    "amp_dtype",
+                    "device",
+                    "allow_tf32",
+                    "grad_checkpoint",
+                    "compile",
+                ]:
                     if key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
                 for option, key in (
@@ -228,9 +258,7 @@ def run_sequential_ablation(
             # 逐次查看也必须核对受控变量：中期功效停机同样是在
             # 下结论，如果臂间协议（除 mode/balance_coef 外）不一致，
             # 停机依据本身就是混杂对比，不能作为早期成功的证据。
-            controlled = check_controlled_variables(
-                rows, ["mode", "balance_coef"]
-            )
+            controlled = check_controlled_variables(rows, ["mode", "balance_coef"])
             look_result = analyze_sequential_look(
                 rows=rows,
                 look_number=completed_seeds - min_seeds + 1,
@@ -339,12 +367,9 @@ def analyze_sequential_look(
     effects = [
         effect
         for effect in factorial.get("effects", [])
-        if isinstance(effect, dict)
-        and _finite_float(effect.get("p_value")) is not None
+        if isinstance(effect, dict) and _finite_float(effect.get("p_value")) is not None
     ]
-    family_alpha = (
-        float(alpha) / len(effects) if effects else float(alpha)
-    )
+    family_alpha = float(alpha) / len(effects) if effects else float(alpha)
     shape = str(boundary.get("shape") or boundary_type)
     family_boundaries = compute_sequential_boundaries(
         total_looks,
@@ -359,13 +384,7 @@ def analyze_sequential_look(
 
     result: Dict[str, object] = {
         "look": look_number,
-        "n_seeds": len(
-            {
-                row.get("seed")
-                for row in rows
-                if row.get("seed") is not None
-            }
-        ),
+        "n_seeds": len({row.get("seed") for row in rows if row.get("seed") is not None}),
         "boundary": current_boundary,
         "alpha": float(alpha),
         "family_alpha": family_alpha,
@@ -387,8 +406,7 @@ def analyze_sequential_look(
             {
                 str(violation.get("key"))
                 for violation in violations
-                if isinstance(violation, dict)
-                and violation.get("key") is not None
+                if isinstance(violation, dict) and violation.get("key") is not None
             }
         )
         result["protocol_ok"] = not protocol_violations
@@ -415,16 +433,10 @@ def analyze_sequential_look(
             significant = bool(effect.get("significant"))
             observed_z = (
                 abs(mean_effect / se)
-                if mean_effect is not None
-                and se is not None
-                and se > 0.0
+                if mean_effect is not None and se is not None and se > 0.0
                 else None
             )
-            if (
-                significant
-                and p_val <= critical_p
-                and not protocol_violations
-            ):
+            if significant and p_val <= critical_p and not protocol_violations:
                 result["stop_for_efficacy"] = True
                 result["components"][comp_name] = {
                     "z": observed_z,
@@ -434,14 +446,8 @@ def analyze_sequential_look(
                     "effect": mean_effect,
                     "verdict": "efficacy",
                 }
-            if (
-                not significant
-                and comp_name not in result["components"]
-                and observed_z is not None
-            ):
-                info_frac = float(
-                    current_boundary.get("information_fraction", 1.0)
-                )
+            if not significant and comp_name not in result["components"] and observed_z is not None:
+                info_frac = float(current_boundary.get("information_fraction", 1.0))
                 cp = conditional_power(
                     mean_effect,
                     se,
@@ -474,15 +480,9 @@ def analyze_sequential_look(
                     float(equivalence_margin),
                     family_alpha,
                 )
-                tost_p = (
-                    _finite_float(tost.get("tost_p_value"))
-                    if isinstance(tost, dict)
-                    else None
-                )
+                tost_p = _finite_float(tost.get("tost_p_value")) if isinstance(tost, dict) else None
                 entry = result["components"].setdefault(comp_name, {})
-                entry["equivalence_check"] = bool(
-                    tost_p is not None and tost_p <= family_alpha
-                )
+                entry["equivalence_check"] = bool(tost_p is not None and tost_p <= family_alpha)
                 if tost_p is not None:
                     entry["tost_p_value"] = tost_p
                 if (
@@ -522,7 +522,7 @@ def conditional_power(
         conditional power is systematically underestimated at interim looks,
         potentially triggering premature futility stopping.
     """
-    z_alpha = _t_critical(float('inf'), alpha) or 1.96
+    z_alpha = _t_critical(float("inf"), alpha) or 1.96
 
     # Adjust current_z for information fraction: the interim z has
     # se_interim = sigma/sqrt(n_interim), while the final z will have
@@ -537,8 +537,10 @@ def conditional_power(
     # Power = P(Z > z_alpha - expected_final_z) + P(Z < -z_alpha - expected_final_z)
     # Using normal approximation (erfc for numerical stability in tails)
     from math import erfc, sqrt
-    power = 0.5 * erfc((z_alpha - expected_final_z) / sqrt(2)) + \
-            0.5 * erfc((z_alpha + expected_final_z) / sqrt(2))
+
+    power = 0.5 * erfc((z_alpha - expected_final_z) / sqrt(2)) + 0.5 * erfc(
+        (z_alpha + expected_final_z) / sqrt(2)
+    )
 
     return max(0.0, min(1.0, power))
 
@@ -574,26 +576,16 @@ def analyze_final_sequential(
         ["mode", "balance_coef"],
         metric,
         equivalence_margin,
-        controlled_variables=check_controlled_variables(
-            rows, ["mode", "balance_coef"]
-        ),
+        controlled_variables=check_controlled_variables(rows, ["mode", "balance_coef"]),
         expected_modes=coverage.get("expected_delayed_modes"),
         rows=rows,
     )
 
-    effects = [
-        effect
-        for effect in factorial.get("effects", [])
-        if isinstance(effect, dict)
-    ]
-    family_alpha = (
-        float(alpha) / len(effects) if effects else float(alpha)
-    )
+    effects = [effect for effect in factorial.get("effects", []) if isinstance(effect, dict)]
+    family_alpha = float(alpha) / len(effects) if effects else float(alpha)
     if decision_boundary is not None:
         final_boundary = dict(decision_boundary)
-        family_alpha = float(
-            final_boundary.get("family_alpha", family_alpha)
-        )
+        family_alpha = float(final_boundary.get("family_alpha", family_alpha))
     else:
         final_boundary = dict(
             compute_sequential_boundaries(
@@ -608,9 +600,7 @@ def analyze_final_sequential(
         p_value = _finite_float(effect.get("p_value"))
         effect["significant_holm"] = bool(effect.get("significant"))
         effect["p_value_sequential_threshold"] = critical_p
-        effect["sequential_significant"] = bool(
-            p_value is not None and p_value <= critical_p
-        )
+        effect["sequential_significant"] = bool(p_value is not None and p_value <= critical_p)
         effect["significant"] = effect["sequential_significant"]
         if not effect["sequential_significant"]:
             effect["claim"] = "not_significant"
@@ -627,13 +617,7 @@ def analyze_final_sequential(
     if factorial.get("applicable"):
         verdicts = ablation_component_verdicts(factorial, coverage, mechanism=mechanism)
 
-    seeds_used = len(
-        {
-            row.get("seed")
-            for row in rows
-            if row.get("seed") is not None
-        }
-    )
+    seeds_used = len({row.get("seed") for row in rows if row.get("seed") is not None})
 
     return {
         "coverage": coverage,
@@ -696,7 +680,7 @@ def run_adaptive_experiment(
     return {
         "applicable": False,
         "reason": "Adaptive experiment design requires interactive execution framework. "
-                  "Rules defined but need integration with experiment orchestration.",
+        "Rules defined but need integration with experiment orchestration.",
         "rules": rules,
         "design_guidance": [
             "1. Run initial batch of seeds (e.g., 6)",
@@ -734,8 +718,10 @@ def print_sequential_report(report: Dict[str, object]) -> None:
         print(f"    Efficacy boundary (z): {look.get('boundary', {}).get('efficacy_z', 0):.3f}")
         print(f"    Futility boundary (z): {look.get('boundary', {}).get('futility_z', 0):.3f}")
         for comp, data in look.get("components", {}).items():
-            print(f"    {comp}: z={data.get('z', 0):.3f}, p={data.get('p', 1):.4f}, "
-                  f"effect={data.get('effect', 0):.6f}, verdict={data.get('verdict')}")
+            print(
+                f"    {comp}: z={data.get('z', 0):.3f}, p={data.get('p', 1):.4f}, "
+                f"effect={data.get('effect', 0):.6f}, verdict={data.get('verdict')}"
+            )
 
     # Final analysis
     final = report.get("final_analysis", {})

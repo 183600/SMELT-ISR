@@ -77,9 +77,7 @@ def read_doc_weight_manifest(
     try:
         raw_bytes = manifest_path.read_bytes()
     except OSError as error:
-        payload["violations"].append(
-            f"文档权重清单无法读取: {error}"
-        )
+        payload["violations"].append(f"文档权重清单无法读取: {error}")
         payload["ok"] = False
         return payload
     payload["sha256"] = hashlib.sha256(raw_bytes).hexdigest()
@@ -96,62 +94,42 @@ def read_doc_weight_manifest(
         try:
             parsed = json.loads(line)
         except json.JSONDecodeError as error:
-            payload["violations"].append(
-                f"第 {line_number} 行不是合法 JSON: {error}"
-            )
+            payload["violations"].append(f"第 {line_number} 行不是合法 JSON: {error}")
             continue
         if not isinstance(parsed, dict):
             payload["violations"].append(
-                "第 "
-                f"{line_number}"
-                " 行必须是对象: {\"group_id\": i, \"weight\": w}"
+                f'第 {line_number} 行必须是对象: {{"group_id": i, "weight": w}}'
             )
             continue
-        unknown = sorted(
-            set(parsed) - _DOC_WEIGHT_MANIFEST_FIELDS
-        )
+        unknown = sorted(set(parsed) - _DOC_WEIGHT_MANIFEST_FIELDS)
         if unknown:
             extra_field_keys.update(unknown)
         group_id = parsed.get("group_id")
         weight = parsed.get("weight")
-        if isinstance(group_id, bool) or not isinstance(
-            group_id, int
-        ):
+        if isinstance(group_id, bool) or not isinstance(group_id, int):
             payload["violations"].append(
-                f"第 {line_number} 行 group_id 必须是整数，"
-                f"收到 {group_id!r}"
+                f"第 {line_number} 行 group_id 必须是整数，收到 {group_id!r}"
             )
             continue
-        if isinstance(weight, bool) or not isinstance(
-            weight, (int, float)
-        ):
-            payload["violations"].append(
-                f"第 {line_number} 行 weight 必须是数值，"
-                f"收到 {weight!r}"
-            )
+        if isinstance(weight, bool) or not isinstance(weight, (int, float)):
+            payload["violations"].append(f"第 {line_number} 行 weight 必须是数值，收到 {weight!r}")
             continue
         try:
             weight_value = float(weight)
         except (TypeError, ValueError, OverflowError) as error:
-            payload["violations"].append(
-                f"第 {line_number} 行 weight 无法转成数值: {error}"
-            )
+            payload["violations"].append(f"第 {line_number} 行 weight 无法转成数值: {error}")
             continue
         if not math.isfinite(weight_value) or weight_value < 0.0:
             payload["violations"].append(
-                f"第 {line_number} 行 weight 必须是有限非负数，"
-                f"收到 {weight_value!r}"
+                f"第 {line_number} 行 weight 必须是有限非负数，收到 {weight_value!r}"
             )
             continue
         if group_id in entries:
-            payload["violations"].append(
-                f"第 {line_number} 行 group_id {group_id} 重复"
-            )
+            payload["violations"].append(f"第 {line_number} 行 group_id {group_id} 重复")
             continue
         if group_id < 0:
             payload["violations"].append(
-                f"第 {line_number} 行 group_id 必须是非负整数，"
-                f"收到 {group_id}"
+                f"第 {line_number} 行 group_id 必须是非负整数，收到 {group_id}"
             )
             continue
         entries[group_id] = weight_value
@@ -160,25 +138,16 @@ def read_doc_weight_manifest(
         payload["violations"].append("文档权重清单为空")
     if extra_field_keys:
         payload["violations"].append(
-            "清单含未使用字段（已忽略）: "
-            + ", ".join(sorted(extra_field_keys))
+            "清单含未使用字段（已忽略）: " + ", ".join(sorted(extra_field_keys))
         )
     if entries:
         max_group = max(entries)
-        missing = [
-            group_id
-            for group_id in range(0, max_group + 1)
-            if group_id not in entries
-        ]
+        missing = [group_id for group_id in range(0, max_group + 1) if group_id not in entries]
         if missing:
             payload["violations"].append(
-                "group_id 必须连续覆盖 0.."
-                f"{max_group}"
-                f"，缺失 {len(missing)} 个（如 {missing[:5]}）"
+                f"group_id 必须连续覆盖 0..{max_group}，缺失 {len(missing)} 个（如 {missing[:5]}）"
             )
-        if expected_groups is not None and (
-            max_group + 1 != int(expected_groups)
-        ):
+        if expected_groups is not None and (max_group + 1 != int(expected_groups)):
             payload["violations"].append(
                 "清单覆盖 "
                 f"{max_group + 1}"
@@ -188,23 +157,18 @@ def read_doc_weight_manifest(
             )
         if not any(value > 0.0 for value in entries.values()):
             payload["violations"].append(
-                "所有群组权重都是 0：加权采样没有任何可采样"
-                "内容，至少一个群组的权重必须大于 0"
+                "所有群组权重都是 0：加权采样没有任何可采样内容，至少一个群组的权重必须大于 0"
             )
         payload["records"] = len(entries)
         payload["groups"] = max_group + 1
         payload["weights"] = [
-            float(entries.get(group_id, 0.0))
-            for group_id in range(0, max_group + 1)
+            float(entries.get(group_id, 0.0)) for group_id in range(0, max_group + 1)
         ]
     else:
         payload["records"] = 0
         payload["groups"] = 0
         payload["weights"] = []
-    payload["ok"] = not any(
-        "未使用字段" not in violation
-        for violation in payload["violations"]
-    )
+    payload["ok"] = not any("未使用字段" not in violation for violation in payload["violations"])
     return payload
 
 

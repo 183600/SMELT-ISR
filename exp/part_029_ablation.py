@@ -5,7 +5,6 @@ import numpy as np
 from ._helpers import inference_p_value as _inference_p_value
 
 
-
 def factorial_effects(
     aggregates: List[Dict[str, object]],
     group_keys: List[str],
@@ -44,9 +43,7 @@ def factorial_effects(
     """
     report: Dict[str, object] = {
         "metric": metric,
-        "applicable": (
-            "mode" in group_keys and "balance_coef" in group_keys
-        ),
+        "applicable": ("mode" in group_keys and "balance_coef" in group_keys),
         "designs": [],
         "incomplete_designs": [],
         "confounded_designs": [],
@@ -56,25 +53,15 @@ def factorial_effects(
 
     if not report["applicable"]:
         report["advisories"].append(
-            "mode 与 balance_coef 未同时作为分组因子："
-            "无法估计延迟合并 × 均衡损失的主效应与交互"
+            "mode 与 balance_coef 未同时作为分组因子：无法估计延迟合并 × 均衡损失的主效应与交互"
         )
         return report
 
-    context_keys = [
-        key
-        for key in group_keys
-        if key not in ("mode", "balance_coef")
-    ]
+    context_keys = [key for key in group_keys if key not in ("mode", "balance_coef")]
     contexts: Dict[tuple, List[Dict[str, object]]] = {}
     context_order: List[tuple] = []
     for aggregate in aggregates:
-        context = tuple(
-            _stable_factor_key(
-                aggregate["keys"].get(key)
-            )
-            for key in context_keys
-        )
+        context = tuple(_stable_factor_key(aggregate["keys"].get(key)) for key in context_keys)
         if context not in contexts:
             contexts[context] = []
             context_order.append(context)
@@ -161,22 +148,15 @@ def factorial_effects(
             mode = str(aggregate["keys"].get("mode"))
             if mode not in ("local_base", *_DELAYED_MERGE_MODES):
                 continue
-            balance = _finite_float(
-                aggregate["keys"].get("balance_coef")
-            )
+            balance = _finite_float(aggregate["keys"].get("balance_coef"))
             if balance is None:
                 continue
             if balance > 0.0:
-                positive_balances[
-                    _stable_factor_key(balance)
-                ] = balance
+                positive_balances[_stable_factor_key(balance)] = balance
             level = "off" if balance == 0.0 else "on"
             cells_by_key[(mode, level)] = aggregate
 
-        present_modes = {
-            mode
-            for mode, _ in cells_by_key
-        }
+        present_modes = {mode for mode, _ in cells_by_key}
         mechanism_control_modes = {
             mode: control
             for mode, control in _DELAYED_MERGE_MECHANISM_CONTROLS.items()
@@ -190,12 +170,8 @@ def factorial_effects(
         # 估计，也不输出口径错误的数字。
         if len(positive_balances) > 1:
             details = {
-                "context": dict(
-                    zip(context_keys, context)
-                ),
-                "positive_balance_values": sorted(
-                    positive_balances.values()
-                ),
+                "context": dict(zip(context_keys, context)),
+                "positive_balance_values": sorted(positive_balances.values()),
             }
             report["confounded_designs"].append(details)
             report["advisories"].append(
@@ -203,19 +179,12 @@ def factorial_effects(
                 + (
                     ", ".join(
                         f"{key}={_format_factor_value(value)}"
-                        for key, value in zip(
-                            context_keys, context
-                        )
+                        for key, value in zip(context_keys, context)
                     )
                     or "(无额外上下文)"
                 )
                 + " 出现多个正 balance_coef 取值（"
-                + ", ".join(
-                    format(value, "g")
-                    for value in sorted(
-                        positive_balances.values()
-                    )
-                )
+                + ", ".join(format(value, "g") for value in sorted(positive_balances.values()))
                 + "）：不能把它们折叠成同一个开启臂，"
                 "未估计该上下文的 2×2 主效应/交互；"
                 "请统一均衡强度后重跑"
@@ -238,10 +207,7 @@ def factorial_effects(
                         "机制归因未就绪"
                     )
 
-        present_modes = {
-            mode
-            for mode, _ in cells_by_key
-        }
+        present_modes = {mode for mode, _ in cells_by_key}
         for mode in _DELAYED_MERGE_MODES:
             required = {
                 ("local_base", "off"): "L_off",
@@ -255,44 +221,37 @@ def factorial_effects(
                 if (cell_mode, cell_level) not in cells_by_key
             ]
             if missing and (mode in present_modes):
-                report["incomplete_designs"].append({
-                    "delayed_mode": mode,
-                    "context": dict(zip(context_keys, context)),
-                    "missing_cells": missing,
-                })
+                report["incomplete_designs"].append(
+                    {
+                        "delayed_mode": mode,
+                        "context": dict(zip(context_keys, context)),
+                        "missing_cells": missing,
+                    }
+                )
                 continue
             if missing:
                 continue
 
-            cells = {
-                alias: cells_by_key[cell_key]
-                for cell_key, alias in required.items()
-            }
-            design_label = (
-                f"{mode} vs local_base"
-                + (
-                    "（"
-                    + ", ".join(
-                        f"{key}={_format_factor_value(value)}"
-                        for key, value in zip(context_keys, context)
-                    )
-                    + "）"
-                    if context_keys
-                    else ""
+            cells = {alias: cells_by_key[cell_key] for cell_key, alias in required.items()}
+            design_label = f"{mode} vs local_base" + (
+                "（"
+                + ", ".join(
+                    f"{key}={_format_factor_value(value)}"
+                    for key, value in zip(context_keys, context)
                 )
+                + "）"
+                if context_keys
+                else ""
             )
-            report["designs"].append({
-                "delayed_mode": mode,
-                "context": dict(zip(context_keys, context)),
-                "labels": {
-                    alias: cell["label"]
-                    for alias, cell in cells.items()
-                },
-            })
+            report["designs"].append(
+                {
+                    "delayed_mode": mode,
+                    "context": dict(zip(context_keys, context)),
+                    "labels": {alias: cell["label"] for alias, cell in cells.items()},
+                }
+            )
 
-            for effect_name, description, coefficients, kind in (
-                effect_specs
-            ):
+            for effect_name, description, coefficients, kind in effect_specs:
                 result = _paired_linear_effect(
                     cells,
                     coefficients,
@@ -303,10 +262,7 @@ def factorial_effects(
                     continue
                 effect_value = float(effect)
                 mde = None
-                if (
-                    result.get("se") is not None
-                    and result.get("df") is not None
-                ):
+                if result.get("se") is not None and result.get("df") is not None:
                     mde = _minimum_detectable_effect(
                         float(result["se"]),
                         float(result["df"]),
@@ -320,11 +276,7 @@ def factorial_effects(
                         else "zero"
                     )
                 else:
-                    improvement = (
-                        effect_value
-                        if higher_is_better
-                        else -effect_value
-                    )
+                    improvement = effect_value if higher_is_better else -effect_value
                     direction = (
                         "improvement"
                         if improvement > 0.0
@@ -337,9 +289,7 @@ def factorial_effects(
                     effect_name,
                     (),
                 ):
-                    mean = _finite_float(
-                        cells[alias].get(f"{metric}_mean")
-                    )
+                    mean = _finite_float(cells[alias].get(f"{metric}_mean"))
                     if mean is not None:
                         reference_values.append(mean)
                 # 有限参考均值直接求和仍可能溢出（如 +1e308
@@ -360,23 +310,14 @@ def factorial_effects(
                     # 记录该字段是为了让报告能核对「设计时按哪种
                     # 对比准备种子」与「现在报的是哪种对比」。
                     "contrast_type": (
-                        kind
-                        if kind in ("main", "interaction", "simple")
-                        else "pairwise"
+                        kind if kind in ("main", "interaction", "simple") else "pairwise"
                     ),
-                    "contrast_variance_factor": (
-                        _CONTRAST_VARIANCE_FACTORS.get(kind)
-                    ),
+                    "contrast_variance_factor": (_CONTRAST_VARIANCE_FACTORS.get(kind)),
                     "coefficients": coefficients,
-                    "cells": {
-                        alias: cell["label"]
-                        for alias, cell in cells.items()
-                    },
+                    "cells": {alias: cell["label"] for alias, cell in cells.items()},
                     "mean_effect": effect_value,
                     "delta": effect_value,
-                    "paired_differences": result.get(
-                        "paired_differences"
-                    ),
+                    "paired_differences": result.get("paired_differences"),
                     "paired_seeds": result.get("paired_seeds"),
                     "direction": direction,
                     "mde_80": mde,
@@ -387,81 +328,41 @@ def factorial_effects(
                     "p_value": result.get("p_value"),
                     "p_value_inference": inference_p,
                     "p_value_source": inference_source,
-                    "randomization_p_value": result.get(
-                        "randomization_p_value"
-                    ),
-                    "randomization_method": result.get(
-                        "randomization_method"
-                    ),
-                    "randomization_permutations": result.get(
-                        "randomization_permutations"
-                    ),
-                    "randomization_min_attainable_p": result.get(
-                        "randomization_min_attainable_p"
-                    ),
+                    "randomization_p_value": result.get("randomization_p_value"),
+                    "randomization_method": result.get("randomization_method"),
+                    "randomization_permutations": result.get("randomization_permutations"),
+                    "randomization_min_attainable_p": result.get("randomization_min_attainable_p"),
                     "randomization_can_reach_significance": result.get(
                         "randomization_can_reach_significance"
                     ),
-                    "randomization_required_seeds": result.get(
-                        "randomization_required_seeds"
-                    ),
+                    "randomization_required_seeds": result.get("randomization_required_seeds"),
                     # 与两两对比同口径：线性组合效应的差值分布
                     # 诊断与 Wilcoxon 对照必须随效应一起落盘，
                     # 不能只出现在单因子家族。
-                    "paired_diagnostics": result.get(
-                        "paired_diagnostics"
-                    ),
-                    "wilcoxon_p_value": result.get(
-                        "wilcoxon_p_value"
-                    ),
-                    "wilcoxon_method": result.get(
-                        "wilcoxon_method"
-                    ),
-                    "wilcoxon_rank_biserial": result.get(
-                        "wilcoxon_rank_biserial"
-                    ),
-                    "wilcoxon_min_attainable_p": result.get(
-                        "wilcoxon_min_attainable_p"
-                    ),
+                    "paired_diagnostics": result.get("paired_diagnostics"),
+                    "wilcoxon_p_value": result.get("wilcoxon_p_value"),
+                    "wilcoxon_method": result.get("wilcoxon_method"),
+                    "wilcoxon_rank_biserial": result.get("wilcoxon_rank_biserial"),
+                    "wilcoxon_min_attainable_p": result.get("wilcoxon_min_attainable_p"),
                     "wilcoxon_can_reach_significance": result.get(
                         "wilcoxon_can_reach_significance"
                     ),
                     "cohens_dz": result.get("cohens_dz"),
                     "hedges_gz": result.get("hedges_gz"),
-                    "cohens_dz_ci95": result.get(
-                        "cohens_dz_ci95"
-                    ),
-                    "hedges_gz_ci95": result.get(
-                        "hedges_gz_ci95"
-                    ),
-                    "leave_one_out_effect_min": result.get(
-                        "leave_one_out_effect_min"
-                    ),
-                    "leave_one_out_effect_max": result.get(
-                        "leave_one_out_effect_max"
-                    ),
-                    "leave_one_out_sign_stable": result.get(
-                        "leave_one_out_sign_stable"
-                    ),
+                    "cohens_dz_ci95": result.get("cohens_dz_ci95"),
+                    "hedges_gz_ci95": result.get("hedges_gz_ci95"),
+                    "leave_one_out_effect_min": result.get("leave_one_out_effect_min"),
+                    "leave_one_out_effect_max": result.get("leave_one_out_effect_max"),
+                    "leave_one_out_sign_stable": result.get("leave_one_out_sign_stable"),
                     "n_pairs": result.get("n_pairs", 0),
-                    "aligned_seeds": bool(
-                        result.get("aligned_seeds")
-                    ),
+                    "aligned_seeds": bool(result.get("aligned_seeds")),
                     "common_seeds": result.get("common_seeds", []),
-                    "complete_seed_records": bool(
-                        result.get("complete_seed_records")
-                    ),
-                    "duplicate_seeds": result.get(
-                        "duplicate_seeds", []
-                    ),
+                    "complete_seed_records": bool(result.get("complete_seed_records")),
+                    "duplicate_seeds": result.get("duplicate_seeds", []),
                 }
-                effect_record.update(
-                    _contrast_interval(result)
-                )
+                effect_record.update(_contrast_interval(result))
                 if reference_mean is not None:
-                    effect_record["mean_baseline"] = (
-                        reference_mean
-                    )
+                    effect_record["mean_baseline"] = reference_mean
                     _attach_power_equivalence(
                         effect_record,
                         effect_value,
@@ -472,9 +373,7 @@ def factorial_effects(
                 # equivalence_blocker，明确「效应超出界限」与「精度不足」的区别。
                 se = result.get("se")
                 df = result.get("df")
-                baseline_mean = _finite_float(
-                    effect_record.get("mean_baseline")
-                )
+                baseline_mean = _finite_float(effect_record.get("mean_baseline"))
                 baseline_abs = None
                 if baseline_mean is not None and abs(baseline_mean) > 0.0:
                     baseline_abs = abs(baseline_mean)
@@ -504,35 +403,23 @@ def factorial_effects(
                         t_crit = _t_critical(df_v, 2.0 * alpha)
                         if t_crit is not None:
                             contrast_mag = abs(effect_value)
-                            equivalence_margin_needed = (
-                                contrast_mag + t_crit * se_v
-                            )
-                            effect_record["equivalence_margin_needed"] = (
-                                equivalence_margin_needed
-                            )
+                            equivalence_margin_needed = contrast_mag + t_crit * se_v
+                            effect_record["equivalence_margin_needed"] = equivalence_margin_needed
                             try:
                                 margin_rel = float(equivalence_margin)
                             except (TypeError, ValueError, OverflowError):
                                 margin_rel = None
                             margin_abs = (
-                                margin_rel * baseline_abs
-                                if margin_rel is not None
-                                else None
+                                margin_rel * baseline_abs if margin_rel is not None else None
                             )
                             if margin_abs is None:
                                 # 等价界不是可解析数值：不能套用任何
                                 # 判定，显式登记而不是崩溃。
-                                effect_record["equivalence_blocker"] = (
-                                    "invalid_margin"
-                                )
+                                effect_record["equivalence_blocker"] = "invalid_margin"
                             elif not math.isfinite(margin_abs):
-                                effect_record["equivalence_blocker"] = (
-                                    "margin_abs_infinite"
-                                )
+                                effect_record["equivalence_blocker"] = "margin_abs_infinite"
                             elif contrast_mag > margin_abs:
-                                effect_record[
-                                    "equivalence_blocker"
-                                ] = "effect_exceeds_margin"
+                                effect_record["equivalence_blocker"] = "effect_exceeds_margin"
                             else:
                                 sd_observed = _observed_seed_sd(
                                     effect_record,
@@ -541,51 +428,31 @@ def factorial_effects(
                                 if sd_observed is not None and baseline_abs != 0.0:
                                     design = (
                                         "welch"
-                                        if effect_record.get(
-                                            "test"
-                                        )
-                                        == "welch_t"
+                                        if effect_record.get("test") == "welch_t"
                                         else "paired"
                                     )
-                                    seeds_needed = (
-                                        _seeds_to_detect(
-                                            effect_value,
-                                            sd_observed,
-                                            design=design,
-                                        )
+                                    seeds_needed = _seeds_to_detect(
+                                        effect_value,
+                                        sd_observed,
+                                        design=design,
                                     )
                                     if seeds_needed is not None:
-                                        delta_seeds = (
-                                            seeds_needed
-                                            - int(
-                                                result.get(
-                                                    "n_pairs", 0
-                                                )
-                                            )
-                                        )
+                                        delta_seeds = seeds_needed - int(result.get("n_pairs", 0))
                                         if delta_seeds > 0:
-                                            effect_record[
-                                                "equivalence_blocker"
-                                            ] = f"need_{delta_seeds}_more_seeds"
+                                            effect_record["equivalence_blocker"] = (
+                                                f"need_{delta_seeds}_more_seeds"
+                                            )
                                         else:
-                                            effect_record[
-                                                "equivalence_blocker"
-                                            ] = None
+                                            effect_record["equivalence_blocker"] = None
                                     else:
-                                        effect_record[
-                                            "equivalence_blocker"
-                                        ] = "cannot_compute_seeds"
+                                        effect_record["equivalence_blocker"] = (
+                                            "cannot_compute_seeds"
+                                        )
                                 else:
-                                    effect_record[
-                                        "equivalence_blocker"
-                                    ] = None
+                                    effect_record["equivalence_blocker"] = None
                         else:
-                            effect_record[
-                                "equivalence_margin_needed"
-                            ] = None
-                            effect_record[
-                                "equivalence_blocker"
-                            ] = None
+                            effect_record["equivalence_margin_needed"] = None
+                            effect_record["equivalence_blocker"] = None
                 else:
                     effect_record["equivalence_margin_needed"] = None
                     effect_record["equivalence_blocker"] = None
@@ -593,42 +460,29 @@ def factorial_effects(
                 # 每个单元的缺失运行数量可能不同；把缺失值推到
                 # 观测支持的两端，检查该线性组合的方向是否仍
                 # 成立，避免某个更容易失败的消融格伪装成主效应。
-                effect_record["attrition_bounds"] = (
-                    _attrition_bounds(
-                        cells,
-                        coefficients,
-                        metric,
-                        effect_value,
-                    )
+                effect_record["attrition_bounds"] = _attrition_bounds(
+                    cells,
+                    coefficients,
+                    metric,
+                    effect_value,
                 )
                 report["effects"].append(effect_record)
 
     eligible = [
-        effect
-        for effect in report["effects"]
-        if effect.get("p_value_inference") is not None
+        effect for effect in report["effects"] if effect.get("p_value_inference") is not None
     ]
     # 主效应/交互家族的功效口径同步按家族规模校正（与下方
     # Holm 判定同口径），见 _attach_family_power。
-    effect_p_values = [
-        float(effect["p_value_inference"]) for effect in eligible
-    ]
+    effect_p_values = [float(effect["p_value_inference"]) for effect in eligible]
     effect_thresholds = _holm_rank_thresholds(effect_p_values)
-    for effect, holm_threshold in zip(
-        eligible, effect_thresholds
-    ):
+    for effect, holm_threshold in zip(eligible, effect_thresholds):
         _attach_family_power(effect, len(eligible))
         effect["holm_alpha_threshold"] = holm_threshold
     holm = _holm_bonferroni(effect_p_values)
     for effect, adjusted in zip(eligible, holm):
         effect["p_value_holm"] = adjusted
-        effect["significant_raw"] = bool(
-            float(effect["p_value_inference"]) <= _SIGNIFICANCE_LEVEL
-        )
-        corrected = bool(
-            adjusted is not None
-            and float(adjusted) <= _SIGNIFICANCE_LEVEL
-        )
+        effect["significant_raw"] = bool(float(effect["p_value_inference"]) <= _SIGNIFICANCE_LEVEL)
+        corrected = bool(adjusted is not None and float(adjusted) <= _SIGNIFICANCE_LEVEL)
         effect["significant"] = corrected
         if not corrected:
             effect["claim"] = "not_significant"
@@ -674,54 +528,34 @@ def factorial_effects(
     # 符号翻转检验与 t 检验同家族校正；两者结论不一致时
     # 主效应/交互的显著性依赖分布假设，不能作为稳健结论。
     randomization_eligible = [
-        item
-        for item in report["effects"]
-        if item.get("randomization_p_value") is not None
+        item for item in report["effects"] if item.get("randomization_p_value") is not None
     ]
-    randomization_holm = _holm_bonferroni([
-        float(item["randomization_p_value"])
-        for item in randomization_eligible
-    ])
+    randomization_holm = _holm_bonferroni(
+        [float(item["randomization_p_value"]) for item in randomization_eligible]
+    )
     for item, randomization_adjusted in zip(
         randomization_eligible,
         randomization_holm,
     ):
-        item["randomization_p_value_holm"] = (
-            randomization_adjusted
-        )
+        item["randomization_p_value_holm"] = randomization_adjusted
         item["randomization_significant"] = bool(
             randomization_adjusted is not None
-            and float(randomization_adjusted)
-            <= _SIGNIFICANCE_LEVEL
+            and float(randomization_adjusted) <= _SIGNIFICANCE_LEVEL
         )
         item["significant_robust"] = bool(
-            item.get("significant")
-            and item.get("randomization_significant")
+            item.get("significant") and item.get("randomization_significant")
         )
         item["significant_robust_possible"] = bool(
-            item.get(
-                "randomization_can_reach_significance", True
-            )
-            is not False
+            item.get("randomization_can_reach_significance", True) is not False
         )
 
     # 等价性主张与显著性同属一个推断家族：多个主效应/交互
     # 同时声称「落在等价界内」也会放大误判概率。TOST p 值做
     # 同口径的 Holm/BH 校正，只有校正后仍 <= alpha 的
     # ``equivalent`` 才能作为「无实质差异」的证据。
-    tost_eligible = [
-        item
-        for item in report["effects"]
-        if item.get("tost_p_value") is not None
-    ]
-    tost_holm = _holm_bonferroni([
-        float(item["tost_p_value"])
-        for item in tost_eligible
-    ])
-    tost_bh = _benjamini_hochberg([
-        float(item["tost_p_value"])
-        for item in tost_eligible
-    ])
+    tost_eligible = [item for item in report["effects"] if item.get("tost_p_value") is not None]
+    tost_holm = _holm_bonferroni([float(item["tost_p_value"]) for item in tost_eligible])
+    tost_bh = _benjamini_hochberg([float(item["tost_p_value"]) for item in tost_eligible])
     for item, holm_p, bh_p in zip(
         tost_eligible,
         tost_holm,
@@ -729,18 +563,10 @@ def factorial_effects(
     ):
         item["tost_p_value_holm"] = holm_p
         item["tost_p_value_bh"] = bh_p
-        item["equivalent_raw"] = bool(
-            item.get("equivalent")
-        )
-        item["equivalent"] = bool(
-            holm_p is not None
-            and float(holm_p) <= _SIGNIFICANCE_LEVEL
-        )
+        item["equivalent_raw"] = bool(item.get("equivalent"))
+        item["equivalent"] = bool(holm_p is not None and float(holm_p) <= _SIGNIFICANCE_LEVEL)
     for effect in report["effects"]:
-        if (
-            effect.get("claim") == "supports_component"
-            and effect.get("equivalent")
-        ):
+        if effect.get("claim") == "supports_component" and effect.get("equivalent"):
             effect["claim"] = "not_practically_significant"
 
     for effect in report["effects"]:
@@ -766,10 +592,7 @@ def factorial_effects(
             report["advisories"].append(
                 f"{effect['design']} 的 {effect['description']}"
                 "所在单元存在重复随机种子（"
-                + ", ".join(
-                    str(seed)
-                    for seed in effect["duplicate_seeds"]
-                )
+                + ", ".join(str(seed) for seed in effect["duplicate_seeds"])
                 + "）：复制运行已折叠为一个观测，不能算独立重复"
             )
         if not effect.get("complete_seed_records", True):
@@ -810,22 +633,16 @@ def factorial_effects(
     # 缺失敏感性：某个消融格更容易数值失败时，完整案例的
     # 主效应/交互可能由「哪些格留下了」驱动。这里把每个效应
     # 的缺失支持界汇总到因子层，跨 0 的效应不能作为组件证据。
-    attrition_sensitivity = _attrition_bounds_summary(
-        report["effects"], label="factorial"
-    )
+    attrition_sensitivity = _attrition_bounds_summary(report["effects"], label="factorial")
     report["attrition_sensitivity"] = attrition_sensitivity
     for message in attrition_sensitivity["advisories"]:
         report["advisories"].append(message)
 
     if report["incomplete_designs"]:
-        report["advisories"].append(
-            "存在不完整的 2×2 设计：缺格时不能估计对应"
-            "方案的主效应或交互"
-        )
+        report["advisories"].append("存在不完整的 2×2 设计：缺格时不能估计对应方案的主效应或交互")
 
     # 机制控制单因素假设警告
     return report
-
 
 
 # 每个延迟合并方案的单因素机制对照（mechanism control）。
@@ -855,7 +672,6 @@ _DELAYED_MERGE_MECHANISM_CONTROLS: Dict[str, str] = {
 }
 
 
-
 # 机制对照的两臂之间只允许差「被检验的那一个因子」
 # （mode：合并时机/位置）。除它之外的协议项必须逐项一致，
 # 否则这次对比就不是单因素实验。
@@ -866,7 +682,6 @@ _DELAYED_MERGE_MECHANISM_CONTROLS: Dict[str, str] = {
 # comparison_protocol 的键逐项核对，不能依赖「声明因子」
 # 的默认行为。
 _MECHANISM_PROTOCOL_EXCLUDED_KEYS: Tuple[str, ...] = ("mode",)
-
 
 
 def _mechanism_row_protocol_value(
@@ -891,7 +706,6 @@ def _mechanism_row_protocol_value(
     else:
         explicit = value is not None
     return value, explicit
-
 
 
 def _mechanism_single_factor_check(
@@ -924,15 +738,14 @@ def _mechanism_single_factor_check(
     }
     if not rows_baseline or not rows_variant:
         report["ok"] = False
-        report["unverifiable"].append({
-            "key": "comparison_protocol",
-            "reason": "missing_runs",
-            "missing_runs": [],
-            "note": (
-                "没有可核对的运行记录：无法确认两臂除被检验"
-                "因子外逐项一致"
-            ),
-        })
+        report["unverifiable"].append(
+            {
+                "key": "comparison_protocol",
+                "reason": "missing_runs",
+                "missing_runs": [],
+                "note": ("没有可核对的运行记录：无法确认两臂除被检验因子外逐项一致"),
+            }
+        )
         return report
     report["performed"] = True
 
@@ -944,9 +757,7 @@ def _mechanism_single_factor_check(
             values: Dict[str, object] = {}
             missing: List[str] = []
             for row in side_rows:
-                value, explicit = _mechanism_row_protocol_value(
-                    row, key
-                )
+                value, explicit = _mechanism_row_protocol_value(row, key)
                 name = str(row.get("run"))
                 if value is None and not explicit:
                     missing.append(name)
@@ -960,91 +771,69 @@ def _mechanism_single_factor_check(
             report["unchecked_keys"].append(key)
             continue
         if missing_baseline or missing_variant:
-            report["unverifiable"].append({
-                "key": key,
-                "reason": "missing_records",
-                "missing_runs": sorted(
-                    set(missing_baseline) | set(missing_variant)
-                ),
-                "note": (
-                    "该协议项在一侧没有记录：无法确认两臂一致，"
-                    "不能当作单因素证据"
-                ),
-            })
+            report["unverifiable"].append(
+                {
+                    "key": key,
+                    "reason": "missing_records",
+                    "missing_runs": sorted(set(missing_baseline) | set(missing_variant)),
+                    "note": ("该协议项在一侧没有记录：无法确认两臂一致，不能当作单因素证据"),
+                }
+            )
             continue
 
-        distinct_baseline = {
-            _stable_factor_key(value)
-            for value in values_baseline.values()
-        }
-        distinct_variant = {
-            _stable_factor_key(value)
-            for value in values_variant.values()
-        }
-        if (
-            len(distinct_baseline) > 1
-            or len(distinct_variant) > 1
-        ):
-            report["differences"].append({
-                "key": key,
-                "reason": "within_arm_variation",
-                "baseline_values": sorted(
-                    str(value)
-                    for value in {
-                        _stable_factor_key(value)
-                        for value in values_baseline.values()
-                    }
-                ),
-                "variant_values": sorted(
-                    str(value)
-                    for value in {
-                        _stable_factor_key(value)
-                        for value in values_variant.values()
-                    }
-                ),
-                "note": (
-                    "同一臂内部的该协议项取值不一致：两臂不是"
-                    "同一个实验设置，不能当作单因素对比"
-                ),
-            })
+        distinct_baseline = {_stable_factor_key(value) for value in values_baseline.values()}
+        distinct_variant = {_stable_factor_key(value) for value in values_variant.values()}
+        if len(distinct_baseline) > 1 or len(distinct_variant) > 1:
+            report["differences"].append(
+                {
+                    "key": key,
+                    "reason": "within_arm_variation",
+                    "baseline_values": sorted(
+                        str(value)
+                        for value in {
+                            _stable_factor_key(value) for value in values_baseline.values()
+                        }
+                    ),
+                    "variant_values": sorted(
+                        str(value)
+                        for value in {
+                            _stable_factor_key(value) for value in values_variant.values()
+                        }
+                    ),
+                    "note": (
+                        "同一臂内部的该协议项取值不一致：两臂不是同一个实验设置，不能当作单因素对比"
+                    ),
+                }
+            )
             continue
         if distinct_baseline != distinct_variant:
-            report["differences"].append({
-                "key": key,
-                "reason": "across_arm_difference",
-                "baseline_values": sorted(
-                    str(value)
-                    for value in {
-                        _stable_factor_key(value)
-                        for value in values_baseline.values()
-                    }
-                ),
-                "variant_values": sorted(
-                    str(value)
-                    for value in {
-                        _stable_factor_key(value)
-                        for value in values_variant.values()
-                    }
-                ),
-                "note": (
-                    "两臂在该协议项上不同：对比同时改变了多个"
-                    "因子，不是单因素证据"
-                ),
-            })
+            report["differences"].append(
+                {
+                    "key": key,
+                    "reason": "across_arm_difference",
+                    "baseline_values": sorted(
+                        str(value)
+                        for value in {
+                            _stable_factor_key(value) for value in values_baseline.values()
+                        }
+                    ),
+                    "variant_values": sorted(
+                        str(value)
+                        for value in {
+                            _stable_factor_key(value) for value in values_variant.values()
+                        }
+                    ),
+                    "note": ("两臂在该协议项上不同：对比同时改变了多个因子，不是单因素证据"),
+                }
+            )
             continue
         report["checked_keys"].append(key)
 
-    report["ok"] = (
-        not report["differences"]
-        and not report["unverifiable"]
-    )
+    report["ok"] = not report["differences"] and not report["unverifiable"]
     # 附加已检查键的汇总，供报告展示
     if report["checked_keys"]:
-        report["checked_keys_summary"] = ", ".join(
-            str(k) for k in report["checked_keys"]
-        )
+        report["checked_keys_summary"] = ", ".join(str(k) for k in report["checked_keys"])
     return report
-
 
 
 def _mechanism_cell_pairs(
@@ -1073,66 +862,46 @@ def _mechanism_cell_pairs(
     （例如均衡开关的两档）；只有当两臂在某个键上完全没有
     共同取值时，才说明它们无法构成单因素对比。
     """
-    comparable: List[
-        Tuple[Dict[str, object], Dict[str, object]]
-    ] = []
+    comparable: List[Tuple[Dict[str, object], Dict[str, object]]] = []
     for delayed_cell in delayed_cells:
         for control_cell in control_cells:
             differing = [
                 name
                 for name in group_keys
                 if name != "mode"
-                and _stable_factor_key(
-                    delayed_cell["keys"].get(name)
-                ) != _stable_factor_key(
-                    control_cell["keys"].get(name)
-                )
+                and _stable_factor_key(delayed_cell["keys"].get(name))
+                != _stable_factor_key(control_cell["keys"].get(name))
             ]
             if not differing:
-                comparable.append(
-                    (delayed_cell, control_cell)
-                )
+                comparable.append((delayed_cell, control_cell))
     unmatched: List[Dict[str, object]] = []
     partial: List[Dict[str, object]] = []
     for name in group_keys:
         if name == "mode":
             continue
-        delayed_values = {
-            _stable_factor_key(cell["keys"].get(name))
-            for cell in delayed_cells
-        }
-        control_values = {
-            _stable_factor_key(cell["keys"].get(name))
-            for cell in control_cells
-        }
+        delayed_values = {_stable_factor_key(cell["keys"].get(name)) for cell in delayed_cells}
+        control_values = {_stable_factor_key(cell["keys"].get(name)) for cell in control_cells}
         if not delayed_values or not control_values:
             continue
         shared = delayed_values & control_values
         if not shared:
-            unmatched.append({
-                "factor": name,
-                "delayed_values": sorted(
-                    str(value) for value in delayed_values
-                ),
-                "control_values": sorted(
-                    str(value) for value in control_values
-                ),
-            })
+            unmatched.append(
+                {
+                    "factor": name,
+                    "delayed_values": sorted(str(value) for value in delayed_values),
+                    "control_values": sorted(str(value) for value in control_values),
+                }
+            )
         elif delayed_values != control_values:
-            partial.append({
-                "factor": name,
-                "delayed_values": sorted(
-                    str(value) for value in delayed_values
-                ),
-                "control_values": sorted(
-                    str(value) for value in control_values
-                ),
-                "shared_values": sorted(
-                    str(value) for value in shared
-                ),
-            })
+            partial.append(
+                {
+                    "factor": name,
+                    "delayed_values": sorted(str(value) for value in delayed_values),
+                    "control_values": sorted(str(value) for value in control_values),
+                    "shared_values": sorted(str(value) for value in shared),
+                }
+            )
     return comparable, unmatched, partial
-
 
 
 def _mechanism_cell_rows(
@@ -1157,7 +926,6 @@ def _mechanism_cell_rows(
     return found
 
 
-
 def _mechanism_check_summary(
     checks: List[Dict[str, object]],
 ) -> Dict[str, object]:
@@ -1178,18 +946,12 @@ def _mechanism_check_summary(
         "unchecked_keys": [],
     }
     if not checks:
-        summary["note"] = (
-            "没有运行记录：两臂是否只差一个因子只能按分组键核对"
-        )
+        summary["note"] = "没有运行记录：两臂是否只差一个因子只能按分组键核对"
         return summary
-    performed = [
-        check for check in checks if check.get("performed")
-    ]
+    performed = [check for check in checks if check.get("performed")]
     summary["performed"] = bool(performed)
     if not performed:
-        summary["note"] = (
-            "没有运行记录：两臂是否只差一个因子只能按分组键核对"
-        )
+        summary["note"] = "没有运行记录：两臂是否只差一个因子只能按分组键核对"
         return summary
     for check in performed:
         for key in check.get("checked_keys") or []:
@@ -1198,18 +960,10 @@ def _mechanism_check_summary(
         for key in check.get("unchecked_keys") or []:
             if key not in summary["unchecked_keys"]:
                 summary["unchecked_keys"].append(str(key))
-        summary["differences"].extend(
-            check.get("differences") or []
-        )
-        summary["unverifiable"].extend(
-            check.get("unverifiable") or []
-        )
-    summary["ok"] = (
-        not summary["differences"]
-        and not summary["unverifiable"]
-    )
+        summary["differences"].extend(check.get("differences") or [])
+        summary["unverifiable"].extend(check.get("unverifiable") or [])
+    summary["ok"] = not summary["differences"] and not summary["unverifiable"]
     return summary
-
 
 
 def _mechanism_contrast_direction(
@@ -1241,11 +995,8 @@ def _mechanism_contrast_direction(
     return not improvement
 
 
-
 def _mechanism_factorial_designs(
-    comparable: List[
-        Tuple[Dict[str, object], Dict[str, object]]
-    ],
+    comparable: List[Tuple[Dict[str, object], Dict[str, object]]],
     group_keys: List[str],
     metric: str,
     equivalence_margin: Optional[float] = None,
@@ -1351,23 +1102,16 @@ def mechanism_control_report(
         for row in rows:
             if isinstance(row, dict):
                 rows_by_run[str(row.get("run"))] = row
-    modes = [
-        str(mode)
-        for mode in (expected_modes or _DELAYED_MERGE_MODES)
-    ]
+    modes = [str(mode) for mode in (expected_modes or _DELAYED_MERGE_MODES)]
     present_modes = {
         str(aggregate["keys"].get("mode"))
         for aggregate in aggregates
         if isinstance(aggregate.get("keys"), dict)
     }
-    relevant = [
-        mode for mode in modes if mode in present_modes
-    ]
+    relevant = [mode for mode in modes if mode in present_modes]
     if not relevant:
         report["advisories"].append(
-            "运行集里没有延迟合并方案（"
-            + ", ".join(modes)
-            + "）：无需检查单因素机制对照"
+            "运行集里没有延迟合并方案（" + ", ".join(modes) + "）：无需检查单因素机制对照"
         )
         return report
     report["applicable"] = True
@@ -1393,10 +1137,7 @@ def mechanism_control_report(
         }
         if control is None:
             entry["status"] = "no_control_defined"
-            entry["reason"] = (
-                f"{mode} 没有登记单因素机制对照：无法把收益"
-                "归因到延迟合并机制本身"
-            )
+            entry["reason"] = f"{mode} 没有登记单因素机制对照：无法把收益归因到延迟合并机制本身"
             report["schemes"][mode] = entry
             continue
         if control not in present_modes:
@@ -1408,14 +1149,10 @@ def mechanism_control_report(
             report["schemes"][mode] = entry
             continue
         delayed_cells = [
-            aggregate
-            for aggregate in aggregates
-            if str(aggregate["keys"].get("mode")) == mode
+            aggregate for aggregate in aggregates if str(aggregate["keys"].get("mode")) == mode
         ]
         control_cells = [
-            aggregate
-            for aggregate in aggregates
-            if str(aggregate["keys"].get("mode")) == control
+            aggregate for aggregate in aggregates if str(aggregate["keys"].get("mode")) == control
         ]
         comparable, unmatched, partial = _mechanism_cell_pairs(
             delayed_cells, control_cells, group_keys
@@ -1436,10 +1173,7 @@ def mechanism_control_report(
                 entry["status"] = "confounded"
                 entry["reason"] = (
                     f"{mode} 与机制对照 {control} 在 "
-                    + "、".join(
-                        str(item.get("factor"))
-                        for item in unmatched
-                    )
+                    + "、".join(str(item.get("factor")) for item in unmatched)
                     + " 上没有共同取值：两臂之间不存在只差一个"
                     "因子的可比单元，该对比是多因素差异"
                 )
@@ -1464,29 +1198,23 @@ def mechanism_control_report(
                 equivalence_margin=equivalence_margin,
                 controlled_variables=controlled_variables,
             )
-            contrast = (
-                pair_contrasts[0] if pair_contrasts else None
-            )
+            contrast = pair_contrasts[0] if pair_contrasts else None
             if contrast is None:
                 continue
             if not contrast.get("factor"):
                 # 受控变量检查不通过：这一对不是单因素对比。
-                confounded_pairs.append({
-                    "delayed_cell": delayed_cell["label"],
-                    "control_cell": control_cell["label"],
-                    "reason": "controlled_variables",
-                    "differing_factors": list(
-                        contrast.get("differing_factors") or []
-                    ),
-                    "controlled_confound_keys": list(
-                        contrast.get("controlled_confound_keys")
-                        or []
-                    ),
-                    "note": (
-                        "受控变量检查不通过：参与对比的运行之间"
-                        "还有其它协议项不同"
-                    ),
-                })
+                confounded_pairs.append(
+                    {
+                        "delayed_cell": delayed_cell["label"],
+                        "control_cell": control_cell["label"],
+                        "reason": "controlled_variables",
+                        "differing_factors": list(contrast.get("differing_factors") or []),
+                        "controlled_confound_keys": list(
+                            contrast.get("controlled_confound_keys") or []
+                        ),
+                        "note": ("受控变量检查不通过：参与对比的运行之间还有其它协议项不同"),
+                    }
+                )
                 continue
             check = _mechanism_single_factor_check(
                 _mechanism_cell_rows(delayed_cell, rows_by_run),
@@ -1499,25 +1227,15 @@ def mechanism_control_report(
                 record = {
                     "delayed_cell": delayed_cell["label"],
                     "control_cell": control_cell["label"],
-                    "reason": (
-                        "protocol_mismatch"
-                        if differences
-                        else "protocol_unverifiable"
-                    ),
+                    "reason": ("protocol_mismatch" if differences else "protocol_unverifiable"),
                     "differences": differences,
                     "unverifiable": unverifiable,
                 }
                 if differences:
-                    record["note"] = (
-                        "两臂除被检验因子外还有协议项不同：不是"
-                        "单因素证据"
-                    )
+                    record["note"] = "两臂除被检验因子外还有协议项不同：不是单因素证据"
                     confounded_pairs.append(record)
                 else:
-                    record["note"] = (
-                        "协议项缺记录，无法确认两臂只差一个因子："
-                        "不能当作单因素证据"
-                    )
+                    record["note"] = "协议项缺记录，无法确认两臂只差一个因子：不能当作单因素证据"
                     unverifiable_pairs.append(record)
                 continue
             mechanism_contrasts.append(contrast)
@@ -1525,9 +1243,7 @@ def mechanism_control_report(
         entry["n_contrasts"] = len(mechanism_contrasts)
         entry["confounded_pairs"] = confounded_pairs
         entry["unverifiable_pairs"] = unverifiable_pairs
-        entry["single_factor_check"] = _mechanism_check_summary(
-            checks
-        )
+        entry["single_factor_check"] = _mechanism_check_summary(checks)
         family.extend(mechanism_contrasts)
         report["schemes"][mode] = entry
 
@@ -1544,13 +1260,12 @@ def mechanism_control_report(
         if confounded_pairs:
             reasons = []
             for pair in confounded_pairs:
-                reasons.append(
-                    str(pair.get("note") or pair.get("reason"))
-                )
+                reasons.append(str(pair.get("note") or pair.get("reason")))
             entry["status"] = "confounded"
             entry["reason"] = (
                 f"{mode} 与机制对照 {entry.get('control_mode')} 的"
-                "单因素对比不成立（" + "；".join(reasons)
+                "单因素对比不成立（"
+                + "；".join(reasons)
                 + "）：两臂不是只差一个因子，不能把收益归因到"
                 "延迟合并机制"
             )
@@ -1558,14 +1273,11 @@ def mechanism_control_report(
         if unverifiable_pairs:
             reasons = []
             for pair in unverifiable_pairs:
-                reasons.append(
-                    str(pair.get("note") or pair.get("reason"))
-                )
+                reasons.append(str(pair.get("note") or pair.get("reason")))
             entry["status"] = "unverifiable"
             entry["reason"] = (
                 f"{mode} 与机制对照 {entry.get('control_mode')} 的"
-                "单因素性质无法核对（" + "；".join(reasons)
-                + "）：不能把收益归因到延迟合并机制"
+                "单因素性质无法核对（" + "；".join(reasons) + "）：不能把收益归因到延迟合并机制"
             )
             continue
         if not contrasts:
@@ -1577,16 +1289,13 @@ def mechanism_control_report(
                 continue
             entry["status"] = "insufficient_data"
             entry["reason"] = (
-                f"{mode} 与机制对照 {entry.get('control_mode')} "
-                "之间没有可用的单因素对比"
+                f"{mode} 与机制对照 {entry.get('control_mode')} 之间没有可用的单因素对比"
             )
             continue
         # 先给每条对比标上「延迟合并方案是否更好」，再按档位
         # 一致性与实质等价给出保守判定。
         for contrast in entry["contrasts"]:
-            direction = _mechanism_contrast_direction(
-                contrast, mode
-            )
+            direction = _mechanism_contrast_direction(contrast, mode)
             contrast["delayed_mode"] = mode
             contrast["control_mode"] = entry.get("control_mode")
             contrast["delayed_better"] = direction
@@ -1595,12 +1304,8 @@ def mechanism_control_report(
                 if str(contrast.get("variant_value")) == mode
                 else (
                     -float(contrast["delta"])
-                    if isinstance(
-                        contrast.get("delta"), (int, float)
-                    )
-                    and not isinstance(
-                        contrast.get("delta"), bool
-                    )
+                    if isinstance(contrast.get("delta"), (int, float))
+                    and not isinstance(contrast.get("delta"), bool)
                     else None
                 )
             )
@@ -1622,19 +1327,13 @@ def mechanism_control_report(
         if isinstance(factorial, dict) and factorial.get("applicable"):
             main_effect = factorial.get("main_effect")
             interaction = factorial.get("interaction")
-            if (
-                isinstance(main_effect, dict)
-                and not main_effect.get("significant")
-            ):
+            if isinstance(main_effect, dict) and not main_effect.get("significant"):
                 report["advisories"].append(
                     f"{mode} 的机制主效应（跨均衡档平均）未达家族校正后"
                     "显著：逐档支持可能只来自单一档位，不能宣称机制"
                     "在所有设置下有效"
                 )
-            if (
-                isinstance(interaction, dict)
-                and interaction.get("significant")
-            ):
+            if isinstance(interaction, dict) and interaction.get("significant"):
                 report["advisories"].append(
                     f"{mode} 的机制效应与均衡开关存在显著交互：机制只在"
                     "部分档位成立，结论必须附带适用档位"
@@ -1650,9 +1349,7 @@ def mechanism_control_report(
             "insufficient_data",
             "insufficient_seeds",
         }:
-            report["advisories"].append(
-                str(entry.get("reason"))
-            )
+            report["advisories"].append(str(entry.get("reason")))
         for item in entry.get("partial_levels") or []:
             report["advisories"].append(
                 f"{mode} 的机制对照 {entry.get('control_mode')} 在 "
@@ -1661,29 +1358,32 @@ def mechanism_control_report(
                 f"{item.get('control_values')}）：单因素对比只在"
                 "共同取值上成立"
             )
-    report["single_factor_verified"] = all(
-        str(entry.get("status"))
-        in {"supported", "contradicted", "partial", "not_supported"}
-        for entry in report["schemes"].values()
-        if isinstance(entry, dict)
-    ) if report["schemes"] else False
+    report["single_factor_verified"] = (
+        all(
+            str(entry.get("status")) in {"supported", "contradicted", "partial", "not_supported"}
+            for entry in report["schemes"].values()
+            if isinstance(entry, dict)
+        )
+        if report["schemes"]
+        else False
+    )
     return report
-
 
 
 # 因子效应出现这些 claim 时，统计显著也不能归因到组件本身：
 # 要么受控变量/结构/计算量/同种子随机性混杂，要么控制项根本
 # 没记录。组件级联合判定必须把这些情况集中列为 blocker。
-_COMPONENT_BLOCKING_CLAIMS = frozenset({
-    "confounded",
-    "compute_confounded",
-    "capacity_confounded",
-    "randomness_confounded",
-    "attrition_confounded",
-    "balance_confounded",
-    "unverified_controls",
-})
-
+_COMPONENT_BLOCKING_CLAIMS = frozenset(
+    {
+        "confounded",
+        "compute_confounded",
+        "capacity_confounded",
+        "randomness_confounded",
+        "attrition_confounded",
+        "balance_confounded",
+        "unverified_controls",
+    }
+)
 
 
 def _component_evidence_summary(
@@ -1719,32 +1419,19 @@ def _component_evidence_summary(
             "significant": effect.get("significant"),
             "equivalent": effect.get("equivalent"),
             "n_pairs": effect.get("n_pairs", 0),
-            "fragility_verdict": (
-                _as_dict(effect.get("fragility")).get("verdict")
-            ),
-            "attrition_verdict": (
-                _as_dict(effect.get("attrition_bounds")).get(
-                    "verdict"
-                )
-            ),
-            "attrition_sign_robust": (
-                _as_dict(effect.get("attrition_bounds")).get(
-                    "sign_robust"
-                )
-            ),
+            "fragility_verdict": (_as_dict(effect.get("fragility")).get("verdict")),
+            "attrition_verdict": (_as_dict(effect.get("attrition_bounds")).get("verdict")),
+            "attrition_sign_robust": (_as_dict(effect.get("attrition_bounds")).get("sign_robust")),
         }
         for effect in effects
     ]
     fragile_effects = [
-        summary
-        for summary in summaries
-        if summary.get("fragility_verdict") == "fragile"
+        summary for summary in summaries if summary.get("fragility_verdict") == "fragile"
     ]
     attrition_unstable = [
         summary
         for summary in summaries
-        if summary.get("attrition_verdict")
-        in {"crosses_zero", "unbounded"}
+        if summary.get("attrition_verdict") in {"crosses_zero", "unbounded"}
         or summary.get("attrition_sign_robust") is False
     ]
 
@@ -1809,10 +1496,7 @@ def _component_evidence_summary(
             }
         return {
             "status": "supported",
-            "reason": (
-                "全部可用效应校正后显著、方向改善，且未落入"
-                "预注册等价界"
-            ),
+            "reason": ("全部可用效应校正后显著、方向改善，且未落入预注册等价界"),
             "evidence": summaries,
         }
     if any(claim == "supports_component" for claim in claims):
@@ -1824,10 +1508,7 @@ def _component_evidence_summary(
     if all(effect.get("equivalent") for effect in effects):
         return {
             "status": "not_supported",
-            "reason": (
-                "效应在预注册等价界内（TOST 校正后成立）："
-                "没有证据支持该组件带来实质改善"
-            ),
+            "reason": ("效应在预注册等价界内（TOST 校正后成立）：没有证据支持该组件带来实质改善"),
             "evidence": summaries,
         }
     if all(
@@ -1844,12 +1525,10 @@ def _component_evidence_summary(
     return {
         "status": "inconclusive",
         "reason": (
-            "效应未达到校正后显著，且未通过等价性检验："
-            "既不能宣称有用，也不能宣称无实质差异"
+            "效应未达到校正后显著，且未通过等价性检验：既不能宣称有用，也不能宣称无实质差异"
         ),
         "evidence": summaries,
     }
-
 
 
 def _mechanism_entry_for_mode(
@@ -1866,7 +1545,6 @@ def _mechanism_entry_for_mode(
     if isinstance(entry, dict):
         return entry
     return None
-
 
 
 def ablation_component_verdicts(
@@ -1899,24 +1577,12 @@ def ablation_component_verdicts(
     ``all_components_supported`` 才为 True；部分显著只返回
     ``partial``，不会被包装成「各自有用」。
     """
-    effects = [
-        effect
-        for effect in factorial.get("effects", [])
-        if isinstance(effect, dict)
-    ]
+    effects = [effect for effect in factorial.get("effects", []) if isinstance(effect, dict)]
     expected_delayed = [
-        str(mode)
-        for mode in (
-            coverage.get("expected_delayed_modes")
-            or list(_DELAYED_MERGE_MODES)
-        )
+        str(mode) for mode in (coverage.get("expected_delayed_modes") or list(_DELAYED_MERGE_MODES))
     ]
     project_delayed = [
-        str(mode)
-        for mode in (
-            coverage.get("project_delayed_modes")
-            or list(_DELAYED_MERGE_MODES)
-        )
+        str(mode) for mode in (coverage.get("project_delayed_modes") or list(_DELAYED_MERGE_MODES))
     ]
 
     components: List[Dict[str, object]] = []
@@ -1942,12 +1608,10 @@ def ablation_component_verdicts(
         interaction = [
             effect
             for effect in effects
-            if effect.get("delayed_mode") == mode
-            and effect.get("effect_name") == "interaction"
+            if effect.get("delayed_mode") == mode and effect.get("effect_name") == "interaction"
         ]
         interaction_significant = any(
-            effect.get("claim") == "interaction_detected"
-            and effect.get("significant")
+            effect.get("claim") == "interaction_detected" and effect.get("significant")
             for effect in interaction
         )
         status = str(primary_summary["status"])
@@ -1961,10 +1625,7 @@ def ablation_component_verdicts(
                 )
             elif simple_summary["status"] == "blocked":
                 status = "blocked"
-                reasons.append(
-                    "主效应支持，但简单效应受混杂/未核对控制项"
-                    "阻塞"
-                )
+                reasons.append("主效应支持，但简单效应受混杂/未核对控制项阻塞")
             elif simple_summary.get("attrition_unstable_effects"):
                 status = "inconclusive"
                 reasons.append(
@@ -1972,10 +1633,7 @@ def ablation_component_verdicts(
                     "运行的支持界内方向可能反转：不能宣称组件"
                     "在所有设置下有用；应补齐运行或调查失败原因"
                 )
-            elif (
-                interaction_significant
-                and simple_summary["status"] != "supported"
-            ):
+            elif interaction_significant and simple_summary["status"] != "supported":
                 status = "partial"
                 reasons.append(
                     "交互显著且简单效应未全部支持：主效应可能"
@@ -1987,19 +1645,11 @@ def ablation_component_verdicts(
             and simple_summary["status"] == "supported"
         ):
             status = "partial"
-            reasons.append(
-                "主效应不足，但部分简单效应支持：只算局部证据"
-            )
-        mechanism_entry = _mechanism_entry_for_mode(
-            mechanism, mode
-        )
+            reasons.append("主效应不足，但部分简单效应支持：只算局部证据")
+        mechanism_entry = _mechanism_entry_for_mode(mechanism, mode)
         if mechanism_entry is not None:
-            mechanism_status = str(
-                mechanism_entry.get("status")
-            )
-            mechanism_reason = str(
-                mechanism_entry.get("reason") or ""
-            )
+            mechanism_status = str(mechanism_entry.get("status"))
+            mechanism_reason = str(mechanism_entry.get("reason") or "")
             if mechanism_status != "supported":
                 if status == "supported":
                     if mechanism_status in (
@@ -2018,24 +1668,21 @@ def ablation_component_verdicts(
                 # 无论组件此前是否已有支持结论，机制对照未通过都
                 # 必须点名：否则读者只看到「主效应不足」，看不出
                 # 归因还缺单因素对照这一环。
-                reasons.append(
-                    "单因素机制对照未通过："
-                    + mechanism_reason
-                )
-        components.append({
-            "component": f"delayed_merge_{mode}",
-            "label": f"延迟合并方案 {mode}",
-            "status": status,
-            "primary": primary_summary,
-            "simple": simple_summary,
-            "mechanism": mechanism_entry,
-            "reasons": reasons,
-        })
+                reasons.append("单因素机制对照未通过：" + mechanism_reason)
+        components.append(
+            {
+                "component": f"delayed_merge_{mode}",
+                "label": f"延迟合并方案 {mode}",
+                "status": status,
+                "primary": primary_summary,
+                "simple": simple_summary,
+                "mechanism": mechanism_entry,
+                "reasons": reasons,
+            }
+        )
 
     balance_main = [
-        effect
-        for effect in effects
-        if effect.get("effect_name") == "balance_loss_main"
+        effect for effect in effects if effect.get("effect_name") == "balance_loss_main"
     ]
     balance_simple = [
         effect
@@ -2047,9 +1694,7 @@ def ablation_component_verdicts(
         }
     ]
     balance_primary = _component_evidence_summary(balance_main)
-    balance_simple_summary = _component_evidence_summary(
-        balance_simple
-    )
+    balance_simple_summary = _component_evidence_summary(balance_simple)
     balance_interaction_significant = any(
         effect.get("effect_name") == "interaction"
         and effect.get("claim") == "interaction_detected"
@@ -2061,29 +1706,18 @@ def ablation_component_verdicts(
     if balance_status == "supported":
         if balance_simple_summary["status"] == "contradicted":
             balance_status = "contradicted"
-            balance_reasons.append(
-                "均衡损失主效应支持，但至少一个简单效应显著"
-                "变差（交互）"
-            )
+            balance_reasons.append("均衡损失主效应支持，但至少一个简单效应显著变差（交互）")
         elif balance_simple_summary["status"] == "blocked":
             balance_status = "blocked"
-            balance_reasons.append(
-                "均衡损失主效应支持，但简单效应受混杂/未核对"
-                "控制项阻塞"
-            )
-        elif balance_simple_summary.get(
-            "attrition_unstable_effects"
-        ):
+            balance_reasons.append("均衡损失主效应支持，但简单效应受混杂/未核对控制项阻塞")
+        elif balance_simple_summary.get("attrition_unstable_effects"):
             balance_status = "inconclusive"
             balance_reasons.append(
                 "均衡损失主效应支持，但至少一个简单效应在缺失/"
                 "失败运行的支持界内方向可能反转：不能宣称该组件"
                 "在所有设置下有用；应补齐运行或调查失败原因"
             )
-        elif (
-            balance_interaction_significant
-            and balance_simple_summary["status"] != "supported"
-        ):
+        elif balance_interaction_significant and balance_simple_summary["status"] != "supported":
             balance_status = "partial"
             balance_reasons.append(
                 "交互显著且简单效应未全部支持：主效应可能"
@@ -2091,34 +1725,30 @@ def ablation_component_verdicts(
                 "在所有设置下有用"
             )
     elif (
-        balance_status
-        in {"missing", "insufficient_data", "inconclusive"}
+        balance_status in {"missing", "insufficient_data", "inconclusive"}
         and balance_simple_summary["status"] == "supported"
     ):
         balance_status = "partial"
-        balance_reasons.append(
-            "主效应不足，但部分简单效应支持：只算局部证据"
-        )
-    components.append({
-        "component": "balance_loss",
-        "label": "负载均衡损失",
-        "status": balance_status,
-        "primary": balance_primary,
-        "simple": balance_simple_summary,
-        "reasons": balance_reasons,
-    })
+        balance_reasons.append("主效应不足，但部分简单效应支持：只算局部证据")
+    components.append(
+        {
+            "component": "balance_loss",
+            "label": "负载均衡损失",
+            "status": balance_status,
+            "primary": balance_primary,
+            "simple": balance_simple_summary,
+            "reasons": balance_reasons,
+        }
+    )
 
     sensitivity = coverage.get("common_step_sensitivity")
     component_flips: Dict[str, object] = (
         sensitivity.get("component_flips", {})
-        if isinstance(sensitivity, dict)
-        and sensitivity.get("applicable")
+        if isinstance(sensitivity, dict) and sensitivity.get("applicable")
         else {}
     )
     for component in components:
-        flipped = component_flips.get(
-            str(component["component"])
-        ) or []
+        flipped = component_flips.get(str(component["component"])) or []
         if flipped and component["status"] == "supported":
             component["status"] = "inconclusive"
             component["reasons"].append(
@@ -2131,18 +1761,10 @@ def ablation_component_verdicts(
     if coverage.get("partial"):
         blockers.append(
             "本轮是部分消融，未覆盖项目方案 "
-            + ", ".join(
-                str(mode)
-                for mode in coverage.get(
-                    "undeclared_project_modes", []
-                )
-            )
+            + ", ".join(str(mode) for mode in coverage.get("undeclared_project_modes", []))
         )
     if isinstance(mechanism, dict) and mechanism.get("applicable"):
-        for mode in sorted(
-            str(name)
-            for name in (mechanism.get("schemes") or {})
-        ):
+        for mode in sorted(str(name) for name in (mechanism.get("schemes") or {})):
             entry = _mechanism_entry_for_mode(mechanism, mode)
             if entry is None:
                 continue
@@ -2163,10 +1785,7 @@ def ablation_component_verdicts(
                 "对比，不能单独把收益归因到延迟合并机制本身"
             )
     if coverage.get("missing_cells"):
-        blockers.extend(
-            "缺少消融组合: " + str(message)
-            for message in coverage["missing_cells"]
-        )
+        blockers.extend("缺少消融组合: " + str(message) for message in coverage["missing_cells"])
     if coverage.get("mechanism_missing_cells"):
         blockers.extend(
             "缺少单因素机制对照单元: " + str(message)
@@ -2182,22 +1801,18 @@ def ablation_component_verdicts(
     ):
         values = coverage.get(key) or []
         if values:
-            blockers.append(
-                f"{label}（{len(values)} 项）：主效应不能归因"
-            )
+            blockers.append(f"{label}（{len(values)} 项）：主效应不能归因")
     capacity_entries = coverage.get("capacity_parity") or []
     for entry in capacity_entries:
         if not entry.get("matched"):
             ratio = entry.get("ratio")
             ratio_text = (
                 f"（{float(ratio):.2f}×）"
-                if isinstance(ratio, (int, float))
-                and not isinstance(ratio, bool)
+                if isinstance(ratio, (int, float)) and not isinstance(ratio, bool)
                 else ""
             )
             blockers.append(
-                f"{entry.get('delayed_mode')} 与 local_base 的"
-                f"参数量不匹配" + ratio_text
+                f"{entry.get('delayed_mode')} 与 local_base 的参数量不匹配" + ratio_text
             )
     parity_entries = coverage.get("compute_parity") or []
     for entry in parity_entries:
@@ -2205,34 +1820,22 @@ def ablation_component_verdicts(
             ratio = entry.get("ratio")
             ratio_text = (
                 f"（{float(ratio):.2f}×）"
-                if isinstance(ratio, (int, float))
-                and not isinstance(ratio, bool)
+                if isinstance(ratio, (int, float)) and not isinstance(ratio, bool)
                 else ""
             )
             blockers.append(
                 f"{entry.get('delayed_mode')} 与 local_base 的"
-                f" {entry.get('field')} 不匹配"
-                + ratio_text
+                f" {entry.get('field')} 不匹配" + ratio_text
             )
     if factorial.get("metric") != _COMPUTE_MATCHED_METRIC:
         if not parity_entries:
-            blockers.append(
-                "所有运行都缺 FLOPs/参数量记录：计算量对齐"
-                "未核对，不能把差异归因到组件"
-            )
+            blockers.append("所有运行都缺 FLOPs/参数量记录：计算量对齐未核对，不能把差异归因到组件")
         else:
-            parity_modes = {
-                str(entry.get("delayed_mode"))
-                for entry in parity_entries
-            }
+            parity_modes = {str(entry.get("delayed_mode")) for entry in parity_entries}
             # 一个方案有记录不代表其他方案也有：只核对 A 的
             # FLOPs 时，B vs local_base 仍可能是未核对的额外
             # 计算，不能因为 parity_entries 非空就放行。
-            missing_parity_modes = [
-                mode
-                for mode in expected_delayed
-                if mode not in parity_modes
-            ]
+            missing_parity_modes = [mode for mode in expected_delayed if mode not in parity_modes]
             if missing_parity_modes:
                 blockers.append(
                     "以下延迟合并方案缺 FLOPs/参数量记录："
@@ -2241,37 +1844,23 @@ def ablation_component_verdicts(
                     "到组件"
                 )
     alignment = coverage.get("global_seed_alignment")
-    if isinstance(alignment, dict) and alignment.get(
-        "applicable"
-    ):
+    if isinstance(alignment, dict) and alignment.get("applicable"):
         if not alignment.get("all_expected_present"):
-            blockers.append(
-                "全因子存在缺失格，无法核对所有组件的共同种子"
-            )
+            blockers.append("全因子存在缺失格，无法核对所有组件的共同种子")
         elif not alignment.get("aligned"):
-            blockers.append(
-                "全因子各格种子集合不一致，组件效应只在"
-                "不同种子子集上可配对"
-            )
-        elif int(alignment.get("n_common_seeds", 0)) < (
-            _MIN_SEEDS_FOR_STATS
-        ):
+            blockers.append("全因子各格种子集合不一致，组件效应只在不同种子子集上可配对")
+        elif int(alignment.get("n_common_seeds", 0)) < (_MIN_SEEDS_FOR_STATS):
             blockers.append(
                 "全因子共同种子只有 "
                 f"{alignment.get('n_common_seeds', 0)} 个"
                 f"（< {_MIN_SEEDS_FOR_STATS}）"
             )
-    duplicate_effects = [
-        effect
-        for effect in effects
-        if effect.get("duplicate_seeds")
-    ]
+    duplicate_effects = [effect for effect in effects if effect.get("duplicate_seeds")]
     if duplicate_effects:
         blockers.append(
             "存在重复随机种子（复制运行已折叠，不是独立重复）："
             + "; ".join(
-                f"{effect.get('delayed_mode')}/"
-                f"{effect.get('effect_name')}"
+                f"{effect.get('delayed_mode')}/{effect.get('effect_name')}"
                 for effect in duplicate_effects[:5]
             )
         )
@@ -2279,8 +1868,7 @@ def ablation_component_verdicts(
         blockers.append(
             "存在不完整的 2×2 设计："
             + "; ".join(
-                f"{item.get('delayed_mode')} 缺 "
-                + ", ".join(item.get("missing_cells") or [])
+                f"{item.get('delayed_mode')} 缺 " + ", ".join(item.get("missing_cells") or [])
                 for item in factorial["incomplete_designs"]
             )
         )
@@ -2291,10 +1879,7 @@ def ablation_component_verdicts(
             + "; ".join(
                 "同一上下文含多个正 balance_coef 取值（"
                 + ", ".join(
-                    format(float(value), "g")
-                    for value in item.get(
-                        "positive_balance_values", []
-                    )
+                    format(float(value), "g") for value in item.get("positive_balance_values", [])
                 )
                 + "）"
                 for item in confounded_designs
@@ -2305,10 +1890,7 @@ def ablation_component_verdicts(
     if factorial.get("unchecked_control_keys"):
         blockers.append(
             "以下控制项未记录: "
-            + ", ".join(
-                str(key)
-                for key in factorial["unchecked_control_keys"]
-            )
+            + ", ".join(str(key) for key in factorial["unchecked_control_keys"])
         )
     if coverage.get("low_replicate_cells"):
         blockers.append(
@@ -2317,33 +1899,14 @@ def ablation_component_verdicts(
             + " 项）"
         )
     if component_flips:
-        blockers.append(
-            "共同步数敏感性翻转: "
-            + ", ".join(sorted(component_flips))
-        )
-    preregistration = (
-        metric_preregistration
-        if isinstance(metric_preregistration, dict)
-        else {}
-    )
-    metric_mismatch_runs = [
-        str(run)
-        for run in (
-            preregistration.get("metric_mismatch_runs") or []
-        )
-    ]
+        blockers.append("共同步数敏感性翻转: " + ", ".join(sorted(component_flips)))
+    preregistration = metric_preregistration if isinstance(metric_preregistration, dict) else {}
+    metric_mismatch_runs = [str(run) for run in (preregistration.get("metric_mismatch_runs") or [])]
     metric_mismatch_details = [
-        str(item)
-        for item in (
-            preregistration.get("metric_mismatch_details") or []
-        )
+        str(item) for item in (preregistration.get("metric_mismatch_details") or [])
     ]
     preregistration_missing_runs = [
-        str(run)
-        for run in (
-            preregistration.get("preregistration_missing_runs")
-            or []
-        )
+        str(run) for run in (preregistration.get("preregistration_missing_runs") or [])
     ]
     analysis_metric = factorial.get("metric")
     if metric_mismatch_runs:
@@ -2366,51 +1929,36 @@ def ablation_component_verdicts(
             "探索性结果"
         )
 
-    statuses = {
-        str(component["component"]): str(component["status"])
-        for component in components
-    }
+    statuses = {str(component["component"]): str(component["status"]) for component in components}
     missing_project = [
-        mode for mode in project_delayed if mode not in {
-            str(component["component"])[len("delayed_merge_"):]
+        mode
+        for mode in project_delayed
+        if mode
+        not in {
+            str(component["component"])[len("delayed_merge_") :]
             for component in components
-            if str(component["component"]).startswith(
-                "delayed_merge_"
-            )
+            if str(component["component"]).startswith("delayed_merge_")
         }
     ]
     if missing_project:
-        blockers.append(
-            "项目声明的延迟合并方案未进入本轮判定: "
-            + ", ".join(missing_project)
-        )
+        blockers.append("项目声明的延迟合并方案未进入本轮判定: " + ", ".join(missing_project))
 
-    all_supported = bool(components) and all(
-        status == "supported" for status in statuses.values()
-    ) and not blockers
+    all_supported = (
+        bool(components)
+        and all(status == "supported" for status in statuses.values())
+        and not blockers
+    )
 
     if not factorial.get("applicable"):
-        advisory = (
-            "对比因子未同时包含 mode 与 balance_coef："
-            "无法给出组件级联合判定"
-        )
+        advisory = "对比因子未同时包含 mode 与 balance_coef：无法给出组件级联合判定"
     elif all_supported:
-        advisory = (
-            "全部组件均有校正后显著、方向改善且无混杂的支持"
-            "证据：可以宣称各创新点各自有用"
-        )
+        advisory = "全部组件均有校正后显著、方向改善且无混杂的支持证据：可以宣称各创新点各自有用"
     elif blockers:
-        advisory = (
-            "存在阻塞条件：先补齐组合/消除混杂/统一共同种子，"
-            "不能宣称全部创新点各自有用"
-        )
+        advisory = "存在阻塞条件：先补齐组合/消除混杂/统一共同种子，不能宣称全部创新点各自有用"
     else:
         advisory = (
             "并非所有组件都获得支持："
-            + "；".join(
-                f"{component['label']}={component['status']}"
-                for component in components
-            )
+            + "；".join(f"{component['label']}={component['status']}" for component in components)
             + "；只能报告有证据的组件，不能宣称「各自有用」"
         )
 
@@ -2424,13 +1972,10 @@ def ablation_component_verdicts(
         "metric_preregistration": {
             "analysis_metric": analysis_metric,
             "metric_mismatch_runs": metric_mismatch_runs,
-            "preregistration_missing_runs": (
-                preregistration_missing_runs
-            ),
+            "preregistration_missing_runs": (preregistration_missing_runs),
         },
         "advisory": advisory,
     }
-
 
 
 def _factorial_effect_key(
@@ -2439,10 +1984,6 @@ def _factorial_effect_key(
     """跨口径匹配同一设计、上下文与效应名。"""
     return (
         str(effect.get("delayed_mode")),
-        str(
-            _stable_factor_key(
-                effect.get("context") or {}
-            )
-        ),
+        str(_stable_factor_key(effect.get("context") or {})),
         str(effect.get("effect_name")),
     )

@@ -79,8 +79,7 @@ _PREREGISTRATION_CLEANING_NUMERIC_KEYS = (
 
 
 _PREREGISTRATION_CLEANING_KEYS = (
-    _PREREGISTRATION_CLEANING_BOOL_KEYS
-    + _PREREGISTRATION_CLEANING_NUMERIC_KEYS
+    _PREREGISTRATION_CLEANING_BOOL_KEYS + _PREREGISTRATION_CLEANING_NUMERIC_KEYS
 )
 
 
@@ -302,7 +301,6 @@ _PREREGISTRATION_PROCESSING_REQUIRED_FIELDS = (
 _PREREGISTRATION_MISSING = object()
 
 
-
 def _preregistration_finite_number(
     value: object,
     label: str,
@@ -310,9 +308,7 @@ def _preregistration_finite_number(
     minimum: Optional[float] = None,
     maximum: Optional[float] = None,
 ) -> Optional[str]:
-    if isinstance(value, bool) or not isinstance(
-        value, (int, float)
-    ):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return f"{label} 必须是有限数值"
     try:
         number = float(value)
@@ -327,7 +323,6 @@ def _preregistration_finite_number(
     return None
 
 
-
 def _preregistration_sha256_text(value: object) -> bool:
     """是否是合法的 64 位十六进制 SHA-256 指纹。
 
@@ -339,7 +334,6 @@ def _preregistration_sha256_text(value: object) -> bool:
         and re.fullmatch(r"[0-9a-fA-F]{64}", value)
         and value.strip("0") != ""
     )
-
 
 
 def _contrast_power_entry(
@@ -379,9 +373,7 @@ def _contrast_power_entry(
     if required_t is None:
         required_with_attrition = None
     else:
-        required_with_attrition = int(
-            math.ceil(float(required) / (1.0 - attrition))
-        )
+        required_with_attrition = int(math.ceil(float(required) / (1.0 - attrition)))
     achieved_power = None
     mde = None
     if alpha_adjusted > 0.0 and usable_seeds >= _MIN_SEEDS_FOR_STATS:
@@ -399,10 +391,8 @@ def _contrast_power_entry(
             target,
             alpha_adjusted,
         )
-    adequate = (
-        required_t is not None
-        and int(planned_seeds)
-        >= int(required_with_attrition or required)
+    adequate = required_t is not None and int(planned_seeds) >= int(
+        required_with_attrition or required
     )
     entry: Dict[str, object] = {
         "contrast": contrast,
@@ -430,28 +420,25 @@ def _contrast_power_entry(
         and float(equivalence_margin) > 0.0
     ):
         margin = float(equivalence_margin)
-        required_eq = _seeds_for_tost(
-            sd_contrast,
-            margin,
-            target_power=target,
-            alpha=alpha_adjusted if alpha_adjusted > 0.0 else 0.0,
-            variance_factor=1.0,
-        ) if alpha_adjusted > 0.0 else None
-        required_eq_with_attrition = (
-            int(
-                math.ceil(
-                    float(required_eq) / (1.0 - attrition)
-                )
+        required_eq = (
+            _seeds_for_tost(
+                sd_contrast,
+                margin,
+                target_power=target,
+                alpha=alpha_adjusted if alpha_adjusted > 0.0 else 0.0,
+                variance_factor=1.0,
             )
+            if alpha_adjusted > 0.0
+            else None
+        )
+        required_eq_with_attrition = (
+            int(math.ceil(float(required_eq) / (1.0 - attrition)))
             if required_eq is not None
             else None
         )
         eq_power = None
         eq_margin_needed = None
-        if (
-            alpha_adjusted > 0.0
-            and usable_seeds >= _MIN_SEEDS_FOR_STATS
-        ):
+        if alpha_adjusted > 0.0 and usable_seeds >= _MIN_SEEDS_FOR_STATS:
             eq_se = sd_contrast / math.sqrt(float(usable_seeds))
             eq_df = float(usable_seeds - 1)
             eq_power = _tost_power(
@@ -467,24 +454,20 @@ def _contrast_power_entry(
                 target,
                 alpha_adjusted,
             )
-        entry.update({
-            "equivalence_margin_relative": margin,
-            "equivalence_power_at_null_difference": eq_power,
-            "required_seeds_for_equivalence": required_eq,
-            "required_seeds_for_equivalence_with_attrition": (
-                required_eq_with_attrition
-            ),
-            "equivalence_margin_for_target_power": (
-                eq_margin_needed
-            ),
-            "equivalence_adequate": (
-                required_eq is not None
-                and int(planned_seeds)
-                >= int(required_eq_with_attrition or required_eq)
-            ),
-        })
+        entry.update(
+            {
+                "equivalence_margin_relative": margin,
+                "equivalence_power_at_null_difference": eq_power,
+                "required_seeds_for_equivalence": required_eq,
+                "required_seeds_for_equivalence_with_attrition": (required_eq_with_attrition),
+                "equivalence_margin_for_target_power": (eq_margin_needed),
+                "equivalence_adequate": (
+                    required_eq is not None
+                    and int(planned_seeds) >= int(required_eq_with_attrition or required_eq)
+                ),
+            }
+        )
     return entry
-
 
 
 def _pick_binding_contrast(
@@ -492,10 +475,7 @@ def _pick_binding_contrast(
     contrasts: List[str],
 ) -> str:
     """选出最吃种子的对比类型；所需种子相同时优先报交互。"""
-    order = {
-        contrast: index
-        for index, contrast in enumerate(_CONTRAST_ORDER)
-    }
+    order = {contrast: index for index, contrast in enumerate(_CONTRAST_ORDER)}
     binding = contrasts[0]
     for contrast in contrasts[1:]:
         current = entries[binding]
@@ -509,16 +489,11 @@ def _pick_binding_contrast(
         if candidate_required is None:
             binding = contrast
             continue
-        if (
-            int(candidate_required) > int(current_required)
-            or (
-                int(candidate_required) == int(current_required)
-                and order[contrast] > order[binding]
-            )
+        if int(candidate_required) > int(current_required) or (
+            int(candidate_required) == int(current_required) and order[contrast] > order[binding]
         ):
             binding = contrast
     return binding
-
 
 
 def preregistration_power_plan(
@@ -570,18 +545,14 @@ def preregistration_power_plan(
     # 足够大的有限值，使功效判定为「不可达」而不是乐观通过。
     raw_sd = _finite_float(power.get("expected_seed_sd_relative"))
     sd = raw_sd if raw_sd is not None and raw_sd >= 0.0 else 1.0e300
-    target = _finite_float(
-        power.get("target_power", _TARGET_POWER)
-    )
+    target = _finite_float(power.get("target_power", _TARGET_POWER))
     if target is None or not (0.0 < target < 1.0):
         target = _TARGET_POWER
     alpha = _finite_float(power.get("alpha", _SIGNIFICANCE_LEVEL))
     if alpha is None or not (0.0 < alpha < 0.5):
         alpha = _SIGNIFICANCE_LEVEL
     try:
-        planned_comparisons = int(
-            power.get("planned_comparisons", comparisons_count)
-        )
+        planned_comparisons = int(power.get("planned_comparisons", comparisons_count))
     except (TypeError, ValueError, OverflowError):
         planned_comparisons = int(comparisons_count)
     family_size = max(1, planned_comparisons)
@@ -589,9 +560,7 @@ def preregistration_power_plan(
     if min_effect_value is None or min_effect_value < 0.0:
         min_effect_value = 0.0
     if contrast_types is None:
-        raw_contrasts = power.get(
-            "planned_contrasts", ["pairwise"]
-        )
+        raw_contrasts = power.get("planned_contrasts", ["pairwise"])
     else:
         raw_contrasts = contrast_types
     contrasts = _normalize_contrast_types(raw_contrasts)
@@ -603,28 +572,16 @@ def preregistration_power_plan(
         # 的 alpha 实际为 0，任何有限 n 都不可能达到目标功效。
         alpha_adjusted = 0.0
     required_robust = _sign_flip_required_seeds(alpha, family_size)
-    acknowledged = bool(
-        power.get("underpowered_acknowledged", False)
-    )
+    acknowledged = bool(power.get("underpowered_acknowledged", False))
     plan_equivalence = bool(power.get("plan_equivalence", False))
     if equivalence_margin is None:
-        equivalence_margin = power.get(
-            "equivalence_margin_relative"
-        )
+        equivalence_margin = power.get("equivalence_margin_relative")
     try:
-        equivalence_margin_value = (
-            None
-            if equivalence_margin is None
-            else float(equivalence_margin)
-        )
+        equivalence_margin_value = None if equivalence_margin is None else float(equivalence_margin)
     except (TypeError, ValueError, OverflowError):
         equivalence_margin_value = None
-    if (
-        equivalence_margin_value is not None
-        and (
-            not math.isfinite(equivalence_margin_value)
-            or equivalence_margin_value <= 0.0
-        )
+    if equivalence_margin_value is not None and (
+        not math.isfinite(equivalence_margin_value) or equivalence_margin_value <= 0.0
     ):
         equivalence_margin_value = None
 
@@ -639,11 +596,7 @@ def preregistration_power_plan(
         attrition = float(raw_attrition)
     except (TypeError, ValueError, OverflowError):
         attrition = 0.0
-    if (
-        not math.isfinite(attrition)
-        or attrition < 0.0
-        or attrition >= 1.0
-    ):
+    if not math.isfinite(attrition) or attrition < 0.0 or attrition >= 1.0:
         # 直接调用本函数时也要保持可判定；结构错误由
         # preregistration_schema_error 在入口拒绝。
         attrition = 0.0
@@ -660,13 +613,7 @@ def preregistration_power_plan(
         1,
         min(
             compute_n_seeds,
-            int(
-                math.floor(
-                    float(compute_n_seeds)
-                    * (1.0 - attrition)
-                    + 1e-12
-                )
-            ),
+            int(math.floor(float(compute_n_seeds) * (1.0 - attrition) + 1e-12)),
         ),
     )
 
@@ -688,17 +635,9 @@ def preregistration_power_plan(
     binding = _pick_binding_contrast(contrast_power, contrasts)
     binding_entry = contrast_power[binding]
     required_t = binding_entry["required_seeds_for_t"]
-    required = max(
-        int(entry["required_seeds"])
-        for entry in contrast_power.values()
-    )
-    required_with_attrition = binding_entry[
-        "required_seeds_with_attrition"
-    ]
-    superiority_adequate = all(
-        bool(entry["adequate"])
-        for entry in contrast_power.values()
-    )
+    required = max(int(entry["required_seeds"]) for entry in contrast_power.values())
+    required_with_attrition = binding_entry["required_seeds_with_attrition"]
+    superiority_adequate = all(bool(entry["adequate"]) for entry in contrast_power.values())
 
     # 等价性设计：与显著性功效分开报告。若 plan_equivalence=true，
     # 等价性是主张之一， inadequacy 必须进入总体 adequate；
@@ -709,25 +648,16 @@ def preregistration_power_plan(
     if equivalence_margin_value is not None:
         eq_binding = _pick_binding_contrast(
             {
-                contrast: {
-                    "required_seeds_for_t": entry.get(
-                        "required_seeds_for_equivalence"
-                    )
-                }
+                contrast: {"required_seeds_for_t": entry.get("required_seeds_for_equivalence")}
                 for contrast, entry in contrast_power.items()
             },
             contrasts,
         )
         eq_entry = contrast_power[eq_binding]
-        eq_required = eq_entry.get(
-            "required_seeds_for_equivalence"
-        )
-        eq_required_attrition = eq_entry.get(
-            "required_seeds_for_equivalence_with_attrition"
-        )
+        eq_required = eq_entry.get("required_seeds_for_equivalence")
+        eq_required_attrition = eq_entry.get("required_seeds_for_equivalence_with_attrition")
         equivalence_adequate = all(
-            bool(entry.get("equivalence_adequate"))
-            for entry in contrast_power.values()
+            bool(entry.get("equivalence_adequate")) for entry in contrast_power.values()
         )
         equivalence = {
             "claim_planned": plan_equivalence,
@@ -735,16 +665,10 @@ def preregistration_power_plan(
             "binding_contrast": eq_binding,
             "binding_contrast_label": _CONTRAST_LABELS[eq_binding],
             "planned_usable_seeds": usable_seeds,
-            "power_at_null_difference": eq_entry.get(
-                "equivalence_power_at_null_difference"
-            ),
+            "power_at_null_difference": eq_entry.get("equivalence_power_at_null_difference"),
             "required_seeds_for_equivalence": eq_required,
-            "required_seeds_with_attrition": (
-                eq_required_attrition
-            ),
-            "margin_for_target_power": eq_entry.get(
-                "equivalence_margin_for_target_power"
-            ),
+            "required_seeds_with_attrition": (eq_required_attrition),
+            "margin_for_target_power": eq_entry.get("equivalence_margin_for_target_power"),
             "adequate": equivalence_adequate,
             "note": (
                 "等价性功效按真实差异为零、TOST 每个单侧检验的 "
@@ -755,9 +679,7 @@ def preregistration_power_plan(
                 "种子而不是放宽界。"
             ),
         }
-    adequate = bool(superiority_adequate) and (
-        not plan_equivalence or bool(equivalence_adequate)
-    )
+    adequate = bool(superiority_adequate) and (not plan_equivalence or bool(equivalence_adequate))
 
     # 在计划可用种子数下报告实际能达到的功效与 MDE：仅说
     # 「需要 8 个」不够，研究者还需要看到「按当前计划即使
@@ -790,49 +712,36 @@ def preregistration_power_plan(
             )
             for contrast in contrasts
         }
-        scaled_binding = _pick_binding_contrast(
-            scaled_entries, contrasts
-        )
+        scaled_binding = _pick_binding_contrast(scaled_entries, contrasts)
         scaled_entry = scaled_entries[scaled_binding]
-        scaled_superiority = all(
-            bool(entry["adequate"])
-            for entry in scaled_entries.values()
-        )
+        scaled_superiority = all(bool(entry["adequate"]) for entry in scaled_entries.values())
         scaled_equivalence = (
-            all(
-                bool(entry.get("equivalence_adequate"))
-                for entry in scaled_entries.values()
-            )
+            all(bool(entry.get("equivalence_adequate")) for entry in scaled_entries.values())
             if equivalence_margin_value is not None
             else None
         )
-        sensitivity.append({
-            "sd_multiplier": multiplier,
-            "expected_seed_sd_relative": scaled_sd,
-            "binding_contrast": scaled_binding,
-            "required_seeds_for_t": scaled_entry["required_seeds_for_t"],
-            "required_seeds_with_attrition": scaled_entry[
-                "required_seeds_with_attrition"
-            ],
-            "superiority_adequate_at_planned_seeds": scaled_superiority,
-            "equivalence_adequate_at_planned_seeds": scaled_equivalence,
-            "adequate_at_planned_seeds": (
-                scaled_superiority
-                and (not plan_equivalence or bool(scaled_equivalence))
-            ),
-        })
+        sensitivity.append(
+            {
+                "sd_multiplier": multiplier,
+                "expected_seed_sd_relative": scaled_sd,
+                "binding_contrast": scaled_binding,
+                "required_seeds_for_t": scaled_entry["required_seeds_for_t"],
+                "required_seeds_with_attrition": scaled_entry["required_seeds_with_attrition"],
+                "superiority_adequate_at_planned_seeds": scaled_superiority,
+                "equivalence_adequate_at_planned_seeds": scaled_equivalence,
+                "adequate_at_planned_seeds": (
+                    scaled_superiority and (not plan_equivalence or bool(scaled_equivalence))
+                ),
+            }
+        )
 
     # 汇总敏感性分析结果：required_seeds 随 sd 变化的范围，
     # 以及哪个 sd 区间下 design 仍然 adequate
     # 过滤掉 required_seeds_with_attrition 为 None 的条目（种子不足情形）
     valid_entries = [
-        entry
-        for entry in sensitivity
-        if entry["required_seeds_with_attrition"] is not None
+        entry for entry in sensitivity if entry["required_seeds_with_attrition"] is not None
     ]
-    binding_contrasts_across_sd = {
-        entry["binding_contrast"] for entry in sensitivity
-    }
+    binding_contrasts_across_sd = {entry["binding_contrast"] for entry in sensitivity}
     binding_contrast_unstable = len(binding_contrasts_across_sd) > 1
     binding_contrast_stable_note = (
         "（绑定对比在不同 sd 区间保持不变，便于定型）"
@@ -841,24 +750,14 @@ def preregistration_power_plan(
     )
     sensitivity_summary: Dict[str, object] = {
         "sd_range": {
-            "min_multiplier": min(
-                entry["sd_multiplier"] for entry in sensitivity
-            ),
-            "max_multiplier": max(
-                entry["sd_multiplier"] for entry in sensitivity
-            ),
+            "min_multiplier": min(entry["sd_multiplier"] for entry in sensitivity),
+            "max_multiplier": max(entry["sd_multiplier"] for entry in sensitivity),
         },
         "required_seeds_range": {
-            "min": min(
-                entry["required_seeds_with_attrition"]
-                for entry in valid_entries
-            )
+            "min": min(entry["required_seeds_with_attrition"] for entry in valid_entries)
             if valid_entries
             else None,
-            "max": max(
-                entry["required_seeds_with_attrition"]
-                for entry in valid_entries
-            )
+            "max": max(entry["required_seeds_with_attrition"] for entry in valid_entries)
             if valid_entries
             else None,
         },
@@ -871,9 +770,7 @@ def preregistration_power_plan(
         },
         "binding_contrast_unstable": binding_contrast_unstable,
         "binding_contrast_stable_note": binding_contrast_stable_note,
-        "binding_contrasts_across_sd": sorted(
-            binding_contrasts_across_sd
-        ),
+        "binding_contrasts_across_sd": sorted(binding_contrasts_across_sd),
     }
 
     return {
@@ -924,10 +821,6 @@ def preregistration_power_plan(
             "功效按真实差异为零计算，是「若确实无实质差异，"
             "能否在预注册界内主张等价」的概率，不保证真实"
             "差异为零"
-            + (
-                f" {binding_contrast_stable_note}"
-                if binding_contrast_stable_note
-                else ""
-            )
+            + (f" {binding_contrast_stable_note}" if binding_contrast_stable_note else "")
         ),
     }

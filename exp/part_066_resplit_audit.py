@@ -52,9 +52,7 @@ _RESPLIT_BIGRAM_CV_WARN = 0.5
 
 def _resplit_sub_seed(base_seed: int, index: int) -> int:
     """从基础种子与重切分序号派生确定性子种子。"""
-    payload = f"smelt-isr/resplit:{int(base_seed)}:{int(index)}".encode(
-        "utf-8"
-    )
+    payload = f"smelt-isr/resplit:{int(base_seed)}:{int(index)}".encode("utf-8")
     return int.from_bytes(
         hashlib.sha256(payload).digest()[:8],
         "big",
@@ -126,9 +124,7 @@ def _resplit_region_histograms(
             bytearray(raw[position:stop]),
             dtype=torch.uint8,
         ).to(torch.int64)
-        unigram += torch.bincount(piece, minlength=256).to(
-            torch.float64
-        )
+        unigram += torch.bincount(piece, minlength=256).to(torch.float64)
         if previous_last is not None:
             boundary_pair = previous_last * 256 + int(piece[0])
             bigram += torch.bincount(
@@ -228,16 +224,10 @@ def _resplit_draw_jittered_fractions(
         return fraction * (1.0 + (2.0 * draw - 1.0) * jitter)
 
     val = _jitter(val_fraction)
-    test = (
-        _jitter(test_fraction)
-        if test_fraction > 0.0
-        else 0.0
-    )
+    test = _jitter(test_fraction) if test_fraction > 0.0 else 0.0
     # 两侧各留最小字节：比例下限 = 2×min/num（train+val 至少
     # 各占一份），上界 = 1 - 2×min/num（test 侧也留一份）。
-    floor_fraction = (
-        2.0 * _RESPLIT_MIN_SPLIT_BYTES / max(num_bytes, 1)
-    )
+    floor_fraction = 2.0 * _RESPLIT_MIN_SPLIT_BYTES / max(num_bytes, 1)
     ceiling_fraction = 1.0 - floor_fraction
     val = min(max(val, floor_fraction), max(ceiling_fraction, 0.0))
     test = min(
@@ -291,11 +281,7 @@ def _resplit_bounds_from_fractions(
         # (train_end + min_bytes, num_bytes - min_bytes] 内。
         lower_exclusive = train_end + min_bytes
         index = bisect.bisect_right(cuts, lower_exclusive)
-        later_cuts = [
-            cut
-            for cut in cuts[index:]
-            if cut <= num_bytes - min_bytes
-        ]
+        later_cuts = [cut for cut in cuts[index:] if cut <= num_bytes - min_bytes]
         if not later_cuts:
             return None
         val_end = _resplit_nearest_cut(
@@ -311,11 +297,7 @@ def _resplit_bounds_from_fractions(
     if test_fraction > 0.0 and (num_bytes - val_end) < min_bytes:
         return None
     actual_val = (val_end - train_end) / num_bytes
-    actual_test = (
-        (num_bytes - val_end) / num_bytes
-        if test_fraction > 0.0
-        else 0.0
-    )
+    actual_test = (num_bytes - val_end) / num_bytes if test_fraction > 0.0 else 0.0
     return train_end, val_end, actual_val, actual_test
 
 
@@ -395,9 +377,7 @@ def build_resplit_sensitivity(
         section["reason"] = "重切分次数至少为 2"
         return section
     if count > _RESPLIT_MAX_COUNT:
-        section["reason"] = (
-            f"重切分次数最多 {_RESPLIT_MAX_COUNT}"
-        )
+        section["reason"] = f"重切分次数最多 {_RESPLIT_MAX_COUNT}"
         return section
     if not isinstance(seed, int) or isinstance(seed, bool):
         section["reason"] = "重切分种子必须是整数"
@@ -405,9 +385,7 @@ def build_resplit_sensitivity(
 
     cuts = _resplit_cut_candidates(dataset)
     if cuts is None:
-        section["reason"] = (
-            "语料太短，没有可用的内部切分点"
-        )
+        section["reason"] = "语料太短，没有可用的内部切分点"
         return section
 
     num_bytes = int(dataset.num_bytes)
@@ -448,13 +426,11 @@ def build_resplit_sensitivity(
         sub_seed = _resplit_sub_seed(seed, index)
         generator = torch.Generator()
         generator.manual_seed(sub_seed)
-        val_fraction, test_fraction = (
-            _resplit_draw_jittered_fractions(
-                float(dataset.val_fraction),
-                float(dataset.test_fraction),
-                generator,
-                num_bytes,
-            )
+        val_fraction, test_fraction = _resplit_draw_jittered_fractions(
+            float(dataset.val_fraction),
+            float(dataset.test_fraction),
+            generator,
+            num_bytes,
         )
         bounds = _resplit_bounds_from_fractions(
             cuts,
@@ -485,13 +461,8 @@ def build_resplit_sensitivity(
             val_bigram,
         )
         val_unseen: Optional[int] = None
-        if (
-            float(train_unigram.sum()) > 0.0
-            and float(val_unigram.sum()) > 0.0
-        ):
-            val_unseen = int(
-                ((val_unigram > 0) & (train_unigram <= 0)).sum()
-            )
+        if float(train_unigram.sum()) > 0.0 and float(val_unigram.sum()) > 0.0:
+            val_unseen = int(((val_unigram > 0) & (train_unigram <= 0)).sum())
         record: Dict[str, object] = {
             "index": index,
             "sub_seed": sub_seed,
@@ -499,16 +470,8 @@ def build_resplit_sensitivity(
             "val_end": int(val_end),
             "val_fraction": round(actual_val, 6),
             "test_fraction": round(actual_test, 6),
-            "train_val_unigram_js": (
-                round(unigram_js, 6)
-                if unigram_js is not None
-                else None
-            ),
-            "train_val_bigram_js": (
-                round(bigram_js, 6)
-                if bigram_js is not None
-                else None
-            ),
+            "train_val_unigram_js": (round(unigram_js, 6) if unigram_js is not None else None),
+            "train_val_bigram_js": (round(bigram_js, 6) if bigram_js is not None else None),
             "val_unseen_byte_values": val_unseen,
         }
         resplit_records.append(record)
@@ -545,11 +508,7 @@ def build_resplit_sensitivity(
         bigram_summary = summary["train_val_bigram_js"]
         mean = float(bigram_summary.get("mean") or 0.0)
         sd = float(bigram_summary.get("sd") or 0.0)
-        if (
-            mean > 0.0
-            and sd / mean > _RESPLIT_BIGRAM_CV_WARN
-            and len(bigram_values) >= 3
-        ):
+        if mean > 0.0 and sd / mean > _RESPLIT_BIGRAM_CV_WARN and len(bigram_values) >= 3:
             section_warnings.append(
                 f"train↔val 二元组 JS 的跨重切分相对波动 "
                 f"(sd/mean={sd / mean:.2f}) 超过披露线 "
@@ -561,9 +520,7 @@ def build_resplit_sensitivity(
         if observed_z is None:
             continue
         if abs(float(observed_z)) > 2.0:
-            direction = (
-                "高于" if float(observed_z) > 0 else "低于"
-            )
+            direction = "高于" if float(observed_z) > 0 else "低于"
             section_warnings.append(
                 f"观测切分点的 {stat_name} 落在重切分分布之外 "
                 f"(z={float(observed_z):.2f})：该切分点的偏移水平"

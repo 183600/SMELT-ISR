@@ -75,9 +75,7 @@ def build_data_manifest(
                 else max(int(len(dataset.train)) - seq_len, 0)
             )
         else:
-            valid_starts = max(
-                int(len(getattr(dataset, split))) - seq_len, 0
-            )
+            valid_starts = max(int(len(getattr(dataset, split))) - seq_len, 0)
         splits[split] = {
             "start_byte": int(begin),
             "end_byte": int(end),
@@ -92,23 +90,15 @@ def build_data_manifest(
         }
         total_windows += int(valid_starts)
 
-    cleaning = (
-        dataset.train_cleaning
-        if isinstance(dataset.train_cleaning, dict)
-        else {}
-    )
-    cleaning_rules = [
-        str(kind) for kind in (cleaning.get("cleaning_kinds") or [])
-    ]
+    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
+    cleaning_rules = [str(kind) for kind in (cleaning.get("cleaning_kinds") or [])]
     payload: Dict[str, object] = {
         "manifest_version": "smelt-isr/data-manifest/v1",
         "data_sha256": dataset.data_sha256,
         "data_bytes": int(dataset.num_bytes),
         "total_windows": int(total_windows),
         "group_separator": (
-            dataset.group_separator.decode(
-                "utf-8", errors="backslashreplace"
-            )
+            dataset.group_separator.decode("utf-8", errors="backslashreplace")
             if dataset.group_separator is not None
             else None
         ),
@@ -121,9 +111,7 @@ def build_data_manifest(
             "sha256": dataset.effective_train_sha256,
             "excluded_spans": [
                 [int(start), int(stop)]
-                for start, stop in _merge_byte_intervals(
-                    list(dataset.train_excluded_spans)
-                )
+                for start, stop in _merge_byte_intervals(list(dataset.train_excluded_spans))
             ],
         },
         "note": (
@@ -183,9 +171,7 @@ def write_data_manifest(
             )
         return {
             "path": str(target),
-            "file_sha256": hashlib.sha256(
-                existing_raw
-            ).hexdigest(),
+            "file_sha256": hashlib.sha256(existing_raw).hexdigest(),
             "manifest_id": existing_id,
             "written": False,
         }
@@ -212,25 +198,17 @@ def load_data_manifest(path: object) -> Dict[str, object]:
         UnicodeDecodeError,
         json.JSONDecodeError,
     ) as error:
-        raise ValueError(
-            f"--data-manifest 无法读取 {manifest_path}: {error}"
-        ) from error
+        raise ValueError(f"--data-manifest 无法读取 {manifest_path}: {error}") from error
     if not isinstance(payload, dict):
+        raise ValueError(f"--data-manifest {manifest_path} 必须是 JSON 对象")
+    if str(payload.get("manifest_version") or "") != ("smelt-isr/data-manifest/v1"):
         raise ValueError(
-            f"--data-manifest {manifest_path} 必须是 JSON 对象"
-        )
-    if str(payload.get("manifest_version") or "") != (
-        "smelt-isr/data-manifest/v1"
-    ):
-        raise ValueError(
-            f"--data-manifest {manifest_path} 的 "
-            "manifest_version 不是 smelt-isr/data-manifest/v1"
+            f"--data-manifest {manifest_path} 的 manifest_version 不是 smelt-isr/data-manifest/v1"
         )
     recorded_id = str(payload.get("manifest_id") or "")
     if not recorded_id or recorded_id != data_manifest_id(payload):
         raise ValueError(
-            f"--data-manifest {manifest_path} 的内容与 "
-            "manifest_id 不一致：清单可能被改写，拒绝核对"
+            f"--data-manifest {manifest_path} 的内容与 manifest_id 不一致：清单可能被改写，拒绝核对"
         )
     return payload
 
@@ -275,24 +253,12 @@ def data_manifest_differences(
                 recorded.get(field),
                 current.get(field),
             )
-    recorded_splits = (
-        recorded.get("splits")
-        if isinstance(recorded.get("splits"), dict)
-        else {}
-    )
-    current_splits = (
-        current.get("splits")
-        if isinstance(current.get("splits"), dict)
-        else {}
-    )
-    for split in sorted(
-        set(recorded_splits) | set(current_splits)
-    ):
+    recorded_splits = recorded.get("splits") if isinstance(recorded.get("splits"), dict) else {}
+    current_splits = current.get("splits") if isinstance(current.get("splits"), dict) else {}
+    for split in sorted(set(recorded_splits) | set(current_splits)):
         recorded_split = recorded_splits.get(split)
         current_split = current_splits.get(split)
-        if not isinstance(recorded_split, dict) or not isinstance(
-            current_split, dict
-        ):
+        if not isinstance(recorded_split, dict) or not isinstance(current_split, dict):
             _record(
                 f"splits.{split}",
                 recorded_split,
@@ -313,14 +279,10 @@ def data_manifest_differences(
                     current_split.get(key),
                 )
     recorded_effective = (
-        recorded.get("effective_train")
-        if isinstance(recorded.get("effective_train"), dict)
-        else {}
+        recorded.get("effective_train") if isinstance(recorded.get("effective_train"), dict) else {}
     )
     current_effective = (
-        current.get("effective_train")
-        if isinstance(current.get("effective_train"), dict)
-        else {}
+        current.get("effective_train") if isinstance(current.get("effective_train"), dict) else {}
     )
     for key in ("bytes", "sha256", "excluded_spans"):
         if recorded_effective.get(key) != current_effective.get(key):
@@ -337,10 +299,7 @@ def print_data_manifest_check(
 ) -> None:
     """打印数据清单核对报告（人类可读口径）。"""
     if report.get("ok"):
-        print(
-            "[data-manifest] 核对通过：当前语料/切分/清洗与冻结"
-            "清单逐项一致"
-        )
+        print("[data-manifest] 核对通过：当前语料/切分/清洗与冻结清单逐项一致")
         return
     print("[data-manifest] 核对未通过，发现差异：")
     for difference in report.get("differences") or []:
@@ -367,14 +326,10 @@ def data_manifest_mode_error(
     if write_mode is None and check_mode is None:
         return None
     if getattr(args, "data", None) is None:
-        return (
-            "--write-data-manifest / --data-manifest 需要 "
-            "--data：数据清单描述具体语料的切分事实"
-        )
+        return "--write-data-manifest / --data-manifest 需要 --data：数据清单描述具体语料的切分事实"
     if write_mode is not None and check_mode is not None:
         return (
-            "--write-data-manifest 与 --data-manifest 不能同时"
-            "使用：先生成数据清单，再单独调用核对"
+            "--write-data-manifest 与 --data-manifest 不能同时使用：先生成数据清单，再单独调用核对"
         )
     conflicts = [
         flag
@@ -382,8 +337,7 @@ def data_manifest_mode_error(
             ("--compare", getattr(args, "compare", None) is not None),
             (
                 "--final-test-comparison",
-                getattr(args, "final_test_comparison", None)
-                is not None,
+                getattr(args, "final_test_comparison", None) is not None,
             ),
             (
                 "--evaluate-test",
@@ -413,8 +367,7 @@ def data_manifest_mode_error(
             ),
             (
                 "--export-repro-package",
-                getattr(args, "export_repro_package", None)
-                is not None,
+                getattr(args, "export_repro_package", None) is not None,
             ),
             (
                 "--preregistration",

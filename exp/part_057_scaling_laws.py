@@ -62,9 +62,14 @@ def run_compute_matched_scaling_experiment(
             preset = paper_preset(scale, 95, "smelt")
             reference_configs[scale] = preset["config"]
         except Exception as _exc:
-            import logging as _logging; _logging.warning(
+            import logging as _logging
+
+            _logging.warning(
                 "Suppressed exception in part_057_scaling_laws.py:64 "
-                "(Failed to load reference config for scale %s): %s", scale, _exc)
+                "(Failed to load reference config for scale %s): %s",
+                scale,
+                _exc,
+            )
 
     if not reference_configs:
         return {"applicable": False, "reason": "Could not load reference configurations"}
@@ -78,7 +83,11 @@ def run_compute_matched_scaling_experiment(
         ref_profile = mode_cost_profile(Config(**ref_config))
         ref_flops = ref_profile["analytic_flops_per_token"]
 
-        matched_configs[scale] = {"reference": ref_config, "reference_flops": ref_flops, "modes": {}}
+        matched_configs[scale] = {
+            "reference": ref_config,
+            "reference_flops": ref_flops,
+            "modes": {},
+        }
 
         for mode in modes:
             if mode == "smelt":
@@ -90,9 +99,7 @@ def run_compute_matched_scaling_experiment(
             base_mode_config["mode"] = mode
 
             # For delayed merge modes, search k1, k2 space
-            best_config = find_compute_matched_config(
-                base_mode_config, ref_flops, mode
-            )
+            best_config = find_compute_matched_config(base_mode_config, ref_flops, mode)
             matched_configs[scale]["modes"][mode] = best_config
 
     # Run experiments
@@ -120,7 +127,7 @@ def find_compute_matched_config(
     Searches over k1, k2, top_k, n_experts, expert_hidden space.
     """
     best_config = dict(base_config)
-    best_diff = float('inf')
+    best_diff = float("inf")
 
     # Search space depends on mode
     if mode in ("A", "local_base", "local_base_k2"):
@@ -188,20 +195,38 @@ def run_scaling_experiment(
                 run_dir.mkdir(parents=True, exist_ok=True)
 
                 cmd = [
-                    sys.executable, "experiment.py",
-                    "--data", str(base_config["data"]),
-                    "--out", str(run_dir),
-                    "--steps", str(base_config.get("steps", 1000)),
-                    "--seed", str(seed),
+                    sys.executable,
+                    "experiment.py",
+                    "--data",
+                    str(base_config["data"]),
+                    "--out",
+                    str(run_dir),
+                    "--steps",
+                    str(base_config.get("steps", 1000)),
+                    "--seed",
+                    str(seed),
                 ]
 
                 for key, value in config.items():
                     cmd.extend([f"--{key.replace('_', '-')}", str(value)])
 
                 # Add other base config
-                for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                            "seq_len", "d_model", "n_heads", "n_layers", "n_kv_heads",
-                            "expert_hidden", "balance_coef", "residual_scale", "residual_scaling"]:
+                for key in [
+                    "batch_size",
+                    "lr",
+                    "warmup_steps",
+                    "weight_decay",
+                    "grad_clip",
+                    "seq_len",
+                    "d_model",
+                    "n_heads",
+                    "n_layers",
+                    "n_kv_heads",
+                    "expert_hidden",
+                    "balance_coef",
+                    "residual_scale",
+                    "residual_scaling",
+                ]:
                     if key not in config and key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -266,9 +291,15 @@ def analyze_scaling_results(
                         agg["compute_ratio"] = ratio
                         agg["matched"] = abs(ratio - 1.0) < 0.1
                     except Exception as _exc:
-                        import logging as _logging; _logging.warning(
+                        import logging as _logging
+
+                        _logging.warning(
                             "Suppressed exception in part_057_scaling_laws.py:266 "
-                            "(Failed to profile mode %s at scale %s): %s", mode, scale, _exc)
+                            "(Failed to profile mode %s at scale %s): %s",
+                            mode,
+                            scale,
+                            _exc,
+                        )
 
         report["per_scale"][scale] = {
             "aggregates": aggregates,
@@ -279,9 +310,7 @@ def analyze_scaling_results(
     report["scaling_laws"] = fit_scaling_laws(report["per_scale"], metric)
 
     # Compute-matched comparison
-    report["compute_matched_comparison"] = compute_matched_comparison(
-        report["per_scale"], metric
-    )
+    report["compute_matched_comparison"] = compute_matched_comparison(report["per_scale"], metric)
 
     return report
 
@@ -311,7 +340,13 @@ def fit_scaling_laws(
                     mean_val = _finite_float(agg.get(f"{metric}_mean"))
                     flops = _finite_float(agg.get("flops_per_forward"))
                     if mean_val is not None and flops is not None and flops > 0:
-                        points.append((math.log(max(flops, 1e-12)), math.log(max(mean_val, 1e-12)) if mean_val > 0 else 0, scale))
+                        points.append(
+                            (
+                                math.log(max(flops, 1e-12)),
+                                math.log(max(mean_val, 1e-12)) if mean_val > 0 else 0,
+                                scale,
+                            )
+                        )
 
         if len(points) >= 3:
             x_vals = [p[0] for p in points]
@@ -339,7 +374,9 @@ def fit_scaling_laws(
                     "intercept": intercept,
                     "r_squared": r2,
                     "n_points": n,
-                    "points": {p[2]: {"flops": math.exp(p[0]), "metric": math.exp(p[1])} for p in points},
+                    "points": {
+                        p[2]: {"flops": math.exp(p[0]), "metric": math.exp(p[1])} for p in points
+                    },
                 }
 
     return scaling_laws
@@ -379,13 +416,15 @@ def compute_matched_comparison(
                     if mean_val is not None and ref_mean is not None:
                         diff = mean_val - ref_mean
                         rel_diff = diff / abs(ref_mean) if ref_mean != 0 else 0
-                        comparison["per_scale"][scale]["matched_modes"].append({
-                            "mode": mode,
-                            "metric": mean_val,
-                            "difference": diff,
-                            "relative_difference": rel_diff,
-                            "compute_ratio": agg.get("compute_ratio"),
-                        })
+                        comparison["per_scale"][scale]["matched_modes"].append(
+                            {
+                                "mode": mode,
+                                "metric": mean_val,
+                                "difference": diff,
+                                "relative_difference": rel_diff,
+                                "compute_ratio": agg.get("compute_ratio"),
+                            }
+                        )
                         if mode not in comparison["modes_compared"]:
                             comparison["modes_compared"].append(mode)
 
@@ -431,19 +470,37 @@ def run_isoflops_profiling(
                 run_dir.mkdir(parents=True, exist_ok=True)
 
                 cmd = [
-                    sys.executable, "experiment.py",
-                    "--data", str(base_config["data"]),
-                    "--out", str(run_dir),
-                    "--steps", str(base_config.get("steps", 1000)),
-                    "--seed", str(seed),
+                    sys.executable,
+                    "experiment.py",
+                    "--data",
+                    str(base_config["data"]),
+                    "--out",
+                    str(run_dir),
+                    "--steps",
+                    str(base_config.get("steps", 1000)),
+                    "--seed",
+                    str(seed),
                 ]
 
                 for key, value in matched_config.items():
                     cmd.extend([f"--{key.replace('_', '-')}", str(value)])
 
-                for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                            "seq_len", "d_model", "n_heads", "n_layers", "n_kv_heads",
-                            "expert_hidden", "balance_coef", "residual_scale", "residual_scaling"]:
+                for key in [
+                    "batch_size",
+                    "lr",
+                    "warmup_steps",
+                    "weight_decay",
+                    "grad_clip",
+                    "seq_len",
+                    "d_model",
+                    "n_heads",
+                    "n_layers",
+                    "n_kv_heads",
+                    "expert_hidden",
+                    "balance_coef",
+                    "residual_scale",
+                    "residual_scaling",
+                ]:
                     if key not in matched_config and key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -554,8 +611,10 @@ def print_scaling_law_report(report: Dict[str, object]) -> None:
         if ref is not None:
             print(f"    smelt (reference): {ref:.6f}")
         for m in data.get("matched_modes", []):
-            print(f"    {m['mode']}: {m['metric']:.6f} (diff={m['difference']:+.6f}, "
-                  f"rel={m['relative_difference']:.2%}, compute_ratio={m['compute_ratio']:.2f})")
+            print(
+                f"    {m['mode']}: {m['metric']:.6f} (diff={m['difference']:+.6f}, "
+                f"rel={m['relative_difference']:.2%}, compute_ratio={m['compute_ratio']:.2f})"
+            )
 
     # Advisories
     if report.get("advisories"):

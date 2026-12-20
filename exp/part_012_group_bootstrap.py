@@ -14,7 +14,6 @@ from .part_011_metrics import (
 from .part_023_factorial_helpers import _median, _randomization_seed
 
 
-
 def _group_cluster_paired_comparison(
     payload_a: Dict[str, object],
     payload_b: Dict[str, object],
@@ -55,10 +54,7 @@ def _group_cluster_paired_comparison(
             "reason": "unsupported_group_unit",
             "unit": parsed_a["unit"],
         }
-    if (
-        parsed_a["group_separator_sha256"]
-        != parsed_b["group_separator_sha256"]
-    ):
+    if parsed_a["group_separator_sha256"] != parsed_b["group_separator_sha256"]:
         return {
             "available": False,
             "reason": "group_separator_mismatch",
@@ -66,13 +62,9 @@ def _group_cluster_paired_comparison(
     mapping_a = parsed_a["mapping"]
     mapping_b = parsed_b["mapping"]
     if not isinstance(mapping_a, dict):
-        raise TypeError(
-            f"mapping_a 必须是 dict，实际类型: {type(mapping_a)}"
-        )
+        raise TypeError(f"mapping_a 必须是 dict，实际类型: {type(mapping_a)}")
     if not isinstance(mapping_b, dict):
-        raise TypeError(
-            f"mapping_b 必须是 dict，实际类型: {type(mapping_b)}"
-        )
+        raise TypeError(f"mapping_b 必须是 dict，实际类型: {type(mapping_b)}")
     common = sorted(set(mapping_a) & set(mapping_b))
     if len(common) < 2:
         return {
@@ -101,12 +93,8 @@ def _group_cluster_paired_comparison(
                 "tokens_a": tokens_a,
                 "tokens_b": tokens_b,
             }
-        loss_differences.append(
-            loss_b / tokens_b - loss_a / tokens_a
-        )
-        accuracy_differences.append(
-            correct_b / tokens_b - correct_a / tokens_a
-        )
+        loss_differences.append(loss_b / tokens_b - loss_a / tokens_a)
+        accuracy_differences.append(correct_b / tokens_b - correct_a / tokens_a)
         tokens.append(tokens_a)
     if not loss_differences:
         return {
@@ -130,17 +118,10 @@ def _group_cluster_paired_comparison(
         scaled_differences = difference_tensor
     seed_values = loss_differences
     if all(math.isfinite(value) for value in loss_differences):
-        seed_scale = max(
-            abs(value) for value in loss_differences
-        )
+        seed_scale = max(abs(value) for value in loss_differences)
         if seed_scale > 0.0:
-            seed_values = [
-                float(f"{value / seed_scale:.12g}")
-                for value in loss_differences
-            ]
-    generator = torch.Generator().manual_seed(
-        _randomization_seed(seed_values)
-    )
+            seed_values = [float(f"{value / seed_scale:.12g}") for value in loss_differences]
+    generator = torch.Generator().manual_seed(_randomization_seed(seed_values))
     interval = _group_stats_bootstrap_ci(
         scaled_differences,
         weight_tensor,
@@ -156,19 +137,14 @@ def _group_cluster_paired_comparison(
     low = interval[0] * scale
     high = interval[1] * scale
     weight_scale = float(weight_tensor.abs().max().item())
-    if (
-        weight_scale > 1.0e150
-        or 0.0 < weight_scale < 1.0e-150
-    ):
+    if weight_scale > 1.0e150 or 0.0 < weight_scale < 1.0e-150:
         mean_weights = weight_tensor / weight_scale
     else:
         mean_weights = weight_tensor
-    weighted_mean = float(
-        (
-            scaled_differences * mean_weights
-        ).sum().item()
-        / float(mean_weights.sum().item())
-    ) * scale
+    weighted_mean = (
+        float((scaled_differences * mean_weights).sum().item() / float(mean_weights.sum().item()))
+        * scale
+    )
     unweighted_mean = _mean(loss_differences)
     accuracy_weights = weight_tensor
     accuracy_tensor = torch.tensor(
@@ -179,35 +155,22 @@ def _group_cluster_paired_comparison(
         accuracy_tensor,
         accuracy_weights,
         _EVAL_WINDOW_BOOTSTRAP_REPLICATES,
-        torch.Generator().manual_seed(
-            _randomization_seed(accuracy_differences)
-        ),
+        torch.Generator().manual_seed(_randomization_seed(accuracy_differences)),
     )
     token_total = float(weight_tensor.sum().item())
     result: Dict[str, object] = {
         "available": True,
         "n_groups": len(common),
-        "tokens": (
-            token_total if math.isfinite(token_total) else None
-        ),
-        "group_separator_sha256": (
-            parsed_a["group_separator_sha256"]
-        ),
+        "tokens": (token_total if math.isfinite(token_total) else None),
+        "group_separator_sha256": (parsed_a["group_separator_sha256"]),
         "mean_loss_diff": weighted_mean,
         "unweighted_mean_loss_diff": unweighted_mean,
         "median_loss_diff": _median(loss_differences),
         "fraction_groups_better": (
-            sum(
-                1
-                for value in loss_differences
-                if value < 0.0
-            )
-            / max(len(loss_differences), 1)
+            sum(1 for value in loss_differences if value < 0.0) / max(len(loss_differences), 1)
         ),
         "bootstrap_ci95": {
-            "available": bool(
-                math.isfinite(low) and math.isfinite(high)
-            ),
+            "available": bool(math.isfinite(low) and math.isfinite(high)),
             "low": low if math.isfinite(low) else None,
             "high": high if math.isfinite(high) else None,
             "replicates": _EVAL_WINDOW_BOOTSTRAP_REPLICATES,
@@ -222,21 +185,12 @@ def _group_cluster_paired_comparison(
         ),
     }
     if accuracy_interval is not None:
-        result["mean_accuracy_diff"] = (
-            float(
-                (
-                    accuracy_tensor * mean_weights
-                ).sum().item()
-            )
-            / float(mean_weights.sum().item())
+        result["mean_accuracy_diff"] = float((accuracy_tensor * mean_weights).sum().item()) / float(
+            mean_weights.sum().item()
         )
         result["accuracy_bootstrap_ci95"] = {
-            "low": min(
-                1.0, max(-1.0, accuracy_interval[0])
-            ),
-            "high": min(
-                1.0, max(-1.0, accuracy_interval[1])
-            ),
+            "low": min(1.0, max(-1.0, accuracy_interval[0])),
+            "high": min(1.0, max(-1.0, accuracy_interval[1])),
             "replicates": _EVAL_WINDOW_BOOTSTRAP_REPLICATES,
         }
     if include_differences:
@@ -255,11 +209,8 @@ def _group_cluster_paired_comparison(
     return result
 
 
-
 def _hierarchical_group_bootstrap_ci(
-    per_seed_group_differences: Dict[
-        int, Dict[int, Tuple[float, float]]
-    ],
+    per_seed_group_differences: Dict[int, Dict[int, Tuple[float, float]]],
     replicates: int = _EVAL_WINDOW_BOOTSTRAP_REPLICATES,
 ) -> Dict[str, object]:
     """
@@ -299,11 +250,7 @@ def _hierarchical_group_bootstrap_ci(
     replicates = replicate_count
     cleaned: Dict[int, Dict[int, Tuple[float, float]]] = {}
     for seed, mapping in per_seed_group_differences.items():
-        if (
-            not isinstance(seed, int)
-            or isinstance(seed, bool)
-            or not isinstance(mapping, dict)
-        ):
+        if not isinstance(seed, int) or isinstance(seed, bool) or not isinstance(mapping, dict):
             continue
         entry: Dict[int, Tuple[float, float]] = {}
         for group_id, value in mapping.items():
@@ -317,11 +264,7 @@ def _hierarchical_group_bootstrap_ci(
                 continue
             difference = _finite_float(value[0])
             tokens = _finite_float(value[1])
-            if (
-                difference is None
-                or tokens is None
-                or tokens <= 0.0
-            ):
+            if difference is None or tokens is None or tokens <= 0.0:
                 continue
             entry[int(group_id)] = (difference, tokens)
         if entry:
@@ -344,15 +287,9 @@ def _hierarchical_group_bootstrap_ci(
             "n_seeds": len(seed_order),
             "n_groups": len(group_order),
         }
-    reference_tokens = [
-        cleaned[seed_order[0]][group_id][1]
-        for group_id in group_order
-    ]
+    reference_tokens = [cleaned[seed_order[0]][group_id][1] for group_id in group_order]
     for seed in seed_order[1:]:
-        tokens = [
-            cleaned[seed][group_id][1]
-            for group_id in group_order
-        ]
+        tokens = [cleaned[seed][group_id][1] for group_id in group_order]
         if any(
             not math.isclose(
                 left,
@@ -371,13 +308,7 @@ def _hierarchical_group_bootstrap_ci(
     seed_count = len(seed_order)
     group_count = len(group_order)
     values = torch.tensor(
-        [
-            [
-                cleaned[seed][group_id][0]
-                for group_id in group_order
-            ]
-            for seed in seed_order
-        ],
+        [[cleaned[seed][group_id][0] for group_id in group_order] for seed in seed_order],
         dtype=torch.float64,
     )
     tokens = torch.tensor(
@@ -397,33 +328,17 @@ def _hierarchical_group_bootstrap_ci(
     value_scale = float(values.abs().max().item())
     if math.isfinite(value_scale) and value_scale > 0.0:
         seed_values = [
-            [
-                float(f"{value:.12g}")
-                for value in row
-            ]
-            for row in (values / value_scale).tolist()
+            [float(f"{value:.12g}") for value in row] for row in (values / value_scale).tolist()
         ]
     else:
         seed_values = values.tolist()
-    token_seed_scale = max(
-        abs(value) for value in reference_tokens
-    )
+    token_seed_scale = max(abs(value) for value in reference_tokens)
     if math.isfinite(token_seed_scale) and token_seed_scale > 0.0:
-        seed_tokens = [
-            float(f"{value / token_seed_scale:.12g}")
-            for value in reference_tokens
-        ]
+        seed_tokens = [float(f"{value / token_seed_scale:.12g}") for value in reference_tokens]
     else:
         seed_tokens = list(reference_tokens)
     generator = torch.Generator().manual_seed(
-        _randomization_seed(
-            [
-                value
-                for row in seed_values
-                for value in row
-            ]
-            + seed_tokens
-        )
+        _randomization_seed([value for row in seed_values for value in row] + seed_tokens)
     )
     seed_indices = torch.randint(
         low=0,
@@ -440,9 +355,7 @@ def _hierarchical_group_bootstrap_ci(
     sampled_groups = group_indices
     sampled_tokens = token_weights[sampled_groups]
     sampled_total = sampled_tokens.sum(dim=1)
-    usable_draws = (
-        torch.isfinite(sampled_total) & (sampled_total > 0.0)
-    )
+    usable_draws = torch.isfinite(sampled_total) & (sampled_total > 0.0)
     if not bool(usable_draws.any()):
         return {
             "available": False,
@@ -460,14 +373,8 @@ def _hierarchical_group_bootstrap_ci(
     )
     for column in range(seed_count):
         sampled_values = values[column][sampled_groups]
-        seed_means[:, column] = (
-            (sampled_values * sampled_tokens).sum(dim=1)
-            / sampled_total
-        )
-    draws = (
-        torch.gather(seed_means, 1, seed_indices).mean(dim=1)
-        * scale
-    )
+        seed_means[:, column] = (sampled_values * sampled_tokens).sum(dim=1) / sampled_total
+    draws = torch.gather(seed_means, 1, seed_indices).mean(dim=1) * scale
     low = float(torch.quantile(draws, 0.025).item())
     high = float(torch.quantile(draws, 0.975).item())
     if not (math.isfinite(low) and math.isfinite(high)):
@@ -492,7 +399,6 @@ def _hierarchical_group_bootstrap_ci(
             "百分位区间很粗，只作描述性证据"
         ),
     }
-
 
 
 def _bootstrap_window_indices(
@@ -535,11 +441,8 @@ def _bootstrap_window_indices(
         generator=generator,
     )
     offsets = torch.arange(block)
-    indices = (
-        starts.unsqueeze(-1) + offsets
-    ) % n
+    indices = (starts.unsqueeze(-1) + offsets) % n
     return indices.reshape(reps, -1)[:, :n]
-
 
 
 def _bootstrap_eval_intervals(
@@ -593,16 +496,14 @@ def _bootstrap_eval_intervals(
         requested_block = int(block_size)
     except (TypeError, ValueError, OverflowError):
         requested_block = 1
-    if isinstance(ci_level, bool) or not isinstance(
-        ci_level, (int, float)
-    ):
+    if isinstance(ci_level, bool) or not isinstance(ci_level, (int, float)):
         return {}
     try:
         level = float(ci_level)
     except (TypeError, ValueError, OverflowError):
         return {}
     try:
-        seed_value = int(seed) % (2 ** 64)
+        seed_value = int(seed) % (2**64)
     except (TypeError, ValueError, OverflowError):
         return {}
     if (
@@ -625,10 +526,7 @@ def _bootstrap_eval_intervals(
 
     loss_sums = window_loss_sums.to(torch.float64)
     tokens = window_tokens.to(torch.float64)
-    sampled_loss = (
-        loss_sums[indices].sum(dim=1)
-        / tokens[indices].sum(dim=1)
-    )
+    sampled_loss = loss_sums[indices].sum(dim=1) / tokens[indices].sum(dim=1)
     sampled_ppl = torch.exp(sampled_loss.clamp(max=80.0))
 
     true_positive = window_true_positive.to(torch.float64)
@@ -640,51 +538,33 @@ def _bootstrap_eval_intervals(
     sampled_support = support[indices].sum(dim=1)
     sampled_total_support = sampled_support.sum(dim=1)
 
-    sampled_accuracy = (
-        sampled_tp.sum(dim=1)
-        / sampled_total_support.clamp_min(1.0)
-    )
+    sampled_accuracy = sampled_tp.sum(dim=1) / sampled_total_support.clamp_min(1.0)
 
     precision = sampled_tp / sampled_predicted.clamp_min(1.0)
     recall = sampled_tp / sampled_support.clamp_min(1.0)
     denominator = precision + recall
     f1 = torch.zeros_like(sampled_tp)
     nonzero = denominator > 0.0
-    f1[nonzero] = (
-        2.0
-        * precision[nonzero]
-        * recall[nonzero]
-        / denominator[nonzero]
-    )
+    f1[nonzero] = 2.0 * precision[nonzero] * recall[nonzero] / denominator[nonzero]
     # 每个重采样都有自己的类别集合：只对本次抽样中 support>0
     # 的类求平均。固定全量类别集合会把「本次抽样恰好没有该
     # 稀有类」当成 F1=0，使 bootstrap 分布整体下移。
     sampled_present = sampled_support > 0.0
     sampled_class_counts = sampled_present.sum(dim=1)
-    sampled_macro_f1 = (
-        (f1 * sampled_present).sum(dim=1)
-        / sampled_class_counts.clamp_min(1.0)
+    sampled_macro_f1 = (f1 * sampled_present).sum(dim=1) / sampled_class_counts.clamp_min(1.0)
+    sampled_precision_macro = (precision * sampled_present).sum(
+        dim=1
+    ) / sampled_class_counts.clamp_min(1.0)
+    sampled_recall_macro = (recall * sampled_present).sum(dim=1) / sampled_class_counts.clamp_min(
+        1.0
     )
-    sampled_precision_macro = (
-        (precision * sampled_present).sum(dim=1)
-        / sampled_class_counts.clamp_min(1.0)
-    )
-    sampled_recall_macro = (
-        (recall * sampled_present).sum(dim=1)
-        / sampled_class_counts.clamp_min(1.0)
-    )
-    sampled_weighted_f1 = (
-        (f1 * sampled_support).sum(dim=1)
-        / sampled_total_support.clamp_min(1.0)
-    )
-    sampled_precision_weighted = (
-        (precision * sampled_support).sum(dim=1)
-        / sampled_total_support.clamp_min(1.0)
-    )
-    sampled_recall_weighted = (
-        (recall * sampled_support).sum(dim=1)
-        / sampled_total_support.clamp_min(1.0)
-    )
+    sampled_weighted_f1 = (f1 * sampled_support).sum(dim=1) / sampled_total_support.clamp_min(1.0)
+    sampled_precision_weighted = (precision * sampled_support).sum(
+        dim=1
+    ) / sampled_total_support.clamp_min(1.0)
+    sampled_recall_weighted = (recall * sampled_support).sum(
+        dim=1
+    ) / sampled_total_support.clamp_min(1.0)
     degenerate_macro = sampled_class_counts == 0
     if bool(degenerate_macro.any()):
         for values in (
@@ -697,10 +577,7 @@ def _bootstrap_eval_intervals(
     # 类平衡似然的逐窗口逐类损失和：按同一组窗口索引重采样，
     # 再对本次重采样中出现过的类等权平均每类 NLL。
     sampled_macro_nll: Optional[torch.Tensor] = None
-    if (
-        window_class_loss_sums is not None
-        and int(window_class_loss_sums.size(0)) == n_windows
-    ):
+    if window_class_loss_sums is not None and int(window_class_loss_sums.size(0)) == n_windows:
         class_losses = window_class_loss_sums.to(torch.float64)
         sampled_class_loss = torch.empty(
             (int(replicates), int(class_losses.size(1))),
@@ -711,17 +588,11 @@ def _bootstrap_eval_intervals(
         chunk = 64
         for begin in range(0, int(replicates), chunk):
             stop = min(begin + chunk, int(replicates))
-            sampled_class_loss[begin:stop] = (
-                class_losses[indices[begin:stop]].sum(dim=1)
-            )
-        per_class_nll = (
-            sampled_class_loss
-            / sampled_support.clamp_min(1.0)
-        )
-        sampled_macro_nll = (
-            (per_class_nll * sampled_present).sum(dim=1)
-            / sampled_class_counts.clamp_min(1.0)
-        )
+            sampled_class_loss[begin:stop] = class_losses[indices[begin:stop]].sum(dim=1)
+        per_class_nll = sampled_class_loss / sampled_support.clamp_min(1.0)
+        sampled_macro_nll = (per_class_nll * sampled_present).sum(
+            dim=1
+        ) / sampled_class_counts.clamp_min(1.0)
         sampled_macro_nll[degenerate_macro] = float("nan")
 
     # 窗口间 lag-1 自相关：bootstrap 把窗口当 i.i.d. 抽样单位，
@@ -729,10 +600,9 @@ def _bootstrap_eval_intervals(
     # 类块、主题相邻等），正自相关会让区间偏窄。ρ̂1 达到阈值时
     # 按方差膨胀因子 √(n/n_eff) 放宽全部区间（以区间中点为中心
     # 等比放大，一阶近似；只放宽不收窄，负相关不用于缩窄）。
-    per_window_loss = (
-        window_loss_sums.to(torch.float64)
-        / window_tokens.to(torch.float64).clamp_min(1.0)
-    )
+    per_window_loss = window_loss_sums.to(torch.float64) / window_tokens.to(
+        torch.float64
+    ).clamp_min(1.0)
     rho1 = _lag1_autocorrelation(per_window_loss)
     effective_windows, inflation = _ar1_effective_windows(
         n_windows,
@@ -798,14 +668,10 @@ def _bootstrap_eval_intervals(
             half_width = (high - low) / 2.0 * inflation
             low = midpoint - half_width
             high = midpoint + half_width
-            if not (
-                math.isfinite(low) and math.isfinite(high)
-            ):
+            if not (math.isfinite(low) and math.isfinite(high)):
                 # 膨胀后的区间超出 float 可表示范围：不写出
                 # inf/NaN 端点，保留点估计与诊断量。
-                result[f"{name}_bootstrap_unavailable"] = (
-                    "unrepresentable_bounds"
-                )
+                result[f"{name}_bootstrap_unavailable"] = "unrepresentable_bounds"
                 continue
         lower_bound, upper_bound = metric_bounds[name]
         if lower_bound is not None:
@@ -815,9 +681,7 @@ def _bootstrap_eval_intervals(
         result[f"{name}_ci95_low"] = low
         result[f"{name}_ci95_high"] = high
 
-    result["bootstrap_unit"] = (
-        "moving_block" if block > 1 else "window_iid"
-    )
+    result["bootstrap_unit"] = "moving_block" if block > 1 else "window_iid"
     result["bootstrap_block_size"] = int(block)
     result["bootstrap_note"] = (
         "窗口级重采样只近似评估不确定性；连续/重叠窗口应按"
@@ -825,7 +689,6 @@ def _bootstrap_eval_intervals(
         "吸收局部自相关"
     )
     return result
-
 
 
 def macro_auc_metrics(
@@ -877,9 +740,7 @@ def macro_auc_metrics(
         targets,
         minlength=vocab_size,
     )
-    eligible = torch.nonzero(
-        support >= min_support
-    ).squeeze(1)
+    eligible = torch.nonzero(support >= min_support).squeeze(1)
 
     n_tokens = int(targets.numel())
 
@@ -899,31 +760,23 @@ def macro_auc_metrics(
         n_i32 = torch.tensor(n_tokens, dtype=torch.int32)
 
         for begin in range(0, eligible.numel(), chunk_size):
-            chunk = eligible[begin:begin + chunk_size]
+            chunk = eligible[begin : begin + chunk_size]
             n_classes = int(chunk.numel())
 
             # 块内每个类一列：分数升序排序，ROC-AUC 与
             # PR-AUC 复用同一次排序结果。
             scores = probabilities[:, chunk].t().contiguous()
-            labels = (
-                targets.unsqueeze(0) == chunk.unsqueeze(1)
-            )
+            labels = targets.unsqueeze(0) == chunk.unsqueeze(1)
             n_pos = labels.sum(dim=1)
             n_pos_list = n_pos.tolist()
 
-            sorted_scores, order = torch.sort(
-                scores, dim=1
-            )
+            sorted_scores, order = torch.sort(scores, dim=1)
             sorted_labels = labels.gather(1, order)
 
             # 并列组：change 标记组起点；组内每个位置的
             # 1 基平均秩为 (start + end_excl + 1) / 2。
-            change = torch.ones_like(
-                sorted_scores, dtype=torch.bool
-            )
-            change[:, 1:] = (
-                sorted_scores[:, 1:] != sorted_scores[:, :-1]
-            )
+            change = torch.ones_like(sorted_scores, dtype=torch.bool)
+            change[:, 1:] = sorted_scores[:, 1:] != sorted_scores[:, :-1]
             group_start = torch.cummax(
                 torch.where(change, index_i32, invalid_i32),
                 dim=1,
@@ -948,14 +801,8 @@ def macro_auc_metrics(
 
             # 平均秩恒为整数或半整数，以 2×秩 的整数和
             # 累计，除以 2 后与逐类实现的 fp64 秩和一致。
-            rank_half = (
-                (group_start << 1)
-                + (group_end_excl - group_start)
-                + 1
-            )
-            roc_rank_half_sums = (
-                rank_half * sorted_labels
-            ).sum(dim=1)
+            rank_half = (group_start << 1) + (group_end_excl - group_start) + 1
+            roc_rank_half_sums = (rank_half * sorted_labels).sum(dim=1)
 
             # PR-AUC：降序排序下每个相异分数阈值组的
             # 结束位置（1 基秩）与累计真正例数。并列分数必须
@@ -964,99 +811,57 @@ def macro_auc_metrics(
             labels_desc = sorted_labels.flip(1)
             hits = torch.cumsum(labels_desc, dim=1)
             scores_desc = sorted_scores.flip(1)
-            boundary = torch.ones_like(
-                sorted_scores, dtype=torch.bool
-            )
-            boundary[:, :-1] = (
-                scores_desc[:, :-1] != scores_desc[:, 1:]
-            )
+            boundary = torch.ones_like(sorted_scores, dtype=torch.bool)
+            boundary[:, :-1] = scores_desc[:, :-1] != scores_desc[:, 1:]
             boundary_counts = boundary.sum(dim=1)
 
             # 组边界按行主序压缩成一维：每类的边界连续，
             # split 分段即为逐类顺序。行内顺序与逐类实现
             # 的组枚举顺序相同。
-            boundary_flat = (
-                boundary.view(-1).nonzero().squeeze(1)
-            )
+            boundary_flat = boundary.view(-1).nonzero().squeeze(1)
             boundary_class = torch.div(
                 boundary_flat,
                 n_tokens,
                 rounding_mode="floor",
             )
-            boundary_hits = hits.view(-1).gather(
-                0, boundary_flat
-            )
-            boundary_ranks_desc = (
-                boundary_flat
-                - boundary_class * n_tokens
-            ).double() + 1.0
+            boundary_hits = hits.view(-1).gather(0, boundary_flat)
+            boundary_ranks_desc = (boundary_flat - boundary_class * n_tokens).double() + 1.0
 
-            recall = (
-                boundary_hits.double()
-                / n_pos.gather(
-                    0, boundary_class
-                ).double()
-            )
-            precision = (
-                boundary_hits.double()
-                / boundary_ranks_desc
-            )
+            recall = boundary_hits.double() / n_pos.gather(0, boundary_class).double()
+            precision = boundary_hits.double() / boundary_ranks_desc
 
             # AP = Σ (R_i − R_{i−1}) × Precision_i；段首
             # 的 R_{i−1} 取 0，增益即该组 recall。
             recall_gain = recall.clone()
             if recall_gain.numel() > 1:
                 recall_gain[1:] = recall[1:] - recall[:-1]
-                boundary_start = torch.ones(
-                    recall_gain.numel(), dtype=torch.bool
-                )
-                boundary_start[1:] = (
-                    boundary_class[1:] != boundary_class[:-1]
-                )
-                recall_gain[boundary_start] = recall[
-                    boundary_start
-                ]
+                boundary_start = torch.ones(recall_gain.numel(), dtype=torch.bool)
+                boundary_start[1:] = boundary_class[1:] != boundary_class[:-1]
+                recall_gain[boundary_start] = recall[boundary_start]
             ap_terms = recall_gain * precision
-            ap_sums = torch.split(
-                ap_terms, boundary_counts.tolist()
-            )
+            ap_sums = torch.split(ap_terms, boundary_counts.tolist())
 
             for class_offset in range(n_classes):
                 n_pos_class = int(n_pos_list[class_offset])
                 if n_pos_class > 0:
-                    pr_aucs.append(
-                        float(ap_sums[class_offset].sum())
-                    )
-                    pr_prevalence_sum += (
-                        float(n_pos_class) / n_tokens
-                    )
+                    pr_aucs.append(float(ap_sums[class_offset].sum()))
+                    pr_prevalence_sum += float(n_pos_class) / n_tokens
                 if 0 < n_pos_class < n_tokens:
                     n_neg_class = n_tokens - n_pos_class
                     roc_aucs.append(
                         float(
                             (
-                                roc_rank_half_sums[
-                                    class_offset
-                                ].double()
-                                / 2.0
-                                - n_pos_class
-                                * (n_pos_class + 1)
-                                / 2.0
+                                roc_rank_half_sums[class_offset].double() / 2.0
+                                - n_pos_class * (n_pos_class + 1) / 2.0
                             )
                             / float(n_pos_class * n_neg_class)
                         )
                     )
 
     pr_auc_macro = (
-        sum(pr_aucs) / max(len(pr_aucs), 1) if pr_aucs else float("nan")
-        if pr_aucs
-        else None
+        sum(pr_aucs) / max(len(pr_aucs), 1) if pr_aucs else float("nan") if pr_aucs else None
     )
-    pr_auc_macro_chance = (
-        pr_prevalence_sum / max(len(pr_aucs), 1)
-        if pr_aucs
-        else None
-    )
+    pr_auc_macro_chance = pr_prevalence_sum / max(len(pr_aucs), 1) if pr_aucs else None
     return {
         "pr_auc_macro": pr_auc_macro,
         "pr_auc_macro_chance": pr_auc_macro_chance,
@@ -1066,12 +871,13 @@ def macro_auc_metrics(
         # 恒为 0，可直接预注册、对比与做稻草人核对。
         "pr_auc_macro_lift": (
             pr_auc_macro - pr_auc_macro_chance
-            if pr_auc_macro is not None
-            and pr_auc_macro_chance is not None
+            if pr_auc_macro is not None and pr_auc_macro_chance is not None
             else None
         ),
         "roc_auc_macro": (
-            sum(roc_aucs) / max(len(roc_aucs), 1) if roc_aucs else float("nan")
+            sum(roc_aucs) / max(len(roc_aucs), 1)
+            if roc_aucs
+            else float("nan")
             if roc_aucs
             else None
         ),

@@ -84,9 +84,7 @@ def _holm_rejections(
     order = sorted(
         range(m),
         key=lambda index: (
-            math.inf
-            if p_values[index] is None
-            else float(p_values[index])  # type: ignore[arg-type]
+            math.inf if p_values[index] is None else float(p_values[index])  # type: ignore[arg-type]
         ),
     )
     step = 0
@@ -173,10 +171,7 @@ def _design_simulation_replicate(
     usable = _design_simulation_binomial(rng, n_planned, p_usable)
     if usable < 2:
         return [False] * len(effects)
-    p_values = [
-        _design_simulation_t_pvalue(rng, effect, sd, usable)
-        for effect in effects
-    ]
+    p_values = [_design_simulation_t_pvalue(rng, effect, sd, usable) for effect in effects]
     return _holm_rejections(p_values, alpha)
 
 
@@ -200,9 +195,7 @@ def _design_simulation_power(
     target_hits = 0
     any_hits = 0
     for _ in range(n_simulations):
-        rejected = _design_simulation_replicate(
-            rng, effects, sd, n_planned, p_usable, alpha
-        )
+        rejected = _design_simulation_replicate(rng, effects, sd, n_planned, p_usable, alpha)
         if rejected[0]:
             target_hits += 1
         if any(rejected):
@@ -320,9 +313,7 @@ def run_design_simulation(
             "available": False,
             "error": message,
             "n_simulations_requested": (
-                simulations_requested
-                if simulations_requested > 0
-                else None
+                simulations_requested if simulations_requested > 0 else None
             ),
         }
 
@@ -353,11 +344,7 @@ def run_design_simulation(
         attrition = float(raw_attrition)
     except (TypeError, ValueError, OverflowError):
         attrition = 0.0
-    if (
-        not math.isfinite(attrition)
-        or attrition < 0.0
-        or attrition >= 1.0
-    ):
+    if not math.isfinite(attrition) or attrition < 0.0 or attrition >= 1.0:
         attrition = 0.0
     min_effect_value = _finite_float(min_effect)
     if min_effect_value is None or min_effect_value < 0.0:
@@ -366,17 +353,14 @@ def run_design_simulation(
         planned_seeds = int(n_seeds)
     except (TypeError, ValueError, OverflowError):
         planned_seeds = 0
-    simulated_seeds = max(
-        1, min(planned_seeds, _DESIGN_SIMULATION_MAX_PLANNED_SEEDS)
-    )
+    simulated_seeds = max(1, min(planned_seeds, _DESIGN_SIMULATION_MAX_PLANNED_SEEDS))
     try:
         family_size = max(1, int(comparisons_count))
     except (TypeError, ValueError, OverflowError):
         family_size = 1
     if family_size > 5000:
         return _unavailable(
-            f"family_size={family_size} 超出可模拟范围（>5000）；"
-            "如此大的检验家族应重新审视研究设计"
+            f"family_size={family_size} 超出可模拟范围（>5000）；如此大的检验家族应重新审视研究设计"
         )
     if contrast_types is None:
         raw_contrasts = power.get("planned_contrasts", ["pairwise"])
@@ -403,25 +387,15 @@ def run_design_simulation(
             contrast_types=list(contrasts),
         )
         for contrast in contrasts:
-            entry = _as_dict(
-                (analytic_reference.get("contrast_power") or {}).get(
-                    contrast
-                )
-            )
-            analytic_power[contrast] = _finite_float(
-                entry.get("achieved_power_at_min_effect")
-            )
-            analytic_mde[contrast] = _finite_float(
-                entry.get("minimum_detectable_effect_relative")
-            )
+            entry = _as_dict((analytic_reference.get("contrast_power") or {}).get(contrast))
+            analytic_power[contrast] = _finite_float(entry.get("achieved_power_at_min_effect"))
+            analytic_mde[contrast] = _finite_float(entry.get("minimum_detectable_effect_relative"))
     except (KeyError, TypeError, ValueError, OverflowError):
         analytic_reference = None
 
     p_usable = 1.0 - attrition
     rng = random.Random(seed_value)
-    fwer_se = math.sqrt(
-        alpha * (1.0 - alpha) / simulations_effective
-    )
+    fwer_se = math.sqrt(alpha * (1.0 - alpha) / simulations_effective)
     fwer_bound = alpha + _FWER_SIGMA_MULTIPLIER * fwer_se
 
     contrast_simulation: Dict[str, Dict[str, object]] = {}
@@ -474,11 +448,7 @@ def run_design_simulation(
         )
         entry_warnings: List[str] = []
         analytic = analytic_power.get(contrast)
-        delta = (
-            single_power - analytic
-            if analytic is not None
-            else None
-        )
+        delta = single_power - analytic if analytic is not None else None
         consistent = True
         if analytic is not None and delta is not None:
             if delta < -_DESIGN_SIMULATION_CONSISTENCY_TOLERANCE:
@@ -581,17 +551,13 @@ def print_design_simulation_summary(
         if error:
             print(f"[design][simulate][warn] 未执行：{error}")
         return
-    attrition = _finite_float(
-        simulation.get("expected_attrition_rate")
-    )
+    attrition = _finite_float(simulation.get("expected_attrition_rate"))
     print(
         "[design][simulate] 蒙特卡洛验证："
         f"{simulation.get('n_simulations')} 次模拟"
         f"（seed={simulation.get('rng_seed')}，"
         f"家族={simulation.get('family_size')}，"
-        "脱落率="
-        + (f"{attrition:g}" if attrition is not None else "NA")
-        + "）"
+        "脱落率=" + (f"{attrition:g}" if attrition is not None else "NA") + "）"
     )
     contrast_simulation = simulation.get("contrast_simulation")
     if isinstance(contrast_simulation, dict):
@@ -599,20 +565,12 @@ def print_design_simulation_summary(
             if not isinstance(entry, dict):
                 continue
             mde = entry.get("empirical_mde_relative")
-            mde_text = (
-                "不可达"
-                if entry.get("empirical_mde_unbounded")
-                else _ratio(mde, ".4f")
-            )
+            mde_text = "不可达" if entry.get("empirical_mde_unbounded") else _ratio(mde, ".4f")
             print(
                 f"  {contrast}: 经验功效(单效应)="
-                + _ratio(
-                    entry.get("power_single_effect_empirical"), ".3f"
-                )
+                + _ratio(entry.get("power_single_effect_empirical"), ".3f")
                 + "（解析 "
-                + _ratio(
-                    entry.get("analytic_power_at_min_effect"), ".3f"
-                )
+                + _ratio(entry.get("analytic_power_at_min_effect"), ".3f")
                 + "），零假设FWER="
                 + _ratio(entry.get("null_fwer_empirical"), ".3f")
                 + "（界 "

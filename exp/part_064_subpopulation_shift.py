@@ -81,9 +81,7 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
     try:
         raw_bytes = manifest_path.read_bytes()
     except OSError as error:
-        payload["violations"].append(
-            f"领域清单无法读取: {error}"
-        )
+        payload["violations"].append(f"领域清单无法读取: {error}")
         payload["ok"] = False
         return payload
     payload["sha256"] = hashlib.sha256(raw_bytes).hexdigest()
@@ -100,40 +98,30 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
         try:
             parsed = json.loads(line)
         except json.JSONDecodeError as error:
-            payload["violations"].append(
-                f"第 {line_number} 行不是合法 JSON: {error}"
-            )
+            payload["violations"].append(f"第 {line_number} 行不是合法 JSON: {error}")
             continue
         if not isinstance(parsed, dict):
             payload["violations"].append(
-                f"第 {line_number} 行必须是对象: {{\"group_id\": i, \"domain\": \"...\"}}"
+                f'第 {line_number} 行必须是对象: {{"group_id": i, "domain": "..."}}'
             )
             continue
-        unknown = sorted(
-            set(parsed) - {"group_id", "domain"}
-        )
+        unknown = sorted(set(parsed) - {"group_id", "domain"})
         if unknown:
             extra_field_keys.update(unknown)
         group_id = parsed.get("group_id")
         domain = parsed.get("domain")
-        if isinstance(group_id, bool) or not isinstance(
-            group_id, int
-        ):
+        if isinstance(group_id, bool) or not isinstance(group_id, int):
             payload["violations"].append(
-                f"第 {line_number} 行 group_id 必须是整数，"
-                f"收到 {group_id!r}"
+                f"第 {line_number} 行 group_id 必须是整数，收到 {group_id!r}"
             )
             continue
         if not isinstance(domain, str) or not domain.strip():
             payload["violations"].append(
-                f"第 {line_number} 行 domain 必须是非空字符串，"
-                f"收到 {domain!r}"
+                f"第 {line_number} 行 domain 必须是非空字符串，收到 {domain!r}"
             )
             continue
         if group_id in entries:
-            payload["violations"].append(
-                f"第 {line_number} 行 group_id {group_id} 重复"
-            )
+            payload["violations"].append(f"第 {line_number} 行 group_id {group_id} 重复")
             continue
         entries[group_id] = domain.strip()
 
@@ -141,14 +129,11 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
         payload["violations"].append("领域清单为空")
     if extra_field_keys:
         payload["violations"].append(
-            "清单含未使用字段（已忽略）: "
-            + ", ".join(sorted(extra_field_keys))
+            "清单含未使用字段（已忽略）: " + ", ".join(sorted(extra_field_keys))
         )
     if entries:
         expected = range(0, max(entries) + 1)
-        missing = [
-            group_id for group_id in expected if group_id not in entries
-        ]
+        missing = [group_id for group_id in expected if group_id not in entries]
         if missing:
             payload["violations"].append(
                 f"group_id 必须连续覆盖 0..{max(entries)}，"
@@ -156,13 +141,8 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
             )
         payload["records"] = len(entries)
         payload["groups"] = max(entries) + 1
-        payload["domains"] = [
-            entries.get(group_id, "")
-            for group_id in sorted(entries)
-        ]
-    payload["ok"] = not any(
-        "未使用字段" not in violation for violation in payload["violations"]
-    )
+        payload["domains"] = [entries.get(group_id, "") for group_id in sorted(entries)]
+    payload["ok"] = not any("未使用字段" not in violation for violation in payload["violations"])
     return payload
 
 
@@ -185,9 +165,7 @@ def _subpop_split_domain_bytes(
     相对整个语料（与清单的 group_id 对齐）。
     """
     excluded_merged = (
-        _merge_byte_intervals(list(excluded_intervals or []))
-        if excluded_intervals
-        else []
+        _merge_byte_intervals(list(excluded_intervals or [])) if excluded_intervals else []
     )
     excluded_cursor = 0
     domain_spans: Dict[str, List[int]] = {}
@@ -200,10 +178,7 @@ def _subpop_split_domain_bytes(
     # 域序列（val_begin>0 时必然错位）。全语料群组起点按字节
     # 排序，span 的序号 = 起点 <= span_start 的群组数 - 1
     # （跨 split 边界的群组归属其真实起点所在的群组）。
-    global_starts = [
-        span_start
-        for span_start, _ in _iter_group_spans(raw, separator, 0, len(raw))
-    ]
+    global_starts = [span_start for span_start, _ in _iter_group_spans(raw, separator, 0, len(raw))]
 
     def _global_group_index(span_start: int) -> int:
         return bisect.bisect_right(global_starts, span_start) - 1
@@ -226,9 +201,7 @@ def _subpop_split_domain_bytes(
         if index < 0 or index >= len(domains):
             continue
         domain = domains[index]
-        domain_spans.setdefault(domain, []).extend(
-            (span_start, span_end)
-        )
+        domain_spans.setdefault(domain, []).extend((span_start, span_end))
     return domain_spans, lengths, skipped_excluded
 
 
@@ -267,10 +240,7 @@ def _subpop_domain_js(
     """域内字节直方图 JS（两侧总字节量不足时返回 None）。"""
     left_total = float(left_counts.sum())
     right_total = float(right_counts.sum())
-    if (
-        left_total < _SUBPOP_JS_MIN_BYTES
-        or right_total < _SUBPOP_JS_MIN_BYTES
-    ):
+    if left_total < _SUBPOP_JS_MIN_BYTES or right_total < _SUBPOP_JS_MIN_BYTES:
         return None
     left = left_counts / max(left_total, 1.0)
     right = right_counts / max(right_total, 1.0)
@@ -310,16 +280,11 @@ def _subpop_bucket_composition(
     """群组长度列表 -> 短/中/长桶的字节占比。"""
     bucket_bytes = {"short": 0, "medium": 0, "long": 0}
     for length in lengths:
-        bucket_bytes[_subpop_length_bucket_label(length, lower, upper)] += (
-            length
-        )
+        bucket_bytes[_subpop_length_bucket_label(length, lower, upper)] += length
     total = sum(bucket_bytes.values())
     if total <= 0:
         return {key: 0.0 for key in bucket_bytes}
-    return {
-        key: value / total
-        for key, value in bucket_bytes.items()
-    }
+    return {key: value / total for key, value in bucket_bytes.items()}
 
 
 def build_subpopulation_shift(
@@ -365,31 +330,23 @@ def build_subpopulation_shift(
         ),
     }
     if dataset.group_separator is None:
-        section["reason"] = (
-            "未提供群组分隔符，领域分层需要群组定义"
-            "（--group-separator）"
-        )
+        section["reason"] = "未提供群组分隔符，领域分层需要群组定义（--group-separator）"
         return section
     if domain_manifest is None:
         section["reason"] = "未提供领域清单（--domain-manifest）"
         return section
     if not domain_manifest.get("ok", False):
         section["reason"] = "领域清单格式无效"
-        section["manifest_violations"] = list(
-            domain_manifest.get("violations") or []
-        )
+        section["manifest_violations"] = list(domain_manifest.get("violations") or [])
         return section
 
     domains: List[str] = list(domain_manifest.get("domains") or [])
     corpus_groups = (
-        sum(dataset.groups_per_split.values())
-        if dataset.groups_per_split is not None
-        else None
+        sum(dataset.groups_per_split.values()) if dataset.groups_per_split is not None else None
     )
     if corpus_groups is None or corpus_groups != len(domains):
         section["reason"] = (
-            "领域清单群组数与语料群组数不一致，无法对齐"
-            "（清单可能过期：群组分隔符变更后未重新生成）"
+            "领域清单群组数与语料群组数不一致，无法对齐（清单可能过期：群组分隔符变更后未重新生成）"
         )
         section["manifest_groups"] = len(domains)
         section["corpus_groups"] = corpus_groups
@@ -408,9 +365,7 @@ def build_subpopulation_shift(
     lengths_by_split: Dict[str, List[int]] = {}
     for split in split_names:
         begin, end = dataset.split_bounds[split]
-        excluded = (
-            dataset.train_excluded_spans if split == "train" else None
-        )
+        excluded = dataset.train_excluded_spans if split == "train" else None
         (
             domain_spans_by_split[split],
             lengths_by_split[split],
@@ -430,10 +385,7 @@ def build_subpopulation_shift(
         "medium_below": round(upper, 1),
     }
 
-    split_totals = {
-        split: sum(lengths_by_split.get(split) or [])
-        for split in split_names
-    }
+    split_totals = {split: sum(lengths_by_split.get(split) or []) for split in split_names}
 
     domain_names = sorted(set(domains))
     per_domain: Dict[str, object] = {}
@@ -446,14 +398,9 @@ def build_subpopulation_shift(
         histograms: Dict[str, Optional[torch.Tensor]] = {}
         for split in split_names:
             spans = domain_spans_by_split[split].get(domain) or []
-            domain_bytes = sum(
-                spans[index + 1] - spans[index]
-                for index in range(0, len(spans), 2)
-            )
+            domain_bytes = sum(spans[index + 1] - spans[index] for index in range(0, len(spans), 2))
             total = split_totals[split]
-            share = (
-                domain_bytes / total if total > 0 else 0.0
-            )
+            share = domain_bytes / total if total > 0 else 0.0
             entry[f"{split}_bytes"] = int(domain_bytes)
             entry[f"{split}_groups"] = len(spans) // 2
             entry[f"{split}_share"] = round(share, 6)
@@ -467,25 +414,19 @@ def build_subpopulation_shift(
             )
             if split in ("train", "val"):
                 composition = _subpop_bucket_composition(
-                    [
-                        spans[index + 1] - spans[index]
-                        for index in range(0, len(spans), 2)
-                    ],
+                    [spans[index + 1] - spans[index] for index in range(0, len(spans), 2)],
                     lower,
                     upper,
                 )
                 entry[f"{split}_length_composition"] = {
-                    key: round(value, 6)
-                    for key, value in composition.items()
+                    key: round(value, 6) for key, value in composition.items()
                 }
 
         js_value = _subpop_domain_js(
             histograms["train"],
             histograms["val"],
         )
-        entry["within_domain_js"] = (
-            round(js_value, 6) if js_value is not None else None
-        )
+        entry["within_domain_js"] = round(js_value, 6) if js_value is not None else None
 
         train_hist = histograms["train"]
         val_hist = histograms["val"]
@@ -493,11 +434,7 @@ def build_subpopulation_shift(
             train_total = float(train_hist.sum())
             val_total = float(val_hist.sum())
             if train_total > 0 and val_total > 0:
-                unseen = int(
-                    (
-                        (val_hist > 0) & (train_hist <= 0)
-                    ).sum()
-                )
+                unseen = int(((val_hist > 0) & (train_hist <= 0)).sum())
                 entry["val_unseen_byte_values"] = unseen
             else:
                 entry["val_unseen_byte_values"] = None
@@ -508,13 +445,13 @@ def build_subpopulation_shift(
         if "train_length_composition" in entry:
             train_comp = entry["train_length_composition"]
             val_comp = entry.get("val_length_composition") or {}
-            length_tv = sum(
-                abs(
-                    float(train_comp.get(key, 0.0))
-                    - float(val_comp.get(key, 0.0))
+            length_tv = (
+                sum(
+                    abs(float(train_comp.get(key, 0.0)) - float(val_comp.get(key, 0.0)))
+                    for key in ("short", "medium", "long")
                 )
-                for key in ("short", "medium", "long")
-            ) / 2.0
+                / 2.0
+            )
             entry["length_composition_tv"] = round(length_tv, 6)
 
         val_share = float(val_share_by_domain.get(domain, 0.0))
@@ -525,10 +462,7 @@ def build_subpopulation_shift(
                 "train 中完全缺席——该子群泛化未被任何训练"
                 "数据支撑，指标对该子群属于分布外"
             )
-        elif (
-            val_share >= _SUBPOP_VAL_SHARE_WARN
-            and train_share < _SUBPOP_TRAIN_SHARE_MIN
-        ):
+        elif val_share >= _SUBPOP_VAL_SHARE_WARN and train_share < _SUBPOP_TRAIN_SHARE_MIN:
             section_warnings.append(
                 f"domain={domain}: val 占比 {val_share:.1%} 但 "
                 f"train 占比 {train_share:.2%}——子群体欠代表，"
@@ -552,9 +486,7 @@ def build_subpopulation_shift(
 
     train_total = split_totals.get("train", 0)
     if train_total > 0:
-        dominant = max(
-            train_share_by_domain.items(), key=lambda item: item[1]
-        )
+        dominant = max(train_share_by_domain.items(), key=lambda item: item[1])
         if dominant[1] > _SUBPOP_TRAIN_DOMINANCE_WARN:
             section_warnings.append(
                 f"domain={dominant[0]}: train 占比 "
@@ -562,10 +494,7 @@ def build_subpopulation_shift(
                 "名义领域数不等于有效领域多样性"
             )
         if len(train_share_by_domain) > 1:
-            effective = sum(
-                share * share
-                for share in train_share_by_domain.values()
-            )
+            effective = sum(share * share for share in train_share_by_domain.values())
             section["effective_domain_share_train"] = round(
                 1.0 / effective if effective > 0 else 0.0,
                 4,

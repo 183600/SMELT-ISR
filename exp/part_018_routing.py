@@ -132,7 +132,9 @@ class RoutingProbe:
                 top_indices.size(-1),
             )
             if indices.numel() == 0:
-                warnings.warn("Empty indices encountered in record(), skipping batch.", stacklevel=2)
+                warnings.warn(
+                    "Empty indices encountered in record(), skipping batch.", stacklevel=2
+                )
                 return
 
             n_experts = int(module.n_experts)
@@ -164,24 +166,12 @@ class RoutingProbe:
                 gate_mass.scatter_add_(0, flat_indices, flat_weights)
 
             probs = router_logits.detach().float().softmax(dim=-1)
-            log_e = (
-                math.log(n_experts + 1e-8)
-                if n_experts > 1
-                else 0.0
-            )
+            log_e = math.log(n_experts + 1e-8) if n_experts > 1 else 0.0
 
             if log_e > 0.0:
-                router_entropy = (
-                    -(
-                        probs.clamp_min(1e-12).log()
-                        * probs
-                    ).sum(-1).mean()
-                    / log_e
-                )
+                router_entropy = -(probs.clamp_min(1e-12).log() * probs).sum(-1).mean() / log_e
                 nonzero = usage_share[usage_share > 0]
-                load_entropy = (
-                    -(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e
-                )
+                load_entropy = -(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e
             else:
                 router_entropy = probs.new_zeros(())
                 load_entropy = probs.new_zeros(())
@@ -222,9 +212,7 @@ class RoutingProbe:
                     branch_dim = 1
 
             if branch_dim is not None:
-                branch_mean, branch_min = (
-                    self._branch_cosine_stats(x, branch_dim)
-                )
+                branch_mean, branch_min = self._branch_cosine_stats(x, branch_dim)
 
             # 统计量留在设备上，由 build_report 取回。
             scalar_values = [
@@ -235,31 +223,33 @@ class RoutingProbe:
                 probs.max(-1).values.mean().to(torch.float64),
             ]
             if branch_mean is None:
-                nan = router_entropy.new_tensor(
-                    float("nan")
-                ).to(torch.float64)
+                nan = router_entropy.new_tensor(float("nan")).to(torch.float64)
                 scalar_values.extend([nan, nan])
             else:
-                scalar_values.extend([
-                    branch_mean.to(torch.float64),
-                    branch_min.to(torch.float64),
-                ])
+                scalar_values.extend(
+                    [
+                        branch_mean.to(torch.float64),
+                        branch_min.to(torch.float64),
+                    ]
+                )
             scalars = torch.stack(scalar_values)
 
-            self.events.append({
-                "block": block,
-                "round": call,
-                "top_k": int(indices.size(-1)),
-                "rows": int(indices.size(0)),
-                "input_shape": [int(size) for size in shape],
-                "usage": usage.to(torch.int64),
-                "gate_mass": gate_mass,
-                "scalars": scalars,
-                # int16 在 n_experts>32767 时会静默溢出成负下标，
-                # 后续集合指标会从错误的专家上计算；int32 足够
-                # 覆盖任何可实际分配的路由表规模。
-                "indices": indices.to(torch.int32),
-            })
+            self.events.append(
+                {
+                    "block": block,
+                    "round": call,
+                    "top_k": int(indices.size(-1)),
+                    "rows": int(indices.size(0)),
+                    "input_shape": [int(size) for size in shape],
+                    "usage": usage.to(torch.int64),
+                    "gate_mass": gate_mass,
+                    "scalars": scalars,
+                    # int16 在 n_experts>32767 时会静默溢出成负下标，
+                    # 后续集合指标会从错误的专家上计算；int32 足够
+                    # 覆盖任何可实际分配的路由表规模。
+                    "indices": indices.to(torch.int32),
+                }
+            )
 
     @staticmethod
     def _accumulate(
@@ -270,12 +260,8 @@ class RoutingProbe:
             return
         for name, value in metrics.items():
             if name == "units":
-                accumulator[name] = (
-                    int(accumulator.get(name, 0)) + int(value)
-                )
-            elif isinstance(value, (int, float)) and not isinstance(
-                value, bool
-            ):
+                accumulator[name] = int(accumulator.get(name, 0)) + int(value)
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 accumulator.setdefault(name, []).append(float(value))
             # 非数值字段（如 chance_note 说明文字）不参与均值
             # 聚合，直接忽略而不是 float() 崩溃。
@@ -290,11 +276,7 @@ class RoutingProbe:
                 result[name] = int(value)
             else:
                 values = [float(v) for v in value]
-                result[name] = (
-                    sum(values) / max(len(values), 1)
-                    if values
-                    else None
-                )
+                result[name] = sum(values) / max(len(values), 1) if values else None
         return result
 
     def _round_summary(
@@ -318,64 +300,35 @@ class RoutingProbe:
         # usage 是 assignment 计数（token × top_k），token 数单独
         # 记录，避免 token 量与 assignment 量混淆。
         total = sum(usage)
-        usage_share = (
-            [count / max(total, 1) for count in usage]
-            if total > 0
-            else [0.0] * n_experts
-        )
+        usage_share = [count / max(total, 1) for count in usage] if total > 0 else [0.0] * n_experts
         gate_total = sum(gate)
-        gate_share = (
-            [mass / gate_total for mass in gate]
-            if gate_total > 0
-            else [0.0] * n_experts
-        )
+        gate_share = [mass / gate_total for mass in gate] if gate_total > 0 else [0.0] * n_experts
 
         shares = torch.tensor(usage_share, dtype=torch.float64)
-        log_e = (
-            math.log(n_experts + 1e-8)
-            if n_experts > 1
-            else 0.0
-        )
+        log_e = math.log(n_experts + 1e-8) if n_experts > 1 else 0.0
         if log_e > 0.0 and total > 0:
             nonzero = shares[shares > 0]
-            load_entropy = float(
-                -(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e
-            )
+            load_entropy = float(-(nonzero * nonzero.clamp_min(1e-30).log()).sum() / log_e)
         else:
             load_entropy = 0.0
 
-        mean_share = (
-            sum(usage_share) / n_experts
-            if n_experts > 0
-            else 0.0
-        )
+        mean_share = sum(usage_share) / n_experts if n_experts > 0 else 0.0
         if mean_share > 0:
-            variance = sum(
-                (share - mean_share) ** 2
-                for share in usage_share
-            ) / n_experts
+            variance = sum((share - mean_share) ** 2 for share in usage_share) / n_experts
             load_cv = math.sqrt(variance) / mean_share
         else:
             load_cv = 0.0
 
         def _mean_events(field: str) -> Optional[float]:
-            values = [
-                float(event[field])
-                for event in events
-                if event.get(field) is not None
-            ]
+            values = [float(event[field]) for event in events if event.get(field) is not None]
             return sum(values) / max(len(values), 1) if values else None
 
         return {
             "events": len(events),
             "tokens": token_count,
             "assignments": total,
-            "expert_usage_share": [
-                round(share, 6) for share in usage_share
-            ],
-            "expert_gate_mass_share": [
-                round(share, 6) for share in gate_share
-            ],
+            "expert_usage_share": [round(share, 6) for share in usage_share],
+            "expert_gate_mass_share": [round(share, 6) for share in gate_share],
             "load_entropy": load_entropy,
             "load_max_share": max(usage_share) if usage_share else 0.0,
             "load_cv": load_cv,
@@ -415,9 +368,7 @@ class RoutingProbe:
         if cfg.mode in ("base", "smelt", "local_base", "local_base_k2"):
             metrics = _routing_set_metrics(a, b, n_experts)
             result["branch_level"] = metrics
-            result["token_level"] = (
-                dict(metrics) if metrics is not None else None
-            )
+            result["token_level"] = dict(metrics) if metrics is not None else None
             return result
 
         if cfg.mode == "A":
@@ -441,10 +392,14 @@ class RoutingProbe:
                 n_experts,
             )
             a_bool = _routing_set_bool(a, n_experts)
-            b_bool = _routing_set_bool(
-                b,
-                n_experts,
-            ).reshape(rows, k1, n_experts).any(dim=1)
+            b_bool = (
+                _routing_set_bool(
+                    b,
+                    n_experts,
+                )
+                .reshape(rows, k1, n_experts)
+                .any(dim=1)
+            )
             result["token_level"] = _routing_set_metrics_bool(
                 a_bool,
                 b_bool,
@@ -481,20 +436,20 @@ class RoutingProbe:
             # 比较，而不是和父 token 的整个 top-k 集合比较：
             # a_tokens[..., j] 才是分支 j 的起点。行序必须与
             # b_branch 的 (batch, branch, time) 一致。
-            a_expanded = (
-                a_tokens.permute(0, 2, 1)
-                .unsqueeze(-1)
-                .reshape(-1, 1)
-            )
+            a_expanded = a_tokens.permute(0, 2, 1).unsqueeze(-1).reshape(-1, 1)
             result["branch_level"] = _routing_set_metrics(
                 a_expanded,
                 b_branch.reshape(-1, k2).contiguous(),
                 n_experts,
             )
-            b_bool = _routing_set_bool(
-                b_branch.reshape(-1, k2),
-                n_experts,
-            ).reshape(batch, k1, time_steps, n_experts).any(dim=1)
+            b_bool = (
+                _routing_set_bool(
+                    b_branch.reshape(-1, k2),
+                    n_experts,
+                )
+                .reshape(batch, k1, time_steps, n_experts)
+                .any(dim=1)
+            )
             result["token_level"] = _routing_set_metrics_bool(
                 _routing_set_bool(
                     a_tokens.reshape(batch * time_steps, k1),
@@ -502,18 +457,23 @@ class RoutingProbe:
                 ),
                 b_bool.reshape(batch * time_steps, n_experts),
             )
-            own = _routing_set_bool(
-                b_branch.reshape(-1, k2),
-                n_experts,
-            ).reshape(
-                batch,
-                k1,
-                time_steps,
-                n_experts,
-            ).gather(
-                3,
-                a_tokens.permute(0, 2, 1).unsqueeze(-1),
-            ).float()
+            own = (
+                _routing_set_bool(
+                    b_branch.reshape(-1, k2),
+                    n_experts,
+                )
+                .reshape(
+                    batch,
+                    k1,
+                    time_steps,
+                    n_experts,
+                )
+                .gather(
+                    3,
+                    a_tokens.permute(0, 2, 1).unsqueeze(-1),
+                )
+                .float()
+            )
             result["branch_self_reuse_share"] = float(own.mean())
             return result
 
@@ -536,24 +496,32 @@ class RoutingProbe:
                 b_branch.reshape(-1, k2).contiguous(),
                 n_experts,
             )
-            a_bool = _routing_set_bool(
-                a_branch.reshape(-1, k1),
-                n_experts,
-            ).reshape(
-                batch,
-                k1,
-                time_steps,
-                n_experts,
-            ).any(dim=1)
-            b_bool = _routing_set_bool(
-                b_branch.reshape(-1, k2),
-                n_experts,
-            ).reshape(
-                batch,
-                k1,
-                time_steps,
-                n_experts,
-            ).any(dim=1)
+            a_bool = (
+                _routing_set_bool(
+                    a_branch.reshape(-1, k1),
+                    n_experts,
+                )
+                .reshape(
+                    batch,
+                    k1,
+                    time_steps,
+                    n_experts,
+                )
+                .any(dim=1)
+            )
+            b_bool = (
+                _routing_set_bool(
+                    b_branch.reshape(-1, k2),
+                    n_experts,
+                )
+                .reshape(
+                    batch,
+                    k1,
+                    time_steps,
+                    n_experts,
+                )
+                .any(dim=1)
+            )
             result["token_level"] = _routing_set_metrics_bool(
                 a_bool.reshape(batch * time_steps, n_experts),
                 b_bool.reshape(batch * time_steps, n_experts),
@@ -573,21 +541,10 @@ class RoutingProbe:
         if isinstance(self.events[0].get("usage"), list):
             return
 
-        scalars = torch.stack(
-            [event["scalars"] for event in self.events]
-        ).cpu()
-        usages = torch.stack(
-            [event["usage"] for event in self.events]
-        ).cpu()
-        gate_masses = torch.stack(
-            [event["gate_mass"] for event in self.events]
-        ).cpu()
-        flat_indices = torch.cat(
-            [
-                event["indices"].reshape(-1)
-                for event in self.events
-            ]
-        ).cpu()
+        scalars = torch.stack([event["scalars"] for event in self.events]).cpu()
+        usages = torch.stack([event["usage"] for event in self.events]).cpu()
+        gate_masses = torch.stack([event["gate_mass"] for event in self.events]).cpu()
+        flat_indices = torch.cat([event["indices"].reshape(-1) for event in self.events]).cpu()
 
         offset = 0
         for position, event in enumerate(self.events):
@@ -597,28 +554,14 @@ class RoutingProbe:
             event["load_max_share"] = values[2]
             event["dead_experts"] = int(values[3])
             event["router_max_prob"] = values[4]
-            event["branch_cosine_mean"] = (
-                None
-                if math.isnan(values[5])
-                else values[5]
-            )
-            event["branch_cosine_min_pair"] = (
-                None
-                if math.isnan(values[6])
-                else values[6]
-            )
-            event["usage"] = usages[position].to(
-                torch.int64
-            ).tolist()
-            event["gate_mass"] = gate_masses[
-                position
-            ].tolist()
+            event["branch_cosine_mean"] = None if math.isnan(values[5]) else values[5]
+            event["branch_cosine_min_pair"] = None if math.isnan(values[6]) else values[6]
+            event["usage"] = usages[position].to(torch.int64).tolist()
+            event["gate_mass"] = gate_masses[position].tolist()
 
             shape = event["indices"].shape
             count = event["indices"].numel()
-            event["indices"] = flat_indices[
-                offset:offset + count
-            ].view(shape)
+            event["indices"] = flat_indices[offset : offset + count].view(shape)
             offset += count
             del event["scalars"]
 
@@ -635,10 +578,7 @@ class RoutingProbe:
             # smelt 循环深度决定 middle Block 的 route 调用次数；
             # RQ3/RQ4 的两轮对比只覆盖 round1/round2。
             "loop_depth": int(cfg.loop_depth),
-            "round_semantics": (
-                "round = 同一 Block 内 route() 的调用序号："
-                "1=第一轮，2=第二轮"
-            ),
+            "round_semantics": ("round = 同一 Block 内 route() 的调用序号：1=第一轮，2=第二轮"),
             "branch_semantics": (
                 "B 的分支是「按第一轮路由排名（slot）组成的序列"
                 "分支」：同一 slot 在不同位置可以对应不同专家。"
@@ -668,15 +608,11 @@ class RoutingProbe:
             )
 
         if cfg.mode == "dense":
-            report["skipped"] = (
-                "dense 基线没有 MoE 路由，无 RQ3/RQ4 诊断"
-            )
+            report["skipped"] = "dense 基线没有 MoE 路由，无 RQ3/RQ4 诊断"
             return report
 
         if not self.events:
-            report["skipped"] = (
-                "分析前向未记录到任何 route 调用"
-            )
+            report["skipped"] = "分析前向未记录到任何 route 调用"
             return report
 
         self._materialize_events()
@@ -688,9 +624,7 @@ class RoutingProbe:
                 [],
             ).append(event)
 
-        middle_blocks = list(
-            range(cfg.middle_start, cfg.middle_end)
-        )
+        middle_blocks = list(range(cfg.middle_start, cfg.middle_end))
 
         per_block: Dict[str, object] = {}
         rq3_summary_values: Dict[str, List[float]] = {}
@@ -740,45 +674,29 @@ class RoutingProbe:
                     overlap.get("token_level"),
                 )
                 if overlap.get("branch_self_reuse_share") is not None:
-                    self_reuse_values.append(
-                        float(overlap["branch_self_reuse_share"])
-                    )
+                    self_reuse_values.append(float(overlap["branch_self_reuse_share"]))
 
             for event in round1 + round2:
                 if event.get("branch_cosine_mean") is not None:
-                    cosine_values.append(
-                        float(event["branch_cosine_mean"])
-                    )
+                    cosine_values.append(float(event["branch_cosine_mean"]))
                 if event.get("branch_cosine_min_pair") is not None:
-                    cosine_min_values.append(
-                        float(event["branch_cosine_min_pair"])
-                    )
+                    cosine_min_values.append(float(event["branch_cosine_min_pair"]))
 
-            branch_metrics = self._finalize(
-                overlap_accumulators["branch_level"]
-            )
-            token_metrics = self._finalize(
-                overlap_accumulators["token_level"]
-            )
+            branch_metrics = self._finalize(overlap_accumulators["branch_level"])
+            token_metrics = self._finalize(overlap_accumulators["token_level"])
 
             block_report: Dict[str, object] = {
                 "round1": round1_summary,
                 "round2": round2_summary,
-                "expert_overlap_branch_level": (
-                    branch_metrics or None
-                ),
-                "expert_overlap_token_level": (
-                    token_metrics or None
-                ),
+                "expert_overlap_branch_level": (branch_metrics or None),
+                "expert_overlap_token_level": (token_metrics or None),
                 "branch_self_reuse_share": (
                     sum(self_reuse_values) / max(len(self_reuse_values), 1)
                     if self_reuse_values
                     else None
                 ),
                 "branch_cosine_mean": (
-                    sum(cosine_values) / max(len(cosine_values), 1)
-                    if cosine_values
-                    else None
+                    sum(cosine_values) / max(len(cosine_values), 1) if cosine_values else None
                 ),
                 "branch_cosine_min_pair": (
                     sum(cosine_min_values) / max(len(cosine_min_values), 1)
@@ -819,7 +737,9 @@ class RoutingProbe:
                     "branch_self_reuse_share",
                     [],
                 ).append(
-                    sum(self_reuse_values) / max(len(self_reuse_values), 1) if self_reuse_values else float("nan")
+                    sum(self_reuse_values) / max(len(self_reuse_values), 1)
+                    if self_reuse_values
+                    else float("nan")
                 )
 
             for round_name, summary in (
@@ -844,7 +764,9 @@ class RoutingProbe:
 
             if cosine_values:
                 divergence_values.append(
-                    sum(cosine_values) / max(len(cosine_values), 1) if cosine_values else float("nan")
+                    sum(cosine_values) / max(len(cosine_values), 1)
+                    if cosine_values
+                    else float("nan")
                 )
 
         rq3_summary = {
@@ -861,52 +783,52 @@ class RoutingProbe:
                 if values
             }
 
-        report.update({
-            "tokens_evaluated": tokens_total,
-            "middle_blocks": middle_blocks,
-            "per_block": per_block,
-            "rq3_expert_overlap": {
-                "definition": (
-                    "第二轮相对第一轮的专家集合重合：jaccard = "
-                    "|A∩B|/|A∪B|；chance_uniform = 均匀随机集合"
-                    "的期望 Jaccard（E|A∩B|=k1*k2/E）；"
-                    "chance_marginal = 保持第二轮专家边际负载、"
-                    "随机化组合的期望 Jaccard；lift = 观测/chance；"
-                    "adjusted = (obs−chance)/(1−chance)。"
-                    "slot_reuse = 第二轮每个 assignment 的专家落在"
-                    "第一轮集合中的比例；branch 级 = 同一分支两轮"
-                    "对齐，token 级 = 第二轮跨分支并集对第一轮集合"
-                ),
-                "summary": rq3_summary,
-            },
-            "rq4_load_and_entropy": {
-                "definition": (
-                    "专家负载分布与路由熵：load_entropy 为逐专家"
-                    "使用率香农熵（按 ln(n_experts) 归一，1=完全"
-                    "均匀）；router_entropy_mean 为路由 softmax "
-                    "分布熵；dead_experts 为无 assignment 的专家数"
-                ),
-                "summary": rq4_summary,
-            },
-            "branch_divergence": {
-                "definition": (
-                    "A/B 分支表示的跨分支平均余弦相似度：接近 1 "
-                    "说明分支轨迹几乎重合（延迟合并未产生独立"
-                    "计算），明显小于 1 说明分支在分化"
-                ),
-                "summary": {
-                    "branch_cosine_mean": (
-                        sum(divergence_values)
-                        / max(len(divergence_values), 1)
-                        if divergence_values
-                        else None
+        report.update(
+            {
+                "tokens_evaluated": tokens_total,
+                "middle_blocks": middle_blocks,
+                "per_block": per_block,
+                "rq3_expert_overlap": {
+                    "definition": (
+                        "第二轮相对第一轮的专家集合重合：jaccard = "
+                        "|A∩B|/|A∪B|；chance_uniform = 均匀随机集合"
+                        "的期望 Jaccard（E|A∩B|=k1*k2/E）；"
+                        "chance_marginal = 保持第二轮专家边际负载、"
+                        "随机化组合的期望 Jaccard；lift = 观测/chance；"
+                        "adjusted = (obs−chance)/(1−chance)。"
+                        "slot_reuse = 第二轮每个 assignment 的专家落在"
+                        "第一轮集合中的比例；branch 级 = 同一分支两轮"
+                        "对齐，token 级 = 第二轮跨分支并集对第一轮集合"
                     ),
-                    "blocks_with_branches": len(divergence_values),
+                    "summary": rq3_summary,
                 },
-            },
-        })
+                "rq4_load_and_entropy": {
+                    "definition": (
+                        "专家负载分布与路由熵：load_entropy 为逐专家"
+                        "使用率香农熵（按 ln(n_experts) 归一，1=完全"
+                        "均匀）；router_entropy_mean 为路由 softmax "
+                        "分布熵；dead_experts 为无 assignment 的专家数"
+                    ),
+                    "summary": rq4_summary,
+                },
+                "branch_divergence": {
+                    "definition": (
+                        "A/B 分支表示的跨分支平均余弦相似度：接近 1 "
+                        "说明分支轨迹几乎重合（延迟合并未产生独立"
+                        "计算），明显小于 1 说明分支在分化"
+                    ),
+                    "summary": {
+                        "branch_cosine_mean": (
+                            sum(divergence_values) / max(len(divergence_values), 1)
+                            if divergence_values
+                            else None
+                        ),
+                        "blocks_with_branches": len(divergence_values),
+                    },
+                },
+            }
+        )
         return report
-
 
 
 def analyze_routing(
@@ -933,10 +855,7 @@ def analyze_routing(
     probe = RoutingProbe(cfg, batch_size)
     probe.attach(core)
 
-    use_amp = (
-        amp_dtype is not None
-        and device.type == "cuda"
-    )
+    use_amp = amp_dtype is not None and device.type == "cuda"
 
     try:
         with torch.autocast(
@@ -966,15 +885,11 @@ def analyze_routing(
     return report
 
 
-
 def print_routing_analysis(report: Dict[str, object]) -> None:
     """打印 RQ3/RQ4 路由诊断摘要。"""
     mode = report.get("mode")
     if "skipped" in report:
-        print(
-            f"[routing] mode={mode} 跳过路由诊断: "
-            f"{report.get('skipped')}"
-        )
+        print(f"[routing] mode={mode} 跳过路由诊断: {report.get('skipped')}")
         return
 
     print(
@@ -999,10 +914,9 @@ def print_routing_analysis(report: Dict[str, object]) -> None:
             f"{_format_finite(summary.get('router_entropy_mean'))}"
         )
 
-    rq3 = (report.get("rq3_expert_overlap") or {}).get(
-        "summary"
-    ) or {}
+    rq3 = (report.get("rq3_expert_overlap") or {}).get("summary") or {}
     if rq3:
+
         def _show(name: str) -> str:
             value = rq3.get(name)
             if value is None:
@@ -1038,9 +952,7 @@ def print_routing_analysis(report: Dict[str, object]) -> None:
             f"{_show('jaccard_adjusted_marginal')}"
         )
 
-    divergence = (report.get("branch_divergence") or {}).get(
-        "summary"
-    ) or {}
+    divergence = (report.get("branch_divergence") or {}).get("summary") or {}
     if divergence.get("branch_cosine_mean") is not None:
         print(
             "[routing] 跨分支表示平均余弦相似度: "
@@ -1048,7 +960,6 @@ def print_routing_analysis(report: Dict[str, object]) -> None:
             f"（blocks_with_branches="
             f"{divergence.get('blocks_with_branches')}）"
         )
-
 
 
 def _routing_shuffle_seed(
@@ -1063,14 +974,11 @@ def _routing_shuffle_seed(
     构造顺序变化，会让同一 ``--seed`` 的 RQ4 干预在不同运行
     中消费不同的随机路由，功能证据不可复现。
     """
-    material = (
-        f"routing_shuffle_v1|{int(seed)}|{int(module_index)}"
-    ).encode("utf-8")
+    material = (f"routing_shuffle_v1|{int(seed)}|{int(module_index)}").encode("utf-8")
     return int.from_bytes(
         hashlib.blake2b(material, digest_size=8).digest(),
         "big",
     )
-
 
 
 _INTERVENTION_BOOTSTRAP_REPLICATES = 2000
@@ -1085,8 +993,7 @@ def _intervention_bootstrap_seed(
 ) -> int:
     """干预 bootstrap 的稳定种子（不依赖对象地址或全局随机流）。"""
     material = (
-        f"routing_intervention_bootstrap_v1|{int(run_seed)}|"
-        f"{str(name)}|{int(batches)}"
+        f"routing_intervention_bootstrap_v1|{int(run_seed)}|{str(name)}|{int(batches)}"
     ).encode("utf-8")
     return int.from_bytes(
         hashlib.blake2b(material, digest_size=8).digest(),
@@ -1144,26 +1051,22 @@ def _intervention_eval(
                     )
                     batch_tokens = int(y.numel())
                     batch_loss = float(loss)
-                    batch_correct = int(
-                        (logits.argmax(dim=-1) == y).sum()
-                    )
+                    batch_correct = int((logits.argmax(dim=-1) == y).sum())
                     total_loss += batch_loss
                     total_tokens += batch_tokens
                     correct += batch_correct
-                    per_batch.append({
-                        "batch_index": int(batch_index),
-                        "loss": (
-                            batch_loss / batch_tokens
-                            if batch_tokens > 0
-                            else float("nan")
-                        ),
-                        "token_accuracy": (
-                            batch_correct / batch_tokens
-                            if batch_tokens > 0
-                            else float("nan")
-                        ),
-                        "tokens": batch_tokens,
-                    })
+                    per_batch.append(
+                        {
+                            "batch_index": int(batch_index),
+                            "loss": (
+                                batch_loss / batch_tokens if batch_tokens > 0 else float("nan")
+                            ),
+                            "token_accuracy": (
+                                batch_correct / batch_tokens if batch_tokens > 0 else float("nan")
+                            ),
+                            "tokens": batch_tokens,
+                        }
+                    )
     finally:
         core.train(was_training)
     if total_tokens <= 0:
@@ -1185,11 +1088,7 @@ def _intervention_totals(
     evaluation: Dict[str, object],
 ) -> Dict[str, object]:
     """去掉逐批明细后的干预汇总（写入报告/归档的版本）。"""
-    return {
-        key: value
-        for key, value in evaluation.items()
-        if key != "per_batch"
-    }
+    return {key: value for key, value in evaluation.items() if key != "per_batch"}
 
 
 def _paired_bootstrap_delta_ci(
@@ -1213,9 +1112,7 @@ def _paired_bootstrap_delta_ci(
     """
     baseline_batches = baseline.get("per_batch")
     treatment_batches = treatment.get("per_batch")
-    if not isinstance(baseline_batches, list) or not isinstance(
-        treatment_batches, list
-    ):
+    if not isinstance(baseline_batches, list) or not isinstance(treatment_batches, list):
         return {
             "available": False,
             "reason": "per_batch_missing",
@@ -1239,9 +1136,7 @@ def _paired_bootstrap_delta_ci(
 
     loss_differences: List[Tuple[float, float]] = []
     accuracy_differences: List[Tuple[float, float]] = []
-    for index, (base, treat) in enumerate(
-        zip(baseline_batches, treatment_batches)
-    ):
+    for index, (base, treat) in enumerate(zip(baseline_batches, treatment_batches)):
         if not isinstance(base, dict) or not isinstance(treat, dict):
             continue
         if base.get("batch_index") != treat.get("batch_index"):
@@ -1267,12 +1162,8 @@ def _paired_bootstrap_delta_ci(
             or base_tokens != treat_tokens
         ):
             continue
-        loss_differences.append(
-            (treat_loss - base_loss, base_tokens)
-        )
-        accuracy_differences.append(
-            (treat_acc - base_acc, base_tokens)
-        )
+        loss_differences.append((treat_loss - base_loss, base_tokens))
+        accuracy_differences.append((treat_acc - base_acc, base_tokens))
 
     if len(loss_differences) < 2:
         return {
@@ -1285,31 +1176,21 @@ def _paired_bootstrap_delta_ci(
         differences: List[Tuple[float, float]],
         indices: List[int],
     ) -> float:
-        total_weight = sum(
-            differences[index][1] for index in indices
-        )
+        total_weight = sum(differences[index][1] for index in indices)
         if total_weight == 0:
             return 0.0
-        return sum(
-            differences[index][0] * differences[index][1]
-            for index in indices
-        ) / total_weight
+        return (
+            sum(differences[index][0] * differences[index][1] for index in indices) / total_weight
+        )
 
     generator = random.Random(int(seed))
     n = len(loss_differences)
     loss_means: List[float] = []
     accuracy_means: List[float] = []
     for _ in range(max(1, int(resamples))):
-        sampled = [
-            generator.randrange(n)
-            for _ in range(n)
-        ]
-        loss_means.append(
-            _weighted_mean(loss_differences, sampled)
-        )
-        accuracy_means.append(
-            _weighted_mean(accuracy_differences, sampled)
-        )
+        sampled = [generator.randrange(n) for _ in range(n)]
+        loss_means.append(_weighted_mean(loss_differences, sampled))
+        accuracy_means.append(_weighted_mean(accuracy_differences, sampled))
 
     loss_low, loss_high = _percentile_interval(
         torch.tensor(loss_means, dtype=torch.float64),
@@ -1319,12 +1200,8 @@ def _paired_bootstrap_delta_ci(
         torch.tensor(accuracy_means, dtype=torch.float64),
         level,
     )
-    loss_mean = _weighted_mean(
-        loss_differences, list(range(n))
-    )
-    accuracy_mean = _weighted_mean(
-        accuracy_differences, list(range(n))
-    )
+    loss_mean = _weighted_mean(loss_differences, list(range(n)))
+    accuracy_mean = _weighted_mean(accuracy_differences, list(range(n)))
 
     def _interval(
         mean: float,
@@ -1347,18 +1224,11 @@ def _paired_bootstrap_delta_ci(
         "seed": int(seed),
         "batches_used": n,
         "batches_total": len(baseline_batches),
-        "tokens_used": int(
-            sum(weight for _, weight in loss_differences)
-        ),
+        "tokens_used": int(sum(weight for _, weight in loss_differences)),
         "intervention": str(name),
-        "loss_delta": _interval(
-            loss_mean, loss_low, loss_high
-        ),
-        "accuracy_delta": _interval(
-            accuracy_mean, accuracy_low, accuracy_high
-        ),
+        "loss_delta": _interval(loss_mean, loss_low, loss_high),
+        "accuracy_delta": _interval(accuracy_mean, accuracy_low, accuracy_high),
     }
-
 
 
 def _routing_shuffle_indices(
@@ -1379,16 +1249,17 @@ def _routing_shuffle_indices(
     if rows <= 0 or slots <= 0:
         return torch.empty(shape, dtype=torch.int64)
     if slots > n_experts:
-        raise ValueError(
-            "routing_shuffle 的 top-k 不能超过专家数"
-        )
+        raise ValueError("routing_shuffle 的 top-k 不能超过专家数")
     if slots == n_experts:
         # Full permutation: use randperm for each row to get uniform
         # random permutation of all experts.
-        selected = torch.stack([
-            torch.randperm(n_experts, generator=generator, device=generator.device)
-            for _ in range(rows)
-        ], dim=0)
+        selected = torch.stack(
+            [
+                torch.randperm(n_experts, generator=generator, device=generator.device)
+                for _ in range(rows)
+            ],
+            dim=0,
+        )
     else:
         # Partial sampling: use random scores + topk for without-replacement
         # sampling of k distinct experts.
@@ -1402,7 +1273,6 @@ def _routing_shuffle_indices(
             dim=-1,
         ).indices
     return selected.reshape(shape)
-
 
 
 def analyze_routing_interventions(
@@ -1434,9 +1304,7 @@ def analyze_routing_interventions(
     core = _unwrap_model(model)
     cfg = core.cfg
     moe_modules = [
-        block.moe
-        for block in core.blocks
-        if isinstance(getattr(block, "moe", None), SparseMoE)
+        block.moe for block in core.blocks if isinstance(getattr(block, "moe", None), SparseMoE)
     ]
     baseline_eval = _intervention_eval(
         core,
@@ -1450,9 +1318,7 @@ def analyze_routing_interventions(
         "mode": cfg.mode,
         "split": "val",
         "batches_requested": batches,
-        "batches_evaluated": len(
-            baseline_eval.get("per_batch") or []
-        ),
+        "batches_evaluated": len(baseline_eval.get("per_batch") or []),
         "batch_size": batch_size,
         "n_experts": cfg.n_experts,
         "baseline": _intervention_totals(baseline_eval),
@@ -1465,13 +1331,8 @@ def analyze_routing_interventions(
             "unit": "fixed_eval_batch",
             "level": _INTERVENTION_BOOTSTRAP_LEVEL,
             "resamples": _INTERVENTION_BOOTSTRAP_REPLICATES,
-            "seed_derivation": (
-                "blake2b(run_seed|intervention|batches)"
-            ),
-            "note": (
-                "区间只覆盖这批固定验证批的抽样不确定性；"
-                "少于 2 个有限配对批时不给出区间。"
-            ),
+            "seed_derivation": ("blake2b(run_seed|intervention|batches)"),
+            "note": ("区间只覆盖这批固定验证批的抽样不确定性；少于 2 个有限配对批时不给出区间。"),
         },
         "notes": [
             "只使用验证集固定窗口；测试集不参与。",
@@ -1480,8 +1341,7 @@ def analyze_routing_interventions(
             "被屏蔽专家的输出置零。",
             "这是功能干预证据；负载熵/死专家数只是利用率描述，"
             "均匀随机路由也能得到高熵，不能单独证明专门化。",
-            "损失差/准确率差附配对 bootstrap 区间；区间跨 0 时"
-            "不能把点估计写成显著的功能差异。",
+            "损失差/准确率差附配对 bootstrap 区间；区间跨 0 时不能把点估计写成显著的功能差异。",
             "代价：E+2 次验证前向，大 E 时开销明显。",
         ],
     }
@@ -1500,9 +1360,7 @@ def analyze_routing_interventions(
         # 闭包里每调用一次就 manual_seed，所有同形状调用拿到
         # 完全相同的 assignment，round1/round2 与不同 batch 被
         # 人为绑定，随机化失去意义。
-        generator.manual_seed(
-            _routing_shuffle_seed(seed, module_index)
-        )
+        generator.manual_seed(_routing_shuffle_seed(seed, module_index))
 
         def _override(indices, weights, logits):
             new_indices = _routing_shuffle_indices(
@@ -1550,21 +1408,13 @@ def analyze_routing_interventions(
     report["interventions"]["routing_shuffle"] = {
         **_intervention_totals(shuffled),
         "loss_delta": float(shuffled["loss"]) - baseline_loss,
-        "loss_ratio": (
-            float(shuffled["loss"]) / baseline_loss
-            if baseline_loss > 0
-            else None
-        ),
+        "loss_ratio": (float(shuffled["loss"]) / baseline_loss if baseline_loss > 0 else None),
         "accuracy_delta": float(shuffled["token_accuracy"]) - baseline_acc,
         "loss_delta_ci95": (
-            shuffle_ci.get("loss_delta")
-            if shuffle_ci.get("available")
-            else shuffle_ci
+            shuffle_ci.get("loss_delta") if shuffle_ci.get("available") else shuffle_ci
         ),
         "accuracy_delta_ci95": (
-            shuffle_ci.get("accuracy_delta")
-            if shuffle_ci.get("available")
-            else shuffle_ci
+            shuffle_ci.get("accuracy_delta") if shuffle_ci.get("available") else shuffle_ci
         ),
         "bootstrap": shuffle_ci,
     }
@@ -1603,30 +1453,20 @@ def analyze_routing_interventions(
         drop_rows[str(expert_index)] = {
             **_intervention_totals(dropped),
             "loss_delta": delta,
-            "loss_delta_ci95": (
-                drop_ci.get("loss_delta")
-                if drop_ci.get("available")
-                else drop_ci
-            ),
+            "loss_delta_ci95": (drop_ci.get("loss_delta") if drop_ci.get("available") else drop_ci),
             "bootstrap": drop_ci,
         }
-    finite_deltas = [
-        value for value in drop_deltas if math.isfinite(value)
-    ]
+    finite_deltas = [value for value in drop_deltas if math.isfinite(value)]
     if finite_deltas:
         mean_delta = sum(finite_deltas) / max(len(finite_deltas), 1)
-        variance = sum(
-            (value - mean_delta) ** 2 for value in finite_deltas
-        ) / max(len(finite_deltas), 1)
+        variance = sum((value - mean_delta) ** 2 for value in finite_deltas) / max(
+            len(finite_deltas), 1
+        )
         # 极值只在有限值里选：max/min 与 NaN 比较恒为 False，NaN
         # 混入后 max 会停在 NaN 上（首个 NaN 之后的所有有限值都
         # 「不大于」它），max/min 专家与其 CI、specialization 证据
         # 全部被非有限值决定。
-        finite_indices = [
-            index
-            for index, value in enumerate(drop_deltas)
-            if math.isfinite(value)
-        ]
+        finite_indices = [index for index, value in enumerate(drop_deltas) if math.isfinite(value)]
         max_index = max(
             finite_indices,
             key=lambda index: drop_deltas[index],
@@ -1654,25 +1494,14 @@ def analyze_routing_interventions(
                 return None
             return _finite_float(interval.get(field))
 
-        ci_excluding = sum(
-            1
-            for row in drop_rows.values()
-            if _ci_excludes_zero(row) is True
-        )
+        ci_excluding = sum(1 for row in drop_rows.values() if _ci_excludes_zero(row) is True)
         positive_ci_low = sum(
             1
             for row in drop_rows.values()
-            if (
-                (_ci_bound(row, "low") is not None)
-                and float(_ci_bound(row, "low")) > 0.0
-            )
+            if ((_ci_bound(row, "low") is not None) and float(_ci_bound(row, "low")) > 0.0)
         )
-        max_ci_low = _ci_bound(
-            drop_rows[str(max_index)], "low"
-        )
-        min_ci_high = _ci_bound(
-            drop_rows[str(min_index)], "high"
-        )
+        max_ci_low = _ci_bound(drop_rows[str(max_index)], "low")
+        min_ci_high = _ci_bound(drop_rows[str(min_index)], "high")
         ci_separated = (
             max_ci_low is not None
             and min_ci_high is not None
@@ -1690,28 +1519,16 @@ def analyze_routing_interventions(
             "mean_loss_delta": mean_delta,
             "std_loss_delta": math.sqrt(variance),
             "max_loss_delta": max_delta,
-            "max_loss_delta_relative": (
-                max_delta / baseline_loss
-                if baseline_loss > 0.0
-                else None
-            ),
+            "max_loss_delta_relative": (max_delta / baseline_loss if baseline_loss > 0.0 else None),
             "max_expert": max_index,
             "min_loss_delta": min_delta,
-            "min_loss_delta_relative": (
-                min_delta / baseline_loss
-                if baseline_loss > 0.0
-                else None
-            ),
+            "min_loss_delta_relative": (min_delta / baseline_loss if baseline_loss > 0.0 else None),
             "min_expert": min_index,
             "max_over_min_abs_ratio": (
-                abs(max_delta) / abs(min_delta)
-                if abs(min_delta) > 1e-12
-                else None
+                abs(max_delta) / abs(min_delta) if abs(min_delta) > 1e-12 else None
             ),
             "importance_cv": (
-                math.sqrt(variance) / abs(mean_delta)
-                if abs(mean_delta) > 1e-12
-                else None
+                math.sqrt(variance) / abs(mean_delta) if abs(mean_delta) > 1e-12 else None
             ),
             "experts_with_ci_excluding_zero": ci_excluding,
             "experts_with_positive_ci_low": positive_ci_low,
@@ -1733,7 +1550,6 @@ def analyze_routing_interventions(
     return report
 
 
-
 def print_routing_interventions(report: Dict[str, object]) -> None:
     """打印 RQ4 干预实验摘要。"""
     baseline = report.get("baseline") or {}
@@ -1744,9 +1560,7 @@ def print_routing_interventions(report: Dict[str, object]) -> None:
         f"{report.get('mode')} baseline_loss="
         f"{_format_finite(baseline.get('loss'), '.6f')}"
     )
-    shuffle = (report.get("interventions") or {}).get(
-        "routing_shuffle"
-    ) or {}
+    shuffle = (report.get("interventions") or {}).get("routing_shuffle") or {}
     if shuffle.get("loss_delta") is not None:
         interval = shuffle.get("loss_delta_ci95")
         ci_text = ""
@@ -1765,9 +1579,7 @@ def print_routing_interventions(report: Dict[str, object]) -> None:
             "Δacc="
             f"{_format_finite(shuffle.get('accuracy_delta'), '+.4f')}"
         )
-    drop = (report.get("interventions") or {}).get(
-        "expert_drop"
-    ) or {}
+    drop = (report.get("interventions") or {}).get("expert_drop") or {}
     if drop.get("max_expert") is not None:
         print(
             "[routing-intervention] 专家屏蔽："
@@ -1809,70 +1621,34 @@ def routing_intervention_comparison_report(
         payload = row.get("routing_interventions")
         if not isinstance(payload, dict):
             continue
-        interventions = _as_dict(
-            payload.get("interventions")
-        )
-        shuffle = _as_dict(
-            interventions.get("routing_shuffle")
-        )
-        drop = _as_dict(
-            interventions.get("expert_drop")
-        )
-        shuffle_ci = _as_dict(
-            shuffle.get("loss_delta_ci95")
-        )
+        interventions = _as_dict(payload.get("interventions"))
+        shuffle = _as_dict(interventions.get("routing_shuffle"))
+        drop = _as_dict(interventions.get("expert_drop"))
+        shuffle_ci = _as_dict(shuffle.get("loss_delta_ci95"))
         per_expert = _as_dict(drop.get("per_expert"))
         max_expert = drop.get("max_expert")
-        max_expert_row = _as_dict(
-            per_expert.get(str(max_expert))
-        )
-        drop_max_ci = _as_dict(
-            max_expert_row.get("loss_delta_ci95")
-        )
+        max_expert_row = _as_dict(per_expert.get(str(max_expert)))
+        drop_max_ci = _as_dict(max_expert_row.get("loss_delta_ci95"))
         mode = row.get("mode") or payload.get("mode")
         entry = {
             "run": str(row.get("run")),
             "mode": mode,
             "seed": row.get("seed"),
-            "batches_evaluated": payload.get(
-                "batches_evaluated"
-            ),
-            "shuffle_loss_delta": _finite_float(
-                shuffle.get("loss_delta")
-            ),
-            "shuffle_loss_ci95_low": _finite_float(
-                shuffle_ci.get("low")
-            ),
-            "shuffle_loss_ci95_high": _finite_float(
-                shuffle_ci.get("high")
-            ),
-            "shuffle_ci_excludes_zero": shuffle_ci.get(
-                "excludes_zero"
-            ),
-            "drop_max_loss_delta": _finite_float(
-                drop.get("max_loss_delta")
-            ),
+            "batches_evaluated": payload.get("batches_evaluated"),
+            "shuffle_loss_delta": _finite_float(shuffle.get("loss_delta")),
+            "shuffle_loss_ci95_low": _finite_float(shuffle_ci.get("low")),
+            "shuffle_loss_ci95_high": _finite_float(shuffle_ci.get("high")),
+            "shuffle_ci_excludes_zero": shuffle_ci.get("excludes_zero"),
+            "drop_max_loss_delta": _finite_float(drop.get("max_loss_delta")),
             "drop_max_expert": drop.get("max_expert"),
-            "drop_max_ci95_low": _finite_float(
-                drop.get("max_expert_ci95_low")
-            ),
+            "drop_max_ci95_low": _finite_float(drop.get("max_expert_ci95_low")),
             "drop_max_ci_excludes_zero": (
-                drop_max_ci.get("excludes_zero")
-                if drop_max_ci
-                else None
+                drop_max_ci.get("excludes_zero") if drop_max_ci else None
             ),
-            "drop_min_loss_delta": _finite_float(
-                drop.get("min_loss_delta")
-            ),
-            "importance_cv": _finite_float(
-                drop.get("importance_cv")
-            ),
-            "importance_ci_separated": drop.get(
-                "importance_ci_separated"
-            ),
-            "specialization_evidence": drop.get(
-                "specialization_evidence"
-            ),
+            "drop_min_loss_delta": _finite_float(drop.get("min_loss_delta")),
+            "importance_cv": _finite_float(drop.get("importance_cv")),
+            "importance_ci_separated": drop.get("importance_ci_separated"),
+            "specialization_evidence": drop.get("specialization_evidence"),
         }
         runs.append(entry)
         if mode is not None:
@@ -1892,78 +1668,49 @@ def routing_intervention_comparison_report(
     def _mean_sd(
         values: List[Optional[float]],
     ) -> Tuple[Optional[float], Optional[float]]:
-        finite = [
-            float(value)
-            for value in values
-            if value is not None
-        ]
+        finite = [float(value) for value in values if value is not None]
         if not finite:
             return None, None
         mean = sum(finite) / max(len(finite), 1)
         if len(finite) < 2:
             return mean, None
-        variance = sum(
-            (value - mean) ** 2 for value in finite
-        ) / (len(finite) - 1)
+        variance = sum((value - mean) ** 2 for value in finite) / (len(finite) - 1)
         return mean, math.sqrt(variance)
 
     summary: Dict[str, object] = {}
     for mode, entries in by_mode.items():
         mode_warnings: List[str] = []
-        batch_counts = sorted({
-            int(entry["batches_evaluated"])
-            for entry in entries
-            if isinstance(entry.get("batches_evaluated"), int)
-            and not isinstance(entry.get("batches_evaluated"), bool)
-        })
+        batch_counts = sorted(
+            {
+                int(entry["batches_evaluated"])
+                for entry in entries
+                if isinstance(entry.get("batches_evaluated"), int)
+                and not isinstance(entry.get("batches_evaluated"), bool)
+            }
+        )
         if len(batch_counts) > 1:
             mode_warnings.append(
                 "同一模式内的干预批数不一致（"
                 + ", ".join(str(value) for value in batch_counts)
                 + "）；跨运行 Δloss 不是同一评估抽样口径。"
             )
-        unique_seeds = {
-            entry.get("seed")
-            for entry in entries
-            if entry.get("seed") is not None
-        }
+        unique_seeds = {entry.get("seed") for entry in entries if entry.get("seed") is not None}
         if len(unique_seeds) < 3:
             mode_warnings.append(
-                "少于 3 个不同种子的干预证据；跨种子 Mean ± Std "
-                "不足以支持稳健结论。"
+                "少于 3 个不同种子的干预证据；跨种子 Mean ± Std 不足以支持稳健结论。"
             )
-        shuffle_mean, shuffle_sd = _mean_sd([
-            entry.get("shuffle_loss_delta")
-            for entry in entries
-        ])
-        drop_mean, drop_sd = _mean_sd([
-            entry.get("drop_max_loss_delta")
-            for entry in entries
-        ])
-        cv_mean, cv_sd = _mean_sd([
-            entry.get("importance_cv")
-            for entry in entries
-        ])
+        shuffle_mean, shuffle_sd = _mean_sd([entry.get("shuffle_loss_delta") for entry in entries])
+        drop_mean, drop_sd = _mean_sd([entry.get("drop_max_loss_delta") for entry in entries])
+        cv_mean, cv_sd = _mean_sd([entry.get("importance_cv") for entry in entries])
         shuffle_ci_runs = sum(
-            1
-            for entry in entries
-            if entry.get("shuffle_ci_excludes_zero") is True
+            1 for entry in entries if entry.get("shuffle_ci_excludes_zero") is True
         )
-        drop_ci_runs = sum(
-            1
-            for entry in entries
-            if entry.get("drop_max_ci_excludes_zero") is True
-        )
+        drop_ci_runs = sum(1 for entry in entries if entry.get("drop_max_ci_excludes_zero") is True)
         separated_runs = sum(
-            1
-            for entry in entries
-            if entry.get("specialization_evidence") == "separated"
+            1 for entry in entries if entry.get("specialization_evidence") == "separated"
         )
         insufficient_runs = sum(
-            1
-            for entry in entries
-            if entry.get("specialization_evidence")
-            == "insufficient_batches"
+            1 for entry in entries if entry.get("specialization_evidence") == "insufficient_batches"
         )
         if separated_runs == 0:
             mode_warnings.append(
@@ -1978,9 +1725,7 @@ def routing_intervention_comparison_report(
         summary[mode] = {
             "n_runs": len(entries),
             "n_unique_seeds": len(unique_seeds),
-            "seeds": [
-                entry.get("seed") for entry in entries
-            ],
+            "seeds": [entry.get("seed") for entry in entries],
             "batches": batch_counts,
             "shuffle_loss_delta_mean": shuffle_mean,
             "shuffle_loss_delta_sd": shuffle_sd,
@@ -1991,14 +1736,10 @@ def routing_intervention_comparison_report(
             "importance_cv_mean": cv_mean,
             "importance_cv_sd": cv_sd,
             "specialization_separated_runs": separated_runs,
-            "specialization_insufficient_batches_runs": (
-                insufficient_runs
-            ),
+            "specialization_insufficient_batches_runs": (insufficient_runs),
             "warnings": mode_warnings,
         }
-        warnings.extend(
-            f"{mode}: {message}" for message in mode_warnings
-        )
+        warnings.extend(f"{mode}: {message}" for message in mode_warnings)
 
     return {
         "available": True,
@@ -2051,7 +1792,6 @@ def print_routing_intervention_comparison(
         for message in summary.get("warnings") or []:
             print(f"  [warn] {mode}: {message}")
     print(f"  {report.get('note')}")
-
 
 
 # ============================================================

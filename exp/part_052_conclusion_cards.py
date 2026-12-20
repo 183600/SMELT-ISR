@@ -60,15 +60,10 @@ def _card_verdict(
     )
     cost_verdict = contrast.get("cost_verdict")
     if contrast.get("differential_missingness"):
-        caveats.append(
-            "两臂缺失运行数不同：完整案例分析建立在不同运行子集上"
-        )
+        caveats.append("两臂缺失运行数不同：完整案例分析建立在不同运行子集上")
     power = contrast.get("power_at_effect")
     if isinstance(power, (int, float)) and float(power) < 0.5:
-        caveats.append(
-            f"观测效应量自身的功效仅 {_format_finite(power, '.0%')}，"
-            "结论对种子波动敏感"
-        )
+        caveats.append(f"观测效应量自身的功效仅 {_format_finite(power, '.0%')}，结论对种子波动敏感")
     if significant:
         if fragility_verdict == "fragile":
             caveats.append("删除个别种子后显著性消失（fragility=fragile）")
@@ -78,20 +73,10 @@ def _card_verdict(
                 "增加独立种子或调查异常运行前不得作为确证结论",
                 caveats,
             )
-        robust_possible = contrast.get(
-            "significant_robust_possible", True
-        )
-        randomization_significant = contrast.get(
-            "randomization_significant"
-        )
-        if (
-            robust_possible is not False
-            and randomization_significant is False
-        ):
-            caveats.append(
-                "精确符号翻转检验未达显著：显著性依赖配对差值"
-                "对称性假设"
-            )
+        robust_possible = contrast.get("significant_robust_possible", True)
+        randomization_significant = contrast.get("randomization_significant")
+        if robust_possible is not False and randomization_significant is False:
+            caveats.append("精确符号翻转检验未达显著：显著性依赖配对差值对称性假设")
             return (
                 "significant_assumption_dependent",
                 "统计显著但依赖分布假设：t 检验显著而符号翻转"
@@ -125,9 +110,7 @@ def _card_verdict(
         )
     mde = contrast.get("mde_80")
     mde_text = (
-        f"80% 功效 MDE={_format_finite(mde)}"
-        if isinstance(mde, (int, float))
-        else "MDE 不可估"
+        f"80% 功效 MDE={_format_finite(mde)}" if isinstance(mde, (int, float)) else "MDE 不可估"
     )
     return (
         "inconclusive_low_power",
@@ -148,9 +131,7 @@ def conclusion_card_payload(
     baseline = str(contrast.get("baseline"))
     variant = str(contrast.get("variant"))
     variant_mode = variant.split("=", 1)[-1] if "=" in variant else variant
-    baseline_mode = (
-        baseline.split("=", 1)[-1] if "=" in baseline else baseline
-    )
+    baseline_mode = baseline.split("=", 1)[-1] if "=" in baseline else baseline
     rq_labels: List[str] = []
     for mode in (variant_mode, baseline_mode):
         rq_labels.extend(rq_map.get(mode, []))
@@ -168,9 +149,7 @@ def conclusion_card_payload(
     fragility = contrast.get("fragility")
     card: Dict[str, object] = {
         "schema": CARD_SCHEMA,
-        "generated_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "study": {
             "metric": analysis.get("metric"),
             "equivalence_margin": analysis.get("equivalence_margin"),
@@ -199,16 +178,10 @@ def conclusion_card_payload(
             "df": contrast.get("df"),
             "p_value": contrast.get("p_value"),
             "p_value_holm": contrast.get("p_value_holm"),
-            "holm_alpha_threshold": contrast.get(
-                "holm_alpha_threshold"
-            ),
+            "holm_alpha_threshold": contrast.get("holm_alpha_threshold"),
             "significant": bool(contrast.get("significant")),
-            "significant_robust": contrast.get(
-                "significant_robust"
-            ),
-            "randomization_p_value_holm": contrast.get(
-                "randomization_p_value_holm"
-            ),
+            "significant_robust": contrast.get("significant_robust"),
+            "randomization_p_value_holm": contrast.get("randomization_p_value_holm"),
         },
         "equivalence": {
             "margin_relative": contrast.get("equivalence_margin"),
@@ -216,9 +189,7 @@ def conclusion_card_payload(
             "tost_p_value_holm": contrast.get("tost_p_value_holm"),
             "equivalent": bool(contrast.get("equivalent")),
             "blocker": contrast.get("equivalence_blocker"),
-            "margin_needed_relative": contrast.get(
-                "equivalence_margin_needed_relative"
-            ),
+            "margin_needed_relative": contrast.get("equivalence_margin_needed_relative"),
         },
         "power": {
             "n_pairs": contrast.get("n_pairs"),
@@ -230,15 +201,9 @@ def conclusion_card_payload(
             "seeds_to_detect": contrast.get("seeds_to_detect"),
         },
         "fragility": {
-            "verdict": (
-                fragility.get("verdict")
-                if isinstance(fragility, dict)
-                else None
-            ),
+            "verdict": (fragility.get("verdict") if isinstance(fragility, dict) else None),
             "max_leave_one_out_p_value": (
-                fragility.get("max_leave_one_out_p_value")
-                if isinstance(fragility, dict)
-                else None
+                fragility.get("max_leave_one_out_p_value") if isinstance(fragility, dict) else None
             ),
             "min_seed_deletions_to_lose_significance": (
                 fragility.get("min_seed_deletions_to_lose_significance")
@@ -263,9 +228,7 @@ def conclusion_card_payload(
         for entry in bayesian.get("entries") or []:
             if not isinstance(entry, dict):
                 continue
-            if str(entry.get("baseline")) == baseline and str(
-                entry.get("variant")
-            ) == variant:
+            if str(entry.get("baseline")) == baseline and str(entry.get("variant")) == variant:
                 card["bayesian"] = {
                     key: entry.get(key)
                     for key in (
@@ -371,37 +334,26 @@ def write_conclusion_cards(
                         "family": family,
                         "baseline": contrast.get("baseline"),
                         "variant": contrast.get("variant"),
-                        "differing_factors": contrast.get(
-                            "differing_factors"
-                        ),
+                        "differing_factors": contrast.get("differing_factors"),
                     }
                 )
                 continue
-            card = conclusion_card_payload(
-                analysis, contrast, family, rq_map
-            )
+            card = conclusion_card_payload(analysis, contrast, family, rq_map)
             rq_prefix = (
-                "_".join(sorted(set(card["rq"] or [])))
-                .replace("/", "-")
+                "_".join(sorted(set(card["rq"] or []))).replace("/", "-")
                 if card.get("rq")
                 else "rq_unspecified"
             )
-            slug = _card_slug(
-                f"{card['contrast']['baseline']}__to__{card['contrast']['variant']}"
-            )
+            slug = _card_slug(f"{card['contrast']['baseline']}__to__{card['contrast']['variant']}")
             if family == "baseline":
                 slug = f"{slug}__baseline_family"
             stem = f"{_card_slug(rq_prefix)}_{slug}"
             card_path = out_dir / f"{stem}.json"
             md_path = out_dir / f"{stem}.md"
             _atomic_write_json(card_path, card)
-            md_path.write_text(
-                _card_markdown(card), encoding="utf-8"
-            )
+            md_path.write_text(_card_markdown(card), encoding="utf-8")
             verdict_code = str(card.get("verdict_code"))
-            verdict_counts[verdict_code] = (
-                verdict_counts.get(verdict_code, 0) + 1
-            )
+            verdict_counts[verdict_code] = verdict_counts.get(verdict_code, 0) + 1
             written.append(
                 {
                     "family": family,
@@ -414,9 +366,7 @@ def write_conclusion_cards(
             )
     index = {
         "schema": "smelt-isr/conclusion-card-index/v1",
-        "generated_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "metric": metric,
         "equivalence_margin": analysis.get("equivalence_margin"),
         "n_cards": len(written),

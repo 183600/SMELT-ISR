@@ -116,9 +116,7 @@ def audit_data_splits(
     # 让字节干净的 test 被标签完整性门拒绝）；全局定位既保留
     # 跨 split 合法多字节字符，又能把坏字节归到真正包含它的段。
     # 群组模式仍逐群组扫描，以排除用户声明的分隔符字节。
-    global_integrity_spans: Optional[
-        List[Tuple[int, int, str]]
-    ] = None
+    global_integrity_spans: Optional[List[Tuple[int, int, str]]] = None
     if dataset.group_separator is None:
         global_integrity_spans = _invalid_utf8_nul_spans(
             dataset._raw,
@@ -138,9 +136,7 @@ def audit_data_splits(
             # 训练集群组清洗后的有效字节：被剔除的重复群组
             # 不会进入神经网络训练，也不应进入分布偏移统计，
             # 否则审计描述的是模型从未见过的数据。
-            hist = dataset.effective_train_byte_counts().to(
-                torch.float64
-            )
+            hist = dataset.effective_train_byte_counts().to(torch.float64)
             invalid = 0
         elif tokens.dtype == torch.uint8:
             try:
@@ -161,9 +157,7 @@ def audit_data_splits(
             # 先统计越界，再对 clamp 后的值做直方图：
             # bincount 不接受负值，且 clamp 保证直方图长度
             # 恰为 256，跨 split 的 JS 距离形状一致。
-            invalid = int(
-                ((tokens_long < 0) | (tokens_long > 255)).sum()
-            )
+            invalid = int(((tokens_long < 0) | (tokens_long > 255)).sum())
             hist = torch.bincount(
                 tokens_long.clamp(0, 255),
                 minlength=256,
@@ -181,20 +175,14 @@ def audit_data_splits(
         # 训练前审计与解封测试集时的审计都会扫描 train/val；
         # 数据在运行期间不可变，按 (起点, 长度, 窗口, 上限)
         # 复用扫描结果。
-        scan_cache = getattr(
-            dataset, "_audit_scan_cache", None
-        )
+        scan_cache = getattr(dataset, "_audit_scan_cache", None)
         scan_key = (
             begin,
             end - begin,
             dataset.seq_len + 1,
             max_windows,
         )
-        scan = (
-            scan_cache.get(scan_key)
-            if scan_cache is not None
-            else None
-        )
+        scan = scan_cache.get(scan_key) if scan_cache is not None else None
         if scan is None:
             scan = _window_signature_scan(
                 dataset._raw,
@@ -202,11 +190,7 @@ def audit_data_splits(
                 end - begin,
                 dataset.seq_len + 1,
                 max_windows,
-                exclude_spans=(
-                    dataset.train_excluded_spans
-                    if split == "train"
-                    else None
-                ),
+                exclude_spans=(dataset.train_excluded_spans if split == "train" else None),
             )
             if cache_scans:
                 if scan_cache is None:
@@ -222,29 +206,19 @@ def audit_data_splits(
                 "nul_bytes": 0,
             }
             excluded = _merge_byte_intervals(
-                dataset.train_excluded_spans
-                if split == "train"
-                else []
+                dataset.train_excluded_spans if split == "train" else []
             )
             excluded_index = 0
-            for span_start, _span_end, kind in (
-                global_integrity_spans or []
-            ):
+            for span_start, _span_end, kind in global_integrity_spans or []:
                 if span_start < begin:
                     continue
                 if span_start >= end:
                     break
-                while (
-                    excluded_index < len(excluded)
-                    and excluded[excluded_index][1]
-                    <= span_start
-                ):
+                while excluded_index < len(excluded) and excluded[excluded_index][1] <= span_start:
                     excluded_index += 1
                 if (
                     excluded_index < len(excluded)
-                    and excluded[excluded_index][0]
-                    <= span_start
-                    < excluded[excluded_index][1]
+                    and excluded[excluded_index][0] <= span_start < excluded[excluded_index][1]
                 ):
                     continue
                 if kind == "invalid_utf8":
@@ -261,11 +235,7 @@ def audit_data_splits(
                 "utf8_replacements": 0,
                 "nul_bytes": 0,
             }
-            train_excluded = (
-                set(dataset.train_excluded_spans)
-                if split == "train"
-                else set()
-            )
+            train_excluded = set(dataset.train_excluded_spans) if split == "train" else set()
             for span_start, span_end in _iter_group_spans(
                 dataset._raw_buffer,
                 dataset.group_separator,
@@ -281,17 +251,11 @@ def audit_data_splits(
                     final=True,
                     warmup=False,
                 )
-                integrity["utf8_replacements"] += part[
-                    "utf8_replacements"
-                ]
+                integrity["utf8_replacements"] += part["utf8_replacements"]
                 integrity["nul_bytes"] += part["nul_bytes"]
 
         nominal_fraction = {
-            "train": (
-                1.0
-                - dataset.val_fraction
-                - dataset.test_fraction
-            ),
+            "train": (1.0 - dataset.val_fraction - dataset.test_fraction),
             "val": dataset.val_fraction,
             "test": dataset.test_fraction,
         }[split]
@@ -299,20 +263,13 @@ def audit_data_splits(
 
         splits_report[split] = {
             "bytes": end - begin,
-            "effective_bytes": (
-                dataset.effective_train_bytes
-                if split == "train"
-                else end - begin
-            ),
+            "effective_bytes": (dataset.effective_train_bytes if split == "train" else end - begin),
             "fraction": actual_fraction,
             "nominal_fraction": nominal_fraction,
             "windows": scans[split]["total"],
             "effective_windows": (
                 dataset.train_num_valid_starts
-                if (
-                    split == "train"
-                    and dataset.train_excluded_spans
-                )
+                if (split == "train" and dataset.train_excluded_spans)
                 else scans[split]["total"]
             ),
             "invalid_tokens": invalid,
@@ -333,9 +290,7 @@ def audit_data_splits(
             violations.append(message)
 
         split_bytes = max(1, end - begin)
-        replacement_share = (
-            integrity["utf8_replacements"] / split_bytes
-        )
+        replacement_share = integrity["utf8_replacements"] / split_bytes
         if integrity["utf8_replacements"] > 0:
             message = (
                 f"{split}: 检测到 "
@@ -364,14 +319,9 @@ def audit_data_splits(
 
         top_byte_share = float(top_share[0])
         if top_byte_share > _AUDIT_TOP_BYTE_WARN:
-            warnings.append(
-                f"{split}: 最高频字节占比 "
-                f"{top_byte_share:.3f}，疑似填充/退化数据"
-            )
+            warnings.append(f"{split}: 最高频字节占比 {top_byte_share:.3f}，疑似填充/退化数据")
 
-        if nominal_fraction > 0.0 and abs(
-            actual_fraction - nominal_fraction
-        ) > max(
+        if nominal_fraction > 0.0 and abs(actual_fraction - nominal_fraction) > max(
             _AUDIT_SPLIT_FRACTION_MIN_ABS,
             _AUDIT_SPLIT_FRACTION_DRIFT * nominal_fraction,
         ):
@@ -401,31 +351,19 @@ def audit_data_splits(
             split_hist = histograms[split]
             unseen_mask = (split_hist > 0) & (~train_present)
             unseen_classes = int(unseen_mask.sum())
-            unseen_share = float(
-                split_hist[unseen_mask].sum()
-            )
+            unseen_share = float(split_hist[unseen_mask].sum())
             info = {
-                "observed_byte_classes": int(
-                    (split_hist > 0).sum()
-                ),
+                "observed_byte_classes": int((split_hist > 0).sum()),
                 "train_observed_byte_classes": train_classes,
                 "unseen_label_classes": unseen_classes,
-                "unseen_label_token_share": round(
-                    unseen_share, 8
-                ),
-                "warn_token_share": (
-                    _AUDIT_UNSEEN_LABEL_WARN
-                ),
+                "unseen_label_token_share": round(unseen_share, 8),
+                "warn_token_share": (_AUDIT_UNSEEN_LABEL_WARN),
             }
             label_coverage[split] = info
             split_info = splits_report.get(split)
             if isinstance(split_info, dict):
-                split_info["unseen_label_classes"] = (
-                    unseen_classes
-                )
-                split_info["unseen_label_token_share"] = (
-                    info["unseen_label_token_share"]
-                )
+                split_info["unseen_label_classes"] = unseen_classes
+                split_info["unseen_label_token_share"] = info["unseen_label_token_share"]
             if unseen_share > _AUDIT_UNSEEN_LABEL_WARN:
                 warnings.append(
                     f"{split}: 评估集有 {unseen_classes} 个"
@@ -458,10 +396,7 @@ def audit_data_splits(
                     "清洗/未清洗运行的指标不能直接比较"
                 )
             byte_js = bias.get("byte_js")
-            if (
-                isinstance(byte_js, (int, float))
-                and byte_js > _AUDIT_DELETION_BIAS_WARN
-            ):
+            if isinstance(byte_js, (int, float)) and byte_js > _AUDIT_DELETION_BIAS_WARN:
                 warnings.append(
                     "train: 被删除与保留内容的字节分布"
                     f"JS 距离 {float(byte_js):.4f} > "
@@ -471,11 +406,7 @@ def audit_data_splits(
                     "data.train_cleaning.deletion_bias"
                 )
             bigram_js = bias.get("bigram_js")
-            if (
-                isinstance(bigram_js, (int, float))
-                and bigram_js
-                > _AUDIT_DELETION_BIAS_WARN
-            ):
+            if isinstance(bigram_js, (int, float)) and bigram_js > _AUDIT_DELETION_BIAS_WARN:
                 warnings.append(
                     "train: 被删除与保留内容的二元组分布"
                     f"JS 距离 {float(bigram_js):.4f} > "
@@ -529,23 +460,15 @@ def audit_data_splits(
     # 实际占比，不读取任何 test 内容。这样吸附导致的测试集
     # 缩水在训练前就能被发现。
     nominal_by_split = {
-        "train": (
-            1.0
-            - dataset.val_fraction
-            - dataset.test_fraction
-        ),
+        "train": (1.0 - dataset.val_fraction - dataset.test_fraction),
         "val": dataset.val_fraction,
         "test": dataset.test_fraction,
     }
-    for split, actual_fraction in (
-        dataset.split_fractions.items()
-    ):
+    for split, actual_fraction in dataset.split_fractions.items():
         if split in splits_report:
             continue
         nominal_fraction = nominal_by_split[split]
-        if nominal_fraction > 0.0 and abs(
-            actual_fraction - nominal_fraction
-        ) > max(
+        if nominal_fraction > 0.0 and abs(actual_fraction - nominal_fraction) > max(
             _AUDIT_SPLIT_FRACTION_MIN_ABS,
             _AUDIT_SPLIT_FRACTION_DRIFT * nominal_fraction,
         ):
@@ -562,18 +485,12 @@ def audit_data_splits(
     for split in split_names:
         counts = _byte_bigram_counts(
             getattr(dataset, split),
-            (
-                dataset.train_excluded_spans
-                if split == "train"
-                else None
-            ),
+            (dataset.train_excluded_spans if split == "train" else None),
         )
         bigram_counts[split] = counts
         total = int(counts.sum())
         if total > 0:
-            bigram_histograms[split] = (
-                counts.to(torch.float64) / max(total, 1)
-            )
+            bigram_histograms[split] = counts.to(torch.float64) / max(total, 1)
 
     distribution_shift: Dict[str, float] = {}
     distribution_shift_bigram: Dict[str, float] = {}
@@ -596,15 +513,9 @@ def audit_data_splits(
             distribution_shift[key] = round(distance, 6)
 
             if distance > _AUDIT_SHIFT_WARN:
-                warnings.append(
-                    f"{key}: 字节分布偏移较大"
-                    f"（JS 距离 {distance:.4f}）"
-                )
+                warnings.append(f"{key}: 字节分布偏移较大（JS 距离 {distance:.4f}）")
 
-        if (
-            left in bigram_histograms
-            and right in bigram_histograms
-        ):
+        if left in bigram_histograms and right in bigram_histograms:
             bigram_distance = _js_distance(
                 bigram_histograms[left],
                 bigram_histograms[right],
@@ -640,10 +551,7 @@ def audit_data_splits(
                 6,
             )
 
-            if (
-                conditional["conditional_js"]
-                > _AUDIT_CONDITIONAL_SHIFT_WARN
-            ):
+            if conditional["conditional_js"] > _AUDIT_CONDITIONAL_SHIFT_WARN:
                 warnings.append(
                     f"{key}: 给定上下文后的标签分布偏移较大"
                     "（条件 JS 距离 "
@@ -652,10 +560,7 @@ def audit_data_splits(
                     "接不同标签，监督信号已漂移"
                 )
 
-            if (
-                conditional["unseen_transition_share"]
-                > _AUDIT_UNSEEN_TRANSITION_WARN
-            ):
+            if conditional["unseen_transition_share"] > _AUDIT_UNSEEN_TRANSITION_WARN:
                 warnings.append(
                     f"{key}: 评估集中 "
                     f"{conditional['unseen_transition_share']:.1%} "
@@ -684,8 +589,7 @@ def audit_data_splits(
                 f"{split}: 采样窗口中有"
                 f"{scan['within_duplicates']}个 split 内部重复"
                 + (
-                    "；固定窗口 bootstrap 会把重复窗口当作"
-                    "独立抽样单位，评估区间可能偏窄"
+                    "；固定窗口 bootstrap 会把重复窗口当作独立抽样单位，评估区间可能偏窄"
                     if split in ("val", "test")
                     else ""
                 )
@@ -706,17 +610,12 @@ def audit_data_splits(
         duplicate_windows[f"{left}_{right}"] = {
             "shared_signatures": len(common),
             "examples": [
-                [left_sigs[digest][0], right_sigs[digest][0]]
-                for digest in sorted(common)[:3]
+                [left_sigs[digest][0], right_sigs[digest][0]] for digest in sorted(common)[:3]
             ],
         }
 
         if common:
-            message = (
-                f"{left}_{right}: 检测到"
-                f"{len(common)} 个重复窗口内容"
-                "（跨 split 泄露风险）"
-            )
+            message = f"{left}_{right}: 检测到{len(common)} 个重复窗口内容（跨 split 泄露风险）"
             warnings.append(message)
             violations.append(message)
             leakage_violations.append(message)
@@ -754,11 +653,8 @@ def audit_data_splits(
             "train_cleaning": dataset.train_cleaning,
         }
 
-        if (
-            isinstance(dataset.train_cleaning, dict)
-            and dataset.train_cleaning.get(
-                "test_used_for_cleaning"
-            )
+        if isinstance(dataset.train_cleaning, dict) and dataset.train_cleaning.get(
+            "test_used_for_cleaning"
         ):
             message = (
                 "train: 训练集清洗对照了 test 内容"
@@ -770,10 +666,7 @@ def audit_data_splits(
             warnings.append(message)
             violations.append(message)
 
-        if (
-            content_health is not None
-            and content_health["degenerate_groups"] > 0
-        ):
+        if content_health is not None and content_health["degenerate_groups"] > 0:
             warnings.append(
                 "train: 检测到 "
                 f"{content_health['degenerate_groups']} 个"
@@ -786,9 +679,7 @@ def audit_data_splits(
             )
 
         if content_duplicates is not None:
-            for split, info in content_duplicates[
-                "per_split"
-            ].items():
+            for split, info in content_duplicates["per_split"].items():
                 if info["within_split_duplicates"] > 0:
                     message = (
                         f"{split}: 检测到 "
@@ -799,9 +690,7 @@ def audit_data_splits(
                     if split in ("val", "test"):
                         evaluation_violations.append(message)
 
-            for pair, info in content_duplicates[
-                "cross_split"
-            ].items():
+            for pair, info in content_duplicates["cross_split"].items():
                 if info["shared_groups"] <= 0:
                     continue
                 message = (
@@ -815,10 +704,7 @@ def audit_data_splits(
 
     degenerate_runs = _train_degenerate_run_audit(dataset)
 
-    if (
-        degenerate_runs is not None
-        and degenerate_runs["runs"] > 0
-    ):
+    if degenerate_runs is not None and degenerate_runs["runs"] > 0:
         warnings.append(
             "train: 检测到 "
             f"{degenerate_runs['runs']} 个低信息/退化连续段"
@@ -855,55 +741,40 @@ def audit_data_splits(
     # 清洗需显式 --drop-train-near-duplicate-groups。
     near_duplicates: Optional[Dict[str, object]] = None
     evaluation_near_duplicates: Optional[Dict[str, object]] = None
-    if (
-        dataset.group_separator is not None
-        and getattr(dataset, "near_duplicate_audit", False)
-    ):
+    if dataset.group_separator is not None and getattr(dataset, "near_duplicate_audit", False):
         near_eval_ranges: Dict[str, Tuple[int, int]] = {
             "val": dataset.split_bounds["val"],
         }
-        near_include_test = bool(
-            include_test and dataset.has_test
-        )
+        near_include_test = bool(include_test and dataset.has_test)
         if near_include_test:
-            near_eval_ranges["test"] = (
-                dataset.split_bounds["test"]
-            )
+            near_eval_ranges["test"] = dataset.split_bounds["test"]
 
-        _, near_duplicates = (
-            _plan_train_near_duplicate_cleaning(
-                dataset._raw_buffer,
-                dataset.group_separator,
-                dataset.split_bounds["train"][1],
-                near_eval_ranges,
-                dataset.train_excluded_spans,
-                threshold=getattr(
-                    dataset,
-                    "near_duplicate_threshold",
-                    _NEAR_DUP_DEFAULT_THRESHOLD,
-                ),
-                shingle_bytes=getattr(
-                    dataset,
-                    "near_duplicate_shingle_bytes",
-                    _NEAR_DUP_DEFAULT_SHINGLE_BYTES,
-                ),
-                apply_cleaning=False,
-            )
+        _, near_duplicates = _plan_train_near_duplicate_cleaning(
+            dataset._raw_buffer,
+            dataset.group_separator,
+            dataset.split_bounds["train"][1],
+            near_eval_ranges,
+            dataset.train_excluded_spans,
+            threshold=getattr(
+                dataset,
+                "near_duplicate_threshold",
+                _NEAR_DUP_DEFAULT_THRESHOLD,
+            ),
+            shingle_bytes=getattr(
+                dataset,
+                "near_duplicate_shingle_bytes",
+                _NEAR_DUP_DEFAULT_SHINGLE_BYTES,
+            ),
+            apply_cleaning=False,
         )
         near_duplicates["include_test"] = near_include_test
-        near_duplicates["test_content_used"] = (
-            near_include_test
-        )
+        near_duplicates["test_content_used"] = near_include_test
 
         flagged = int(near_duplicates["groups_flagged"])
         if flagged > 0:
             matched = ", ".join(
                 f"{split}:{count}"
-                for split, count in (
-                    near_duplicates[
-                        "flagged_duplicate_of"
-                    ] or {}
-                ).items()
+                for split, count in (near_duplicates["flagged_duplicate_of"] or {}).items()
                 if int(count) > 0
             )
             warnings.append(
@@ -953,15 +824,11 @@ def audit_data_splits(
             ),
         )
 
-        for split, info in (
-            evaluation_near_duplicates["per_split"] or {}
-        ).items():
+        for split, info in (evaluation_near_duplicates["per_split"] or {}).items():
             if int(info["within_pairs"]) <= 0:
                 continue
             consumers = (
-                "固定窗口 bootstrap 与 checkpoint 选型"
-                if split == "val"
-                else "固定窗口 bootstrap"
+                "固定窗口 bootstrap 与 checkpoint 选型" if split == "val" else "固定窗口 bootstrap"
             )
             warnings.append(
                 f"{split}: 评估集内部检测到 "
@@ -976,9 +843,7 @@ def audit_data_splits(
                 "当作独立样本量"
             )
 
-        for pair, info in (
-            evaluation_near_duplicates["cross_split"] or {}
-        ).items():
+        for pair, info in (evaluation_near_duplicates["cross_split"] or {}).items():
             if int(info["pairs"]) <= 0:
                 continue
             warnings.append(
@@ -1022,14 +887,9 @@ def audit_data_splits(
 
     if near_dup_sensitivity or near_dup_containment:
         if dataset.group_separator is None:
-            reason = (
-                "未提供群组分隔符，近重复阈值敏感性与包含度"
-                "审计需要群组定义"
-            )
+            reason = "未提供群组分隔符，近重复阈值敏感性与包含度审计需要群组定义"
             if near_dup_sensitivity:
-                methodology_sections[
-                    "near_dup_threshold_sensitivity"
-                ] = {
+                methodology_sections["near_dup_threshold_sensitivity"] = {
                     "schema": "smelt-isr/near-dup-sensitivity/v1",
                     "available": False,
                     "reason": reason,
@@ -1044,25 +904,18 @@ def audit_data_splits(
             # 操作点取数据集上冻结的预注册阈值（清洗与审计
             # 同一口径），而不是审计参数：敏感性披露回答的是
             # 「结论对这个被冻结的选择是否稳健」。
-            near_dup_threshold = float(
-                dataset.near_duplicate_threshold
-            )
+            near_dup_threshold = float(dataset.near_duplicate_threshold)
             # 与清洗同一口径：默认只对照 val；test 仅在解封
             # （include_test=True）后参与，训练期间保持尘封。
-            near_dup_eval_ranges: Dict[str, Tuple[int, int]] = {
-                "val": dataset.split_bounds["val"]
-            }
+            near_dup_eval_ranges: Dict[str, Tuple[int, int]] = {"val": dataset.split_bounds["val"]}
             if include_test and dataset.has_test:
-                near_dup_eval_ranges["test"] = (
-                    dataset.split_bounds["test"]
-                )
+                near_dup_eval_ranges["test"] = dataset.split_bounds["test"]
             train_end = dataset.split_bounds["train"][1]
             score_floor = min(
                 0.5,
                 max(
                     0.01,
-                    float(near_dup_threshold)
-                    - float(near_dup_sensitivity_margin),
+                    float(near_dup_threshold) - float(near_dup_sensitivity_margin),
                 ),
             )
             pair_scores = collect_near_duplicate_pair_scores(
@@ -1077,35 +930,27 @@ def audit_data_splits(
                 score_floor=score_floor,
             )
             if near_dup_sensitivity:
-                sensitivity = (
-                    build_near_duplicate_threshold_sensitivity(
-                        pair_scores,
-                        near_dup_threshold,
-                        margin=near_dup_sensitivity_margin,
-                    )
+                sensitivity = build_near_duplicate_threshold_sensitivity(
+                    pair_scores,
+                    near_dup_threshold,
+                    margin=near_dup_sensitivity_margin,
                 )
-                warnings.extend(
-                    sensitivity.pop("warnings", [])
-                )
-                methodology_sections[
-                    "near_dup_threshold_sensitivity"
-                ] = sensitivity
+                warnings.extend(sensitivity.pop("warnings", []))
+                methodology_sections["near_dup_threshold_sensitivity"] = sensitivity
             if near_dup_containment:
                 containment = build_near_dup_containment_audit(
                     pair_scores,
                     near_dup_threshold,
                 )
                 warnings.extend(containment.pop("warnings", []))
-                methodology_sections[
-                    "near_dup_containment"
-                ] = containment
+                methodology_sections["near_dup_containment"] = containment
 
     if time_order_manifest is not None:
         manifest_group_count: Optional[int] = None
         if dataset.group_separator is not None:
-            manifest_group_count = sum(
-                dataset.groups_per_split.values()
-            ) if dataset.groups_per_split else None
+            manifest_group_count = (
+                sum(dataset.groups_per_split.values()) if dataset.groups_per_split else None
+            )
         crosscheck = crosscheck_time_order_manifest(
             time_order_manifest,
             manifest_group_count,
@@ -1146,9 +991,7 @@ def audit_data_splits(
     _split_first = verify_split_first_then_process(
         dataset,
         allow_eval_content_for_cleaning=bool(
-            (
-                dataset.train_cleaning or {}
-            ).get("test_used_for_cleaning", False)
+            (dataset.train_cleaning or {}).get("test_used_for_cleaning", False)
         ),
     )
     warnings.extend(_split_first.pop("warnings", []))
@@ -1159,17 +1002,12 @@ def audit_data_splits(
         "splits": splits_report,
         "train_cleaning": dataset.train_cleaning,
         "data_processing": build_data_processing_record(dataset),
-        "split_fractions": {
-            split: info["fraction"]
-            for split, info in splits_report.items()
-        },
+        "split_fractions": {split: info["fraction"] for split, info in splits_report.items()},
         "dataset_split_fractions": dataset.split_fractions,
         "label_coverage": label_coverage,
         "distribution_shift": distribution_shift,
         "distribution_shift_bigram": distribution_shift_bigram,
-        "distribution_shift_conditional": (
-            distribution_shift_conditional
-        ),
+        "distribution_shift_conditional": (distribution_shift_conditional),
         "temporal_boundary_shift": temporal_boundary_shift,
         "unseen_transition_share": unseen_transition_share,
         "seen_context_share": seen_context_share,
@@ -1177,9 +1015,7 @@ def audit_data_splits(
         "leakage_scan_coverage": scan_coverage,
         "content_chunks": content_chunks,
         "near_duplicates": near_duplicates,
-        "evaluation_near_duplicates": (
-            evaluation_near_duplicates
-        ),
+        "evaluation_near_duplicates": (evaluation_near_duplicates),
         "degenerate_runs": degenerate_runs,
         "val_label_noise": val_label_noise,
         "split_isolation": _split_isolation_record(
@@ -1193,7 +1029,6 @@ def audit_data_splits(
         "evaluation_violations": evaluation_violations,
         **methodology_sections,
     }
-
 
 
 def enforce_data_leakage_gate(
@@ -1240,7 +1075,6 @@ def enforce_data_leakage_gate(
     return False
 
 
-
 def enforce_evaluation_duplicate_gate(
     report: Dict[str, object],
     context: str = "",
@@ -1275,7 +1109,6 @@ def enforce_evaluation_duplicate_gate(
     return False
 
 
-
 def enforce_strict_data_audit(
     report: Dict[str, object],
     context: str = "",
@@ -1300,7 +1133,6 @@ def enforce_strict_data_audit(
     return False
 
 
-
 def test_label_integrity_violations(
     report: Dict[str, object],
 ) -> List[str]:
@@ -1321,24 +1153,14 @@ def test_label_integrity_violations(
     violations: List[str] = []
     invalid = int(test_info.get("invalid_tokens", 0) or 0)
     if invalid > 0:
-        violations.append(
-            f"test: {invalid} 个越界 token（标签超出词表）"
-        )
-    replacements = int(
-        test_info.get("utf8_replacements", 0) or 0
-    )
+        violations.append(f"test: {invalid} 个越界 token（标签超出词表）")
+    replacements = int(test_info.get("utf8_replacements", 0) or 0)
     if replacements > 0:
-        violations.append(
-            f"test: {replacements} 个无法按 UTF-8 解码的"
-            "字节（标签噪声）"
-        )
+        violations.append(f"test: {replacements} 个无法按 UTF-8 解码的字节（标签噪声）")
     nul_bytes = int(test_info.get("nul_bytes", 0) or 0)
     if nul_bytes > 0:
-        violations.append(
-            f"test: {nul_bytes} 个 NUL 字节（二进制/填充污染）"
-        )
+        violations.append(f"test: {nul_bytes} 个 NUL 字节（二进制/填充污染）")
     return violations
-
 
 
 def enforce_test_label_integrity(
@@ -1365,7 +1187,6 @@ def enforce_test_label_integrity(
         "可显式传 --allow-corrupt-test-labels（会被记录）。"
     )
     return False
-
 
 
 def distribution_shift_violations(
@@ -1413,21 +1234,14 @@ def distribution_shift_violations(
             if distance is None:
                 continue
             if distance > limit_value:
-                violations.append(
-                    f"{pair}: {label} = {distance:.4f} "
-                    f"> 阈值 {limit_value:.4f}"
-                )
+                violations.append(f"{pair}: {label} = {distance:.4f} > 阈值 {limit_value:.4f}")
 
     # 全局分布可能把边界两侧的漂移平均掉；显式设置单字节
     # 阈值时，边界块也必须受同一个硬门约束。
     if max_byte_js is not None:
         limit_value = _finite_float(max_byte_js)
         boundary = report.get("temporal_boundary_shift") or {}
-        pairs = (
-            boundary.get("pairs")
-            if isinstance(boundary, dict)
-            else None
-        )
+        pairs = boundary.get("pairs") if isinstance(boundary, dict) else None
         if limit_value is not None and isinstance(pairs, dict):
             for pair, info in pairs.items():
                 if not isinstance(info, dict):
@@ -1437,13 +1251,10 @@ def distribution_shift_violations(
                     continue
                 if distance > limit_value:
                     violations.append(
-                        f"{pair}: 时间边界字节分布 JS = "
-                        f"{distance:.4f} > 阈值 "
-                        f"{limit_value:.4f}"
+                        f"{pair}: 时间边界字节分布 JS = {distance:.4f} > 阈值 {limit_value:.4f}"
                     )
 
     return violations
-
 
 
 def enforce_distribution_shift_gate(

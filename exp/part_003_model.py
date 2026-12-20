@@ -54,13 +54,15 @@ class SparseMoE(nn.Module):
             bias=False,
         )
 
-        self.experts = nn.ModuleList([
-            Expert(
-                cfg.d_model,
-                cfg.expert_hidden,
-            )
-            for _ in range(cfg.n_experts)
-        ])
+        self.experts = nn.ModuleList(
+            [
+                Expert(
+                    cfg.d_model,
+                    cfg.expert_hidden,
+                )
+                for _ in range(cfg.n_experts)
+            ]
+        )
 
         # Routing diagnostic probe (RQ3/RQ4): None by default, attached only
         # during analyze_routing's diagnostic forward pass.
@@ -82,9 +84,7 @@ class SparseMoE(nn.Module):
 
         # Batched expert weight stacks: keys "gate_up" / "down", values
         # (param version signature, invalidation generation, stack buffer).
-        self._weight_stacks: Dict[
-            str, Tuple[tuple, int, torch.Tensor]
-        ] = {}
+        self._weight_stacks: Dict[str, Tuple[tuple, int, torch.Tensor]] = {}
 
         # Invalidation generation: incremented by invalidate_weight_cache.
         self._weight_cache_generation = 0
@@ -95,18 +95,12 @@ class SparseMoE(nn.Module):
         self._refresh_expert_weight_lists()
 
         # dispatch row index aranges: key (device, dtype, n).
-        self._aranges: Dict[
-            Tuple[torch.device, torch.dtype, int], torch.Tensor
-        ] = {}
+        self._aranges: Dict[Tuple[torch.device, torch.dtype, int], torch.Tensor] = {}
         self._arange_bytes = 0
 
     def _refresh_expert_weight_lists(self) -> None:
-        self._expert_gate_up_weights = [
-            expert.gate_up.weight for expert in self.experts
-        ]
-        self._expert_down_weights = [
-            expert.down.weight for expert in self.experts
-        ]
+        self._expert_gate_up_weights = [expert.gate_up.weight for expert in self.experts]
+        self._expert_down_weights = [expert.down.weight for expert in self.experts]
 
     def _cached_arange(
         self,
@@ -128,10 +122,7 @@ class SparseMoE(nn.Module):
 
         tensor = torch.arange(n, device=device, dtype=dtype)
         bytes_needed = n * tensor.element_size()
-        if (
-            self._arange_bytes + bytes_needed
-            <= _MOE_ARANGE_CACHE_MAX_BYTES
-        ):
+        if self._arange_bytes + bytes_needed <= _MOE_ARANGE_CACHE_MAX_BYTES:
             self._aranges[key] = tensor
             self._arange_bytes += bytes_needed
         return tensor
@@ -183,10 +174,7 @@ class SparseMoE(nn.Module):
         shape = (len(weights), *first.shape)
         signature = (
             target_dtype,
-            *(
-                (weight._version, weight.data_ptr())
-                for weight in weights
-            ),
+            *((weight._version, weight.data_ptr()) for weight in weights),
         )
 
         generation = self._weight_cache_generation
@@ -195,15 +183,10 @@ class SparseMoE(nn.Module):
         # 反向路径不能使用 inference_mode 下创建的张量（不能
         # 作为保存张量入图），需要时重建。
         reusable_buffer = cached is not None and (
-            not torch.is_grad_enabled()
-            or not torch.is_inference(cached[2])
+            not torch.is_grad_enabled() or not torch.is_inference(cached[2])
         )
 
-        if (
-            reusable_buffer
-            and cached[0] == signature
-            and cached[1] == generation
-        ):
+        if reusable_buffer and cached[0] == signature and cached[1] == generation:
             stacked = cached[2]
         else:
             refreshable = (
@@ -241,9 +224,7 @@ class SparseMoE(nn.Module):
                 stacked,
             )
 
-        if not torch.is_grad_enabled() or not any(
-            weight.requires_grad for weight in weights
-        ):
+        if not torch.is_grad_enabled() or not any(weight.requires_grad for weight in weights):
             return stacked
 
         return _StackedExpertWeights.apply(stacked, *weights)
@@ -259,9 +240,7 @@ class SparseMoE(nn.Module):
         torch.Tensor,
         torch.Tensor,
     ]:
-        tokens_flat = self._cast_for_autocast(
-            x.reshape(-1, x.size(-1))
-        )
+        tokens_flat = self._cast_for_autocast(x.reshape(-1, x.size(-1)))
 
         router_logits = F.linear(
             tokens_flat,
@@ -404,14 +383,9 @@ class SparseMoE(nn.Module):
         if buffer is not None:
             return buffer
 
-        bytes_needed = (
-            rows * dim * _dtype_element_size(dtype)
-        )
+        bytes_needed = rows * dim * _dtype_element_size(dtype)
         cached_total = sum(_MOE_PADDED_CACHE_REGISTRY.values())
-        if (
-            cached_total + bytes_needed
-            > _MOE_PADDED_CACHE_MAX_BYTES
-        ):
+        if cached_total + bytes_needed > _MOE_PADDED_CACHE_MAX_BYTES:
             return None
 
         # inference_mode(False) ensures buffer has no inference flag,
@@ -425,9 +399,7 @@ class SparseMoE(nn.Module):
             )
 
         self._padded_buffers[key] = buffer
-        _MOE_PADDED_CACHE_REGISTRY[self] = (
-            _MOE_PADDED_CACHE_REGISTRY.get(self, 0) + bytes_needed
-        )
+        _MOE_PADDED_CACHE_REGISTRY[self] = _MOE_PADDED_CACHE_REGISTRY.get(self, 0) + bytes_needed
         return buffer
 
     def _batched_experts_forward(
@@ -463,7 +435,7 @@ class SparseMoE(nn.Module):
             return _SwiGLUDown.apply(gate_up, down_weight.swapaxes(-1, -2))
 
         gate, up = gate_up.chunk(2, dim=-1)
-        hidden = (F.silu(gate) * up)
+        hidden = F.silu(gate) * up
 
         return torch.bmm(
             hidden,
@@ -504,12 +476,15 @@ class SparseMoE(nn.Module):
             # All assignments point to same expert: compute [N, dim] then
             # expand slot dim. expand is stride=0 view, must use reshape
             # not view afterward.
-            return self.experts[0].forward(expert_flat).unsqueeze(
-                1
-            ).expand(
-                num_tokens,
-                top_k,
-                dim,
+            return (
+                self.experts[0]
+                .forward(expert_flat)
+                .unsqueeze(1)
+                .expand(
+                    num_tokens,
+                    top_k,
+                    dim,
+                )
             )
 
         # Dense routing (top_k == n_experts): every token assigned to all
@@ -584,11 +559,7 @@ class SparseMoE(nn.Module):
 
         # Narrow indices to int32 on CUDA (matches sort key above).
         # Extreme row counts near int32 max still use int64 to avoid overflow.
-        index_dtype = (
-            torch.int32
-            if device.type == "cuda" and total < 2 ** 31
-            else torch.int64
-        )
+        index_dtype = torch.int32 if device.type == "cuda" and total < 2**31 else torch.int64
         if index_dtype == torch.int32:
             starts = starts.to(index_dtype)
 
@@ -620,21 +591,16 @@ class SparseMoE(nn.Module):
         # dest[j] = sorted_expert_ids[j] * stride + local[j]; overflow path
         # clamps local to cap so overflow rows land on scratch row.
         if has_overflow:
-            local = (
-                row_ids
-                - starts.index_select(0, sorted_expert_ids)
-            )
-            dest = (
-                sorted_expert_ids.to(index_dtype) * stride
-                + local.clamp_(max=cap)
-            )
+            local = row_ids - starts.index_select(0, sorted_expert_ids)
+            dest = sorted_expert_ids.to(index_dtype) * stride + local.clamp_(max=cap)
         else:
             expert_offsets = (
                 self._cached_arange(
                     device,
                     n_experts,
                     index_dtype,
-                ) * stride
+                )
+                * stride
                 - starts
             ).index_select(0, sorted_expert_ids)
             dest = row_ids + expert_offsets
@@ -671,13 +637,12 @@ class SparseMoE(nn.Module):
         # _GatherPaddedExpertOutputs gathers zeros and contributes no
         # gradient for overflow positions; fallback provides correct grads.
         if has_overflow:
-            scratch_indices = (
-                torch.arange(n_experts, device=device) * stride + cap
-            )
+            scratch_indices = torch.arange(n_experts, device=device) * stride + cap
             padded = padded.index_put(
                 (scratch_indices,),
                 torch.zeros(
-                    n_experts, dim,
+                    n_experts,
+                    dim,
                     device=padded.device,
                     dtype=padded.dtype,
                 ),
@@ -689,9 +654,9 @@ class SparseMoE(nn.Module):
             # overflow path below still needs tokens_sorted, keep reference.
             del tokens_sorted
 
-        out = self._batched_experts_forward(
-            padded.view(n_experts, stride, dim)
-        ).view(n_experts * stride, dim)
+        out = self._batched_experts_forward(padded.view(n_experts, stride, dim)).view(
+            n_experts * stride, dim
+        )
 
         # Scatter back to original (unsorted) assignment order: sort_perm[j]
         # is original position of sorted row j, so source[sort_perm[j]] = dest[j].
@@ -714,9 +679,7 @@ class SparseMoE(nn.Module):
                         segment_start + cap,
                         segment_start + count,
                     )
-                    expert_out = experts[expert_index].forward(
-                        tokens_sorted[rows]
-                    )
+                    expert_out = experts[expert_index].forward(tokens_sorted[rows])
                     final = final.index_put(
                         (sort_perm[rows].to(torch.int64),),
                         expert_out,
@@ -771,12 +734,8 @@ class SparseMoE(nn.Module):
         # functional importance.
         if self._expert_drop_index is not None:
             drop = int(self._expert_drop_index)
-            mask = (top_indices == drop).to(
-                expert_outputs.dtype
-            )
-            expert_outputs = expert_outputs * (
-                1.0 - mask.unsqueeze(-1)
-            )
+            mask = (top_indices == drop).to(expert_outputs.dtype)
+            expert_outputs = expert_outputs * (1.0 - mask.unsqueeze(-1))
 
         return (
             expert_outputs,
@@ -831,9 +790,7 @@ class SparseMoE(nn.Module):
             return weighted.view(out_shape)
 
         # Expand weights to slot dim and convert dtype.
-        gate_weights = top_weights.to(
-            expert_outputs.dtype
-        ).unsqueeze(-1)
+        gate_weights = top_weights.to(expert_outputs.dtype).unsqueeze(-1)
 
         # Keep expert_outputs / gate_weights out-of-place; unbind slot
         # views equivalent to sequential select.
@@ -897,10 +854,10 @@ class SparseMoE(nn.Module):
         return merged, aux_loss
 
 
-
 # ============================================================
 # Transformer block
 # ============================================================
+
 
 class TransformerBlock(nn.Module):
     def __init__(self, cfg: Config):
@@ -981,11 +938,9 @@ class TransformerBlock(nn.Module):
                 x.new_zeros(()),
             )
 
-        expert_outputs, top_weights, _, aux_loss = (
-            self.moe.unmerged(
-                self.norm_moe(x),
-                top_k,
-            )
+        expert_outputs, top_weights, _, aux_loss = self.moe.unmerged(
+            self.norm_moe(x),
+            top_k,
         )
 
         x = self.moe.merge(
@@ -1060,9 +1015,7 @@ class TransformerBlock(nn.Module):
         # twice).
         branch_experts = expert_outputs
         if int(k1) == 1:
-            branch_experts = expert_outputs * gates.to(
-                expert_outputs.dtype
-            ).unsqueeze(-1)
+            branch_experts = expert_outputs * gates.to(expert_outputs.dtype).unsqueeze(-1)
         branches = torch.add(
             x.unsqueeze(1),
             branch_experts.permute(0, 2, 1, 3),
@@ -1159,13 +1112,8 @@ class TransformerBlock(nn.Module):
             # same balancing strength in full-factorial ablation, not accidentally
             # higher pressure on "immediate merge" arm. local_base_k2's second
             # round already k2, no rescaling needed.
-            if (
-                second_round_width is None
-                and matched_k2 != k2
-            ):
-                aux2 = aux2 * (
-                    float(k2) / float(matched_k2)
-                )
+            if second_round_width is None and matched_k2 != k2:
+                aux2 = aux2 * (float(k2) / float(matched_k2))
             return x, aux1, aux2
 
         expert_outputs, gates, _, aux1 = self.moe.unmerged(
@@ -1179,9 +1127,7 @@ class TransformerBlock(nn.Module):
         # pre-multiplying here makes first-round expert contrib p_i^2 *
         # expert (gating applied twice).
         if int(k1) == 1:
-            expert_outputs = expert_outputs * gates.to(
-                expert_outputs.dtype
-            ).unsqueeze(-1)
+            expert_outputs = expert_outputs * gates.to(expert_outputs.dtype).unsqueeze(-1)
 
         # Fold residual into expert_outputs: in-place when dtype matches
         # x + scale * (gate*expert); dtype mismatch uses add(alpha=).
@@ -1227,17 +1173,15 @@ class TransformerBlock(nn.Module):
             if aux2_parts:
                 aux2 = torch.stack(aux2_parts).mean()
             else:
-                aux2 = torch.tensor(
-                    0.0, dtype=torch.float32, device=x.device
-                )
+                aux2 = torch.tensor(0.0, dtype=torch.float32, device=x.device)
 
         return x, aux1, aux2
-
 
 
 # ============================================================
 # Model
 # ============================================================
+
 
 def _checkpoint_discard(tensor: torch.Tensor):
     """
@@ -1247,14 +1191,10 @@ def _checkpoint_discard(tensor: torch.Tensor):
     return None
 
 
-
 def _checkpoint_restore(packed):
     # 占位符不会被解包：反向走 _BlockCheckpoint 自己的重算
     # 路径；若被解包说明有代码试图使用被丢弃的前向图。
-    raise RuntimeError(
-        "_BlockCheckpoint 的中间激活占位符不可解包"
-    )
-
+    raise RuntimeError("_BlockCheckpoint 的中间激活占位符不可解包")
 
 
 def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
@@ -1276,9 +1216,7 @@ def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
         except AttributeError:
             # 旧版 torch 没有 torch.amp.is_autocast_available。
             # 使用独立变量名避免遮蔽后续使用的 available 变量。
-            fallback_available = (
-                device_type == "cpu" or torch.cuda.is_available()
-            )
+            fallback_available = device_type == "cpu" or torch.cuda.is_available()
             if not fallback_available:
                 continue
         else:
@@ -1321,7 +1259,6 @@ def _autocast_snapshot() -> List[Tuple[str, bool, torch.dtype, bool]]:
     return states
 
 
-
 class _BlockCheckpoint(torch.autograd.Function):
     """
     Non-reentrant activation checkpointing for Block forward.
@@ -1344,9 +1281,7 @@ class _BlockCheckpoint(torch.autograd.Function):
         ctx.fn = fn
         ctx.args = args
         ctx.autocast_states = _autocast_snapshot()
-        ctx.save_for_backward(
-            *(arg for arg in args if torch.is_tensor(arg))
-        )
+        ctx.save_for_backward(*(arg for arg in args if torch.is_tensor(arg)))
 
         # autograd.Function.forward runs in no_grad by default; Block
         # has grad-dependent ops (route's aux load-balancing loss returns
@@ -1354,11 +1289,14 @@ class _BlockCheckpoint(torch.autograd.Function):
         # grad, else forward values differ from recorded training loss
         # and direct call (torch.utils.checkpoint(use_reentrant=False)
         # same).
-        with torch.enable_grad(), (
-            torch.autograd.graph.saved_tensors_hooks(
-                _checkpoint_discard,
-                _checkpoint_restore,
-            )
+        with (
+            torch.enable_grad(),
+            (
+                torch.autograd.graph.saved_tensors_hooks(
+                    _checkpoint_discard,
+                    _checkpoint_restore,
+                )
+            ),
         ):
             outputs = fn(*args)
 
@@ -1368,12 +1306,7 @@ class _BlockCheckpoint(torch.autograd.Function):
         # Detach from forward graph, keep values only; requires_grad set
         # by autograd per inputs; gradients entirely from this node's
         # backward recompute.
-        return tuple(
-            output.detach()
-            if torch.is_tensor(output)
-            else output
-            for output in outputs
-        )
+        return tuple(output.detach() if torch.is_tensor(output) else output for output in outputs)
 
     @staticmethod
     def backward(ctx, *grad_outputs):
@@ -1432,9 +1365,7 @@ class _BlockCheckpoint(torch.autograd.Function):
         pairs = [
             (output, grad)
             for output, grad in zip(recomputed, grad_outputs)
-            if grad is not None
-            and torch.is_tensor(output)
-            and output.requires_grad
+            if grad is not None and torch.is_tensor(output) and output.requires_grad
         ]
 
         if pairs:
@@ -1444,26 +1375,16 @@ class _BlockCheckpoint(torch.autograd.Function):
             )
 
         grad_iter = iter(inputs)
-        arg_grads = tuple(
-            next(grad_iter).grad if flag else None
-            for flag in grad_flags
-        )
+        arg_grads = tuple(next(grad_iter).grad if flag else None for flag in grad_flags)
 
         return (None,) + arg_grads
 
 
-
 def _tensor_content_sha256(tensor: torch.Tensor) -> str:
     """Stable sha256 of tensor content (convert to CPU fp32 contiguous first)."""
-    array = (
-        tensor.detach()
-        .to(device="cpu", dtype=torch.float32)
-        .contiguous()
-    )
+    array = tensor.detach().to(device="cpu", dtype=torch.float32).contiguous()
     try:
         payload = array.numpy().tobytes()
     except (TypeError, RuntimeError):
-        payload = bytes(
-            array.reshape(-1).view(torch.uint8).tolist()
-        )
+        payload = bytes(array.reshape(-1).view(torch.uint8).tolist())
     return hashlib.sha256(payload).hexdigest()

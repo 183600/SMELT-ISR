@@ -23,11 +23,7 @@ def build_environment_snapshot(
     同一环境重复构造应得到同一 environment_id。
     """
     distributions = _installed_distributions()
-    critical = [
-        item
-        for item in distributions
-        if _is_critical_distribution(item["name"])
-    ]
+    critical = [item for item in distributions if _is_critical_distribution(item["name"])]
     cpu_model = _cpu_model_name()
     cpu_flags = _cpu_flags_digest()
     cpu = {
@@ -39,9 +35,7 @@ def build_environment_snapshot(
     }
     snapshot: Dict[str, object] = {
         "schema": _ENVIRONMENT_SCHEMA,
-        "captured_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "captured_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "python": {
             "implementation": platform.python_implementation(),
             "version": platform.python_version(),
@@ -72,11 +66,8 @@ def build_environment_snapshot(
             "critical_sha256": _canonical_json_sha256(critical),
         },
     }
-    snapshot["environment_id"] = _canonical_json_sha256(
-        _environment_identity_payload(snapshot)
-    )
+    snapshot["environment_id"] = _canonical_json_sha256(_environment_identity_payload(snapshot))
     return snapshot
-
 
 
 def _environment_package_map(
@@ -100,7 +91,6 @@ def _environment_package_map(
     return result
 
 
-
 def _nested_differences(
     expected: object,
     actual: object,
@@ -111,20 +101,17 @@ def _nested_differences(
         differences: List[Dict[str, object]] = []
         for key in sorted(set(expected) | set(actual)):
             path = f"{prefix}.{key}" if prefix else str(key)
-            differences.extend(
-                _nested_differences(
-                    expected.get(key), actual.get(key), path
-                )
-            )
+            differences.extend(_nested_differences(expected.get(key), actual.get(key), path))
         return differences
     if expected != actual:
-        return [{
-            "path": prefix or "<root>",
-            "expected": expected,
-            "actual": actual,
-        }]
+        return [
+            {
+                "path": prefix or "<root>",
+                "expected": expected,
+                "actual": actual,
+            }
+        ]
     return []
-
 
 
 def _environment_identifier(
@@ -148,7 +135,6 @@ def _environment_identifier(
     return recorded, recorded == canonical
 
 
-
 def compare_environment_snapshots(
     expected: Dict[str, object],
     actual: Optional[Dict[str, object]] = None,
@@ -162,21 +148,13 @@ def compare_environment_snapshots(
     CLI 默认用 ``ok``，``--check-environment-strict`` 用
     ``strict_ok``。
     """
-    actual = (
-        actual
-        if isinstance(actual, dict)
-        else build_environment_snapshot()
-    )
+    actual = actual if isinstance(actual, dict) else build_environment_snapshot()
     expected = expected if isinstance(expected, dict) else {}
 
     expected_identity = _environment_identity_payload(expected)
     actual_identity = _environment_identity_payload(actual)
-    expected_id, expected_id_consistent = _environment_identifier(
-        expected, expected_identity
-    )
-    actual_id, actual_id_consistent = _environment_identifier(
-        actual, actual_identity
-    )
+    expected_id, expected_id_consistent = _environment_identifier(expected, expected_identity)
+    actual_id, actual_id_consistent = _environment_identifier(actual, actual_identity)
 
     expected_packages = _environment_package_map(expected)
     actual_packages = _environment_package_map(actual)
@@ -194,9 +172,7 @@ def compare_environment_snapshots(
             "expected": expected_packages[name],
             "actual": actual_packages[name],
         }
-        for name in sorted(
-            set(expected_packages) & set(actual_packages)
-        )
+        for name in sorted(set(expected_packages) & set(actual_packages))
         if expected_packages[name] != actual_packages[name]
     ]
 
@@ -208,36 +184,25 @@ def compare_environment_snapshots(
             if isinstance(raw, list):
                 for item in raw:
                     if isinstance(item, dict):
-                        name = _canonical_distribution_name(
-                            item.get("name")
-                        )
+                        name = _canonical_distribution_name(item.get("name"))
                         if name is not None:
                             critical_names.add(name)
     critical_differences = [
         item
         for item in added + removed + changed
-        if item["name"] in critical_names
-        or _is_critical_distribution(item["name"])
+        if item["name"] in critical_names or _is_critical_distribution(item["name"])
     ]
 
-    runtime_differences = _nested_differences(
-        expected_identity, actual_identity
-    )
+    runtime_differences = _nested_differences(expected_identity, actual_identity)
     same_id = expected_id == actual_id
-    identity_consistent = (
-        expected_id_consistent and actual_id_consistent
-    )
+    identity_consistent = expected_id_consistent and actual_id_consistent
     all_packages_match = not (added or removed or changed)
     return {
         "expected_environment_id": expected_id,
         "actual_environment_id": actual_id,
         "environment_id_matches": same_id,
-        "expected_environment_id_consistent": (
-            expected_id_consistent
-        ),
-        "actual_environment_id_consistent": (
-            actual_id_consistent
-        ),
+        "expected_environment_id_consistent": (expected_id_consistent),
+        "actual_environment_id_consistent": (actual_id_consistent),
         "package_differences": {
             "added": added,
             "removed": removed,
@@ -247,13 +212,8 @@ def compare_environment_snapshots(
         "runtime_differences": runtime_differences,
         "all_packages_match": all_packages_match,
         "ok": same_id and identity_consistent,
-        "strict_ok": (
-            same_id
-            and identity_consistent
-            and all_packages_match
-        ),
+        "strict_ok": (same_id and identity_consistent and all_packages_match),
     }
-
 
 
 def _environment_snapshot_from_config(
@@ -278,8 +238,7 @@ def _environment_snapshot_from_config(
             if raw is not None:
                 if (
                     isinstance(expected_sha, str)
-                    and hashlib.sha256(raw).hexdigest()
-                    != expected_sha
+                    and hashlib.sha256(raw).hexdigest() != expected_sha
                 ):
                     raise ValueError(
                         f"环境快照 {candidate} 的 SHA-256 与 "
@@ -289,26 +248,14 @@ def _environment_snapshot_from_config(
                     loaded = json.loads(raw.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     loaded = None
-                if (
-                    isinstance(loaded, dict)
-                    and loaded.get("schema") == _ENVIRONMENT_SCHEMA
-                ):
+                if isinstance(loaded, dict) and loaded.get("schema") == _ENVIRONMENT_SCHEMA:
                     # 摘要里的 id 必须指向文件里实际记录的环境；
                     # 否则同一份 config.json 可以带着旧 id、却让
                     # 核对读取另一个（哈希已同步更新的）快照。
-                    summary_id = environment.get(
-                        "environment_id"
-                    )
+                    summary_id = environment.get("environment_id")
                     loaded_id = loaded.get("environment_id")
-                    if (
-                        isinstance(summary_id, str)
-                        and summary_id
-                        and summary_id != loaded_id
-                    ):
-                        raise ValueError(
-                            f"config.json 记录的环境 id 与 "
-                            f"{candidate} 不一致"
-                        )
+                    if isinstance(summary_id, str) and summary_id and summary_id != loaded_id:
+                        raise ValueError(f"config.json 记录的环境 id 与 {candidate} 不一致")
                     return loaded
         elif environment.get("schema") == _ENVIRONMENT_SCHEMA:
             return environment
@@ -318,13 +265,9 @@ def _environment_snapshot_from_config(
         if not isinstance(metadata, dict):
             continue
         snapshot = metadata.get("environment")
-        if (
-            isinstance(snapshot, dict)
-            and snapshot.get("schema") == _ENVIRONMENT_SCHEMA
-        ):
+        if isinstance(snapshot, dict) and snapshot.get("schema") == _ENVIRONMENT_SCHEMA:
             return snapshot
     return None
-
 
 
 def load_environment_snapshot(
@@ -344,10 +287,7 @@ def load_environment_snapshot(
         else:
             config_path = path / "config.json"
             if not config_path.is_file():
-                raise ValueError(
-                    f"{path} 内既没有 {_ENVIRONMENT_FILENAME}，"
-                    "也没有 config.json"
-                )
+                raise ValueError(f"{path} 内既没有 {_ENVIRONMENT_FILENAME}，也没有 config.json")
             path = config_path
 
     try:
@@ -364,16 +304,13 @@ def load_environment_snapshot(
     if payload.get("schema") == _ENVIRONMENT_SCHEMA:
         return payload, path
 
-    snapshot = _environment_snapshot_from_config(
-        payload, path.parent
-    )
+    snapshot = _environment_snapshot_from_config(payload, path.parent)
     if snapshot is None:
         raise ValueError(
             f"{path} 不是 {_ENVIRONMENT_SCHEMA} 快照，"
             "且 config.json 中没有可提取的 environment 记录"
         )
     return snapshot, path.parent / _ENVIRONMENT_FILENAME
-
 
 
 def _snapshot_device(snapshot: Dict[str, object]) -> torch.device:
@@ -406,7 +343,6 @@ def _snapshot_device(snapshot: Dict[str, object]) -> torch.device:
             return torch.device("cpu")
 
 
-
 def _apply_environment_determinism(
     snapshot: Dict[str, object],
 ) -> Dict[str, object]:
@@ -435,9 +371,7 @@ def _apply_environment_determinism(
         return None
 
     deterministic = _bool("deterministic_algorithms")
-    warn_only = _bool(
-        "deterministic_algorithms_warn_only"
-    )
+    warn_only = _bool("deterministic_algorithms_warn_only")
     if deterministic is not None:
         try:
             torch.use_deterministic_algorithms(
@@ -446,9 +380,7 @@ def _apply_environment_determinism(
             )
             applied.append("deterministic_algorithms")
             if warn_only is not None:
-                applied.append(
-                    "deterministic_algorithms_warn_only"
-                )
+                applied.append("deterministic_algorithms_warn_only")
         except (RuntimeError, ValueError) as error:
             errors["deterministic_algorithms"] = str(error)
 
@@ -460,7 +392,7 @@ def _apply_environment_determinism(
         if value is None:
             continue
         try:
-            setattr(backend, name[len("cudnn_"):], value)
+            setattr(backend, name[len("cudnn_") :], value)
             applied.append(name)
         except (AttributeError, RuntimeError) as error:
             errors[name] = str(error)
@@ -474,11 +406,7 @@ def _apply_environment_determinism(
         value = _bool(name)
         if value is None:
             continue
-        attr = (
-            "allow_tf32"
-            if name == "allow_tf32_matmul"
-            else name
-        )
+        attr = "allow_tf32" if name == "allow_tf32_matmul" else name
         if not hasattr(cuda_matmul, attr):
             continue
         try:
@@ -495,22 +423,14 @@ def _apply_environment_determinism(
             errors["allow_tf32_cudnn"] = str(error)
 
     threads = determinism.get("torch_num_threads")
-    if (
-        isinstance(threads, int)
-        and not isinstance(threads, bool)
-        and threads > 0
-    ):
+    if isinstance(threads, int) and not isinstance(threads, bool) and threads > 0:
         try:
             torch.set_num_threads(threads)
             applied.append("torch_num_threads")
         except (RuntimeError, ValueError) as error:
             errors["torch_num_threads"] = str(error)
     interop = determinism.get("torch_num_interop_threads")
-    if (
-        isinstance(interop, int)
-        and not isinstance(interop, bool)
-        and interop > 0
-    ):
+    if isinstance(interop, int) and not isinstance(interop, bool) and interop > 0:
         try:
             if torch.get_num_interop_threads() != interop:
                 torch.set_num_interop_threads(interop)
@@ -536,7 +456,6 @@ def _apply_environment_determinism(
     return {"applied": applied, "errors": errors}
 
 
-
 def check_environment_snapshot(
     path: Path,
     *,
@@ -554,39 +473,29 @@ def check_environment_snapshot(
     applied = _apply_environment_determinism(expected)
     actual = build_environment_snapshot(_snapshot_device(expected))
     report = compare_environment_snapshots(expected, actual)
-    report.update({
-        "source": str(source),
-        "strict": bool(strict),
-        "schema": expected.get("schema"),
-        "applied_environment_settings": applied["applied"],
-        "environment_setting_errors": applied["errors"],
-        "ok": (
-            report["strict_ok"] if strict else report["ok"]
-        ),
-    })
+    report.update(
+        {
+            "source": str(source),
+            "strict": bool(strict),
+            "schema": expected.get("schema"),
+            "applied_environment_settings": applied["applied"],
+            "environment_setting_errors": applied["errors"],
+            "ok": (report["strict_ok"] if strict else report["ok"]),
+        }
+    )
     return report
-
 
 
 def print_environment_check(report: Dict[str, object]) -> None:
     """打印环境核对摘要；完整差异由调用方决定是否落盘。"""
     print(f"[env] source={report.get('source')}")
-    print(
-        "[env] expected environment_id="
-        f"{report.get('expected_environment_id')}"
-    )
-    print(
-        "[env] actual   environment_id="
-        f"{report.get('actual_environment_id')}"
-    )
+    print(f"[env] expected environment_id={report.get('expected_environment_id')}")
+    print(f"[env] actual   environment_id={report.get('actual_environment_id')}")
     runtime = report.get("runtime_differences") or []
     if runtime:
         print(f"[env] runtime differences ({len(runtime)}):")
         for item in runtime[:12]:
-            print(
-                f"[env]   {item['path']}: "
-                f"{item['expected']!r} -> {item['actual']!r}"
-            )
+            print(f"[env]   {item['path']}: {item['expected']!r} -> {item['actual']!r}")
         if len(runtime) > 12:
             print(f"[env]   ... {len(runtime) - 12} more")
     packages = report.get("package_differences") or {}
@@ -594,23 +503,12 @@ def print_environment_check(report: Dict[str, object]) -> None:
     removed = packages.get("removed") or []
     changed = packages.get("changed") or []
     if added or removed or changed:
-        print(
-            "[env] package differences: "
-            f"+{len(added)} -{len(removed)} ~{len(changed)}"
-        )
+        print(f"[env] package differences: +{len(added)} -{len(removed)} ~{len(changed)}")
         for item in changed[:8]:
-            print(
-                f"[env]   {item['name']}: "
-                f"{item['expected']} -> {item['actual']}"
-            )
+            print(f"[env]   {item['name']}: {item['expected']} -> {item['actual']}")
     if report.get("ok"):
-        if report.get("strict") and not report.get(
-            "all_packages_match", True
-        ):
-            print(
-                "[env] [warn] 关键环境一致，但完整包清单有差异"
-                "（严格模式判失败）"
-            )
+        if report.get("strict") and not report.get("all_packages_match", True):
+            print("[env] [warn] 关键环境一致，但完整包清单有差异（严格模式判失败）")
         else:
             print("[env] OK: 当前环境与归档快照一致")
     else:
@@ -622,18 +520,12 @@ def print_environment_check(report: Dict[str, object]) -> None:
         )
 
 
-
 def environment_mode_error(args) -> Optional[str]:
     """校验 --check-environment 的模式与冲突参数。"""
     check_path = getattr(args, "check_environment", None)
-    strict = bool(
-        getattr(args, "check_environment_strict", False)
-    )
+    strict = bool(getattr(args, "check_environment_strict", False))
     if strict and check_path is None:
-        return (
-            "--check-environment-strict 必须与 "
-            "--check-environment 一起使用"
-        )
+        return "--check-environment-strict 必须与 --check-environment 一起使用"
     if check_path is None:
         return None
 
@@ -644,7 +536,6 @@ def environment_mode_error(args) -> Optional[str]:
             "以下训练/分析参数同时使用: " + ", ".join(conflicts)
         )
     return None
-
 
 
 def write_run_environment_record(
@@ -680,26 +571,16 @@ def write_run_environment_record(
         "file": _ENVIRONMENT_FILENAME,
         "file_sha256": _sha256_file(path),
     }
-    current_id = (
-        current.get("environment_id")
-        if isinstance(current, dict)
-        else None
-    )
-    if (
-        isinstance(current_id, str)
-        and current_id
-        and current_id != record["environment_id"]
-    ):
+    current_id = current.get("environment_id") if isinstance(current, dict) else None
+    if isinstance(current_id, str) and current_id and current_id != record["environment_id"]:
         record["resume_environment_id"] = current_id
         record["environment_changed_since_start"] = True
     return record
 
 
-
 _ENVIRONMENT_END_SCHEMA = "smelt-isr/environment-end/v1"
 
 _ENVIRONMENT_END_FILENAME = "environment_end.json"
-
 
 
 def _metadata_environment_snapshot(
@@ -711,7 +592,6 @@ def _metadata_environment_snapshot(
     return snapshot if isinstance(snapshot, dict) else None
 
 
-
 def _snapshot_environment_id(
     snapshot: Optional[Dict[str, object]],
 ) -> Optional[str]:
@@ -719,7 +599,6 @@ def _snapshot_environment_id(
         return None
     value = snapshot.get("environment_id")
     return value if isinstance(value, str) and value else None
-
 
 
 def _environment_comparison_summary(
@@ -732,14 +611,9 @@ def _environment_comparison_summary(
     return {
         "environment_id": _snapshot_environment_id(expected),
         "changed": not bool(comparison.get("ok")),
-        "critical_package_differences": (
-            comparison.get("critical_package_differences") or []
-        ),
-        "runtime_differences": (
-            comparison.get("runtime_differences") or []
-        ),
+        "critical_package_differences": (comparison.get("critical_package_differences") or []),
+        "runtime_differences": (comparison.get("runtime_differences") or []),
     }
-
 
 
 def write_run_environment_end_record(
@@ -757,27 +631,19 @@ def write_run_environment_end_record(
     漂移标志。无法采集时返回 None，由调用方决定是否提示。
     """
     start = _metadata_environment_snapshot(start_metadata)
-    original = (
-        original_snapshot
-        if isinstance(original_snapshot, dict)
-        else start
-    )
+    original = original_snapshot if isinstance(original_snapshot, dict) else start
     if start is None and original is None:
         return None
     current_source = start if start is not None else original
     if current_source is None:
         return None
 
-    current = build_environment_snapshot(
-        _snapshot_device(current_source)
-    )
+    current = build_environment_snapshot(_snapshot_device(current_source))
     path = Path(out_dir) / _ENVIRONMENT_END_FILENAME
     _atomic_write_json(path, current)
 
     start_summary = _environment_comparison_summary(start, current)
-    original_summary = _environment_comparison_summary(
-        original, current
-    )
+    original_summary = _environment_comparison_summary(original, current)
     record: Dict[str, object] = {
         "schema": _ENVIRONMENT_END_SCHEMA,
         "captured_utc": current.get("captured_utc"),
@@ -787,14 +653,10 @@ def write_run_environment_end_record(
         "start": start_summary,
         "original": original_summary,
         "changed_since_start": (
-            None
-            if start_summary is None
-            else bool(start_summary.get("changed"))
+            None if start_summary is None else bool(start_summary.get("changed"))
         ),
         "changed_since_original": (
-            None
-            if original_summary is None
-            else bool(original_summary.get("changed"))
+            None if original_summary is None else bool(original_summary.get("changed"))
         ),
         "note": (
             "结束环境快照；changed_* 为 true 表示运行结束时与"
@@ -802,7 +664,6 @@ def write_run_environment_end_record(
         ),
     }
     return record
-
 
 
 def collect_run_metadata(device: torch.device) -> Dict[str, object]:
@@ -848,11 +709,9 @@ def collect_run_metadata(device: torch.device) -> Dict[str, object]:
             properties_uuid = getattr(properties, "uuid", None)
             if properties_uuid is not None:
                 device_uuid = str(properties_uuid)
-            cuda_capability = (
-                f"{properties.major}.{properties.minor}"
-            )
+            cuda_capability = f"{properties.major}.{properties.minor}"
             cuda_total_memory_mb = round(
-                float(properties.total_memory) / (1024 ** 2),
+                float(properties.total_memory) / (1024**2),
                 1,
             )
         except (AssertionError, RuntimeError, ValueError):
@@ -864,9 +723,7 @@ def collect_run_metadata(device: torch.device) -> Dict[str, object]:
     environment = build_environment_snapshot(device)
 
     return {
-        "timestamp_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         # 逐参数 shell quote：含空格的路径（--data "my data.txt"）
         # 不能记录成无法复制重放的 "my data.txt"。
         "command": shlex.join(sys.argv),
@@ -878,28 +735,16 @@ def collect_run_metadata(device: torch.device) -> Dict[str, object]:
         "platform": platform.platform(),
         "python_version": platform.python_version(),
         "torch_version": torch.__version__,
-        "torch_git_version": getattr(
-            torch.version, "git_version", None
-        ),
-        "numpy_version": (
-            getattr(np, "__version__", None)
-            if np is not None
-            else None
-        ),
+        "torch_git_version": getattr(torch.version, "git_version", None),
+        "numpy_version": (getattr(np, "__version__", None) if np is not None else None),
         "cuda_version": torch.version.cuda,
         "cudnn_version": torch.backends.cudnn.version(),
         "device": str(device),
-        "device_count": (
-            torch.cuda.device_count()
-            if torch.cuda.is_available()
-            else 0
-        ),
+        "device_count": (torch.cuda.device_count() if torch.cuda.is_available() else 0),
         "device_name": device_name,
         "device_index": device.index,
         "device_uuid": device_uuid,
-        "cuda_visible_devices": os.environ.get(
-            "CUDA_VISIBLE_DEVICES"
-        ),
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
         "cuda_capability": cuda_capability,
         "cuda_total_memory_mb": cuda_total_memory_mb,
         "cpu_model": _cpu_model_name(),
@@ -920,18 +765,12 @@ def collect_run_metadata(device: torch.device) -> Dict[str, object]:
         # CUDA/cuBLAS/MKL/Triton/CPU 指令集或线程配置会改变它。
         "environment_id": environment["environment_id"],
         "environment_schema": environment["schema"],
-        "python_implementation": environment["python"][
-            "implementation"
-        ],
+        "python_implementation": environment["python"]["implementation"],
         "python_compiler": environment["python"]["compiler"],
         "platform_machine": environment["platform"]["machine"],
         "cpu_flags_sha256": environment["cpu"]["flags_sha256"],
-        "installed_distributions_sha256": environment["packages"][
-            "all_sha256"
-        ],
-        "installed_distributions_count": len(
-            environment["packages"]["all"]
-        ),
+        "installed_distributions_sha256": environment["packages"]["all_sha256"],
+        "installed_distributions_count": len(environment["packages"]["all"]),
         "environment": environment,
         # 进程启动时的实际值：None 说明本进程的 hash 随机化
         # 未被固定（set_seed 的 setdefault 只对之后的子进程
@@ -940,24 +779,16 @@ def collect_run_metadata(device: torch.device) -> Dict[str, object]:
         # 实际生效的随机源清单：seed 作用到 Python/NumPy/
         # torch/CUDA 及可选 XPU/MPS 的证据，而不只是参数记录。
         "rng_seed_manifest": (
-            dict(_LAST_SEED_MANIFEST)
-            if _LAST_SEED_MANIFEST is not None
-            else None
+            dict(_LAST_SEED_MANIFEST) if _LAST_SEED_MANIFEST is not None else None
         ),
-        "deterministic_algorithms": (
-            torch.are_deterministic_algorithms_enabled()
-        ),
+        "deterministic_algorithms": (torch.are_deterministic_algorithms_enabled()),
         "deterministic_algorithms_warn_only": (
             torch.is_deterministic_algorithms_warn_only_enabled()
         ),
         "cudnn_deterministic": torch.backends.cudnn.deterministic,
         "cudnn_benchmark": torch.backends.cudnn.benchmark,
-        "cublas_workspace_config": os.environ.get(
-            "CUBLAS_WORKSPACE_CONFIG"
-        ),
-        "pytorch_cuda_alloc_conf": os.environ.get(
-            "PYTORCH_CUDA_ALLOC_CONF"
-        ),
+        "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+        "pytorch_cuda_alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
         "allow_tf32_matmul": torch.backends.cuda.matmul.allow_tf32,
         "allow_tf32_cudnn": torch.backends.cudnn.allow_tf32,
         "float32_matmul_precision": (
@@ -986,7 +817,6 @@ def collect_run_metadata(device: torch.device) -> Dict[str, object]:
     }
 
 
-
 def _json_safe(value):
     """
     把记录中的非有限浮点值（NaN/Inf）递归转成 None。
@@ -998,22 +828,15 @@ def _json_safe(value):
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, dict):
-        return {
-            key: _json_safe(item)
-            for key, item in value.items()
-        }
+        return {key: _json_safe(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_json_safe(item) for item in value]
     if isinstance(value, (set, frozenset)):
         # JSON 没有集合类型；手工/旧计划或自定义记录可能混入
         # set。按 repr 排序转成列表，保证同一集合跨进程得到
         # 相同顺序，而不是让 json.dumps 抛 TypeError。
-        return [
-            _json_safe(item)
-            for item in sorted(value, key=repr)
-        ]
+        return [_json_safe(item) for item in sorted(value, key=repr)]
     return value
-
 
 
 # ============================================================
@@ -1036,8 +859,6 @@ _ARTIFACT_MANIFEST_MAX_ENTRIES = 200_000
 _ARTIFACT_MANIFEST_MAX_DEPTH = 64
 
 
-
-
 def _manifest_relative_path(value: object) -> Optional[str]:
     """
     校验并规范化清单内的相对路径。
@@ -1055,11 +876,7 @@ def _manifest_relative_path(value: object) -> Optional[str]:
     # 绝对路径，但换到 Windows 上 root / "C:/x" 会直接丢弃
     # root，把校验引到运行目录之外。清单是跨平台归档格式，
     # 必须在解析阶段就拒绝这类前缀。
-    if value.startswith("//") or (
-        len(value) >= 2
-        and value[1] == ":"
-        and value[0].isalpha()
-    ):
+    if value.startswith("//") or (len(value) >= 2 and value[1] == ":" and value[0].isalpha()):
         return None
     path = PurePosixPath(value)
     if path.is_absolute():
@@ -1072,7 +889,6 @@ def _manifest_relative_path(value: object) -> Optional[str]:
     if normalized != value:
         return None
     return normalized
-
 
 
 def _manifest_file_entry(path: Path, relative: str) -> Dict[str, object]:
@@ -1095,7 +911,6 @@ def _manifest_file_entry(path: Path, relative: str) -> Dict[str, object]:
         "bytes": int(stat.st_size),
         "sha256": _sha256_file(path),
     }
-
 
 
 def _iter_manifest_entries(
@@ -1152,40 +967,39 @@ def _iter_manifest_entries(
         # 被解析到目录外。宁可让 --write-manifest 明确失败，
         # 也不能生成一份自己都通不过校验的清单。
         if _manifest_relative_path(relative) is None:
-            raise ValueError(
-                "文件名不能安全写入跨平台归档清单: "
-                f"{relative!r}"
-            )
+            raise ValueError(f"文件名不能安全写入跨平台归档清单: {relative!r}")
         if child.is_symlink():
             consume()
-            entries.append(_manifest_file_entry(
-                child_path, relative
-            ))
+            entries.append(_manifest_file_entry(child_path, relative))
         elif child.is_dir(follow_symlinks=False):
-            entries.extend(_iter_manifest_entries(
-                root,
-                child_path,
-                depth + 1,
-                with_digest=with_digest,
-                _budget=_budget,
-            ))
+            entries.extend(
+                _iter_manifest_entries(
+                    root,
+                    child_path,
+                    depth + 1,
+                    with_digest=with_digest,
+                    _budget=_budget,
+                )
+            )
         elif child.is_file(follow_symlinks=False):
             consume()
             if with_digest:
-                entries.append(_manifest_file_entry(
-                    child_path, relative
-                ))
+                entries.append(_manifest_file_entry(child_path, relative))
             else:
-                entries.append({
-                    "path": relative,
-                    "type": "file",
-                })
+                entries.append(
+                    {
+                        "path": relative,
+                        "type": "file",
+                    }
+                )
         else:
             # FIFO/套接字/设备文件不能按内容归档，只登记类型，
             # 让校验能发现它们被替换成普通文件。
             consume()
-            entries.append({
-                "path": relative,
-                "type": "other",
-            })
+            entries.append(
+                {
+                    "path": relative,
+                    "type": "other",
+                }
+            )
     return entries

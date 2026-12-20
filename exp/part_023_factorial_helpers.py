@@ -74,9 +74,7 @@ def cross_family_protocol_check(
             else None
         )
         target = statistical if family == "statistical" else neural
-        target.append(
-            (str(row.get("run")), protocol, recorded_keys)
-        )
+        target.append((str(row.get("run")), protocol, recorded_keys))
 
     checked: List[str] = []
     unchecked: List[str] = []
@@ -113,42 +111,33 @@ def cross_family_protocol_check(
             if value is not None or explicit_none
         ]
         missing_runs = [
-            run
-            for run, value, explicit_none in all_values
-            if value is None and not explicit_none
+            run for run, value, explicit_none in all_values if value is None and not explicit_none
         ]
 
         if not present:
             unchecked.append(key)
             continue
         if not any(
-            value is not None or explicit_none
-            for _, value, explicit_none in neural_values
+            value is not None or explicit_none for _, value, explicit_none in neural_values
         ) or not any(
-            value is not None or explicit_none
-            for _, value, explicit_none in statistical_values
+            value is not None or explicit_none for _, value, explicit_none in statistical_values
         ):
             unchecked.append(key)
             continue
 
         checked.append(key)
-        distinct = {
-            repr(_stable_factor_key(value))
-            for _, value in present
-        }
+        distinct = {repr(_stable_factor_key(value)) for _, value in present}
         if len(distinct) > 1 or missing_runs:
-            violations.append({
-                "key": key,
-                "values": {
-                    run: value
-                    for run, value, _ in all_values
-                },
-                "missing_runs": missing_runs,
-                "note": (
-                    "神经运行与 ngram 统计基线使用了不同的"
-                    "数据/评估口径，两者不能直接比较"
-                ),
-            })
+            violations.append(
+                {
+                    "key": key,
+                    "values": {run: value for run, value, _ in all_values},
+                    "missing_runs": missing_runs,
+                    "note": (
+                        "神经运行与 ngram 统计基线使用了不同的数据/评估口径，两者不能直接比较"
+                    ),
+                }
+            )
 
     return {
         "checked_keys": checked,
@@ -156,7 +145,6 @@ def cross_family_protocol_check(
         "violations": violations,
         "ok": not violations,
     }
-
 
 
 def check_controlled_variables(
@@ -207,9 +195,7 @@ def check_controlled_variables(
     for row in neural:
         recorded = row.get("protocol_recorded_keys")
         if isinstance(recorded, (list, tuple, set, frozenset)):
-            recorded_by_row[id(row)] = {
-                str(key) for key in recorded
-            }
+            recorded_by_row[id(row)] = {str(key) for key in recorded}
         else:
             recorded_by_row[id(row)] = None
 
@@ -221,17 +207,9 @@ def check_controlled_variables(
         for row in neural:
             name = str(row.get("run"))
             protocol = row.get("protocol")
-            value = (
-                protocol.get(key)
-                if isinstance(protocol, dict)
-                else None
-            )
+            value = protocol.get(key) if isinstance(protocol, dict) else None
             recorded = recorded_by_row[id(row)]
-            explicit_none = (
-                value is None
-                and recorded is not None
-                and str(key) in recorded
-            )
+            explicit_none = value is None and recorded is not None and str(key) in recorded
             values.append((name, value, explicit_none))
 
         present = [
@@ -240,9 +218,7 @@ def check_controlled_variables(
             if value is not None or explicit_none
         ]
         missing_runs = [
-            name
-            for name, value, explicit_none in values
-            if value is None and not explicit_none
+            name for name, value, explicit_none in values if value is None and not explicit_none
         ]
 
         if not present:
@@ -253,20 +229,16 @@ def check_controlled_variables(
 
         checked.append(key)
 
-        distinct = {
-            repr(_stable_factor_key(value))
-            for _, value in present
-        }
+        distinct = {repr(_stable_factor_key(value)) for _, value in present}
 
         if len(distinct) > 1 or missing_runs:
-            violations.append({
-                "key": key,
-                "values": {
-                    name: value
-                    for name, value, _ in values
-                },
-                "missing_runs": missing_runs,
-            })
+            violations.append(
+                {
+                    "key": key,
+                    "values": {name: value for name, value, _ in values},
+                    "missing_runs": missing_runs,
+                }
+            )
 
     cross_family = cross_family_protocol_check(rows, factors)
 
@@ -277,19 +249,11 @@ def check_controlled_variables(
         "violations": violations,
         "n_neural_runs": len(neural),
         "statistical_runs": statistical,
-        "cross_family_checked_keys": cross_family[
-            "checked_keys"
-        ],
-        "cross_family_unchecked_keys": cross_family[
-            "unchecked_keys"
-        ],
-        "cross_family_violations": cross_family[
-            "violations"
-        ],
-        "ok": not violations
-        and not cross_family["violations"],
+        "cross_family_checked_keys": cross_family["checked_keys"],
+        "cross_family_unchecked_keys": cross_family["unchecked_keys"],
+        "cross_family_violations": cross_family["violations"],
+        "ok": not violations and not cross_family["violations"],
     }
-
 
 
 def check_run_provenance(
@@ -305,23 +269,17 @@ def check_run_provenance(
     dirty 状态单独作为信息项：同一脚本指纹下的 commit 差异
     可能只是文档/CI 改动，不直接判违规。
     """
-    provenance_values: List[
-        Tuple[str, Dict[str, object], set]
-    ] = []
+    provenance_values: List[Tuple[str, Dict[str, object], set]] = []
     for row in rows:
         provenance = row.get("provenance")
         if not isinstance(provenance, dict):
             provenance = {}
         recorded = row.get("provenance_recorded_keys")
         if isinstance(recorded, (list, tuple, set, frozenset)):
-            recorded_keys = {
-                str(key) for key in recorded if isinstance(key, str)
-            }
+            recorded_keys = {str(key) for key in recorded if isinstance(key, str)}
         else:
             recorded_keys = set(provenance)
-        provenance_values.append(
-            (str(row.get("run")), provenance, recorded_keys)
-        )
+        provenance_values.append((str(row.get("run")), provenance, recorded_keys))
 
     checked: List[str] = []
     unchecked: List[str] = []
@@ -336,14 +294,8 @@ def check_run_provenance(
             )
             for name, provenance, recorded_keys in provenance_values
         ]
-        present = [
-            (name, value)
-            for name, value, recorded in values
-            if recorded
-        ]
-        missing_runs = [
-            name for name, _, recorded in values if not recorded
-        ]
+        present = [(name, value) for name, value, recorded in values if recorded]
+        missing_runs = [name for name, _, recorded in values if not recorded]
 
         if not present:
             if rows:
@@ -352,20 +304,16 @@ def check_run_provenance(
 
         checked.append(key)
 
-        distinct = {
-            repr(_stable_factor_key(value))
-            for _, value in present
-        }
+        distinct = {repr(_stable_factor_key(value)) for _, value in present}
 
         if len(distinct) > 1 or missing_runs:
-            mismatches.append({
-                "key": key,
-                "values": {
-                    name: value
-                    for name, value, _ in values
-                },
-                "missing_runs": missing_runs,
-            })
+            mismatches.append(
+                {
+                    "key": key,
+                    "values": {name: value for name, value, _ in values},
+                    "missing_runs": missing_runs,
+                }
+            )
 
     hashseed_values = [
         (
@@ -376,13 +324,9 @@ def check_run_provenance(
         for name, provenance, recorded_keys in provenance_values
     ]
     hashseed_unset_runs = [
-        name
-        for name, value, recorded in hashseed_values
-        if recorded and value is None
+        name for name, value, recorded in hashseed_values if recorded and value is None
     ]
-    hashseed_unrecorded_runs = [
-        name for name, _, recorded in hashseed_values if not recorded
-    ]
+    hashseed_unrecorded_runs = [name for name, _, recorded in hashseed_values if not recorded]
 
     git_commit_values = [
         (
@@ -398,9 +342,7 @@ def check_run_provenance(
         if recorded and value is not None
     }
     git_commit_missing_runs = [
-        name
-        for name, value, recorded in git_commit_values
-        if not recorded or value is None
+        name for name, value, recorded in git_commit_values if not recorded or value is None
     ]
 
     script_hash_values = [
@@ -417,9 +359,7 @@ def check_run_provenance(
         if recorded and value is not None
     }
     script_hash_missing_runs = [
-        name
-        for name, value, recorded in script_hash_values
-        if not recorded or value is None
+        name for name, value, recorded in script_hash_values if not recorded or value is None
     ]
 
     return {
@@ -439,7 +379,6 @@ def check_run_provenance(
     }
 
 
-
 def _median(values: List[float]) -> Optional[float]:
     """中位数（偶数个观测取中间两者的平均）。"""
     numeric = _finite_values(values)
@@ -456,7 +395,6 @@ def _median(values: List[float]) -> Optional[float]:
     return ordered[middle - 1] / 2.0 + ordered[middle] / 2.0
 
 
-
 def _sample_variance(values: List[float]) -> Optional[float]:
     """样本方差（ddof=1）；溢出/不可用时返回 None。"""
     std = _sample_std(values)
@@ -464,7 +402,6 @@ def _sample_variance(values: List[float]) -> Optional[float]:
         return None
     variance = std * std
     return variance if math.isfinite(variance) else None
-
 
 
 def _betacf(a: float, b: float, x: float) -> float:
@@ -494,12 +431,7 @@ def _betacf(a: float, b: float, x: float) -> float:
     for iteration in range(1, max_iterations + 1):
         twice = 2 * iteration
 
-        numerator = (
-            iteration
-            * (b - iteration)
-            * x
-            / ((qam + twice) * (a + twice))
-        )
+        numerator = iteration * (b - iteration) * x / ((qam + twice) * (a + twice))
         d = 1.0 + numerator * d
         if abs(d) < fpmin:
             d = fpmin
@@ -509,12 +441,7 @@ def _betacf(a: float, b: float, x: float) -> float:
         d = 1.0 / d
         h *= d * c
 
-        numerator = (
-            -(a + iteration)
-            * (qab + iteration)
-            * x
-            / ((a + twice) * (qap + twice))
-        )
+        numerator = -(a + iteration) * (qab + iteration) * x / ((a + twice) * (qap + twice))
         d = 1.0 + numerator * d
         if abs(d) < fpmin:
             d = fpmin
@@ -531,6 +458,7 @@ def _betacf(a: float, b: float, x: float) -> float:
     # Warn if continued fraction did not converge within iteration limit
     if abs(delta - 1.0) >= epsilon:
         import warnings
+
         warnings.warn(
             f"_betacf did not converge after {max_iterations} iterations "
             f"(a={a}, b={b}, x={x}, delta={delta})",
@@ -540,9 +468,7 @@ def _betacf(a: float, b: float, x: float) -> float:
     return h
 
 
-
 _LOG_BETA_ASYMPTOTIC_MIN = 1.0e4
-
 
 
 def _log_gamma_ratio_half(z: float) -> float:
@@ -551,17 +477,9 @@ def _log_gamma_ratio_half(z: float) -> float:
     """
     inverse = 1.0 / z
     series = inverse * (
-        -1.0 / 8.0
-        + inverse * (
-            1.0 / 128.0
-            + inverse * (
-                5.0 / 1024.0
-                - inverse * (21.0 / 32768.0)
-            )
-        )
+        -1.0 / 8.0 + inverse * (1.0 / 128.0 + inverse * (5.0 / 1024.0 - inverse * (21.0 / 32768.0)))
     )
     return 0.5 * math.log(max(z, 1e-12)) + math.log1p(series)
-
 
 
 def _stirling_log_gamma_correction(z: float) -> float:
@@ -570,17 +488,13 @@ def _stirling_log_gamma_correction(z: float) -> float:
     squared = inverse * inverse
     return inverse * (
         1.0 / 12.0
-        - squared * (
+        - squared
+        * (
             1.0 / 360.0
-            - squared * (
+            - squared
+            * (
                 1.0 / 1260.0
-                - squared * (
-                    1.0 / 1680.0
-                    - squared * (
-                        1.0 / 1188.0
-                        - squared * (691.0 / 360360.0)
-                    )
-                )
+                - squared * (1.0 / 1680.0 - squared * (1.0 / 1188.0 - squared * (691.0 / 360360.0)))
             )
         )
     )
@@ -609,55 +523,30 @@ def _log_beta_front(a: float, b: float) -> float:
     精确计算 b=1/2 的情形。
     """
     if a == 0.5 and b >= _LOG_BETA_ASYMPTOTIC_MIN:
-        return (
-            _log_gamma_ratio_half(b)
-            - math.lgamma(0.5)
-        )
+        return _log_gamma_ratio_half(b) - math.lgamma(0.5)
     if b == 0.5 and a >= _LOG_BETA_ASYMPTOTIC_MIN:
-        return (
-            _log_gamma_ratio_half(a)
-            - math.lgamma(0.5)
-        )
+        return _log_gamma_ratio_half(a) - math.lgamma(0.5)
     # 小整数参数用乘积形式，避免 lgamma(a+b)-lgamma(a) 在
     # a 很大时相消。Clopper-Pearson 上界常出现 b=failures+1
     # 很小、trials≈1e12 的情形，直接相减会让上界偏差几个
     # 百分点（b=2 时约 5%）。
     if math.isfinite(a) and math.isfinite(b):
         if 1 <= b <= 1024.0 and b == int(b):
-            return (
-                math.fsum(
-                    math.log(max(a + index, 1e-10))
-                    for index in range(int(b))
-                )
-                - math.lgamma(b)
-            )
+            return math.fsum(
+                math.log(max(a + index, 1e-10)) for index in range(int(b))
+            ) - math.lgamma(b)
         if 1 <= a <= 1024.0 and a == int(a):
-            return (
-                math.fsum(
-                    math.log(max(b + index, 1e-10))
-                    for index in range(int(a))
-                )
-                - math.lgamma(a)
-            )
+            return math.fsum(
+                math.log(max(b + index, 1e-10)) for index in range(int(a))
+            ) - math.lgamma(a)
         # 两个参数都很大时，前两类都不适用，lgamma 相减仍会
         # 丢掉约一个 double ulp 的绝对精度（a+b、b≈1e15 时
         # 可达数个单位），必须用 Stirling 比值直接计算。
         if a >= b and a >= 8.0:
-            return (
-                _log_gamma_ratio_stirling(a, b)
-                - math.lgamma(b)
-            )
+            return _log_gamma_ratio_stirling(a, b) - math.lgamma(b)
         if b > a and b >= 8.0:
-            return (
-                _log_gamma_ratio_stirling(b, a)
-                - math.lgamma(a)
-            )
-    return (
-        math.lgamma(a + b)
-        - math.lgamma(a)
-        - math.lgamma(b)
-    )
-
+            return _log_gamma_ratio_stirling(b, a) - math.lgamma(a)
+    return math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
 
 
 def _regularized_incomplete_beta(
@@ -734,7 +623,6 @@ def _regularized_incomplete_beta(
     return 1.0 - front * _betacf(b, a, 1.0 - x) / max(b, 1e-300)
 
 
-
 def _two_sided_t_p_value(t: float, df: float) -> Optional[float]:
     """
     Student t 分布的双侧 p 值 P(|T| >= |t|)。
@@ -763,15 +651,8 @@ def _two_sided_t_p_value(t: float, df: float) -> Optional[float]:
         if magnitude > 40.0:
             return 0.0
         normal_tail = math.erfc(magnitude / math.sqrt(2.0))
-        density = (
-            math.exp(-0.5 * magnitude * magnitude)
-            / math.sqrt(2.0 * math.pi)
-        )
-        correction = (
-            (magnitude * magnitude * magnitude + magnitude)
-            * density
-            / (2.0 * df)
-        )
+        density = math.exp(-0.5 * magnitude * magnitude) / math.sqrt(2.0 * math.pi)
+        correction = (magnitude * magnitude * magnitude + magnitude) * density / (2.0 * df)
         return min(1.0, normal_tail + correction)
 
     if not math.isfinite(t * t):
@@ -786,11 +667,7 @@ def _two_sided_t_p_value(t: float, df: float) -> Optional[float]:
         if a <= 0.0:
             return 0.0
         log_x = math.log(max(df, 1e-12)) - 2.0 * math.log(abs(t))
-        log_beta = (
-            math.lgamma(a + 0.5)
-            - math.lgamma(a)
-            - math.lgamma(0.5)
-        )
+        log_beta = math.lgamma(a + 0.5) - math.lgamma(a) - math.lgamma(0.5)
         log_p = log_beta + a * log_x - math.log(max(a, 1e-10))
         if log_p >= 0.0:
             return 1.0
@@ -825,7 +702,6 @@ def _two_sided_t_p_value(t: float, df: float) -> Optional[float]:
         if upper_tail >= 1.0e-6:
             return max(0.0, min(1.0, upper_tail))
     return _regularized_incomplete_beta(x, df / 2.0, 0.5)
-
 
 
 def _paired_t_test(
@@ -905,7 +781,6 @@ def _paired_t_test(
     }
 
 
-
 # 配对符号翻转检验：n 不超过该值时穷举全部 2^n 种符号
 # 组合（精确 p 值），否则用固定种子的 Monte Carlo 近似。
 _RANDOMIZATION_EXACT_MAX_N = 12
@@ -913,17 +788,13 @@ _RANDOMIZATION_EXACT_MAX_N = 12
 _RANDOMIZATION_MONTE_CARLO_REPLICATES = 20000
 
 
-
 def _randomization_seed(differences: List[float]) -> int:
     """由配对差值生成稳定的随机化种子（不触碰全局 RNG）。"""
-    material = repr(
-        [_finite_float(value) for value in differences]
-    ).encode("utf-8")
+    material = repr([_finite_float(value) for value in differences]).encode("utf-8")
     return int.from_bytes(
         hashlib.blake2b(material, digest_size=8).digest(),
         "big",
     )
-
 
 
 def _paired_sign_flip_test(
@@ -978,36 +849,29 @@ def _paired_sign_flip_test(
     if n <= _RANDOMIZATION_EXACT_MAX_N:
         count = 0
         for signs in itertools.product((1.0, -1.0), repeat=n):
-            statistic = abs(
-                sum(
-                    sign * value
-                    for sign, value in zip(signs, values)
-                )
-            ) / max(n, 1)
+            statistic = abs(sum(sign * value for sign, value in zip(signs, values))) / max(n, 1)
             if statistic >= observed - tolerance:
                 count += 1
-        permutations = 2 ** n
+        permutations = 2**n
         p_value = count / permutations
         method = "exact"
     else:
-        generator = torch.Generator().manual_seed(
-            _randomization_seed(raw_values)
-        )
+        generator = torch.Generator().manual_seed(_randomization_seed(raw_values))
         replicates = _RANDOMIZATION_MONTE_CARLO_REPLICATES
-        signs = torch.randint(
-            low=0,
-            high=2,
-            size=(replicates, n),
-            generator=generator,
-            dtype=torch.int8,
-        ).to(torch.float64) * 2.0 - 1.0
-        tensor = torch.tensor(values, dtype=torch.float64)
-        statistics = (
-            signs * tensor
-        ).sum(dim=1).abs() / max(n, 1)
-        count = int(
-            (statistics >= observed - tolerance).sum().item()
+        signs = (
+            torch.randint(
+                low=0,
+                high=2,
+                size=(replicates, n),
+                generator=generator,
+                dtype=torch.int8,
+            ).to(torch.float64)
+            * 2.0
+            - 1.0
         )
+        tensor = torch.tensor(values, dtype=torch.float64)
+        statistics = (signs * tensor).sum(dim=1).abs() / max(n, 1)
+        count = int((statistics >= observed - tolerance).sum().item())
         permutations = replicates
         p_value = (count + 1) / (replicates + 1)
         method = "monte_carlo"
@@ -1019,20 +883,12 @@ def _paired_sign_flip_test(
     # (count+1)/(R+1)，count 可以为 0（极端组合未必被抽中），
     # 因此最小可达值是 1/(R+1)，不是精确分支的 2/R。
     if method == "exact":
-        min_attainable_p = (
-            2.0 / permutations if permutations > 0 else None
-        )
+        min_attainable_p = 2.0 / permutations if permutations > 0 else None
         # 所需种子数是全局最小值，与当前 n 无关：n 已超过
         # 6 时仍应报告 6，而不是把当前样本量误报成「所需量」。
-        required_seeds = _sign_flip_required_seeds(
-            _SIGNIFICANCE_LEVEL
-        )
+        required_seeds = _sign_flip_required_seeds(_SIGNIFICANCE_LEVEL)
     else:
-        min_attainable_p = (
-            1.0 / (permutations + 1)
-            if permutations > 0
-            else None
-        )
+        min_attainable_p = 1.0 / (permutations + 1) if permutations > 0 else None
         required_seeds = None
 
     return {
@@ -1042,20 +898,17 @@ def _paired_sign_flip_test(
         "n_permutations": permutations,
         "min_attainable_p": min_attainable_p,
         "can_reach_significance": (
-            min_attainable_p is not None
-            and min_attainable_p <= _SIGNIFICANCE_LEVEL
+            min_attainable_p is not None and min_attainable_p <= _SIGNIFICANCE_LEVEL
         ),
         "required_seeds_for_alpha": required_seeds,
         "effect": mean,
     }
 
 
-
 # Wilcoxon 符号秩检验的精确枚举上限：与符号翻转检验一致，
 # 有效观测（非零差值）不超过该值时穷举 2^n 种符号组合得到
 # 精确 p 值；更大样本用带连续性与并列校正的正态近似。
 _WILCOXON_EXACT_MAX_N = 12
-
 
 
 def _paired_difference_diagnostics(
@@ -1083,6 +936,7 @@ def _paired_difference_diagnostics(
 
     若输入包含非有限值（NaN/Inf），直接返回 "invalid_values"，不做过滤。
     """
+
     def _has_nonfinite(seq):
         return any(not (isinstance(v, (int, float)) and math.isfinite(v)) for v in seq)
 
@@ -1143,33 +997,18 @@ def _paired_difference_diagnostics(
     # 正态假设下偏度/峰度的标准误（样本偏度/峰度的渐近方差
     # 开方；小样本下只作量级参考）。峰度标准误的分母含 (n-3)，
     # n<4 时无定义：此时峰度只作数值展示、不参与标记。
-    se_skew = math.sqrt(
-        6.0 * n * (n - 1.0)
-        / ((n - 2.0) * (n + 1.0) * (n + 3.0))
-    )
+    se_skew = math.sqrt(6.0 * n * (n - 1.0) / ((n - 2.0) * (n + 1.0) * (n + 3.0)))
     if n >= 4:
-        se_kurt = math.sqrt(
-            4.0 * (n * n - 1.0) * se_skew * se_skew
-            / ((n - 3.0) * (n + 5.0))
-        )
+        se_kurt = math.sqrt(4.0 * (n * n - 1.0) * se_skew * se_skew / ((n - 3.0) * (n + 5.0)))
     else:
         se_kurt = None
     skewness_flag = abs(skewness) > 2.0 * se_skew
-    kurtosis_flag = (
-        se_kurt is not None
-        and abs(excess_kurtosis) > 2.0 * se_kurt
-    )
+    kurtosis_flag = se_kurt is not None and abs(excess_kurtosis) > 2.0 * se_kurt
     n_positive = sum(1 for value in values if value > 0.0)
     n_negative = sum(1 for value in values if value < 0.0)
-    notes = [
-        "小样本（n<8）下正式正态性检验功效不足；偏度/峰度"
-        "只作描述性诊断，未标记不等于正态成立"
-    ]
+    notes = ["小样本（n<8）下正式正态性检验功效不足；偏度/峰度只作描述性诊断，未标记不等于正态成立"]
     if se_kurt is None:
-        notes.append(
-            "n<4 时超额峰度的标准误无定义，峰度只作数值展示，"
-            "不参与偏离标记"
-        )
+        notes.append("n<4 时超额峰度的标准误无定义，峰度只作数值展示，不参与偏离标记")
     return {
         "available": True,
         "n": n,
@@ -1185,14 +1024,9 @@ def _paired_difference_diagnostics(
         "n_positive": n_positive,
         "n_negative": n_negative,
         "mean_median_shift_sd": abs(mean - median) / std,
-        "status": (
-            "questionable"
-            if (skewness_flag or kurtosis_flag)
-            else "ok"
-        ),
+        "status": ("questionable" if (skewness_flag or kurtosis_flag) else "ok"),
         "notes": notes,
     }
-
 
 
 def _wilcoxon_signed_rank_test(
@@ -1234,9 +1068,7 @@ def _wilcoxon_signed_rank_test(
             "rank_biserial": None,
             "min_attainable_p": None,
             "can_reach_significance": False,
-            "randomization_null_assumption": (
-                "symmetric_paired_differences_about_zero"
-            ),
+            "randomization_null_assumption": ("symmetric_paired_differences_about_zero"),
         }
 
     # 平均秩（midrank）：并列的 |差值| 分享它们名次的平均。
@@ -1247,10 +1079,7 @@ def _wilcoxon_signed_rank_test(
     i = 0
     while i < n:
         j = i
-        while (
-            j + 1 < n
-            and abs_values[order[j + 1]] == abs_values[order[i]]
-        ):
+        while j + 1 < n and abs_values[order[j + 1]] == abs_values[order[i]]:
             j += 1
         group_size = j - i + 1
         average_rank = (i + j) / 2.0 + 1.0
@@ -1261,11 +1090,7 @@ def _wilcoxon_signed_rank_test(
         i = j + 1
 
     total_rank = math.fsum(ranks)
-    w_plus = math.fsum(
-        rank
-        for rank, value in zip(ranks, nonzero)
-        if value > 0.0
-    )
+    w_plus = math.fsum(rank for rank, value in zip(ranks, nonzero) if value > 0.0)
     w_minus = total_rank - w_plus
     rank_sum = w_plus + w_minus
     rank_biserial = None
@@ -1281,30 +1106,17 @@ def _wilcoxon_signed_rank_test(
     if n <= _WILCOXON_EXACT_MAX_N:
         count = 0
         for signs in itertools.product((0, 1), repeat=n):
-            statistic = math.fsum(
-                rank
-                for rank, sign in zip(ranks, signs)
-                if sign
-            )
-            if (
-                abs(statistic - expected)
-                >= abs(w_plus - expected) - tolerance
-            ):
+            statistic = math.fsum(rank for rank, sign in zip(ranks, signs) if sign)
+            if abs(statistic - expected) >= abs(w_plus - expected) - tolerance:
                 count += 1
-        permutations = 2 ** n
+        permutations = 2**n
         p_value = count / permutations
         method = "exact"
         min_attainable_p = 2.0 / permutations
-        required_seeds = _sign_flip_required_seeds(
-            _SIGNIFICANCE_LEVEL
-        )
+        required_seeds = _sign_flip_required_seeds(_SIGNIFICANCE_LEVEL)
     else:
-        variance = (
-            n * (n + 1.0) * (2.0 * n + 1.0) / 24.0
-            - math.fsum(
-                (float(size) ** 3 - float(size)) / 48.0
-                for size in tie_group_sizes
-            )
+        variance = n * (n + 1.0) * (2.0 * n + 1.0) / 24.0 - math.fsum(
+            (float(size) ** 3 - float(size)) / 48.0 for size in tie_group_sizes
         )
         if variance <= 0.0:
             return {
@@ -1318,15 +1130,11 @@ def _wilcoxon_signed_rank_test(
                 "w_minus": w_minus,
                 "min_attainable_p": None,
                 "can_reach_significance": False,
-                "randomization_null_assumption": (
-                    "symmetric_paired_differences_about_zero"
-                ),
+                "randomization_null_assumption": ("symmetric_paired_differences_about_zero"),
             }
         deviation = abs(w_plus - expected)
         # 连续性校正：秩和是离散的，用 (|偏差| - 0.5) 修正。
-        z_value = max(0.0, (deviation - 0.5)) / math.sqrt(
-            variance
-        )
+        z_value = max(0.0, (deviation - 0.5)) / math.sqrt(variance)
         p_value = math.erfc(z_value / math.sqrt(2.0))
         method = "normal_approximation"
         min_attainable_p = None
@@ -1344,15 +1152,11 @@ def _wilcoxon_signed_rank_test(
         "tie_groups": len(tie_group_sizes),
         "min_attainable_p": min_attainable_p,
         "can_reach_significance": (
-            min_attainable_p is not None
-            and min_attainable_p <= _SIGNIFICANCE_LEVEL
+            min_attainable_p is not None and min_attainable_p <= _SIGNIFICANCE_LEVEL
         ),
         "required_seeds_for_alpha": required_seeds,
-        "randomization_null_assumption": (
-            "symmetric_paired_differences_about_zero"
-        ),
+        "randomization_null_assumption": ("symmetric_paired_differences_about_zero"),
     }
-
 
 
 def _cliffs_delta(
@@ -1373,6 +1177,7 @@ def _cliffs_delta(
 
     若任一输入包含非有限值（NaN/Inf），直接返回 None，不做过滤。
     """
+
     def _has_nonfinite(seq):
         return any(not (isinstance(v, (int, float)) and math.isfinite(v)) for v in seq)
 
@@ -1398,7 +1203,6 @@ def _cliffs_delta(
     return delta if math.isfinite(delta) else None
 
 
-
 def _cliffs_delta_bootstrap_ci(
     values_a: List[float],
     values_b: List[float],
@@ -1415,16 +1219,9 @@ def _cliffs_delta_bootstrap_ci(
     """
     finite_a = _finite_values(values_a)
     finite_b = _finite_values(values_b)
-    if (
-        not finite_a
-        or not finite_b
-        or len(finite_a) < 2
-        or len(finite_b) < 2
-    ):
+    if not finite_a or not finite_b or len(finite_a) < 2 or len(finite_b) < 2:
         return {"available": False, "reason": "insufficient_samples"}
-    material = repr(
-        [sorted(finite_a), sorted(finite_b)]
-    ).encode("utf-8")
+    material = repr([sorted(finite_a), sorted(finite_b)]).encode("utf-8")
     seed = int.from_bytes(
         hashlib.blake2b(material, digest_size=8).digest(),
         "big",
@@ -1435,17 +1232,11 @@ def _cliffs_delta_bootstrap_ci(
     tensor_a = torch.tensor(finite_a, dtype=torch.float64)
     tensor_b = torch.tensor(finite_b, dtype=torch.float64)
     # 并列比较向量化：deltas[i, j] = sign(a_i - b_j)。
-    signs = torch.sign(
-        tensor_a.unsqueeze(1) - tensor_b.unsqueeze(0)
-    )
+    signs = torch.sign(tensor_a.unsqueeze(1) - tensor_b.unsqueeze(0))
     delta_values = torch.empty(replicates, dtype=torch.float64)
     for replicate in range(replicates):
-        index_a = torch.randint(
-            low=0, high=n_a, size=(n_a,), generator=generator
-        )
-        index_b = torch.randint(
-            low=0, high=n_b, size=(n_b,), generator=generator
-        )
+        index_a = torch.randint(low=0, high=n_a, size=(n_a,), generator=generator)
+        index_b = torch.randint(low=0, high=n_b, size=(n_b,), generator=generator)
         resampled = signs[index_a][:, index_b]
         delta_values[replicate] = resampled.mean()
     low = float(torch.quantile(delta_values, 0.025).item())
@@ -1462,7 +1253,6 @@ def _cliffs_delta_bootstrap_ci(
         "method": "percentile_bootstrap",
         "seed_derivation": "blake2b_of_sample_content",
     }
-
 
 
 def _welch_variance_ratio(
@@ -1526,11 +1316,7 @@ def _welch_variance_ratio(
     else:
         df_numerator, df_denominator = df_b, df_a
     # F(v1, v2) 的 CDF：P(F <= f) = I_{v1 f / (v1 f + v2)}(v1/2, v2/2)。
-    x = (
-        df_numerator
-        * f_statistic
-        / (df_numerator * f_statistic + df_denominator)
-    )
+    x = df_numerator * f_statistic / (df_numerator * f_statistic + df_denominator)
     cdf = _regularized_incomplete_beta(
         x,
         df_numerator / 2.0,
@@ -1547,17 +1333,12 @@ def _welch_variance_ratio(
         "df_numerator": df_numerator,
         "df_denominator": df_denominator,
         "p_value": p_value,
-        "status": (
-            "heteroscedastic"
-            if p_value < _SIGNIFICANCE_LEVEL
-            else "ok"
-        ),
+        "status": ("heteroscedastic" if p_value < _SIGNIFICANCE_LEVEL else "ok"),
         "note": (
             "Welch 检验不要求方差相等；该诊断用于解读合并标准差"
             "口径的效应量（hedges_g），不改变显著性判定"
         ),
     }
-
 
 
 # ============================================================
@@ -1581,7 +1362,6 @@ _EVAL_WINDOW_FINGERPRINT_KEYS = (
 )
 
 
-
 def _eval_window_fingerprint(
     payload: Dict[str, object],
 ) -> Tuple[object, ...]:
@@ -1592,7 +1372,6 @@ def _eval_window_fingerprint(
         )
         for key in _EVAL_WINDOW_FINGERPRINT_KEYS
     )
-
 
 
 def _window_per_token_loss(
@@ -1608,7 +1387,6 @@ def _window_per_token_loss(
     return value if math.isfinite(value) else None
 
 
-
 def _window_accuracy(
     window: Dict[str, object],
 ) -> Optional[float]:
@@ -1622,7 +1400,6 @@ def _window_accuracy(
         return None
     value = correct / tokens
     return value if math.isfinite(value) else None
-
 
 
 def _paired_window_bootstrap_ci(
@@ -1706,9 +1483,7 @@ def _paired_window_bootstrap_ci(
         "high": high,
         "replicates": _EVAL_WINDOW_BOOTSTRAP_REPLICATES,
         "method": (
-            "percentile_bootstrap_ar1_adjusted"
-            if inflation > 1.0
-            else "percentile_bootstrap"
+            "percentile_bootstrap_ar1_adjusted" if inflation > 1.0 else "percentile_bootstrap"
         ),
         "lag1_autocorrelation": rho1,
         "effective_windows": effective_windows,

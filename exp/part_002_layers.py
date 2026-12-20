@@ -51,7 +51,7 @@ def document_segment_ids(
         device=input_ids.device,
     )
     for offset, value in enumerate(byte_values):
-        starts &= input_ids[:, offset:offset + span] == value
+        starts &= input_ids[:, offset : offset + span] == value
 
     separator_bytes = bytes(byte_values)
     # Separators with overlapping borders (e.g., "\n\n", "aba") can produce
@@ -69,9 +69,7 @@ def document_segment_ids(
         selected_cpu = torch.zeros_like(starts_cpu)
         for row in range(batch):
             next_allowed = 0
-            for position in torch.nonzero(
-                starts_cpu[row], as_tuple=False
-            ).flatten().tolist():
+            for position in torch.nonzero(starts_cpu[row], as_tuple=False).flatten().tolist():
                 if position < next_allowed:
                     continue
                 selected_cpu[row, position] = True
@@ -89,7 +87,6 @@ def document_segment_ids(
     boundary[:, :span] = starts.to(torch.long)
     boundary[:, 0] = 0
     return torch.cumsum(boundary, dim=1)
-
 
 
 class CausalSelfAttention(nn.Module):
@@ -171,9 +168,11 @@ class CausalSelfAttention(nn.Module):
         batch, length, dim = x.shape
 
         if self.qkv is not None:
-            q, k, v = F.linear(x, self.qkv.weight).view(
-                batch, length, 3, self.n_heads, self.head_dim
-            ).unbind(2)
+            q, k, v = (
+                F.linear(x, self.qkv.weight)
+                .view(batch, length, 3, self.n_heads, self.head_dim)
+                .unbind(2)
+            )
         else:
             q = self.q_proj(x).view(
                 batch,
@@ -210,10 +209,9 @@ class CausalSelfAttention(nn.Module):
             k = k.repeat_interleave(self.kv_repeat, dim=1)
             v = v.repeat_interleave(self.kv_repeat, dim=1)
         elif self.n_kv_heads != self.n_heads:
-            index = (
-                (torch.arange(self.n_heads) * self.n_kv_heads)
-                // self.n_heads
-            ).to(device=k.device)
+            index = ((torch.arange(self.n_heads) * self.n_kv_heads) // self.n_heads).to(
+                device=k.device
+            )
             k = k.index_select(1, index)
             v = v.index_select(1, index)
 
@@ -254,10 +252,7 @@ class CausalSelfAttention(nn.Module):
         torch.Tensor
             Output tensor of shape ``[batch, length, d_model]``.
         """
-        return F.linear(
-            self.core(x, attn_mask), self.out.weight
-        )
-
+        return F.linear(self.core(x, attn_mask), self.out.weight)
 
 
 def _swiglu_backward(
@@ -305,7 +300,6 @@ def _swiglu_backward(
     return grad_gate_up
 
 
-
 class _SwiGLUDown(torch.autograd.Function):
     """Fused SwiGLU + down-projection autograd node.
 
@@ -338,7 +332,7 @@ class _SwiGLUDown(torch.autograd.Function):
             ctx.save_for_backward(gate_up, down_weight)
 
         # SiLU of gate, then element-wise multiply by up.
-        hidden = (F.silu(gate) * up)
+        hidden = F.silu(gate) * up
 
         # Under autocast the weight dtype may differ from activation dtype;
         # align them so the downstream linear/bmm is numerically identical.
@@ -402,7 +396,6 @@ class _SwiGLUDown(torch.autograd.Function):
         return grad_gate_up, grad_weight
 
 
-
 class Expert(nn.Module):
     """SwiGLU Expert."""
 
@@ -424,7 +417,7 @@ class Expert(nn.Module):
             return _SwiGLUDown.apply(gate_up, self.down.weight)
 
         gate, up = gate_up.chunk(2, dim=-1)
-        hidden = (F.silu(gate) * up)
+        hidden = F.silu(gate) * up
         return F.linear(hidden, self.down.weight)
 
     def _load_from_state_dict(
@@ -456,7 +449,6 @@ class Expert(nn.Module):
         )
 
 
-
 # ============================================================
 # Sparse MoE
 # ============================================================
@@ -466,22 +458,17 @@ _MOE_PADDED_CACHE_MAX_BYTES = 64 * 1024 * 1024
 
 
 # 填充缓冲账本：{模块: 已用字节数}。
-_MOE_PADDED_CACHE_REGISTRY: (
-    "weakref.WeakKeyDictionary[object, int]"
-) = weakref.WeakKeyDictionary()
-
+_MOE_PADDED_CACHE_REGISTRY: "weakref.WeakKeyDictionary[object, int]" = weakref.WeakKeyDictionary()
 
 
 # dispatch 行下标的额度（每模块）。
 _MOE_ARANGE_CACHE_MAX_BYTES = 1024 * 1024
 
 
-
 @functools.lru_cache(maxsize=None)
 def _dtype_element_size(dtype: torch.dtype) -> int:
     """dtype 的每元素字节数。"""
     return torch.empty(0, dtype=dtype).element_size()
-
 
 
 class _StackedExpertWeights(torch.autograd.Function):
@@ -500,9 +487,7 @@ class _StackedExpertWeights(torch.autograd.Function):
         # 逐专家切片的形状；stack 要求各专家权重同形。
         ctx.shapes = [weight.shape for weight in weights]
         # 参数 dtype；stack 可能已是 autocast dtype。
-        ctx.weight_dtype = (
-            weights[0].dtype if weights else stacked.dtype
-        )
+        ctx.weight_dtype = weights[0].dtype if weights else stacked.dtype
         return stacked
 
     @staticmethod
@@ -511,10 +496,8 @@ class _StackedExpertWeights(torch.autograd.Function):
             grad_stacked = grad_stacked.to(ctx.weight_dtype)
 
         return (None,) + tuple(
-            grad_stacked[index].reshape(shape)
-            for index, shape in enumerate(ctx.shapes)
+            grad_stacked[index].reshape(shape) for index, shape in enumerate(ctx.shapes)
         )
-
 
 
 class _MergeExpertOutputs(torch.autograd.Function):
@@ -544,11 +527,7 @@ class _MergeExpertOutputs(torch.autograd.Function):
         # 输出缓冲按非空专家输出分配 dtype；空段是 dispatch
         # 输入的空切片占位，不参与 dtype 判定。
         output_dtype = next(
-            (
-                tensor.dtype
-                for tensor, count in zip(expert_outputs, counts)
-                if count > 0
-            ),
+            (tensor.dtype for tensor, count in zip(expert_outputs, counts) if count > 0),
             first.dtype,
         )
 
@@ -585,7 +564,6 @@ class _MergeExpertOutputs(torch.autograd.Function):
         segment_grads = grad_sorted.split(ctx.counts, dim=0)
 
         return (None, None) + tuple(segment_grads)
-
 
 
 class _GatherPaddedExpertOutputs(torch.autograd.Function):

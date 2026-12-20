@@ -14,10 +14,7 @@ class LanguageModel(nn.Module):
         cfg.validate()
 
         if cfg.mode not in Config.MODEL_MODES:
-            raise ValueError(
-                f"LanguageModel 不支持 mode={cfg.mode}"
-                "（ngram 等统计基线不走本类）"
-            )
+            raise ValueError(f"LanguageModel 不支持 mode={cfg.mode}（ngram 等统计基线不走本类）")
 
         self.cfg = cfg
 
@@ -31,10 +28,7 @@ class LanguageModel(nn.Module):
             cfg.d_model,
         )
 
-        self.blocks = nn.ModuleList([
-            TransformerBlock(cfg)
-            for _ in range(cfg.n_layers)
-        ])
+        self.blocks = nn.ModuleList([TransformerBlock(cfg) for _ in range(cfg.n_layers)])
 
         self.final_norm = RMSNorm(cfg.d_model)
 
@@ -52,8 +46,7 @@ class LanguageModel(nn.Module):
 
         # 中间区域 Block 的元组。
         self.middle_blocks = tuple(
-            self.blocks[i]
-            for i in range(self.middle_start, self.middle_end)
+            self.blocks[i] for i in range(self.middle_start, self.middle_end)
         )
 
         # 与 position_embedding.weight 指向同一参数（共享存储）。
@@ -110,19 +103,10 @@ class LanguageModel(nn.Module):
             if id(weight) in seen:
                 continue
             seen.add(id(weight))
-            name = (
-                f"{module_name}.weight"
-                if module_name
-                else "weight"
-            )
-            digest = hashlib.sha256(
-                f"{base_seed}:{name}".encode("utf-8")
-            ).digest()
+            name = f"{module_name}.weight" if module_name else "weight"
+            digest = hashlib.sha256(f"{base_seed}:{name}".encode("utf-8")).digest()
             generator = torch.Generator(device="cpu")
-            generator.manual_seed(
-                int.from_bytes(digest[:8], "little")
-                & ((1 << 63) - 1)
-            )
+            generator.manual_seed(int.from_bytes(digest[:8], "little") & ((1 << 63) - 1))
             values = torch.empty(
                 weight.shape,
                 dtype=torch.float32,
@@ -154,9 +138,7 @@ class LanguageModel(nn.Module):
                 bucket = "ffn"
             else:
                 bucket = "shared"
-            buckets[bucket].append(
-                (name, _tensor_content_sha256(parameter))
-            )
+            buckets[bucket].append((name, _tensor_content_sha256(parameter)))
 
         fingerprints: Dict[str, object] = {
             "scheme": self.cfg.init_scheme,
@@ -168,9 +150,7 @@ class LanguageModel(nn.Module):
                 digest.update(b"\0")
                 digest.update(content_digest.encode("ascii"))
                 digest.update(b"\n")
-            fingerprints[f"{bucket}_sha256"] = (
-                digest.hexdigest() if entries else None
-            )
+            fingerprints[f"{bucket}_sha256"] = digest.hexdigest() if entries else None
             fingerprints[f"{bucket}_tensors"] = len(entries)
         return fingerprints
 
@@ -256,9 +236,7 @@ class LanguageModel(nn.Module):
         batch, time = input_ids.shape
 
         if time > cfg.seq_len:
-            raise ValueError(
-                f"序列长度 {time} 超过 cfg.seq_len={cfg.seq_len}"
-            )
+            raise ValueError(f"序列长度 {time} 超过 cfg.seq_len={cfg.seq_len}")
 
         # token embedding 与按序列长度切片的位置 embedding 相加。
         x = F.embedding(input_ids, self.token_embedding.weight)
@@ -284,9 +262,7 @@ class LanguageModel(nn.Module):
                 # 除第一个中间 Block 外的所有 Block 都会退化为
                 # 跨文档的普通因果注意力。
                 branch_attn_bias = SegmentAttentionMask(
-                    segment_ids.repeat_interleave(
-                        int(cfg.k1), 0
-                    )
+                    segment_ids.repeat_interleave(int(cfg.k1), 0)
                 )
 
         aux_losses: List[torch.Tensor] = []
@@ -367,9 +343,7 @@ class LanguageModel(nn.Module):
         # ----------------------------------------------------
         elif cfg.mode in ("B", "B_early"):
             if len(middle) == 0:
-                raise RuntimeError(
-                    "中间层不能为空"
-                )
+                raise RuntimeError("中间层不能为空")
 
             # 第一轮：
             # 在第一个中间 Block 的 MoE 处创建 k1 个分支。
@@ -403,20 +377,20 @@ class LanguageModel(nn.Module):
                 if branches.size(1) == 1:
                     merged = branches.squeeze(1)
                 else:
-                    branch_weights = gates.to(
-                        branches.dtype
-                    ).unsqueeze(-1).unbind(-2)
-                    merged = branches[:, 0].mul(
-                        branch_weights[0]
-                    )
+                    branch_weights = gates.to(branches.dtype).unsqueeze(-1).unbind(-2)
+                    merged = branches[:, 0].mul(branch_weights[0])
                     for index in range(1, len(branch_weights)):
                         merged = merged + branches[:, index] * branch_weights[index]
-                branches = merged.unsqueeze(1).expand(
-                    -1,
-                    cfg.k1,
-                    -1,
-                    -1,
-                ).contiguous()
+                branches = (
+                    merged.unsqueeze(1)
+                    .expand(
+                        -1,
+                        cfg.k1,
+                        -1,
+                        -1,
+                    )
+                    .contiguous()
+                )
 
             # 第二轮完整执行整个中间区域。
             for block in middle:
@@ -447,13 +421,9 @@ class LanguageModel(nn.Module):
             else:
                 # 归一化后的 top-k gate 在每个 token 上和为 1。
                 # 跨分支收缩按分支顺序加权累加。
-                branch_weights = gates.to(
-                    branches.dtype
-                ).unsqueeze(-1).unbind(-2)
+                branch_weights = gates.to(branches.dtype).unsqueeze(-1).unbind(-2)
 
-                x = branches[:, 0].mul(
-                    branch_weights[0]
-                )
+                x = branches[:, 0].mul(branch_weights[0])
 
                 for index in range(1, len(branch_weights)):
                     x = x + branches[:, index] * branch_weights[index]
@@ -465,9 +435,7 @@ class LanguageModel(nn.Module):
             delayed = cfg.mode == "A"
             # local_base_k2 是「只改变合并时机」的机制对照：
             # 第二轮固定 k2，不跟随 A 的 k1*k2 专家计算量。
-            second_round_width = (
-                cfg.k2 if cfg.mode == "local_base_k2" else None
-            )
+            second_round_width = cfg.k2 if cfg.mode == "local_base_k2" else None
 
             for block in middle:
                 x, aux1, aux2 = call(
@@ -483,9 +451,7 @@ class LanguageModel(nn.Module):
                 aux_losses.extend((aux1, aux2))
 
         # 中间区域之后的层（dense 模式已在上面统一执行）。
-        post_start = (
-            cfg.n_layers if cfg.mode == "dense" else self.middle_end
-        )
+        post_start = cfg.n_layers if cfg.mode == "dense" else self.middle_end
         for index in range(post_start, cfg.n_layers):
             x, aux = call(
                 blocks[index],
@@ -515,18 +481,16 @@ class LanguageModel(nn.Module):
                 targets.reshape(-1),
             )
 
-            total_loss = (
-                lm_loss
-                + cfg.balance_coef * aux_loss
+            total_loss = lm_loss + cfg.balance_coef * aux_loss
+
+            output.update(
+                {
+                    "lm_loss": lm_loss,
+                    "loss": total_loss,
+                }
             )
 
-            output.update({
-                "lm_loss": lm_loss,
-                "loss": total_loss,
-            })
-
         return output
-
 
 
 # ============================================================
@@ -568,7 +532,6 @@ _NEAR_DUP_HASH_BASE = 0x100000001B3
 _NEAR_DUP_HASH_MASK = (1 << 64) - 1
 
 
-
 # 群组分隔符允许的反斜杠转义：\n / \t / \r / \0 / \\ / \xHH / \uXXXX。
 _GROUP_SEPARATOR_SIMPLE_ESCAPES = {
     "n": 10,
@@ -579,7 +542,6 @@ _GROUP_SEPARATOR_SIMPLE_ESCAPES = {
     "'": 39,
     '"': 34,
 }
-
 
 
 def parse_group_separator(text: str) -> bytes:
@@ -602,10 +564,7 @@ def parse_group_separator(text: str) -> bytes:
             try:
                 result.extend(char.encode("utf-8"))
             except UnicodeEncodeError as error:
-                raise ValueError(
-                    "分隔符包含无法编码为 UTF-8 的字符: "
-                    f"U+{ord(char):04X}"
-                ) from error
+                raise ValueError(f"分隔符包含无法编码为 UTF-8 的字符: U+{ord(char):04X}") from error
             index += 1
             continue
 
@@ -621,42 +580,30 @@ def parse_group_separator(text: str) -> bytes:
 
         if escape in ("x", "u"):
             digits = 2 if escape == "x" else 4
-            hex_part = text[index + 2:index + 2 + digits]
-            if (
-                len(hex_part) != digits
-                or any(
-                    digit not in "0123456789abcdefABCDEF"
-                    for digit in hex_part
-                )
+            hex_part = text[index + 2 : index + 2 + digits]
+            if len(hex_part) != digits or any(
+                digit not in "0123456789abcdefABCDEF" for digit in hex_part
             ):
-                raise ValueError(
-                    f"\\{escape} 转义需要 {digits} 位十六进制数字"
-                )
+                raise ValueError(f"\\{escape} 转义需要 {digits} 位十六进制数字")
             codepoint = int(hex_part, 16)
             if escape == "u":
                 try:
-                    result.extend(
-                        chr(codepoint).encode("utf-8")
-                    )
+                    result.extend(chr(codepoint).encode("utf-8"))
                 except UnicodeEncodeError as error:
                     raise ValueError(
-                        "\\u 转义指向无法编码为 UTF-8 的"
-                        f"码点: U+{codepoint:04X}"
+                        f"\\u 转义指向无法编码为 UTF-8 的码点: U+{codepoint:04X}"
                     ) from error
             else:
                 result.append(codepoint)
             index += 2 + digits
             continue
 
-        raise ValueError(
-            f"不支持的分隔符转义: \\{escape}"
-        )
+        raise ValueError(f"不支持的分隔符转义: \\{escape}")
 
     if not result:
         raise ValueError("群组分隔符不能为空")
 
     return bytes(result)
-
 
 
 # `--clean-train-against-test` 与
@@ -670,7 +617,6 @@ _CLEAN_AGAINST_TEST_ALIASES = (
 )
 
 
-
 def _clean_against_test_effective(args: object) -> bool:
     return bool(
         getattr(args, "clean_train_against_test", False)
@@ -678,13 +624,11 @@ def _clean_against_test_effective(args: object) -> bool:
     )
 
 
-
 def _normalize_clean_against_test(args: object) -> bool:
     effective = _clean_against_test_effective(args)
     setattr(args, "clean_train_against_test", effective)
     setattr(args, "allow_eval_content_for_cleaning", effective)
     return effective
-
 
 
 def _saved_clean_against_test_effective(
@@ -702,24 +646,16 @@ def _saved_clean_against_test_effective(
     """
     if not isinstance(saved_args, dict):
         return False
-    if (
-        "clean_train_against_test" in saved_args
-        or "allow_eval_content_for_cleaning" in saved_args
-    ):
+    if "clean_train_against_test" in saved_args or "allow_eval_content_for_cleaning" in saved_args:
         return bool(
             saved_args.get("clean_train_against_test", False)
-            or saved_args.get(
-                "allow_eval_content_for_cleaning", False
-            )
+            or saved_args.get("allow_eval_content_for_cleaning", False)
         )
     return bool(
         saved_args.get("deduplicate_train_groups", False)
         or saved_args.get("drop_train_shared_chunks", False)
-        or saved_args.get(
-            "drop_train_near_duplicate_groups", False
-        )
+        or saved_args.get("drop_train_near_duplicate_groups", False)
     )
-
 
 
 def _iter_group_boundaries(
@@ -752,7 +688,6 @@ def _iter_group_boundaries(
         yield len(buf)
 
 
-
 def _iter_group_spans(
     buf: bytearray,
     separator: bytes,
@@ -779,7 +714,6 @@ def _iter_group_spans(
         if found > position:
             yield position, found
         position = found + len(separator)
-
 
 
 def _count_groups(
@@ -815,7 +749,6 @@ def _count_groups(
     return counts
 
 
-
 def _group_content_digest(
     raw: memoryview,
     start: int,
@@ -835,7 +768,6 @@ def _group_content_digest(
     ).digest()
 
 
-
 def _merge_byte_intervals(
     intervals: List[Tuple[int, int]],
 ) -> List[Tuple[int, int]]:
@@ -843,11 +775,7 @@ def _merge_byte_intervals(
     if not intervals:
         return []
 
-    ordered = sorted(
-        (start, end)
-        for start, end in intervals
-        if end > start
-    )
+    ordered = sorted((start, end) for start, end in intervals if end > start)
     if not ordered:
         return []
 
@@ -860,7 +788,6 @@ def _merge_byte_intervals(
             merged.append((start, end))
 
     return merged
-
 
 
 def _effective_train_fingerprint(
@@ -883,10 +810,7 @@ def _effective_train_fingerprint(
     manifest = json.dumps(
         {
             "train_end": int(train_end),
-            "excluded_spans": [
-                [int(start), int(end)]
-                for start, end in merged
-            ],
+            "excluded_spans": [[int(start), int(end)] for start, end in merged],
         },
         ensure_ascii=False,
         separators=(",", ":"),
@@ -901,13 +825,10 @@ def _effective_train_fingerprint(
         train_end,
         merged,
     ):
-        hasher.update(
-            (end - start).to_bytes(8, "little")
-        )
+        hasher.update((end - start).to_bytes(8, "little"))
         hasher.update(raw[start:end])
 
     return hasher.hexdigest()
-
 
 
 def _valid_window_start_intervals(
@@ -948,7 +869,6 @@ def _valid_window_start_intervals(
     return valid
 
 
-
 def _plan_train_group_dedup(
     raw: bytearray,
     separator: bytes,
@@ -979,17 +899,14 @@ def _plan_train_group_dedup(
             begin,
             end,
         ):
-            eval_digests[split].add(
-                _group_content_digest(raw, span_start, span_end)
-            )
+            eval_digests[split].add(_group_content_digest(raw, span_start, span_end))
 
     seen = set()
     excluded: List[Tuple[int, int]] = []
     stats: Dict[str, object] = {
         "enabled": True,
         "policy": (
-            "drop train groups duplicated in val/test or earlier "
-            "in train; val/test untouched"
+            "drop train groups duplicated in val/test or earlier in train; val/test untouched"
         ),
         "groups_total": 0,
         "groups_kept": 0,
@@ -1034,15 +951,10 @@ def _plan_train_group_dedup(
         stats["dropped_bytes"] += span_end - span_start
         stats["dropped_duplicate_of"][reason] += 1
         if len(stats["examples"]) < 5:
-            stats["examples"].append(
-                [span_start, span_end, reason]
-            )
+            stats["examples"].append([span_start, span_end, reason])
 
-    stats["post_clean_train_bytes"] = (
-        train_end - int(stats["dropped_bytes"])
-    )
+    stats["post_clean_train_bytes"] = train_end - int(stats["dropped_bytes"])
     return excluded, stats
-
 
 
 def _snap_group_split(
@@ -1066,8 +978,7 @@ def _snap_group_split(
     """
     if buf.find(separator) < 0:
         raise ValueError(
-            "语料中没有出现群组分隔符，无法按群组划分；"
-            "请检查 --group-separator 是否正确"
+            "语料中没有出现群组分隔符，无法按群组划分；请检查 --group-separator 是否正确"
         )
 
     total = len(buf)
@@ -1161,7 +1072,6 @@ def _snap_group_split(
     return best
 
 
-
 def _split_isolation_record(
     split_bounds: Dict[str, Tuple[int, int]],
     total_bytes: int,
@@ -1190,10 +1100,7 @@ def _split_isolation_record(
     covers_all = (
         contiguous
         and bounds["test"][1] == int(total_bytes)
-        and all(
-            start <= end
-            for start, end in bounds.values()
-        )
+        and all(start <= end for start, end in bounds.values())
     )
     # 逐对求交，而不是 covered - span：后者在同时存在空隙与
     # 重叠时会相互抵消（例如 train=[0,30)、val=[20,50)、
@@ -1206,8 +1113,7 @@ def _split_isolation_record(
             right_start, right_end = ranges[right_index]
             overlap_bytes += max(
                 0,
-                min(left_end, right_end)
-                - max(left_start, right_start),
+                min(left_end, right_end) - max(left_start, right_start),
             )
 
     return {
@@ -1218,7 +1124,6 @@ def _split_isolation_record(
         "overlap_bytes": overlap_bytes,
         "policy": "prefix_contiguous_no_shuffle",
     }
-
 
 
 def audit_entity_manifest(
@@ -1250,9 +1155,7 @@ def audit_entity_manifest(
     else:
         values = payload
     if not isinstance(values, list) or not values:
-        raise ValueError(
-            "实体清单必须是非空 JSON 数组（按群组序号给 entity_id）"
-        )
+        raise ValueError("实体清单必须是非空 JSON 数组（按群组序号给 entity_id）")
     spans = list(
         _iter_group_spans(
             buf,
@@ -1262,14 +1165,9 @@ def audit_entity_manifest(
         )
     )
     if len(values) != len(spans):
-        raise ValueError(
-            "实体清单条目数（"
-            f"{len(values)}）与群组数（{len(spans)}）不一致"
-        )
+        raise ValueError(f"实体清单条目数（{len(values)}）与群组数（{len(spans)}）不一致")
     split_of = {}
-    ordered = sorted(
-        split_bounds.items(), key=lambda item: item[1][0]
-    )
+    ordered = sorted(split_bounds.items(), key=lambda item: item[1][0])
     uncovered = []
     for index, (start, _end) in enumerate(spans):
         split_name = None
@@ -1286,21 +1184,13 @@ def audit_entity_manifest(
     entities: Dict[str, set] = {}
     for index, entity in enumerate(values):
         entity_id = str(entity)
-        entities.setdefault(entity_id, set()).add(
-            split_of.get(index)
-        )
+        entities.setdefault(entity_id, set()).add(split_of.get(index))
     crossing = {
-        entity: sorted(
-            str(split) for split in splits if split is not None
-        )
+        entity: sorted(str(split) for split in splits if split is not None)
         for entity, splits in entities.items()
         if len([split for split in splits if split is not None]) > 1
     }
-    uncovered_entities = {
-        entity
-        for entity, splits in entities.items()
-        if None in splits
-    }
+    uncovered_entities = {entity for entity, splits in entities.items() if None in splits}
     note = (
         "实体 ID 来自外部清单；分隔符本身不提供实体隔离。"
         "跨 split 实体是泄露级问题，应重新切分或剔除，"

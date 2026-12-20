@@ -7,7 +7,6 @@ import hashlib
 # torch.Generator().manual_seed(...) and are unaffected.
 
 
-
 def _ngram_extended_metrics(
     model: NgramBaseline,
     windows: List[torch.Tensor],
@@ -87,9 +86,7 @@ def _ngram_extended_metrics(
     auc_processed_positions = 0
     if include_auc:
         auc_total_positions = sum(
-            int(window.size(0))
-            * (int(window.size(1)) - 1)
-            for window in windows
+            int(window.size(0)) * (int(window.size(1)) - 1) for window in windows
         )
         auc_capacity = min(
             _AUC_MAX_TOKENS,
@@ -116,9 +113,7 @@ def _ngram_extended_metrics(
             order,
         )
 
-        targets = window[:, 1:].reshape(-1).to(
-            torch.int64
-        )
+        targets = window[:, 1:].reshape(-1).to(torch.int64)
         probabilities = distributions
 
         target_probs = probabilities[
@@ -173,12 +168,10 @@ def _ngram_extended_metrics(
                 if window_classification:
                     row_confusion = torch.bincount(
                         row_target * vocab_size + row_pred,
-                        minlength=vocab_size ** 2,
+                        minlength=vocab_size**2,
                     ).view(vocab_size, vocab_size)
-                    window_record["classification"] = (
-                        confusion_matrix_metrics(
-                            row_confusion.double()
-                        )
+                    window_record["classification"] = confusion_matrix_metrics(
+                        row_confusion.double()
                     )
                 window_sink.append(window_record)
 
@@ -213,23 +206,22 @@ def _ngram_extended_metrics(
                     )
                 )
 
-        confusion += torch.bincount(
-            targets * vocab_size + predicted,
-            minlength=vocab_size ** 2,
-        ).view(vocab_size, vocab_size).double()
+        confusion += (
+            torch.bincount(
+                targets * vocab_size + predicted,
+                minlength=vocab_size**2,
+            )
+            .view(vocab_size, vocab_size)
+            .double()
+        )
 
-        if (
-            auc_probs is not None
-            and auc_targets is not None
-        ):
+        if auc_probs is not None and auc_targets is not None:
             if auc_sample_positions is None:
                 selected_probabilities = probabilities
                 selected_targets = targets
             else:
                 start_position = auc_processed_positions
-                end_position = (
-                    start_position + targets.numel()
-                )
+                end_position = start_position + targets.numel()
                 lower = int(
                     torch.searchsorted(
                         auc_sample_positions,
@@ -242,29 +234,17 @@ def _ngram_extended_metrics(
                         end_position,
                     )
                 )
-                local_positions = (
-                    auc_sample_positions[lower:upper]
-                    - start_position
-                )
-                selected_probabilities = probabilities[
-                    local_positions
-                ]
+                local_positions = auc_sample_positions[lower:upper] - start_position
+                selected_probabilities = probabilities[local_positions]
                 selected_targets = targets[local_positions]
             num_new = int(selected_targets.numel())
-            auc_probs[
-                auc_tokens:auc_tokens + num_new
-            ].copy_(selected_probabilities)
-            auc_targets[
-                auc_tokens:auc_tokens + num_new
-            ].copy_(selected_targets)
+            auc_probs[auc_tokens : auc_tokens + num_new].copy_(selected_probabilities)
+            auc_targets[auc_tokens : auc_tokens + num_new].copy_(selected_targets)
             auc_tokens += num_new
             auc_processed_positions += int(targets.numel())
 
     if evaluated_tokens == 0:
-        raise RuntimeError(
-            f"N-gram 评估未产生任何 token（{split} split），"
-            f"请检查数据集是否为空。"
-        )
+        raise RuntimeError(f"N-gram 评估未产生任何 token（{split} split），请检查数据集是否为空。")
     loss = float((total_nll / evaluated_tokens).item())
 
     metrics: Dict[str, object] = {
@@ -288,35 +268,19 @@ def _ngram_extended_metrics(
     for key, value in balanced_metrics.items():
         metrics[f"{split}_{key}"] = value
 
-    class_weighted_loss = float(
-        class_loss_sums.sum().item()
-        / class_counts.sum().item()
-    )
-    metrics[f"{split}_loss_weighted_consistency_abs"] = abs(
-        loss - class_weighted_loss
-    )
+    class_weighted_loss = float(class_loss_sums.sum().item() / class_counts.sum().item())
+    metrics[f"{split}_loss_weighted_consistency_abs"] = abs(loss - class_weighted_loss)
 
     if include_auc:
-        metrics[f"{split}_auc_tokens_available"] = (
-            auc_total_positions
-        )
+        metrics[f"{split}_auc_tokens_available"] = auc_total_positions
         metrics[f"{split}_auc_coverage_fraction"] = (
-            auc_tokens / auc_total_positions
-            if auc_total_positions > 0
-            else 0.0
+            auc_tokens / auc_total_positions if auc_total_positions > 0 else 0.0
         )
         metrics[f"{split}_auc_sampling"] = (
-            "uniform_stride"
-            if auc_sample_positions is not None
-            else "full"
+            "uniform_stride" if auc_sample_positions is not None else "full"
         )
 
-    if (
-        include_auc
-        and auc_tokens > 0
-        and auc_probs is not None
-        and auc_targets is not None
-    ):
+    if include_auc and auc_tokens > 0 and auc_probs is not None and auc_targets is not None:
         auc_metrics = macro_auc_metrics(
             auc_probs[:auc_tokens],
             auc_targets[:auc_tokens],
@@ -331,9 +295,7 @@ def _ngram_extended_metrics(
         else:
             # 调用方未给种子时由窗口内容派生：同一批固定窗口
             # 在重复评估中得到同一区间，不受全局 RNG 影响。
-            material = b"|".join(
-                window.detach().cpu().numpy().tobytes() for window in windows
-            )
+            material = b"|".join(window.detach().cpu().numpy().tobytes() for window in windows)
             seed_value = int.from_bytes(
                 hashlib.blake2b(
                     material,
@@ -349,35 +311,26 @@ def _ngram_extended_metrics(
             torch.stack(window_support),
             int(bootstrap_replicates),
             seed_value,
-            window_class_loss_sums=torch.stack(
-                window_class_loss_sums
-            ),
+            window_class_loss_sums=torch.stack(window_class_loss_sums),
             block_size=int(bootstrap_block),
         )
         for key, value in bootstrap_metrics.items():
             metrics[f"{split}_{key}"] = value
 
     window_ci_available = (
-        f"{split}_loss_ci95_low" in metrics
-        and f"{split}_loss_ci95_high" in metrics
+        f"{split}_loss_ci95_low" in metrics and f"{split}_loss_ci95_high" in metrics
     )
-    metrics[f"{split}_ci_unit"] = (
-        "window" if window_ci_available else "none"
-    )
+    metrics[f"{split}_ci_unit"] = "window" if window_ci_available else "none"
     metrics[f"{split}_ci_unit_note"] = (
-        "评估窗口 bootstrap；相邻或重叠窗口并非独立样本，"
-        "区间可能偏窄"
+        "评估窗口 bootstrap；相邻或重叠窗口并非独立样本，区间可能偏窄"
         if window_ci_available
         else "未计算评估集 bootstrap 区间"
     )
-    metrics[f"{split}_ci_window_available"] = float(
-        window_ci_available
-    )
+    metrics[f"{split}_ci_window_available"] = float(window_ci_available)
     metrics[f"{split}_ci_group_available"] = 0.0
     metrics[f"{split}_ci_group_metric_scope"] = []
 
     return metrics
-
 
 
 def resolve_ngram_tuning_metric(
@@ -408,7 +361,6 @@ def resolve_ngram_tuning_metric(
         )
 
     return "val_loss", "default_loss"
-
 
 
 def _ngram_tuning_diagnostics(
@@ -445,16 +397,11 @@ def _ngram_tuning_diagnostics(
 
     runner_value_float: Optional[float] = None
     if runner_up is not None:
-        runner_value_float = _finite_float(
-            runner_up.get(tuning_metric)
-        )
+        runner_value_float = _finite_float(runner_up.get(tuning_metric))
 
     gap: Optional[float] = None
     gap_relative: Optional[float] = None
-    if (
-        best_value_float is not None
-        and runner_value_float is not None
-    ):
+    if best_value_float is not None and runner_value_float is not None:
         gap = abs(best_value_float - runner_value_float)
         if abs(best_value_float) > 0.0:
             gap_relative = gap / abs(best_value_float)
@@ -488,9 +435,7 @@ def _ngram_tuning_diagnostics(
             + ", ".join(boundary_hits)
             + "）：网格可能未覆盖更优区域，扩展候选后应重跑"
         )
-    if selection and not selection.get(
-        "selected_is_point_best", True
-    ):
+    if selection and not selection.get("selected_is_point_best", True):
         advisories.append(
             "one-SE 规则未选择点估计最优配置："
             "与点估计 winner 的逐窗口配对差在 1 个标准误内，"
@@ -531,7 +476,6 @@ def _ngram_tuning_diagnostics(
     }
 
 
-
 def _ngram_window_tuning_value(
     loss: float,
     tuning_metric: str,
@@ -542,7 +486,6 @@ def _ngram_window_tuning_value(
     if tuning_metric == "val_bits_per_byte":
         return loss / math.log(2.0)
     return loss
-
 
 
 def _select_ngram_candidate_one_se(
@@ -576,8 +519,7 @@ def _select_ngram_candidate_one_se(
     higher_is_better = metric_higher_is_better(tuning_metric)
     if (
         not loss_like
-        and tuning_metric[len("val_"):]
-        not in _NGRAM_PER_WINDOW_CLASSIFICATION_METRICS
+        and tuning_metric[len("val_") :] not in _NGRAM_PER_WINDOW_CLASSIFICATION_METRICS
     ):
         return None
 
@@ -594,11 +536,7 @@ def _select_ngram_candidate_one_se(
             if not math.isfinite(number):
                 return None
             values.append(
-                _ngram_window_tuning_value(
-                    number, tuning_metric
-                )
-                if loss_like
-                else number
+                _ngram_window_tuning_value(number, tuning_metric) if loss_like else number
             )
         return values
 
@@ -633,20 +571,12 @@ def _select_ngram_candidate_one_se(
     tied: List[Dict[str, object]] = []
     for candidate in candidates:
         candidate_raw = window_values.get(_key(candidate))
-        if (
-            candidate_raw is None
-            or len(candidate_raw) != n_windows
-        ):
+        if candidate_raw is None or len(candidate_raw) != n_windows:
             continue
         candidate_values = _values(candidate_raw)
         if candidate_values is None:
             continue
-        differences = [
-            value - base
-            for value, base in zip(
-                candidate_values, point_values
-            )
-        ]
+        differences = [value - base for value, base in zip(candidate_values, point_values)]
         mean_diff = _mean(differences)
         if mean_diff is None:
             continue
@@ -654,9 +584,7 @@ def _select_ngram_candidate_one_se(
         if std is None:
             continue
         se = std / math.sqrt(n_windows)
-        rho1 = _lag1_autocorrelation(
-            torch.tensor(differences, dtype=torch.float64)
-        )
+        rho1 = _lag1_autocorrelation(torch.tensor(differences, dtype=torch.float64))
         _effective, inflation = _ar1_effective_windows(
             n_windows,
             rho1,
@@ -669,15 +597,17 @@ def _select_ngram_candidate_one_se(
         )
         if within_one_se:
             value = candidate.get(tuning_metric)
-            tied.append({
-                "order": int(candidate["order"]),
-                "alpha": float(candidate["alpha"]),
-                "value": _finite_float(value),
-                "paired_mean_diff": mean_diff,
-                "paired_se": se,
-                "ar1_inflation": inflation,
-                "threshold": threshold,
-            })
+            tied.append(
+                {
+                    "order": int(candidate["order"]),
+                    "alpha": float(candidate["alpha"]),
+                    "value": _finite_float(value),
+                    "paired_mean_diff": mean_diff,
+                    "paired_se": se,
+                    "ar1_inflation": inflation,
+                    "threshold": threshold,
+                }
+            )
 
     if not tied:
         return {
@@ -694,14 +624,11 @@ def _select_ngram_candidate_one_se(
         (
             candidate
             for candidate in candidates
-            if _key(candidate)
-            == (selected["order"], selected["alpha"])
+            if _key(candidate) == (selected["order"], selected["alpha"])
         ),
         point_best,
     )
-    selected_is_point_best = (
-        _key(selected_row) == point_key
-    )
+    selected_is_point_best = _key(selected_row) == point_key
     point_value = point_best.get(tuning_metric)
     return {
         "rule": "paired_one_se",

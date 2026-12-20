@@ -80,30 +80,24 @@ def read_mixture_spec(path: str) -> Dict[str, object]:
         return payload
     payload["sha256"] = hashlib.sha256(raw_bytes).hexdigest()
     try:
-        parsed = json.loads(
-            raw_bytes.decode("utf-8", errors="replace")
-        )
+        parsed = json.loads(raw_bytes.decode("utf-8", errors="replace"))
     except json.JSONDecodeError as error:
         payload["violations"].append(f"配比清单不是合法 JSON: {error}")
         payload["ok"] = False
         return payload
     if not isinstance(parsed, dict):
         payload["violations"].append(
-            "配比清单必须是 JSON 对象: "
-            "{\"target_proportions\": {\"domain\": share}}"
+            '配比清单必须是 JSON 对象: {"target_proportions": {"domain": share}}'
         )
         payload["ok"] = False
         return payload
     unknown = sorted(set(parsed) - _MIXTURE_SPEC_FIELDS)
     if unknown:
-        payload["violations"].append(
-            "清单含未使用字段（已忽略）: " + ", ".join(unknown)
-        )
+        payload["violations"].append("清单含未使用字段（已忽略）: " + ", ".join(unknown))
     proportions = parsed.get("target_proportions")
     if not isinstance(proportions, dict) or not proportions:
         payload["violations"].append(
-            "配比清单缺少非空的 target_proportions 对象"
-            "（领域 → 目标份额）"
+            "配比清单缺少非空的 target_proportions 对象（领域 → 目标份额）"
         )
         payload["ok"] = False
         return payload
@@ -111,36 +105,25 @@ def read_mixture_spec(path: str) -> Dict[str, object]:
     for domain, share in proportions.items():
         if not isinstance(domain, str) or not domain.strip():
             payload["violations"].append(
-                f"target_proportions 的领域名必须是非空字符串，"
-                f"收到 {domain!r}"
+                f"target_proportions 的领域名必须是非空字符串，收到 {domain!r}"
             )
             continue
-        if isinstance(share, bool) or not isinstance(
-            share, (int, float)
-        ):
-            payload["violations"].append(
-                f"领域 {domain.strip()} 的份额必须是数值，"
-                f"收到 {share!r}"
-            )
+        if isinstance(share, bool) or not isinstance(share, (int, float)):
+            payload["violations"].append(f"领域 {domain.strip()} 的份额必须是数值，收到 {share!r}")
             continue
         try:
             share_value = float(share)
         except (TypeError, ValueError, OverflowError) as error:
-            payload["violations"].append(
-                f"领域 {domain.strip()} 的份额无法转成数值: {error}"
-            )
+            payload["violations"].append(f"领域 {domain.strip()} 的份额无法转成数值: {error}")
             continue
         if not math.isfinite(share_value) or share_value < 0.0:
             payload["violations"].append(
-                f"领域 {domain.strip()} 的份额必须是有限非负数，"
-                f"收到 {share_value!r}"
+                f"领域 {domain.strip()} 的份额必须是有限非负数，收到 {share_value!r}"
             )
             continue
         cleaned[domain.strip()] = share_value
     if not cleaned:
-        payload["violations"].append(
-            "target_proportions 没有任何合法条目"
-        )
+        payload["violations"].append("target_proportions 没有任何合法条目")
         payload["ok"] = False
         return payload
     total = math.fsum(cleaned.values())
@@ -151,22 +134,18 @@ def read_mixture_spec(path: str) -> Dict[str, object]:
         abs_tol=_MIXTURE_TARGET_TOLERANCE,
     ):
         payload["violations"].append(
-            f"目标份额总和必须是 1（±{_MIXTURE_TARGET_TOLERANCE:g}），"
-            f"当前总和 {total!r}"
+            f"目标份额总和必须是 1（±{_MIXTURE_TARGET_TOLERANCE:g}），当前总和 {total!r}"
         )
         payload["ok"] = False
         return payload
     payload["target_proportions"] = cleaned
     notes = parsed.get("notes")
     if notes is not None and not isinstance(notes, str):
-        payload["violations"].append(
-            "notes 必须是字符串（已忽略该字段）"
-        )
+        payload["violations"].append("notes 必须是字符串（已忽略该字段）")
     else:
         payload["notes"] = notes
     payload["ok"] = not any(
-        "未使用字段" not in violation
-        and "notes 必须是字符串" not in violation
+        "未使用字段" not in violation and "notes 必须是字符串" not in violation
         for violation in payload["violations"]
     )
     return payload
@@ -214,30 +193,20 @@ def solve_mixture_weights(
     }
     corpus_groups = len(group_domains)
     if len(group_window_starts) != corpus_groups:
-        record["violations"].append(
-            "领域清单群组数与窗口起点数不一致，无法求解配比"
-        )
+        record["violations"].append("领域清单群组数与窗口起点数不一致，无法求解配比")
         record["ok"] = False
         return record
-    unknown_targets = sorted(
-        set(target_proportions) - set(group_domains)
-    )
+    unknown_targets = sorted(set(target_proportions) - set(group_domains))
     if unknown_targets:
         record["violations"].append(
-            "目标配比包含领域清单中不存在的领域（请核对领域名"
-            "拼写）: " + ", ".join(unknown_targets)
+            "目标配比包含领域清单中不存在的领域（请核对领域名拼写）: " + ", ".join(unknown_targets)
         )
     groups_by_domain: Dict[str, int] = {}
     starts_by_domain: Dict[str, int] = {}
     for index in range(corpus_groups):
         domain = group_domains[index]
-        groups_by_domain[domain] = (
-            groups_by_domain.get(domain, 0) + 1
-        )
-        starts_by_domain[domain] = (
-            starts_by_domain.get(domain, 0)
-            + int(group_window_starts[index])
-        )
+        groups_by_domain[domain] = groups_by_domain.get(domain, 0) + 1
+        starts_by_domain[domain] = starts_by_domain.get(domain, 0) + int(group_window_starts[index])
     record["groups_by_domain"] = groups_by_domain
     record["window_starts_by_domain"] = starts_by_domain
 
@@ -317,8 +286,7 @@ def mixture_cli_error(args: argparse.Namespace) -> Optional[str]:
     spec = read_mixture_spec(str(spec_path))
     if not spec.get("ok", False):
         return "--mixture-spec 无效: " + "; ".join(
-            str(violation)
-            for violation in (spec.get("violations") or [])
+            str(violation) for violation in (spec.get("violations") or [])
         )
     return None
 
@@ -336,18 +304,14 @@ def mixture_mode_error(args: argparse.Namespace) -> Optional[str]:
     if getattr(args, "data", None) is None:
         return "--write-mixture-weights 需要 --data：配比求解描述具体语料的群组事实"
     if getattr(args, "mixture_spec", None) is None:
-        return (
-            "--write-mixture-weights 需要 --mixture-spec："
-            "没有目标配比就没有可求解的权重"
-        )
+        return "--write-mixture-weights 需要 --mixture-spec：没有目标配比就没有可求解的权重"
     conflicts = [
         flag
         for flag, active in (
             ("--compare", getattr(args, "compare", None) is not None),
             (
                 "--final-test-comparison",
-                getattr(args, "final_test_comparison", None)
-                is not None,
+                getattr(args, "final_test_comparison", None) is not None,
             ),
             (
                 "--evaluate-test",
@@ -368,8 +332,7 @@ def mixture_mode_error(args: argparse.Namespace) -> Optional[str]:
             ),
             (
                 "--write-data-manifest",
-                getattr(args, "write_data_manifest", None)
-                is not None,
+                getattr(args, "write_data_manifest", None) is not None,
             ),
             (
                 "--data-manifest",
@@ -389,8 +352,7 @@ def mixture_mode_error(args: argparse.Namespace) -> Optional[str]:
             ),
             (
                 "--export-repro-package",
-                getattr(args, "export_repro_package", None)
-                is not None,
+                getattr(args, "export_repro_package", None) is not None,
             ),
             (
                 "--preregistration",
@@ -451,9 +413,7 @@ def write_mixture_weights(
             ensure_ascii=False,
         )
         + "\n"
-        for index, weight in enumerate(
-            list(payload.get("weights") or [])
-        )
+        for index, weight in enumerate(list(payload.get("weights") or []))
     )
     encoded = lines.encode("utf-8")
     exists = target.exists()
@@ -461,9 +421,7 @@ def write_mixture_weights(
         try:
             previous = target.read_bytes()
         except OSError as error:
-            raise ValueError(
-                f"无法读取已存在的权重清单 {target}: {error}"
-            ) from error
+            raise ValueError(f"无法读取已存在的权重清单 {target}: {error}") from error
         if previous != encoded:
             raise ValueError(
                 f"权重清单 {target} 已存在且内容不同：同一冻结"
@@ -483,9 +441,7 @@ def write_mixture_weights(
         tmp.write_bytes(encoded)
         tmp.replace(target)
     except OSError as error:
-        raise ValueError(
-            f"无法写入权重清单 {target}: {error}"
-        ) from error
+        raise ValueError(f"无法写入权重清单 {target}: {error}") from error
     return {
         "written": True,
         "path": str(target),

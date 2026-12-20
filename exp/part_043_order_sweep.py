@@ -5,7 +5,6 @@ from .part_021_comparison import _REPRODUCIBILITY_HARD_KEYS
 from .part_022_comparison_protocol import _MIN_SEEDS_FOR_STATS
 
 
-
 def _carryover_balance_report(
     blocks: Dict[object, List[Dict[str, object]]],
     complete_blocks: bool,
@@ -20,11 +19,7 @@ def _carryover_balance_report(
     「carryover 已平衡」。
     """
     n_pairs = n_treatments * (n_treatments - 1)
-    full_balance_multiple = (
-        n_treatments
-        if n_treatments % 2 == 0
-        else 2 * n_treatments
-    )
+    full_balance_multiple = n_treatments if n_treatments % 2 == 0 else 2 * n_treatments
     if n_treatments < 2:
         return {
             "available": False,
@@ -54,11 +49,7 @@ def _carryover_balance_report(
         positioned: List[Tuple[int, object]] = []
         for item in entries:
             position = item.get("position_in_block")
-            if (
-                isinstance(position, bool)
-                or not isinstance(position, int)
-                or position < 1
-            ):
+            if isinstance(position, bool) or not isinstance(position, int) or position < 1:
                 return {
                     "available": False,
                     "balanced": None,
@@ -67,13 +58,9 @@ def _carryover_balance_report(
                     "pairs_observed": 0,
                     "transitions": 0,
                     "max_pair_imbalance": None,
-                    "full_balance_block_multiple": (
-                        full_balance_multiple
-                    ),
+                    "full_balance_block_multiple": (full_balance_multiple),
                 }
-            positioned.append(
-                (position, _plan_treatment_key(item))
-            )
+            positioned.append((position, _plan_treatment_key(item)))
         positioned.sort(key=lambda pair: pair[0])
         treatments = [treatment for _, treatment in positioned]
         for left, right in zip(treatments, treatments[1:]):
@@ -85,9 +72,7 @@ def _carryover_balance_report(
     min_count = min(pair_counts.values()) if pair_counts else 0
     max_count = max(pair_counts.values()) if pair_counts else 0
     max_imbalance = max_count - min_count
-    balanced = bool(
-        pairs_observed == n_pairs and min_count == max_count
-    )
+    balanced = bool(pairs_observed == n_pairs and min_count == max_count)
     return {
         "available": True,
         "balanced": balanced,
@@ -97,9 +82,7 @@ def _carryover_balance_report(
         "min_pair_count": min_count,
         "max_pair_count": max_count,
         "max_pair_imbalance": max_imbalance,
-        "ideal_count_per_pair": (
-            transitions / n_pairs if n_pairs else 0.0
-        ),
+        "ideal_count_per_pair": (transitions / n_pairs if n_pairs else 0.0),
         "full_balance_block_multiple": full_balance_multiple,
         "note": (
             "一阶 carryover 平衡定义为每个有序相邻处理对都"
@@ -108,7 +91,6 @@ def _carryover_balance_report(
             "的整数倍时达到"
         ),
     }
-
 
 
 def run_order_balance_report(
@@ -136,9 +118,7 @@ def run_order_balance_report(
         block_key = item.get("block")
         if block_key is None:
             block_key = item.get("seed")
-        blocks.setdefault(_stable_factor_key(block_key), []).append(
-            item
-        )
+        blocks.setdefault(_stable_factor_key(block_key), []).append(item)
 
     counts: Dict[object, Dict[int, int]] = {}
     block_treatment_sets: List[set] = []
@@ -151,11 +131,7 @@ def run_order_balance_report(
         for item in entries:
             treatment = _plan_treatment_key(item)
             position = item.get("position_in_block")
-            if (
-                isinstance(position, bool)
-                or not isinstance(position, int)
-                or position < 1
-            ):
+            if isinstance(position, bool) or not isinstance(position, int) or position < 1:
                 malformed += 1
                 continue
             max_position = max(max_position, position)
@@ -166,9 +142,7 @@ def run_order_balance_report(
             seen.add(treatment)
             positions_seen.add(position)
             position_counts = counts.setdefault(treatment, {})
-            position_counts[position] = (
-                position_counts.get(position, 0) + 1
-            )
+            position_counts[position] = position_counts.get(position, 0) + 1
         # 位置必须是 1..len(entries) 的唯一连续序列：只检查
         # 正整数会让「所有条目标成同一位置」或跳号（如
         # 1,2,4,3）的计划在极差上看起来完全平衡，并把伪造的
@@ -188,30 +162,26 @@ def run_order_balance_report(
     complete_blocks = (
         not malformed
         and bool(block_treatment_sets)
-        and all(
-            block_set == common for block_set in block_treatment_sets
-        )
+        and all(block_set == common for block_set in block_treatment_sets)
         and len(common) == len(union)
     )
     max_imbalance = 0
     details: List[Dict[str, object]] = []
     for treatment in sorted(counts, key=repr):
-        values = [
-            counts[treatment].get(position, 0)
-            for position in range(1, max_position + 1)
-        ]
+        values = [counts[treatment].get(position, 0) for position in range(1, max_position + 1)]
         if not values:
             continue
         span = max(values) - min(values)
         max_imbalance = max(max_imbalance, span)
-        details.append({
-            "treatment": repr(treatment),
-            "position_counts": {
-                str(position): count
-                for position, count in enumerate(values, start=1)
-            },
-            "max_position_imbalance": span,
-        })
+        details.append(
+            {
+                "treatment": repr(treatment),
+                "position_counts": {
+                    str(position): count for position, count in enumerate(values, start=1)
+                },
+                "max_position_imbalance": span,
+            }
+        )
     balanced = bool(complete_blocks and max_imbalance <= 1)
     n_treatments = len(common)
     return {
@@ -221,9 +191,7 @@ def run_order_balance_report(
         "complete_blocks": complete_blocks,
         "max_position_imbalance": max_imbalance,
         "balanced": balanced,
-        "carryover": _carryover_balance_report(
-            blocks, complete_blocks, n_treatments
-        ),
+        "carryover": _carryover_balance_report(blocks, complete_blocks, n_treatments),
         "treatments": details,
         "note": (
             "位置均衡定义为每个区组包含同一组处理各一次，且"
@@ -234,7 +202,6 @@ def run_order_balance_report(
             "carryover 计数均衡"
         ),
     }
-
 
 
 def order_sweep_plan(
@@ -282,11 +249,7 @@ def order_sweep_plan(
             ordered = []
             for block_key, block in blocks.items():
                 if scheme == "randomized":
-                    block_seed = (
-                        block[0].get("seed")
-                        if block
-                        else block_key
-                    )
+                    block_seed = block[0].get("seed") if block else block_key
                     rng = _order_block_rng(
                         order_seed,
                         _order_block_seed(block_seed),
@@ -303,7 +266,6 @@ def order_sweep_plan(
         item["block"] = block_seed
         item["position_in_block"] = positions[block_key]
     return ordered
-
 
 
 def planned_comparisons_for_plan(
@@ -330,26 +292,11 @@ def planned_comparisons_for_plan(
     # 转成字符串后再 item.get("1") 会把所有值读成 None，导致
     # 不同处理单元被静默合并。
     treatment_keys = sorted(
-        {
-            key
-            for item in plan
-            for key in item
-            if str(key) not in identity_keys
-        },
+        {key for item in plan for key in item if str(key) not in identity_keys},
         key=str,
     )
-    cells = {
-        tuple(
-            _stable_factor_key(item.get(key))
-            for key in treatment_keys
-        )
-        for item in plan
-    }
-    pairwise = (
-        len(cells) * (len(cells) - 1) // 2
-        if len(cells) >= 2
-        else 1
-    )
+    cells = {tuple(_stable_factor_key(item.get(key)) for key in treatment_keys) for item in plan}
+    pairwise = len(cells) * (len(cells) - 1) // 2 if len(cells) >= 2 else 1
     # 消融还包含每个延迟合并方案的 2×2 主效应/交互家族：
     # 主效应 2 + 交互 1 + 简单效应 4 = 7 个检验。两模式
     # （local_base + 一个延迟方案）时 7 大于 4 个单元的 6 个
@@ -359,22 +306,11 @@ def planned_comparisons_for_plan(
         for position, key in enumerate(treatment_keys)
         if len({cell[position] for cell in cells}) > 1
     }
-    mode_values = {
-        str(item.get("mode"))
-        for item in plan
-        if item.get("mode") is not None
-    }
+    mode_values = {str(item.get("mode")) for item in plan if item.get("mode") is not None}
     factorial_upper = 0
-    if (
-        "mode" in varying_keys
-        and "balance_coef" in varying_keys
-        and "local_base" in mode_values
-    ):
-        factorial_upper = 7 * len(
-            mode_values & set(_DELAYED_MERGE_MODES)
-        )
+    if "mode" in varying_keys and "balance_coef" in varying_keys and "local_base" in mode_values:
+        factorial_upper = 7 * len(mode_values & set(_DELAYED_MERGE_MODES))
     return max(pairwise, factorial_upper, 1)
-
 
 
 def planned_contrast_types_for_plan(
@@ -402,21 +338,10 @@ def planned_contrast_types_for_plan(
     # 转成字符串后再 item.get("1") 会把所有值读成 None，导致
     # 不同处理单元被静默合并。
     treatment_keys = sorted(
-        {
-            key
-            for item in plan
-            for key in item
-            if str(key) not in identity_keys
-        },
+        {key for item in plan for key in item if str(key) not in identity_keys},
         key=str,
     )
-    cells = {
-        tuple(
-            _stable_factor_key(item.get(key))
-            for key in treatment_keys
-        )
-        for item in plan
-    }
+    cells = {tuple(_stable_factor_key(item.get(key)) for key in treatment_keys) for item in plan}
     if len(cells) < 2:
         return []
     varying_keys = {
@@ -424,11 +349,7 @@ def planned_contrast_types_for_plan(
         for position, key in enumerate(treatment_keys)
         if len({cell[position] for cell in cells}) > 1
     }
-    mode_values = {
-        str(item.get("mode"))
-        for item in plan
-        if item.get("mode") is not None
-    }
+    mode_values = {str(item.get("mode")) for item in plan if item.get("mode") is not None}
     if (
         "mode" in varying_keys
         and "balance_coef" in varying_keys
@@ -437,7 +358,6 @@ def planned_contrast_types_for_plan(
     ):
         return ["pairwise", "main", "interaction", "simple"]
     return ["pairwise"]
-
 
 
 _DESIGN_PILOT_SCHEMA_VERSION = 1
@@ -457,7 +377,6 @@ _PILOT_CALIBRATION_POLICIES = (
 )
 
 _PILOT_UCB_SENSITIVITY_LEVELS = (0.8, 0.9, 0.95, 0.99)
-
 
 
 _GAMMA_TEMME_MIN_A = 1.0e5
@@ -505,7 +424,6 @@ _GAMMA_TEMME_C1 = (
 )
 
 
-
 def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
     delta = x - a
     if delta == 0.0:
@@ -514,18 +432,14 @@ def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
         mu = delta / a
         if abs(mu) < 1.0e-3:
             series = 0.0
-            for coefficient in reversed(
-                _GAMMA_TEMME_ETA_TERMS
-            ):
+            for coefficient in reversed(_GAMMA_TEMME_ETA_TERMS):
                 series = series * mu + coefficient
             eta_squared = 2.0 * mu * mu * series
         else:
             ratio = x / a
             if ratio == 0.0:
                 return 0.0, 1.0
-            eta_squared = 2.0 * (
-                ratio - 1.0 - math.log(max(ratio, 1e-10))
-            )
+            eta_squared = 2.0 * (ratio - 1.0 - math.log(max(ratio, 1e-10)))
         if eta_squared < 0.0:
             eta_squared = 0.0
         eta = math.copysign(math.sqrt(eta_squared), delta)
@@ -542,12 +456,7 @@ def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
         inverse_mu = 1.0 / mu
         inverse_eta = 1.0 / eta
         c0 = inverse_mu - inverse_eta
-        c1 = (
-            inverse_eta ** 3
-            - inverse_mu ** 3
-            - inverse_mu ** 2
-            - inverse_mu / 12.0
-        )
+        c1 = inverse_eta**3 - inverse_mu**3 - inverse_mu**2 - inverse_mu / 12.0
 
     z = eta * math.sqrt(a / 2.0)
     if z > 40.0:
@@ -555,9 +464,7 @@ def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
     if z < -40.0:
         return 0.0, 1.0
     correction = (
-        math.exp(-0.5 * a * eta * eta)
-        / (math.sqrt(2.0 * math.pi) * math.sqrt(a))
-        * (c0 + c1 / a)
+        math.exp(-0.5 * a * eta * eta) / (math.sqrt(2.0 * math.pi) * math.sqrt(a)) * (c0 + c1 / a)
     )
     lower = 0.5 * math.erfc(-z) - correction
     upper = 0.5 * math.erfc(z) + correction
@@ -565,7 +472,6 @@ def _gamma_parts_temme(a: float, x: float) -> Tuple[float, float]:
         min(1.0, max(0.0, lower)),
         min(1.0, max(0.0, upper)),
     )
-
 
 
 def _regularized_incomplete_gamma_parts(
@@ -580,12 +486,7 @@ def _regularized_incomplete_gamma_parts(
     """
     a_value = _finite_float(a)
     x_value = _finite_float(x)
-    if (
-        a_value is None
-        or x_value is None
-        or a_value <= 0.0
-        or x_value < 0.0
-    ):
+    if a_value is None or x_value is None or a_value <= 0.0 or x_value < 0.0:
         return None
     a = a_value
     x = x_value
@@ -635,7 +536,6 @@ def _regularized_incomplete_gamma_parts(
     )
 
 
-
 def _regularized_incomplete_gamma(
     a: float,
     x: float,
@@ -645,7 +545,6 @@ def _regularized_incomplete_gamma(
     return None if parts is None else parts[0]
 
 
-
 def _regularized_incomplete_gamma_upper(
     a: float,
     x: float,
@@ -653,7 +552,6 @@ def _regularized_incomplete_gamma_upper(
     """正则化上不完全 Gamma 函数 Q(a, x)，无 SciPy 依赖。"""
     parts = _regularized_incomplete_gamma_parts(a, x)
     return None if parts is None or len(parts) < 2 else parts[1]
-
 
 
 def _chi_square_arguments(
@@ -667,15 +565,9 @@ def _chi_square_arguments(
     """
     value_value = _finite_float(value)
     df_value = _finite_float(df)
-    if (
-        value_value is None
-        or df_value is None
-        or value_value < 0.0
-        or df_value <= 0.0
-    ):
+    if value_value is None or df_value is None or value_value < 0.0 or df_value <= 0.0:
         return None
     return (df_value / 2.0, value_value / 2.0)
-
 
 
 def _chi_square_cdf(value: float, df: float) -> Optional[float]:
@@ -683,7 +575,6 @@ def _chi_square_cdf(value: float, df: float) -> Optional[float]:
     if arguments is None:
         return None
     return _regularized_incomplete_gamma(*arguments)
-
 
 
 def _chi_square_survival(
@@ -695,7 +586,6 @@ def _chi_square_survival(
     if arguments is None:
         return None
     return _regularized_incomplete_gamma_upper(*arguments)
-
 
 
 def _chi_square_quantile(
@@ -732,9 +622,7 @@ def _chi_square_quantile(
         value = tail(high)
         if value is None:
             return None
-        reached = (
-            value <= target if upper_tail else value >= target
-        )
+        reached = value <= target if upper_tail else value >= target
         if reached:
             break
         high *= 2.0
@@ -765,12 +653,9 @@ def _chi_square_quantile(
         # 只用相对容差：下侧分位数可能远小于 1e-12
         # （例如 confidence=1-1e-15、df=1 时约 1e-30），
         # 绝对容差会在这里提前停止并高估几个数量级。
-        if high - low <= max(
-            math.ulp(high) * 4.0, high * 1.0e-12
-        ):
+        if high - low <= max(math.ulp(high) * 4.0, high * 1.0e-12):
             break
     return (low + high) / 2.0
-
 
 
 def _sd_upper_confidence_bound(
@@ -814,7 +699,6 @@ def _sd_upper_confidence_bound(
     return max(0.0, upper)
 
 
-
 _BINOMIAL_DIRECT_TAIL_MAX_FAILURES = 100_000
 _BINOMIAL_POISSON_FALLBACK_BOUND = 1.0e-8
 
@@ -839,15 +723,10 @@ def _binomial_lower_tail_probability(
     log_term = trials * log_q
     total = math.exp(log_term) if log_term > -745.0 else 0.0
     for successes in range(1, failures + 1):
-        log_term += (
-            math.log((trials - successes + 1) / successes)
-            + log_p
-            - log_q
-        )
+        log_term += math.log((trials - successes + 1) / successes) + log_p - log_q
         if log_term > -745.0:
             total += math.exp(log_term)
     return min(1.0, max(0.0, total))
-
 
 
 def _binomial_upper_confidence_bound(
@@ -960,7 +839,6 @@ def _binomial_upper_confidence_bound(
     return bound
 
 
-
 def _pilot_calibration_setting(
     power: Optional[Dict[str, object]],
 ) -> Tuple[str, float]:
@@ -974,16 +852,10 @@ def _pilot_calibration_setting(
     policy = power.get("pilot_calibration", "point")
     if policy not in _PILOT_CALIBRATION_POLICIES:
         policy = "point"
-    confidence = _finite_float(
-        power.get("pilot_confidence", _PILOT_DEFAULT_CONFIDENCE)
-    )
-    if (
-        confidence is None
-        or not 0.5 < confidence < 1.0
-    ):
+    confidence = _finite_float(power.get("pilot_confidence", _PILOT_DEFAULT_CONFIDENCE))
+    if confidence is None or not 0.5 < confidence < 1.0:
         confidence = _PILOT_DEFAULT_CONFIDENCE
     return str(policy), confidence
-
 
 
 _PILOT_TREATMENT_FIELDS = (
@@ -998,14 +870,9 @@ _PILOT_TREATMENT_FIELDS = (
 )
 
 
-
 def _pilot_treatment_key(row: Dict[str, object]) -> tuple:
     """试点运行的处理单元身份：结构/处理轴，不含 seed/路径。"""
-    return tuple(
-        _stable_factor_key(row.get(field))
-        for field in _PILOT_TREATMENT_FIELDS
-    )
-
+    return tuple(_stable_factor_key(row.get(field)) for field in _PILOT_TREATMENT_FIELDS)
 
 
 def _pilot_cell_label(cell: Dict[str, object]) -> str:
@@ -1016,7 +883,6 @@ def _pilot_cell_label(cell: Dict[str, object]) -> str:
     if balance is not None:
         label += f"@bal={balance:g}"
     return label
-
 
 
 def _pilot_declared_check(
@@ -1036,18 +902,19 @@ def _pilot_declared_check(
     return "declared_below_observed"
 
 
-
 _PILOT_COMPARABILITY_SCHEMA_VERSION = 1
 
 _PILOT_PROVENANCE_KEYS = frozenset(_REPRODUCIBILITY_HARD_KEYS)
 
-_PILOT_SHA256_KEYS = frozenset({
-    "script_sha256",
-    "data_sha256",
-    "split_sha256",
-    "effective_train_sha256",
-    "environment_id",
-})
+_PILOT_SHA256_KEYS = frozenset(
+    {
+        "script_sha256",
+        "data_sha256",
+        "split_sha256",
+        "effective_train_sha256",
+        "environment_id",
+    }
+)
 
 _PILOT_CLEANING_KEYS = (
     "deduplicate_train_groups",
@@ -1067,9 +934,7 @@ _PILOT_CLEANING_KEYS = (
     "allow_eval_duplicates",
 )
 
-_PILOT_COMPARABILITY_GROUPS: Tuple[
-    Tuple[str, Tuple[str, ...], str], ...
-] = (
+_PILOT_COMPARABILITY_GROUPS: Tuple[Tuple[str, Tuple[str, ...], str], ...] = (
     ("code", ("script_sha256",), "blocking"),
     (
         "data",
@@ -1166,7 +1031,6 @@ _PILOT_COMPARABILITY_GROUPS: Tuple[
 )
 
 
-
 def _pilot_expected_comparability_protocol(
     args: argparse.Namespace,
     prereg: Dict[str, object],
@@ -1205,18 +1069,9 @@ def _pilot_expected_comparability_protocol(
             or data_block.get("sha256")
             or prereg.get("data_sha256")
         ),
-        "split_sha256": (
-            dict(_as_dict(
-                getattr(args, "data_split_sha256", None)
-            ))
-            or None
-        ),
-        "effective_train_sha256": getattr(
-            args, "data_effective_train_sha256", None
-        ),
-        "split_isolation": getattr(
-            args, "data_split_isolation", None
-        ),
+        "split_sha256": (dict(_as_dict(getattr(args, "data_split_sha256", None))) or None),
+        "effective_train_sha256": getattr(args, "data_effective_train_sha256", None),
+        "split_isolation": getattr(args, "data_split_isolation", None),
     }
     for key, value in data_values.items():
         if value is None:
@@ -1229,11 +1084,7 @@ def _pilot_expected_comparability_protocol(
                 value = value.lower()
         elif key == "split_sha256" and isinstance(value, dict):
             value = {
-                name: (
-                    digest.lower()
-                    if isinstance(digest, str)
-                    else digest
-                )
+                name: (digest.lower() if isinstance(digest, str) else digest)
                 for name, digest in value.items()
             }
         expected[key] = value
@@ -1254,9 +1105,7 @@ def _pilot_expected_comparability_protocol(
             value = getattr(args, key, missing)
             if value is not missing:
                 expected[key] = value
-    cleaning_bool_keys = set(
-        _PREREGISTRATION_CLEANING_BOOL_KEYS
-    ) | {
+    cleaning_bool_keys = set(_PREREGISTRATION_CLEANING_BOOL_KEYS) | {
         "allow_entity_overlap",
         "allow_data_leakage",
         "allow_corrupt_test_labels",
@@ -1271,11 +1120,7 @@ def _pilot_expected_comparability_protocol(
                 continue
         # 清洗开关在 comparison_protocol 中统一写成 bool；
         # 直接调用方传入 0/1/None 时也必须用同一口径。
-        expected[key] = (
-            bool(value)
-            if key in cleaning_bool_keys
-            else value
-        )
+        expected[key] = bool(value) if key in cleaning_bool_keys else value
     # 两个同义清洗开关在 comparison_protocol 中按 OR 归一化；
     # 直接构造 args 时可能只设置了其中一个，期望值必须使用同一
     # 口径，否则合法的试点会被误报为协议不一致。
@@ -1283,11 +1128,7 @@ def _pilot_expected_comparability_protocol(
         "clean_train_against_test",
         "allow_eval_content_for_cleaning",
     )
-    alias_present = [
-        key
-        for key in alias_keys
-        if key in cleaning or hasattr(args, key)
-    ]
+    alias_present = [key for key in alias_keys if key in cleaning or hasattr(args, key)]
     if alias_present:
         alias_value = bool(
             _clean_against_test_effective(args)
@@ -1336,20 +1177,12 @@ def _pilot_expected_comparability_protocol(
             # 这些开关在 comparison_protocol 中统一写成 bool；
             # 直接调用方传入 0/1/None 时也要用同一口径，否则
             # 合法运行会被误报为协议不一致。
-            expected[key] = (
-                bool(value)
-                if key in bool_protocol_attrs
-                else value
-            )
+            expected[key] = bool(value) if key in bool_protocol_attrs else value
     # comparison_protocol 把 --lr-schedule 的历史取值 cosine 归一化
     # 成描述性的 linear_warmup_cosine_to_10pct；试点核对必须用同一
     # 口径，否则默认 cosine 运行会被误判为与正式计划不可比。
     schedule = str(getattr(args, "lr_schedule", "cosine"))
-    expected["lr_schedule"] = (
-        "linear_warmup_cosine_to_10pct"
-        if schedule == "cosine"
-        else "wsd"
-    )
+    expected["lr_schedule"] = "linear_warmup_cosine_to_10pct" if schedule == "cosine" else "wsd"
     n_kv_heads = getattr(args, "n_kv_heads", None)
     if n_kv_heads is None:
         n_kv_heads = getattr(args, "n_heads", None)
@@ -1374,7 +1207,6 @@ def _pilot_expected_comparability_protocol(
     return expected
 
 
-
 def _pilot_row_protocol_value(
     row: Dict[str, object],
     key: str,
@@ -1391,11 +1223,11 @@ def _pilot_row_protocol_value(
         value = source.get(key)
         if recorded_keys is None:
             return value, key in source
-        recorded = {
-            str(item) for item in recorded_keys
-        } if isinstance(
-            recorded_keys, (list, tuple, set, frozenset)
-        ) else set()
+        recorded = (
+            {str(item) for item in recorded_keys}
+            if isinstance(recorded_keys, (list, tuple, set, frozenset))
+            else set()
+        )
         # provenance 没有「按 args 回退补齐」这条路径：值非空
         # 但原始 run_metadata 未记录该键时仍属未核对，不能和
         # 受控变量协议的回退口径混用。
@@ -1405,13 +1237,12 @@ def _pilot_row_protocol_value(
     value = protocol.get(key)
     if recorded_keys is None:
         return value, value is not None
-    recorded = {
-        str(item) for item in recorded_keys
-    } if isinstance(
-        recorded_keys, (list, tuple, set, frozenset)
-    ) else set()
+    recorded = (
+        {str(item) for item in recorded_keys}
+        if isinstance(recorded_keys, (list, tuple, set, frozenset))
+        else set()
+    )
     return value, key in recorded or value is not None
-
 
 
 def _pilot_row_dicts(value: object) -> List[Dict[str, object]]:
@@ -1425,7 +1256,6 @@ def _pilot_row_dicts(value: object) -> List[Dict[str, object]]:
     except TypeError:
         return []
     return [item for item in items if isinstance(item, dict)]
-
 
 
 def _pilot_comparability_run_labels(
@@ -1446,11 +1276,7 @@ def _pilot_comparability_run_labels(
             label = base
         else:
             ordinal = seen.get(base, 0) + 1
-            label = (
-                base
-                if ordinal == 1 and base not in used
-                else f"{base}#{ordinal}"
-            )
+            label = base if ordinal == 1 and base not in used else f"{base}#{ordinal}"
             while label in used:
                 ordinal += 1
                 label = f"{base}#{ordinal}"
@@ -1458,7 +1284,6 @@ def _pilot_comparability_run_labels(
         used.add(label)
         labels.append(label)
     return labels
-
 
 
 def _pilot_comparability_factor_key(
@@ -1471,15 +1296,10 @@ def _pilot_comparability_factor_key(
             value = value.lower()
         elif key == "split_sha256" and isinstance(value, dict):
             value = {
-                name: (
-                    digest.lower()
-                    if isinstance(digest, str)
-                    else digest
-                )
+                name: (digest.lower() if isinstance(digest, str) else digest)
                 for name, digest in value.items()
             }
     return _stable_factor_key(value)
-
 
 
 def _pilot_comparability_item(
@@ -1493,22 +1313,13 @@ def _pilot_comparability_item(
     rows = _pilot_row_dicts(rows)
     values: Dict[str, object] = {}
     missing_runs: List[str] = []
-    for row, name in zip(
-        rows, _pilot_comparability_run_labels(rows)
-    ):
+    for row, name in zip(rows, _pilot_comparability_run_labels(rows)):
         value, recorded = _pilot_row_protocol_value(row, key)
         values[name] = value
         if not recorded:
             missing_runs.append(name)
-    present = [
-        (name, value)
-        for name, value in values.items()
-        if name not in set(missing_runs)
-    ]
-    distinct = {
-        repr(_pilot_comparability_factor_key(key, value))
-        for _, value in present
-    }
+    present = [(name, value) for name, value in values.items() if name not in set(missing_runs)]
+    distinct = {repr(_pilot_comparability_factor_key(key, value)) for _, value in present}
     if not present:
         status = "not_recorded"
     elif len(distinct) > 1:
@@ -1518,11 +1329,7 @@ def _pilot_comparability_item(
         # 所有试点值彼此一致，也不能据此声称已与正式计划核对。
         status = "not_recorded"
     else:
-        expected_key = repr(
-            _pilot_comparability_factor_key(
-                key, expected.get(key)
-            )
-        )
+        expected_key = repr(_pilot_comparability_factor_key(key, expected.get(key)))
         if expected_key not in distinct:
             status = "mismatch"
         elif missing_runs:
@@ -1608,9 +1415,7 @@ def recommend_run_order(plan: List[Dict[str, object]]) -> Dict[str, str]:
     # 超过 2 种治疗：检查 Williams 设计可行性
     if n_treatment_arms >= 3:
         # 计算实际区组数
-        n_blocks = len({
-            item.get("block") for item in plan if item.get("block") is not None
-        })
+        n_blocks = len({item.get("block") for item in plan if item.get("block") is not None})
 
         if n_treatment_arms % 2 == 0 and n_seeds >= n_treatment_arms:
             # 偶数治疗：Williams 需要 n 个区组
@@ -1639,7 +1444,7 @@ def recommend_run_order(plan: List[Dict[str, object]]) -> Dict[str, str]:
             # 区组不足
             return {
                 "scheme": "counterbalanced",
-                "rationale": f"{n_treatment_arms} 种治疗、{n_seeds} 种子：Williams 设计需要 2n={2*n_treatment_arms} "
+                "rationale": f"{n_treatment_arms} 种治疗、{n_seeds} 种子：Williams 设计需要 2n={2 * n_treatment_arms} "
                 f"个区组，但只有 {n_blocks} 个区组，建议使用 counterbalanced",
             }
 

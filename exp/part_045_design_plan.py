@@ -8,7 +8,6 @@ import hashlib
 from ._helpers import _write_json_atomically
 
 
-
 def _design_power_for_family(
     power: Optional[Dict[str, object]],
     family_size: int,
@@ -45,15 +44,11 @@ def _design_power_for_family(
         family_size = 1
     declared = power.get("planned_comparisons")
     try:
-        declared_contrasts = _normalize_contrast_types(
-            power.get("planned_contrasts", ["pairwise"])
-        )
+        declared_contrasts = _normalize_contrast_types(power.get("planned_contrasts", ["pairwise"]))
     except ValueError:
         declared_contrasts = ["pairwise"]
     try:
-        plan_contrasts = _normalize_contrast_types(
-            contrast_types or []
-        )
+        plan_contrasts = _normalize_contrast_types(contrast_types or [])
     except ValueError:
         plan_contrasts = []
     effective_contrasts = list(declared_contrasts)
@@ -61,27 +56,16 @@ def _design_power_for_family(
         if contrast not in effective_contrasts:
             effective_contrasts.append(contrast)
 
-    declared_is_int = (
-        isinstance(declared, int)
-        and not isinstance(declared, bool)
-    )
+    declared_is_int = isinstance(declared, int) and not isinstance(declared, bool)
     family_grew = declared_is_int and int(declared) < int(family_size)
-    contrasts_grew = set(effective_contrasts) != set(
-        declared_contrasts
-    )
+    contrasts_grew = set(effective_contrasts) != set(declared_contrasts)
     if not family_grew and not contrasts_grew and not force:
         return power
 
     adjusted = dict(power)
-    effective_family = (
-        max(int(declared), int(family_size))
-        if declared_is_int
-        else int(family_size)
-    )
+    effective_family = max(int(declared), int(family_size)) if declared_is_int else int(family_size)
     adjusted["planned_comparisons"] = effective_family
-    adjusted["planned_contrasts"] = _normalize_contrast_types(
-        effective_contrasts
-    )
+    adjusted["planned_contrasts"] = _normalize_contrast_types(effective_contrasts)
     min_effect = power.get("min_effect_relative")
     planned_seeds = power.get("planned_seeds")
     try:
@@ -91,9 +75,7 @@ def _design_power_for_family(
             int(planned_seeds),  # type: ignore[arg-type]
             effective_family,
             contrast_types=effective_contrasts,
-            equivalence_margin=adjusted.get(
-                "equivalence_margin_relative"
-            ),
+            equivalence_margin=adjusted.get("equivalence_margin_relative"),
         )
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         # 手工构造/旧版记录可能没有重算所需的原始字段。
@@ -105,9 +87,7 @@ def _design_power_for_family(
         adjusted["family_size_adjusted_for_plan"] = bool(family_grew)
         adjusted["contrasts_adjusted_for_plan"] = bool(contrasts_grew)
         # 记录调整前的声明值，供追溯
-        adjusted["declared_planned_comparisons"] = (
-            int(declared) if declared_is_int else None
-        )
+        adjusted["declared_planned_comparisons"] = int(declared) if declared_is_int else None
         adjusted["declared_planned_contrasts"] = declared_contrasts
         # 重算失败时，所有依赖旧家族/旧对比类型/旧功效输入的
         # 派生字段都已过期。不能只清 adequate 而把旧
@@ -130,9 +110,7 @@ def _design_power_for_family(
             "equivalence",
         )
         adjusted["stale_derived_fields"] = {
-            key: adjusted.get(key)
-            for key in stale_keys
-            if key in adjusted
+            key: adjusted.get(key) for key in stale_keys if key in adjusted
         }
         for key in stale_keys:
             adjusted.pop(key, None)
@@ -156,14 +134,12 @@ def _design_power_for_family(
     return recomputed
 
 
-
 def _atomic_write_json(
     path: Path,
     payload: Dict[str, object],
 ) -> None:
     """原子写 JSON：中途失败不留下半截文件。"""
     _write_json_atomically(path, payload, trailing_newline=False)
-
 
 
 def _resolve_sweep_failure_policy(
@@ -180,11 +156,7 @@ def _resolve_sweep_failure_policy(
     """
     if kind == "baseline_tuning":
         return "stop"
-    return (
-        "stop"
-        if bool(getattr(args, "sweep_stop_on_failure", False))
-        else "continue"
-    )
+    return "stop" if bool(getattr(args, "sweep_stop_on_failure", False)) else "continue"
 
 
 def write_design_plan(
@@ -218,9 +190,7 @@ def write_design_plan(
             int(power["planned_comparisons"])
             if power is not None
             and isinstance(power.get("planned_comparisons"), int)
-            and not isinstance(
-                power.get("planned_comparisons"), bool
-            )
+            and not isinstance(power.get("planned_comparisons"), bool)
             else None
         )
         planned_comparisons = (
@@ -232,9 +202,7 @@ def write_design_plan(
     if (
         power is not None
         and isinstance(power.get("planned_comparisons"), int)
-        and not isinstance(
-            power.get("planned_comparisons"), bool
-        )
+        and not isinstance(power.get("planned_comparisons"), bool)
     ):
         planned_comparisons = max(
             planned_comparisons,
@@ -247,36 +215,24 @@ def write_design_plan(
     pilot_rows: Optional[List[Dict[str, object]]] = None
     pilot_runs = getattr(args, "design_pilot_runs", None)
     if pilot_runs:
-        pilot_rows = list(
-            compare_runs([str(path) for path in pilot_runs])
-        )
+        pilot_rows = list(compare_runs([str(path) for path in pilot_runs]))
         declared_sd = None
         declared_attrition = None
         if power is not None:
-            declared_sd = _finite_float(
-                power.get("expected_seed_sd_relative")
-            )
-            declared_attrition = _finite_float(
-                power.get("expected_attrition_rate")
-            )
-        metric = (
-            getattr(args, "primary_metric", None)
-            or prereg.get("primary_metric")
-            or "val_loss"
-        )
+            declared_sd = _finite_float(power.get("expected_seed_sd_relative"))
+            declared_attrition = _finite_float(power.get("expected_attrition_rate"))
+        metric = getattr(args, "primary_metric", None) or prereg.get("primary_metric") or "val_loss"
         # 直接调用 write_design_plan 时 args.common_step 可能尚未
         # 被 preregistration_apply 补齐；预注册文件里的 common_step
         # 同样是训练前固定的，不能因此退回数据依赖端点。
         pilot_target_step = getattr(args, "common_step", None)
         if pilot_target_step is None:
             pilot_target_step = prereg.get("common_step")
-        expected_protocol = (
-            _pilot_expected_comparability_protocol(
-                args,
-                prereg,
-                str(metric),
-                pilot_target_step,
-            )
+        expected_protocol = _pilot_expected_comparability_protocol(
+            args,
+            prereg,
+            str(metric),
+            pilot_target_step,
         )
         _, pilot_confidence = _pilot_calibration_setting(power)
         pilot_evidence = build_pilot_power_evidence(
@@ -285,29 +241,20 @@ def write_design_plan(
             target_step=pilot_target_step,
             declared_sd=declared_sd,
             declared_attrition=declared_attrition,
-            planned_modes=[
-                item.get("mode")
-                for item in plan
-                if item.get("mode") is not None
-            ],
+            planned_modes=[item.get("mode") for item in plan if item.get("mode") is not None],
             expected_protocol=expected_protocol,
             calibration_confidence=pilot_confidence,
             rows=pilot_rows,
         )
-        comparability = _as_dict(
-            pilot_evidence.get("comparability")
-        )
+        comparability = _as_dict(pilot_evidence.get("comparability"))
         if comparability.get("usable_for_calibration") is False:
             mismatches = [
                 item
-                for item in (
-                    comparability.get("blocking_mismatches") or []
-                )
+                for item in (comparability.get("blocking_mismatches") or [])
                 if isinstance(item, dict)
             ]
             details = "; ".join(
-                f"{item.get('group')}.{item.get('key')} "
-                f"期望 {item.get('expected')!r}"
+                f"{item.get('group')}.{item.get('key')} 期望 {item.get('expected')!r}"
                 for item in mismatches[:4]
             )
             raise ValueError(
@@ -319,9 +266,7 @@ def write_design_plan(
                 "训练预算与同评估调度完成的试点；或去掉 "
                 "--design-pilot-runs，只使用预注册声明的先验值"
             )
-        power, pilot_adjusted = _apply_pilot_evidence_to_power(
-            power, pilot_evidence
-        )
+        power, pilot_adjusted = _apply_pilot_evidence_to_power(power, pilot_evidence)
     else:
         pilot_adjusted = False
     # 内嵌的 power 记录必须与计划实际家族/对比类型同口径，否则
@@ -343,35 +288,23 @@ def write_design_plan(
         recompute_failed = power.get("adequacy_recomputed") is False
         power["power_recomputed_for_pilot"] = not recompute_failed
         pilot_evidence["power_recompute_ok"] = not recompute_failed
-        pilot_inputs = _as_dict(
-            pilot_evidence.get("adjusted_power_inputs")
-        )
+        pilot_inputs = _as_dict(pilot_evidence.get("adjusted_power_inputs"))
         if pilot_inputs.get("sd_adjusted"):
-            power["pilot_declared_expected_seed_sd_relative"] = (
-                pilot_inputs.get(
-                    "declared_expected_seed_sd_relative"
-                )
+            power["pilot_declared_expected_seed_sd_relative"] = pilot_inputs.get(
+                "declared_expected_seed_sd_relative"
             )
-            power["pilot_adjusted_expected_seed_sd_relative"] = (
-                pilot_inputs.get(
-                    "effective_expected_seed_sd_relative"
-                )
+            power["pilot_adjusted_expected_seed_sd_relative"] = pilot_inputs.get(
+                "effective_expected_seed_sd_relative"
             )
         if pilot_inputs.get("attrition_adjusted"):
-            power["pilot_declared_expected_attrition_rate"] = (
-                pilot_inputs.get(
-                    "declared_expected_attrition_rate"
-                )
+            power["pilot_declared_expected_attrition_rate"] = pilot_inputs.get(
+                "declared_expected_attrition_rate"
             )
-            power["pilot_adjusted_expected_attrition_rate"] = (
-                pilot_inputs.get(
-                    "effective_expected_attrition_rate"
-                )
+            power["pilot_adjusted_expected_attrition_rate"] = pilot_inputs.get(
+                "effective_expected_attrition_rate"
             )
         if recompute_failed:
-            pilot_evidence["power_recompute_error"] = power.get(
-                "adequacy_recompute_error"
-            )
+            pilot_evidence["power_recompute_error"] = power.get("adequacy_recompute_error")
     # power 可能来自手工/旧记录（含 inf/NaN），_apply 也会把
     # 原始声明值复制进 pilot_evidence。落盘前统一清洗，保证
     # 返回给调用方的设计对象本身也能按标准 JSON 序列化，而不
@@ -394,15 +327,8 @@ def write_design_plan(
                 power.get("planned_seeds"),
                 int(planned_comparisons),
                 contrast_types=list(planned_contrasts),
-                equivalence_margin=power.get(
-                    "equivalence_margin_relative"
-                ),
-                n_cells=len(
-                    {
-                        _plan_treatment_key(item)
-                        for item in plan
-                    }
-                ),
+                equivalence_margin=power.get("equivalence_margin_relative"),
+                n_cells=len({_plan_treatment_key(item) for item in plan}),
             )
         except (KeyError, TypeError, ValueError, OverflowError) as error:
             # 规划失败不能让整个设计计划不可用；如实记录原因。
@@ -454,10 +380,7 @@ def write_design_plan(
                 }
             if design_simulation is not None:
                 design_simulation = _json_safe(design_simulation)
-    seeds = [
-        int(seed)
-        for seed in (getattr(args, "seeds", None) or [])
-    ]
+    seeds = [int(seed) for seed in (getattr(args, "seeds", None) or [])]
     seed_plan = (
         _build_seed_plan(
             seeds,
@@ -475,11 +398,7 @@ def write_design_plan(
     steps_for_budget = int(getattr(args, "steps", 0) or 0)
     batch_for_budget = int(getattr(args, "batch_size", 0) or 0)
     seq_len_for_budget = int(getattr(args, "seq_len", 0) or 0)
-    tokens_per_run_for_budget = (
-        steps_for_budget
-        * batch_for_budget
-        * seq_len_for_budget
-    )
+    tokens_per_run_for_budget = steps_for_budget * batch_for_budget * seq_len_for_budget
     budget["data_file"] = _data_file_preflight(
         args,
         prereg,
@@ -493,18 +412,10 @@ def write_design_plan(
     # 对照声明/探测的可用显存判定 within_budget。显存 OOM 是
     # 配置 × 设备的确定性失败，跑到中途会留下缺格区组与差异化
     # 失败率，必须在准备阶段发现而不是等第一个子进程崩掉。
-    budget["memory_feasibility"] = _json_safe(
-        memory_feasibility_report(args, plan)
-    )
-    prereg_budget = (
-        prereg.get("compute_budget")
-        if isinstance(prereg, dict)
-        else None
-    )
+    budget["memory_feasibility"] = _json_safe(memory_feasibility_report(args, plan))
+    prereg_budget = prereg.get("compute_budget") if isinstance(prereg, dict) else None
     if isinstance(prereg_budget, dict):
-        declared_hours = _finite_float(
-            prereg_budget.get("max_total_training_hours")
-        )
+        declared_hours = _finite_float(prereg_budget.get("max_total_training_hours"))
         if declared_hours is not None:
             estimated_hours = (
                 wall_clock.get("estimated_total_training_hours")
@@ -513,15 +424,11 @@ def write_design_plan(
             )
             estimated_hours = _finite_float(estimated_hours)
             budget["compute_budget"] = {
-                "declared_max_total_training_hours": (
-                    declared_hours
-                ),
+                "declared_max_total_training_hours": (declared_hours),
                 "estimated_total_training_hours": estimated_hours,
                 "estimate_available": estimated_hours is not None,
                 "within_budget": (
-                    estimated_hours <= declared_hours
-                    if estimated_hours is not None
-                    else None
+                    estimated_hours <= declared_hours if estimated_hours is not None else None
                 ),
                 "note": (
                     "max_total_training_hours 是预注册声明的训练"
@@ -541,22 +448,14 @@ def write_design_plan(
     # 与补齐路径（先跑够大的试点）。
     budget_design: Optional[Dict[str, object]] = None
     if power is not None:
-        plan_seed_blocks = len(
-            {
-                item.get("seed")
-                for item in plan
-                if item.get("seed") is not None
-            }
-        )
+        plan_seed_blocks = len({item.get("seed") for item in plan if item.get("seed") is not None})
         try:
             budget_design = plan_budget_design(
                 power,
                 prereg,
                 wall_clock,
                 plan_seed_blocks,
-                planning_overhead=getattr(
-                    args, "budget_planning_overhead", None
-                )
+                planning_overhead=getattr(args, "budget_planning_overhead", None)
                 or _BUDGET_PLANNING_OVERHEAD_DEFAULT,
             )
         except (
@@ -609,19 +508,10 @@ def write_design_plan(
     # 冻结设计——想加种子必须重新预注册，而不是在同一份
     # 预注册下反复扩展直到显著。
     stopping_rules_echo: Optional[Dict[str, object]] = None
-    prereg_stopping = (
-        prereg.get("stopping_rules")
-        if isinstance(prereg, dict)
-        else None
-    )
-    if isinstance(prereg_stopping, dict) and (
-        "max_total_runs" in prereg_stopping
-    ):
+    prereg_stopping = prereg.get("stopping_rules") if isinstance(prereg, dict) else None
+    if isinstance(prereg_stopping, dict) and ("max_total_runs" in prereg_stopping):
         raw_max_runs = prereg_stopping["max_total_runs"]
-        max_runs_valid = (
-            isinstance(raw_max_runs, int)
-            and not isinstance(raw_max_runs, bool)
-        )
+        max_runs_valid = isinstance(raw_max_runs, int) and not isinstance(raw_max_runs, bool)
         if max_runs_valid:
             max_total_runs = int(raw_max_runs)
             if len(runs) > max_total_runs:
@@ -643,24 +533,18 @@ def write_design_plan(
                     )
                 ),
             }
-            declared_boundary = prereg_stopping.get(
-                "boundary_shape"
-            )
+            declared_boundary = prereg_stopping.get("boundary_shape")
             if declared_boundary is not None:
                 # 边界形状进入设计计划并被 plan_id 覆盖：冻结后
                 # 换序贯检验边界 = 换分析协议，必须重新冻结。
                 # 只在声明时写入，避免旧计划的 plan_id 因新增
                 # null 键被误判成另一份设计。
-                stopping_rules_echo["boundary_shape"] = str(
-                    declared_boundary
-                )
+                stopping_rules_echo["boundary_shape"] = str(declared_boundary)
     core: Dict[str, object] = {
         "schema_version": _DESIGN_PLAN_SCHEMA_VERSION,
         "kind": kind,
         "study_id": prereg.get("study_id"),
-        "preregistration_file_sha256": prereg.get(
-            "file_sha256"
-        ),
+        "preregistration_file_sha256": prereg.get("file_sha256"),
         "order": {"scheme": scheme, "seed": int(order_seed)},
         "order_balance": order_balance,
         "failure_policy": failure_policy,
@@ -674,11 +558,7 @@ def write_design_plan(
     }
     if stopping_rules_echo is not None:
         core["stopping_rules"] = stopping_rules_echo
-    meta_analysis_echo = (
-        prereg.get("meta_analysis")
-        if isinstance(prereg, dict)
-        else None
-    )
+    meta_analysis_echo = prereg.get("meta_analysis") if isinstance(prereg, dict) else None
     if isinstance(meta_analysis_echo, dict):
         # 元分析前置声明进入设计计划并被 plan_id 覆盖：冻结后
         # 改口径（换效应量/换模型/放宽 alpha）会改变指纹，
@@ -704,7 +584,10 @@ def write_design_plan(
             sensitivity["sd_observed"] = sd_check.get("observed")
             sensitivity["sd_declared"] = sd_check.get("declared")
         attrition_check = pilot_evidence.get("attrition_check")
-        if isinstance(attrition_check, dict) and attrition_check.get("status") not in (None, "not_recorded"):
+        if isinstance(attrition_check, dict) and attrition_check.get("status") not in (
+            None,
+            "not_recorded",
+        ):
             sensitivity["attrition_status"] = attrition_check.get("status")
             sensitivity["attrition_observed"] = attrition_check.get("observed")
             sensitivity["attrition_declared"] = attrition_check.get("declared")
@@ -729,16 +612,12 @@ def write_design_plan(
     plan_id = _design_plan_id(core)
     payload = dict(core)
     payload["plan_id"] = plan_id
-    payload["created_utc"] = datetime.datetime.now(
-        datetime.timezone.utc
-    ).isoformat()
+    payload["created_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     path = out_root / _DESIGN_PLAN_FILENAME
     if path.exists():
         try:
             existing_raw = path.read_bytes()
-            existing = json.loads(
-                existing_raw.decode("utf-8")
-            )
+            existing = json.loads(existing_raw.decode("utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             raise ValueError(
                 f"输出目录已有无法解析的 {path.name}：{error}；"
@@ -752,8 +631,7 @@ def write_design_plan(
         existing_plan_id = existing.get("plan_id")
         if _design_plan_id(existing) != existing_plan_id:
             raise ValueError(
-                f"输出目录已有的 {path.name} 内容与其 plan_id "
-                "不一致：文件可能被改写，拒绝覆盖"
+                f"输出目录已有的 {path.name} 内容与其 plan_id 不一致：文件可能被改写，拒绝覆盖"
             )
         if str(existing_plan_id) != str(plan_id):
             raise ValueError(
@@ -789,14 +667,11 @@ def write_design_plan(
         "budget_design": budget_design,
         "stopping_rules": stopping_rules_echo,
         "meta_analysis": (
-            dict(meta_analysis_echo)
-            if isinstance(meta_analysis_echo, dict)
-            else None
+            dict(meta_analysis_echo) if isinstance(meta_analysis_echo, dict) else None
         ),
         "seed_plan": seed_plan,
         "training_budget": budget,
     }
-
 
 
 _DESIGN_ASSIGNMENT_ENV_KEYS = (
@@ -811,7 +686,6 @@ _DESIGN_ASSIGNMENT_ENV_KEYS = (
 )
 
 
-
 def verify_design_assignment(
     args: argparse.Namespace,
 ) -> Optional[Dict[str, object]]:
@@ -823,97 +697,62 @@ def verify_design_assignment(
     mode/balance 与计划条目一致后才开始训练。这样「父进程把
     计划写进报告、子进程却按另一套顺序跑」不可能静默发生。
     """
-    values = {
-        key: os.environ.get(key)
-        for key in _DESIGN_ASSIGNMENT_ENV_KEYS
-    }
+    values = {key: os.environ.get(key) for key in _DESIGN_ASSIGNMENT_ENV_KEYS}
     present = [key for key, value in values.items() if value]
     if not present:
         return None
     if len(present) != len(values):
-        missing = [
-            key for key, value in values.items() if not value
-        ]
-        raise ValueError(
-            "设计计划环境变量不完整，缺少: "
-            + ", ".join(missing)
-        )
+        missing = [key for key, value in values.items() if not value]
+        raise ValueError("设计计划环境变量不完整，缺少: " + ", ".join(missing))
 
     plan_path = Path(str(values["SMELT_DESIGN_PLAN_FILE"]))
     try:
         raw = plan_path.read_bytes()
     except OSError as error:
-        raise ValueError(
-            f"无法读取设计计划 {plan_path}: {error}"
-        ) from error
+        raise ValueError(f"无法读取设计计划 {plan_path}: {error}") from error
     file_sha256 = hashlib.sha256(raw).hexdigest()
     if file_sha256 != values["SMELT_DESIGN_PLAN_SHA256"]:
         raise ValueError(
-            "设计计划文件在设计后被修改（SHA-256 不一致）："
-            "执行顺序/臂集合不能再声称是预注册的设计"
+            "设计计划文件在设计后被修改（SHA-256 不一致）：执行顺序/臂集合不能再声称是预注册的设计"
         )
     try:
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(
-            f"设计计划 {plan_path} 不是合法 JSON: {error}"
-        ) from error
+        raise ValueError(f"设计计划 {plan_path} 不是合法 JSON: {error}") from error
     if not isinstance(payload, dict):
         raise ValueError(f"设计计划 {plan_path} 必须是 JSON 对象")
     if payload.get("plan_id") != values["SMELT_DESIGN_PLAN_ID"]:
-        raise ValueError(
-            "设计计划的 plan_id 与环境变量不一致："
-            "计划内容被替换或改写"
-        )
+        raise ValueError("设计计划的 plan_id 与环境变量不一致：计划内容被替换或改写")
     # plan_id 必须真的是计划核心内容的规范化指纹，而不是一个
     # 可以随文件一起被改写的标签。仅比对文件 SHA-256 时，若
     # 有人同时更新了环境变量里的 SHA 与 plan_id，篡改后的
     # runs/顺序仍会被接受。
     canonical_plan_id = _design_plan_id(payload)
     if canonical_plan_id != payload.get("plan_id"):
-        raise ValueError(
-            "设计计划内容与其 plan_id 不一致："
-            "计划被改写或 plan_id 不是规范化指纹"
-        )
+        raise ValueError("设计计划内容与其 plan_id 不一致：计划被改写或 plan_id 不是规范化指纹")
     if canonical_plan_id != values["SMELT_DESIGN_PLAN_ID"]:
-        raise ValueError(
-            "设计计划的规范化 plan_id 与环境变量不一致"
-        )
+        raise ValueError("设计计划的规范化 plan_id 与环境变量不一致")
     order = payload.get("order")
     if not isinstance(order, dict):
         raise ValueError("设计计划缺少 order 对象")
     if order.get("scheme") != values["SMELT_DESIGN_ORDER_SCHEME"]:
-        raise ValueError(
-            "设计计划的运行顺序方案与环境变量不一致"
-        )
+        raise ValueError("设计计划的运行顺序方案与环境变量不一致")
     try:
-        order_seed = int(
-            str(values["SMELT_DESIGN_ORDER_SEED"])
-        )
+        order_seed = int(str(values["SMELT_DESIGN_ORDER_SEED"]))
     except (TypeError, ValueError) as error:
-        raise ValueError(
-            "设计计划环境变量中的顺序种子不是整数"
-        ) from error
+        raise ValueError("设计计划环境变量中的顺序种子不是整数") from error
     plan_order_seed = order.get("seed")
-    if isinstance(plan_order_seed, bool) or not isinstance(
-        plan_order_seed, int
-    ):
-        raise ValueError(
-            "设计计划中的顺序种子不是整数"
-        )
+    if isinstance(plan_order_seed, bool) or not isinstance(plan_order_seed, int):
+        raise ValueError("设计计划中的顺序种子不是整数")
     if int(plan_order_seed) != order_seed:
-        raise ValueError(
-            "设计计划的运行顺序种子与环境变量不一致"
-        )
+        raise ValueError("设计计划的运行顺序种子与环境变量不一致")
 
     try:
         order_index = int(str(values["SMELT_DESIGN_ORDER_INDEX"]))
         block = int(str(values["SMELT_DESIGN_BLOCK"]))
         position = int(str(values["SMELT_DESIGN_BLOCK_POSITION"]))
     except (TypeError, ValueError) as error:
-        raise ValueError(
-            "设计计划环境变量中的序号/区组不是整数"
-        ) from error
+        raise ValueError("设计计划环境变量中的序号/区组不是整数") from error
 
     runs = payload.get("runs")
     if not isinstance(runs, list):
@@ -922,23 +761,17 @@ def verify_design_assignment(
         (
             item
             for item in runs
-            if isinstance(item, dict)
-            and item.get("order_index") == order_index
+            if isinstance(item, dict) and item.get("order_index") == order_index
         ),
         None,
     )
     if entry is None:
-        raise ValueError(
-            f"设计计划中没有 order_index={order_index} 的运行"
-        )
+        raise ValueError(f"设计计划中没有 order_index={order_index} 的运行")
 
     out_path = Path(args.out)
     plan_root = plan_path.parent.resolve()
     if out_path.parent.resolve() != plan_root:
-        raise ValueError(
-            "设计计划不在本次 --out 的父目录："
-            "不能用另一项研究的顺序计划启动本运行"
-        )
+        raise ValueError("设计计划不在本次 --out 的父目录：不能用另一项研究的顺序计划启动本运行")
     if entry.get("label") != out_path.name:
         raise ValueError(
             f"设计计划第 {order_index} 个运行是 "
@@ -962,53 +795,35 @@ def verify_design_assignment(
         # seed/区组必须是精确整数，否则“分配不符”会被静默
         # 四舍五入成一个合法分配。
         raise ValueError(
-            "设计计划条目的 order_index/seed/区组/区组内位置"
-            "不是整数：计划内容损坏或被改写"
+            "设计计划条目的 order_index/seed/区组/区组内位置不是整数：计划内容损坏或被改写"
         )
     entry_seed = int(entry_seed)
     entry_block = int(entry_block)
     entry_position = int(entry_position)
     entry_order_index = int(entry_order_index)
     if entry_seed != int(args.seed):
-        raise ValueError(
-            "设计计划中的 seed 与当前 --seed 不一致"
-        )
-    if entry.get("mode") is not None and str(
-        entry.get("mode")
-    ) != str(args.mode):
-        raise ValueError(
-            "设计计划中的 mode 与当前 --mode 不一致"
-        )
+        raise ValueError("设计计划中的 seed 与当前 --seed 不一致")
+    if entry.get("mode") is not None and str(entry.get("mode")) != str(args.mode):
+        raise ValueError("设计计划中的 mode 与当前 --mode 不一致")
     recorded_balance = entry.get("balance_coef")
     if recorded_balance is not None:
-        if isinstance(recorded_balance, bool) or not isinstance(
-            recorded_balance, (int, float)
-        ):
+        if isinstance(recorded_balance, bool) or not isinstance(recorded_balance, (int, float)):
             same_balance = False
         else:
             try:
                 same_balance = (
                     math.isfinite(float(recorded_balance))
                     and math.isfinite(float(args.balance_coef))
-                    and abs(
-                        float(recorded_balance)
-                        - float(args.balance_coef)
-                    ) <= 1e-12
+                    and abs(float(recorded_balance) - float(args.balance_coef)) <= 1e-12
                 )
             except (TypeError, ValueError, OverflowError):
                 same_balance = False
         if not same_balance:
-            raise ValueError(
-                "设计计划中的 balance_coef 与当前命令行不一致"
-            )
+            raise ValueError("设计计划中的 balance_coef 与当前命令行不一致")
     if entry_block != block:
-        raise ValueError(
-            "设计计划中的区组与当前分配不一致"
-        )
+        raise ValueError("设计计划中的区组与当前分配不一致")
     if entry_position != position:
-        raise ValueError(
-            "设计计划中的区组内位置与当前分配不一致"
-        )
+        raise ValueError("设计计划中的区组内位置与当前分配不一致")
 
     return {
         "plan_file": str(plan_path),
@@ -1023,7 +838,6 @@ def verify_design_assignment(
         "position_in_block": position,
         "label": entry.get("label"),
     }
-
 
 
 def design_plan_consistency_error(
@@ -1042,15 +856,9 @@ def design_plan_consistency_error(
             missing.append(Path(path).name)
             continue
         assignment = (
-            config_payload.get("design_assignment")
-            if isinstance(config_payload, dict)
-            else None
+            config_payload.get("design_assignment") if isinstance(config_payload, dict) else None
         )
-        recorded = (
-            assignment.get("plan_id")
-            if isinstance(assignment, dict)
-            else None
-        )
+        recorded = assignment.get("plan_id") if isinstance(assignment, dict) else None
         if recorded is None:
             missing.append(Path(path).name)
         elif str(recorded) != str(plan_id):
@@ -1059,19 +867,12 @@ def design_plan_consistency_error(
         return None
     details = []
     if missing:
-        details.append(
-            "缺少设计计划记录: " + ", ".join(missing)
-        )
+        details.append("缺少设计计划记录: " + ", ".join(missing))
     if mismatched:
-        details.append(
-            "设计计划指纹不一致: " + ", ".join(mismatched)
-        )
+        details.append("设计计划指纹不一致: " + ", ".join(mismatched))
     return (
-        "子运行没有按同一份设计计划执行（"
-        + "；".join(details)
-        + "）：不能把这些运行合并成一项研究"
+        "子运行没有按同一份设计计划执行（" + "；".join(details) + "）：不能把这些运行合并成一项研究"
     )
-
 
 
 def _average_ranks(values: List[float]) -> List[float]:
@@ -1081,17 +882,13 @@ def _average_ranks(values: List[float]) -> List[float]:
     index = 0
     while index < len(order):
         end = index + 1
-        while (
-            end < len(order)
-            and values[order[end]] == values[order[index]]
-        ):
+        while end < len(order) and values[order[end]] == values[order[index]]:
             end += 1
         average = (index + end + 1) / 2.0
         for position in range(index, end):
             ranks[order[position]] = average
         index = end
     return ranks
-
 
 
 def _spearman_correlation(
@@ -1105,16 +902,12 @@ def _spearman_correlation(
     rank_y = _average_ranks(y)
     mean_x = (sum(rank_x) / max(len(rank_x), 1)) if rank_x else float("nan")
     mean_y = (sum(rank_y) / max(len(rank_y), 1)) if rank_y else float("nan")
-    covariance = sum(
-        (a - mean_x) * (b - mean_y)
-        for a, b in zip(rank_x, rank_y)
-    )
+    covariance = sum((a - mean_x) * (b - mean_y) for a, b in zip(rank_x, rank_y))
     variance_x = sum((a - mean_x) ** 2 for a in rank_x)
     variance_y = sum((b - mean_y) ** 2 for b in rank_y)
     if variance_x <= 0.0 or variance_y <= 0.0:
         return None
     return covariance / math.sqrt(variance_x * variance_y)
-
 
 
 def _drift_block_key(value: object) -> object:
@@ -1123,7 +916,6 @@ def _drift_block_key(value: object) -> object:
         return _stable_factor_key(value)
     except (TypeError, ValueError, OverflowError):
         return ("repr", repr(value))
-
 
 
 def run_order_drift_report(
@@ -1146,59 +938,36 @@ def run_order_drift_report(
             continue
         index = row.get("design_order_index")
         value = row.get(metric)
-        if (
-            isinstance(index, bool)
-            or not isinstance(index, int)
-            or value is None
-        ):
+        if isinstance(index, bool) or not isinstance(index, int) or value is None:
             continue
         numeric = _finite_float(value)
         if numeric is None:
             continue
-        entries.append({
-            "run": row.get("run"),
-            "mode": str(row.get("mode")),
-            "order_index": index,
-            "block": row.get("design_block"),
-            "position_in_block": row.get(
-                "design_block_position"
-            ),
-            "value": numeric,
-            "plan_id": row.get("design_plan_id"),
-            "scheme": row.get("design_order_scheme"),
-        })
+        entries.append(
+            {
+                "run": row.get("run"),
+                "mode": str(row.get("mode")),
+                "order_index": index,
+                "block": row.get("design_block"),
+                "position_in_block": row.get("design_block_position"),
+                "value": numeric,
+                "plan_id": row.get("design_plan_id"),
+                "scheme": row.get("design_order_scheme"),
+            }
+        )
 
     if not entries:
         return {
             "available": False,
             "verdict": "unavailable",
-            "reason": (
-                "运行没有设计计划/执行顺序记录（旧运行或非套件"
-                "单跑），无法核对顺序漂移"
-            ),
+            "reason": ("运行没有设计计划/执行顺序记录（旧运行或非套件单跑），无法核对顺序漂移"),
         }
 
-    plan_ids = sorted({
-        str(entry["plan_id"])
-        for entry in entries
-        if entry.get("plan_id")
-    })
-    schemes = sorted({
-        str(entry["scheme"])
-        for entry in entries
-        if entry.get("scheme")
-    })
+    plan_ids = sorted({str(entry["plan_id"]) for entry in entries if entry.get("plan_id")})
+    schemes = sorted({str(entry["scheme"]) for entry in entries if entry.get("scheme")})
     warnings: List[str] = []
-    missing_plan_ids = [
-        str(entry.get("run"))
-        for entry in entries
-        if not entry.get("plan_id")
-    ]
-    missing_schemes = [
-        str(entry.get("run"))
-        for entry in entries
-        if not entry.get("scheme")
-    ]
+    missing_plan_ids = [str(entry.get("run")) for entry in entries if not entry.get("plan_id")]
+    missing_schemes = [str(entry.get("run")) for entry in entries if not entry.get("scheme")]
     if missing_plan_ids:
         warnings.append(
             "部分运行缺少设计计划指纹（plan_id）："
@@ -1212,10 +981,7 @@ def run_order_drift_report(
             + "；无法判断时间漂移是否被区组设计平衡"
         )
     if len(plan_ids) > 1:
-        warnings.append(
-            "运行来自多份设计计划（plan_id 不一致）："
-            "不能把不同顺序方案拼成一项研究"
-        )
+        warnings.append("运行来自多份设计计划（plan_id 不一致）：不能把不同顺序方案拼成一项研究")
     if len(schemes) > 1:
         warnings.append(
             "运行混合了多种执行顺序方案（"
@@ -1242,9 +1008,7 @@ def run_order_drift_report(
     # 去掉模式均值：臂间真实差异不应被误读成时间漂移。
     mode_means: Dict[str, List[float]] = {}
     for entry in entries:
-        mode_means.setdefault(
-            str(entry["mode"]), []
-        ).append(float(entry["value"]))
+        mode_means.setdefault(str(entry["mode"]), []).append(float(entry["value"]))
     means = {
         mode: sum(values) / max(len(values), 1) if values else float("nan")
         for mode, values in mode_means.items()
@@ -1253,25 +1017,14 @@ def run_order_drift_report(
     # 序号转成浮点。手工改坏 config 里的超大整数转 float 会
     # 溢出，且顺序大小本身不参与数值运算。
     indices = [entry["order_index"] for entry in entries]
-    residuals = [
-        float(entry["value"]) - means[str(entry["mode"])]
-        for entry in entries
-    ]
+    residuals = [float(entry["value"]) - means[str(entry["mode"])] for entry in entries]
     rho = _spearman_correlation(indices, residuals)
     p_value = None
     if rho is not None and len(entries) > 2:
         denominator = max(1e-12, 1.0 - rho * rho)
-        statistic = rho * math.sqrt(
-            (len(entries) - 2) / denominator
-        )
-        p_value = _two_sided_t_p_value(
-            statistic, float(len(entries) - 2)
-        )
-    if (
-        rho is not None
-        and abs(rho) >= 0.7
-        and len(entries) >= 4
-    ):
+        statistic = rho * math.sqrt((len(entries) - 2) / denominator)
+        p_value = _two_sided_t_p_value(statistic, float(len(entries) - 2))
+    if rho is not None and abs(rho) >= 0.7 and len(entries) >= 4:
         warnings.append(
             "去模式均值后指标与执行顺序的 |Spearman ρ|="
             f"{abs(rho):.2f}（p="
@@ -1282,10 +1035,7 @@ def run_order_drift_report(
 
     by_mode: List[Dict[str, object]] = []
     for mode, values in mode_means.items():
-        mode_entries = [
-            entry for entry in entries
-            if str(entry["mode"]) == mode
-        ]
+        mode_entries = [entry for entry in entries if str(entry["mode"]) == mode]
         mode_rho = _spearman_correlation(
             [entry["order_index"] for entry in mode_entries],
             [float(entry["value"]) for entry in mode_entries],
@@ -1293,28 +1043,22 @@ def run_order_drift_report(
         mode_p = None
         if mode_rho is not None and len(mode_entries) > 2:
             denominator = max(1e-12, 1.0 - mode_rho * mode_rho)
-            statistic = mode_rho * math.sqrt(
-                (len(mode_entries) - 2) / denominator
-            )
-            mode_p = _two_sided_t_p_value(
-                statistic, float(len(mode_entries) - 2)
-            )
-        if (
-            mode_rho is not None
-            and abs(mode_rho) >= 0.8
-            and len(mode_entries) >= 4
-        ):
+            statistic = mode_rho * math.sqrt((len(mode_entries) - 2) / denominator)
+            mode_p = _two_sided_t_p_value(statistic, float(len(mode_entries) - 2))
+        if mode_rho is not None and abs(mode_rho) >= 0.8 and len(mode_entries) >= 4:
             warnings.append(
                 f"模式 {mode} 内部指标随执行顺序单调变化"
                 f"（ρ={mode_rho:.2f}）：该臂的结果可能包含"
                 "时间漂移"
             )
-        by_mode.append({
-            "mode": mode,
-            "n_runs": len(mode_entries),
-            "spearman_rho": mode_rho,
-            "p_value": mode_p,
-        })
+        by_mode.append(
+            {
+                "mode": mode,
+                "n_runs": len(mode_entries),
+                "spearman_rho": mode_rho,
+                "p_value": mode_p,
+            }
+        )
 
     if rho is None:
         # 所有运行指标相同（或执行顺序没有秩方差）时，Spearman
@@ -1324,10 +1068,7 @@ def run_order_drift_report(
             "available": True,
             "verdict": "insufficient",
             "n_runs": len(entries),
-            "n_blocks": len({
-                _drift_block_key(entry["block"])
-                for entry in entries
-            }),
+            "n_blocks": len({_drift_block_key(entry["block"]) for entry in entries}),
             "plan_ids": plan_ids,
             "order_schemes": schemes,
             "detrended_spearman": None,
@@ -1350,10 +1091,7 @@ def run_order_drift_report(
         "available": True,
         "verdict": "warn" if warnings else "ok",
         "n_runs": len(entries),
-        "n_blocks": len({
-            _drift_block_key(entry["block"])
-            for entry in entries
-        }),
+        "n_blocks": len({_drift_block_key(entry["block"]) for entry in entries}),
         "plan_ids": plan_ids,
         "order_schemes": schemes,
         "detrended_spearman": rho,
@@ -1366,7 +1104,6 @@ def run_order_drift_report(
             "应检查机器/负载并重跑受影响区组"
         ),
     }
-
 
 
 def _sweep_child_env(seed: int) -> Dict[str, str]:
@@ -1389,7 +1126,6 @@ def _sweep_child_env(seed: int) -> Dict[str, str]:
     return env
 
 
-
 def _write_run_order_log(
     out_root: Path,
     design: Optional[Dict[str, object]],
@@ -1401,16 +1137,8 @@ def _write_run_order_log(
     """把计划顺序与实际开始/结束时间落盘（失败条目也保留）。"""
     payload: Dict[str, object] = {
         "planned_runs": len(plan),
-        "plan_id": (
-            design.get("plan_id")
-            if isinstance(design, dict)
-            else None
-        ),
-        "plan_file_sha256": (
-            design.get("file_sha256")
-            if isinstance(design, dict)
-            else None
-        ),
+        "plan_id": (design.get("plan_id") if isinstance(design, dict) else None),
+        "plan_file_sha256": (design.get("file_sha256") if isinstance(design, dict) else None),
         "order": (
             {
                 "scheme": design.get("order_scheme"),
@@ -1420,16 +1148,11 @@ def _write_run_order_log(
             else None
         ),
         "failure_policy": failure_policy,
-        "failed_runs": sum(
-            1 for record in records if record.get("status") == "failed"
-        ),
+        "failed_runs": sum(1 for record in records if record.get("status") == "failed"),
         "runs": records,
-        "updated_utc": datetime.datetime.now(
-            datetime.timezone.utc
-        ).isoformat(),
+        "updated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
     _atomic_write_json(out_root / _RUN_ORDER_FILENAME, payload)
-
 
 
 def _write_sweep_failure(
@@ -1441,9 +1164,7 @@ def _write_sweep_failure(
     config_written: bool,
 ) -> Dict[str, object]:
     """把失败运行的身份与退出码写到其目录，供后续 --compare 识别。"""
-    finished_utc = datetime.datetime.now(
-        datetime.timezone.utc
-    ).isoformat()
+    finished_utc = datetime.datetime.now(datetime.timezone.utc).isoformat()
     payload: Dict[str, object] = {
         "schema": "smelt-isr/sweep-failure/v1",
         "status": "failed",
@@ -1457,14 +1178,8 @@ def _write_sweep_failure(
         "dense_fnn_hidden": item.get("dense_fnn_hidden"),
         "lr": item.get("lr"),
         "returncode": int(returncode),
-        "failure_stage": (
-            "child_process" if config_written else "before_config"
-        ),
-        "failure_reason": (
-            "child_exit_nonzero"
-            if config_written
-            else "child_exit_before_config"
-        ),
+        "failure_stage": ("child_process" if config_written else "before_config"),
+        "failure_reason": ("child_exit_nonzero" if config_written else "child_exit_before_config"),
         "config_written": bool(config_written),
         "finished_utc": finished_utc,
     }
@@ -1514,9 +1229,7 @@ def _execute_sweep_plan(
     计划/完成/失败计数；调用方负责在写完整份分析报告后以非零
     退出码标记本轮不完整。
     """
-    failure_policy = (
-        "continue" if continue_on_failure else "stop"
-    )
+    failure_policy = "continue" if continue_on_failure else "stop"
     if isinstance(design, dict):
         frozen_policy = design.get("failure_policy")
         if frozen_policy in _SWEEP_FAILURE_POLICIES:
@@ -1554,8 +1267,7 @@ def _execute_sweep_plan(
             (
                 entry
                 for entry in order_records
-                if entry["order_index"]
-                == item.get("order_index", index)
+                if entry["order_index"] == item.get("order_index", index)
             ),
             None,
         )
@@ -1600,41 +1312,30 @@ def _execute_sweep_plan(
 
         child_env = _sweep_child_env(int(item["seed"]))
         if design is not None:
-            child_env.update({
-                "SMELT_DESIGN_PLAN_FILE": str(design["path"]),
-                "SMELT_DESIGN_PLAN_SHA256": str(
-                    design["file_sha256"]
-                ),
-                "SMELT_DESIGN_PLAN_ID": str(design["plan_id"]),
-                "SMELT_DESIGN_ORDER_SCHEME": str(
-                    design["order_scheme"]
-                ),
-                "SMELT_DESIGN_ORDER_SEED": str(
-                    design["order_seed"]
-                ),
-                "SMELT_DESIGN_ORDER_INDEX": str(
-                    item.get("order_index", index)
-                ),
-                "SMELT_DESIGN_BLOCK": str(item.get("block")),
-                "SMELT_DESIGN_BLOCK_POSITION": str(
-                    item.get("position_in_block")
-                ),
-            })
+            child_env.update(
+                {
+                    "SMELT_DESIGN_PLAN_FILE": str(design["path"]),
+                    "SMELT_DESIGN_PLAN_SHA256": str(design["file_sha256"]),
+                    "SMELT_DESIGN_PLAN_ID": str(design["plan_id"]),
+                    "SMELT_DESIGN_ORDER_SCHEME": str(design["order_scheme"]),
+                    "SMELT_DESIGN_ORDER_SEED": str(design["order_seed"]),
+                    "SMELT_DESIGN_ORDER_INDEX": str(item.get("order_index", index)),
+                    "SMELT_DESIGN_BLOCK": str(item.get("block")),
+                    "SMELT_DESIGN_BLOCK_POSITION": str(item.get("position_in_block")),
+                }
+            )
 
         print(
             f"[sweep] ({index}/{len(plan)}) 运行 {item['label']}"
             + (
-                f"（区组 {item.get('block')} 内第 "
-                f"{item.get('position_in_block')} 个）"
+                f"（区组 {item.get('block')} 内第 {item.get('position_in_block')} 个）"
                 if design is not None
                 else ""
             )
         )
         if record is not None:
             record["status"] = "running"
-            record["started_utc"] = datetime.datetime.now(
-                datetime.timezone.utc
-            ).isoformat()
+            record["started_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             _write_run_order_log(
                 out_root,
                 design,
@@ -1658,21 +1359,13 @@ def _execute_sweep_plan(
                 config_written=config_written,
             )
             if record is not None:
-                record["failure_reason"] = failure.get(
-                    "failure_reason"
-                )
+                record["failure_reason"] = failure.get("failure_reason")
                 record["config_written"] = config_written
 
         if record is not None:
-            record["finished_utc"] = datetime.datetime.now(
-                datetime.timezone.utc
-            ).isoformat()
+            record["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             record["returncode"] = int(completed.returncode)
-            record["status"] = (
-                "completed"
-                if completed.returncode == 0
-                else "failed"
-            )
+            record["status"] = "completed" if completed.returncode == 0 else "failed"
             _write_run_order_log(
                 out_root,
                 design,
@@ -1712,8 +1405,7 @@ def _execute_sweep_plan(
                 f"[sweep] 运行 {item['label']} 失败 "
                 f"(exit={completed.returncode})；"
                 + (
-                    "该失败发生在 config.json 写出之前，"
-                    "继续执行大概率重复失败，因此停止后续运行"
+                    "该失败发生在 config.json 写出之前，继续执行大概率重复失败，因此停止后续运行"
                     if continue_on_failure
                     else "已按设计冻结的 stop 策略停止后续运行"
                 )
@@ -1728,18 +1420,10 @@ def _execute_sweep_plan(
         "failures": failures,
         "failure_policy": failure_policy,
         "planned_runs": len(plan),
-        "completed_runs": sum(
-            1
-            for record in order_records
-            if record.get("status") == "completed"
-        ),
+        "completed_runs": sum(1 for record in order_records if record.get("status") == "completed"),
         "failed_runs": len(failures),
-        "stopped_early": any(
-            record.get("status") == "planned"
-            for record in order_records
-        ),
+        "stopped_early": any(record.get("status") == "planned" for record in order_records),
     }
-
 
 
 def baseline_tuning_axis_candidates_error(
@@ -1753,10 +1437,7 @@ def baseline_tuning_axis_candidates_error(
     """
     if integer:
         if any(
-            isinstance(value, bool)
-            or not isinstance(value, int)
-            or value <= 0
-            for value in values
+            isinstance(value, bool) or not isinstance(value, int) or value <= 0 for value in values
         ):
             return f"{flag} 的每个候选必须是正整数"
         return None
@@ -1765,7 +1446,6 @@ def baseline_tuning_axis_candidates_error(
         if numeric is None or numeric < 0.0:
             return f"{flag} 的每个候选必须是有限非负数"
     return None
-
 
 
 def resolve_baseline_tuning_metric(

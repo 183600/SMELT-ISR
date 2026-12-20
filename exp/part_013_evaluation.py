@@ -5,10 +5,10 @@ from __future__ import annotations
 # torch.Generator().manual_seed(...) and are unaffected.
 
 
-
 # ============================================================
 # Evaluation
 # ============================================================
+
 
 # 评估张量不会回流到训练图，此处使用 inference_mode 是安全的。
 @torch.inference_mode()
@@ -102,10 +102,7 @@ def evaluate(
         routing_probe.attach(_unwrap_model(model))
         probe_attached = True
 
-    use_amp = (
-        amp_dtype is not None
-        and device.type == "cuda"
-    )
+    use_amp = amp_dtype is not None and device.type == "cuda"
 
     # split 仅允许 val/test：val 用于训练期间的周期验证与选型，
     # test 只在最终评估时调用一次。
@@ -154,19 +151,13 @@ def evaluate(
     group_loss_acc: Optional[torch.Tensor] = None
     group_correct_acc: Optional[torch.Tensor] = None
     group_count = 0
-    if (
-        group_sink is not None
-        and getattr(dataset, "group_separator", None) is not None
-    ):
+    if group_sink is not None and getattr(dataset, "group_separator", None) is not None:
         group_ids_all = dataset.fixed_eval_group_ids(
             split,
             batches,
             batch_size,
         )
-        if (
-            group_ids_all is not None
-            and group_ids_all.numel() > 0
-        ):
+        if group_ids_all is not None and group_ids_all.numel() > 0:
             group_count = int(group_ids_all.max().item()) + 1
             if group_count > 0:
                 group_tokens_acc = torch.zeros(
@@ -208,10 +199,7 @@ def evaluate(
     if compute_auc:
         _, eval_data = dataset._eval_windows(split)
         num_starts = len(eval_data) - dataset.seq_len
-        auc_total_positions = (
-            min(batches * batch_size, num_starts)
-            * dataset.seq_len
-        )
+        auc_total_positions = min(batches * batch_size, num_starts) * dataset.seq_len
         auc_capacity = min(
             _AUC_MAX_TOKENS,
             auc_total_positions,
@@ -270,9 +258,7 @@ def evaluate(
                     bad_case_collector.update(x, y, raw_logits)
 
                 predicted = raw_logits.argmax(dim=-1)
-                flat_target = y.reshape(-1).to(
-                    torch.int64
-                )
+                flat_target = y.reshape(-1).to(torch.int64)
                 flat_predicted = predicted.reshape(-1)
 
                 # add(alpha=) 单次完成 target * vocab_size +
@@ -284,7 +270,7 @@ def evaluate(
                         flat_target,
                         alpha=vocab_size,
                     ),
-                    minlength=vocab_size ** 2,
+                    minlength=vocab_size**2,
                 ).view(
                     vocab_size,
                     vocab_size,
@@ -323,9 +309,7 @@ def evaluate(
 
                 if group_ids_all is not None:
                     group_offset = batch_index * batch_size
-                    batch_group_ids = group_ids_all[
-                        group_offset:group_offset + y.size(0)
-                    ]
+                    batch_group_ids = group_ids_all[group_offset : group_offset + y.size(0)]
                     if batch_group_ids.size(0) != y.size(0):
                         # 窗口记录与群组下标错位时不产出可归档的
                         # 群组统计，避免把部分批次伪装成完整评估。
@@ -352,20 +336,12 @@ def evaluate(
                         group_loss_acc.index_add_(
                             0,
                             flat_group_ids,
-                            token_losses.detach()
-                            .reshape(-1)
-                            .to(torch.float64)
-                            .cpu(),
+                            token_losses.detach().reshape(-1).to(torch.float64).cpu(),
                         )
                         group_correct_acc.index_add_(
                             0,
                             flat_group_ids,
-                            (
-                                predicted.reshape(-1).to(
-                                    torch.int64
-                                )
-                                == flat_target
-                            )
+                            (predicted.reshape(-1).to(torch.int64) == flat_target)
                             .to(torch.float64)
                             .cpu(),
                         )
@@ -374,32 +350,27 @@ def evaluate(
                     # 逐窗口统计：与整批口径同一份 logits 与
                     # 预测结果（不额外跑模型），供跨运行按窗口
                     # 配对比较使用。
-                    window_losses = token_losses.view(
-                        y.shape
-                    ).sum(dim=1)
-                    window_correct = (
-                        predicted.to(torch.int64)
-                        == flat_target.view(y.shape)
-                    ).sum(dim=1)
+                    window_losses = token_losses.view(y.shape).sum(dim=1)
+                    window_correct = (predicted.to(torch.int64) == flat_target.view(y.shape)).sum(
+                        dim=1
+                    )
                     loss_list = window_losses.detach().tolist()
                     correct_list = window_correct.detach().tolist()
                     window_token_count = int(y.size(1))
                     for row_index in range(y.size(0)):
-                        window_sink.append({
-                            "loss_sum": float(loss_list[row_index]),
-                            "tokens": window_token_count,
-                            "correct": int(correct_list[row_index]),
-                        })
+                        window_sink.append(
+                            {
+                                "loss_sum": float(loss_list[row_index]),
+                                "tokens": window_token_count,
+                                "correct": int(correct_list[row_index]),
+                            }
+                        )
 
                 if bootstrap_enabled:
                     # 逐窗口 loss 与混淆充分统计量：用与点估计
                     # 同一前向的 logits 计算，不额外跑模型。
                     window_loss_sums.append(
-                        token_losses.view(y.shape)
-                        .sum(dim=1)
-                        .detach()
-                        .to(torch.float64)
-                        .cpu()
+                        token_losses.view(y.shape).sum(dim=1).detach().to(torch.float64).cpu()
                     )
                     window_tokens.append(
                         torch.full(
@@ -410,9 +381,7 @@ def evaluate(
                     )
                     for row in range(y.size(0)):
                         target_row = y[row].to(torch.int64)
-                        predicted_row = predicted[row].to(
-                            torch.int64
-                        )
+                        predicted_row = predicted[row].to(torch.int64)
                         correct = target_row == predicted_row
                         window_true_positive.append(
                             torch.bincount(
@@ -441,13 +410,9 @@ def evaluate(
                         ).index_add_(
                             0,
                             target_row,
-                            token_losses.view(y.shape)[
-                                row
-                            ].to(torch.float64),
+                            token_losses.view(y.shape)[row].to(torch.float64),
                         )
-                        window_class_loss_sums.append(
-                            row_class_loss.cpu()
-                        )
+                        window_class_loss_sums.append(row_class_loss.cpu())
 
                 if compute_auc:
                     flat_logits = raw_logits.reshape(
@@ -461,13 +426,8 @@ def evaluate(
                         # 只对全局等距抽中的位置做 softmax：
                         # 两侧都按同一全局位置切分，避免把
                         # 后段评估窗口系统性排除。
-                        start_position = (
-                            auc_processed_positions
-                        )
-                        end_position = (
-                            start_position
-                            + flat_logits.size(0)
-                        )
+                        start_position = auc_processed_positions
+                        end_position = start_position + flat_logits.size(0)
                         lower = int(
                             torch.searchsorted(
                                 auc_sample_positions,
@@ -480,16 +440,11 @@ def evaluate(
                                 end_position,
                             )
                         )
-                        local_positions = (
-                            auc_sample_positions[lower:upper]
-                            - start_position
-                        ).to(flat_logits.device)
-                        selected_logits = flat_logits[
-                            local_positions
-                        ]
-                        selected_targets = flat_target[
-                            local_positions
-                        ]
+                        local_positions = (auc_sample_positions[lower:upper] - start_position).to(
+                            flat_logits.device
+                        )
+                        selected_logits = flat_logits[local_positions]
+                        selected_targets = flat_target[local_positions]
                     num_new = int(selected_logits.size(0))
                     # 按行分块：逐行 softmax 与整批等价。
                     for start in range(
@@ -502,29 +457,20 @@ def evaluate(
                             num_new,
                         )
                         probs = F.softmax(
-                            selected_logits[
-                                start:stop
-                            ].float(),
+                            selected_logits[start:stop].float(),
                             dim=-1,
                         )
                         # 拷入 CPU 收集缓冲，循环结束统一同步。
-                        auc_probs[
-                            auc_tokens + start:
-                            auc_tokens + stop
-                        ].copy_(
+                        auc_probs[auc_tokens + start : auc_tokens + stop].copy_(
                             probs,
                             non_blocking=auc_async,
                         )
-                    auc_targets[
-                        auc_tokens:auc_tokens + num_new
-                    ].copy_(
+                    auc_targets[auc_tokens : auc_tokens + num_new].copy_(
                         selected_targets,
                         non_blocking=auc_async,
                     )
                     auc_tokens += num_new
-                    auc_processed_positions += int(
-                        flat_logits.size(0)
-                    )
+                    auc_processed_positions += int(flat_logits.size(0))
 
                 total = total + token_losses.to(torch.float64).sum()
                 evaluated_tokens += y.numel()
@@ -538,8 +484,7 @@ def evaluate(
     # ByteDataset 保证至少有一个合法评估起点；防御性处理空数据集。
     if evaluated_tokens == 0:
         raise RuntimeError(
-            f"评估未产生任何 token（{split} split），请检查数据集是否为空或"
-            f"评估起点配置是否正确。"
+            f"评估未产生任何 token（{split} split），请检查数据集是否为空或评估起点配置是否正确。"
         )
     loss = (total / evaluated_tokens).item()
 
@@ -567,13 +512,8 @@ def evaluate(
     for key, value in balanced_metrics.items():
         metrics[f"{split}_{key}"] = value
 
-    class_weighted_loss = float(
-        class_loss_sums.sum().item()
-        / class_counts.sum().item()
-    )
-    metrics[f"{split}_loss_weighted_consistency_abs"] = abs(
-        loss - class_weighted_loss
-    )
+    class_weighted_loss = float(class_loss_sums.sum().item() / class_counts.sum().item())
+    metrics[f"{split}_loss_weighted_consistency_abs"] = abs(loss - class_weighted_loss)
 
     group_stats_payload: Optional[Dict[str, object]] = None
     if (
@@ -589,12 +529,14 @@ def evaluate(
             tokens_seen = float(token_values[group_id])
             if tokens_seen <= 0.0:
                 continue
-            group_records.append([
-                int(group_id),
-                tokens_seen,
-                float(loss_values[group_id]),
-                float(correct_values[group_id]),
-            ])
+            group_records.append(
+                [
+                    int(group_id),
+                    tokens_seen,
+                    float(loss_values[group_id]),
+                    float(correct_values[group_id]),
+                ]
+            )
         group_stats_payload = _build_eval_group_stats(
             dataset,
             group_records,
@@ -617,9 +559,7 @@ def evaluate(
                 batch_size,
                 dataset.seq_len,
             ),
-            window_class_loss_sums=torch.stack(
-                window_class_loss_sums
-            ),
+            window_class_loss_sums=torch.stack(window_class_loss_sums),
             block_size=int(bootstrap_block),
         )
         for key, value in bootstrap_metrics.items():
@@ -628,18 +568,12 @@ def evaluate(
         # 评估窗口可能因 split 较短而重叠：重叠窗口不是独立
         # 抽样单位，bootstrap 区间会偏窄。把重叠比例随指标
         # 落盘，报告可据此判断区间是否被高估。
-        starts = (
-            dataset._fixed_starts.get(split, {}).get("starts")
-        )
+        starts = dataset._fixed_starts.get(split, {}).get("starts")
         if starts is not None and len(starts) > 1:
             gaps = starts[1:] - starts[:-1]
-            overlap_count = int(
-                (gaps < dataset.seq_len).sum().item()
-            )
+            overlap_count = int((gaps < dataset.seq_len).sum().item())
             metrics[f"{split}_eval_windows"] = int(len(starts))
-            metrics[f"{split}_eval_window_overlap_fraction"] = (
-                overlap_count / (len(starts) - 1)
-            )
+            metrics[f"{split}_eval_window_overlap_fraction"] = overlap_count / (len(starts) - 1)
 
     # 文档/群组级区间：与窗口级区间回答不同问题——同一
     # 文档的多个窗口不是独立样本，窗口 bootstrap 会偏窄；
@@ -659,9 +593,7 @@ def evaluate(
         )
         if group_intervals.get("available"):
             metrics[f"{split}_group_cluster_available"] = 1.0
-            metrics[f"{split}_group_cluster_n_groups"] = float(
-                group_intervals.get("n_groups", 0)
-            )
+            metrics[f"{split}_group_cluster_n_groups"] = float(group_intervals.get("n_groups", 0))
             for group_key in (
                 "loss_ci95_low",
                 "loss_ci95_high",
@@ -671,28 +603,18 @@ def evaluate(
                 "token_accuracy_ci95_high",
             ):
                 value = group_intervals.get(group_key)
-                if isinstance(value, (int, float)) and math.isfinite(
-                    float(value)
-                ):
-                    metrics[
-                        f"{split}_group_cluster_{group_key}"
-                    ] = float(value)
+                if isinstance(value, (int, float)) and math.isfinite(float(value)):
+                    metrics[f"{split}_group_cluster_{group_key}"] = float(value)
         else:
             metrics[f"{split}_group_cluster_available"] = 0.0
 
     window_ci_available = (
-        f"{split}_loss_ci95_low" in metrics
-        and f"{split}_loss_ci95_high" in metrics
+        f"{split}_loss_ci95_low" in metrics and f"{split}_loss_ci95_high" in metrics
     )
-    group_ci_available = (
-        metrics.get(f"{split}_group_cluster_available") == 1.0
-    )
+    group_ci_available = metrics.get(f"{split}_group_cluster_available") == 1.0
     if group_ci_available:
         ci_unit = "group"
-        ci_unit_note = (
-            "文档/群组 cluster bootstrap；仅 loss、ppl 与 "
-            "token_accuracy 有群组级区间"
-        )
+        ci_unit_note = "文档/群组 cluster bootstrap；仅 loss、ppl 与 token_accuracy 有群组级区间"
         ci_group_metric_scope = [
             "loss",
             "ppl",
@@ -700,10 +622,7 @@ def evaluate(
         ]
     elif window_ci_available:
         ci_unit = "window"
-        ci_unit_note = (
-            "评估窗口 bootstrap；相邻或重叠窗口并非独立样本，"
-            "区间可能偏窄"
-        )
+        ci_unit_note = "评估窗口 bootstrap；相邻或重叠窗口并非独立样本，区间可能偏窄"
         ci_group_metric_scope = []
     else:
         ci_unit = "none"
@@ -711,33 +630,21 @@ def evaluate(
         ci_group_metric_scope = []
     metrics[f"{split}_ci_unit"] = ci_unit
     metrics[f"{split}_ci_unit_note"] = ci_unit_note
-    metrics[f"{split}_ci_window_available"] = float(
-        window_ci_available
-    )
-    metrics[f"{split}_ci_group_available"] = float(
-        group_ci_available
-    )
-    metrics[f"{split}_ci_group_metric_scope"] = (
-        ci_group_metric_scope
-    )
+    metrics[f"{split}_ci_window_available"] = float(window_ci_available)
+    metrics[f"{split}_ci_group_available"] = float(group_ci_available)
+    metrics[f"{split}_ci_group_metric_scope"] = ci_group_metric_scope
 
     if compute_auc:
         # 读取 CPU 收集缓冲前统一等待。
         if auc_async and auc_tokens > 0:
             torch.cuda.synchronize(device)
 
-        metrics[f"{split}_auc_tokens_available"] = (
-            auc_total_positions
-        )
+        metrics[f"{split}_auc_tokens_available"] = auc_total_positions
         metrics[f"{split}_auc_coverage_fraction"] = (
-            auc_tokens / auc_total_positions
-            if auc_total_positions > 0
-            else 0.0
+            auc_tokens / auc_total_positions if auc_total_positions > 0 else 0.0
         )
         metrics[f"{split}_auc_sampling"] = (
-            "uniform_stride"
-            if auc_sample_positions is not None
-            else "full"
+            "uniform_stride" if auc_sample_positions is not None else "full"
         )
 
         if auc_tokens > 0:
@@ -758,18 +665,16 @@ def evaluate(
             metrics[f"{split}_auc_n_classes"] = 0
             metrics[f"{split}_pr_auc_n_classes"] = 0
             metrics[f"{split}_roc_auc_n_classes"] = 0
-            metrics[f"{split}_auc_min_support"] = (
-                _AUC_MIN_SUPPORT
-            )
+            metrics[f"{split}_auc_min_support"] = _AUC_MIN_SUPPORT
             metrics[f"{split}_auc_tokens_evaluated"] = 0
 
     return metrics
 
 
-
 # ============================================================
 # Trivial reference baselines (uniform / unigram)
 # ============================================================
+
 
 @torch.inference_mode()
 def compute_reference_baselines(
@@ -811,9 +716,7 @@ def compute_reference_baselines(
     train_total = float(train_counts.sum())
     raw_train_total = len(dataset.train)
 
-    unigram_probs = (
-        train_counts + 1.0
-    ) / (train_total + vocab_size)
+    unigram_probs = (train_counts + 1.0) / (train_total + vocab_size)
     uniform_probs = torch.full(
         (vocab_size,),
         1.0 / vocab_size,
@@ -850,12 +753,8 @@ def compute_reference_baselines(
 
         flat_target = y.reshape(-1).to(torch.int64)
 
-        uniform_total -= float(
-            uniform_log_probs[flat_target].sum()
-        )
-        unigram_total -= float(
-            unigram_log_probs[flat_target].sum()
-        )
+        uniform_total -= float(uniform_log_probs[flat_target].sum())
+        unigram_total -= float(unigram_log_probs[flat_target].sum())
         evaluated_tokens += flat_target.numel()
 
         # unigram 预测器对所有位置输出同一个字节。
@@ -863,15 +762,17 @@ def compute_reference_baselines(
             flat_target,
             unigram_prediction,
         )
-        confusion += torch.bincount(
-            flat_target * vocab_size + predicted,
-            minlength=vocab_size ** 2,
-        ).view(vocab_size, vocab_size).double()
+        confusion += (
+            torch.bincount(
+                flat_target * vocab_size + predicted,
+                minlength=vocab_size**2,
+            )
+            .view(vocab_size, vocab_size)
+            .double()
+        )
 
     if evaluated_tokens == 0:
-        raise RuntimeError(
-            f"基线评估未产生任何 token（{split} split），请检查数据集。"
-        )
+        raise RuntimeError(f"基线评估未产生任何 token（{split} split），请检查数据集。")
     loss_uniform = uniform_total / evaluated_tokens
     loss_unigram = unigram_total / evaluated_tokens
 
@@ -894,12 +795,8 @@ def compute_reference_baselines(
     roc_auc_reference = None
     if eval_tokens > 0.0:
         if bool(auc_eligible.any()):
-            pr_auc_chance = float(
-                (eval_support[auc_eligible] / eval_tokens).mean()
-            )
-        roc_eligible = auc_eligible & (eval_support > 0.0) & (
-            eval_support < eval_tokens
-        )
+            pr_auc_chance = float((eval_support[auc_eligible] / eval_tokens).mean())
+        roc_eligible = auc_eligible & (eval_support > 0.0) & (eval_support < eval_tokens)
         if bool(roc_eligible.any()):
             roc_auc_reference = 0.5
 
@@ -913,9 +810,7 @@ def compute_reference_baselines(
     present_classes = eval_support > 0.0
     uniform_macro_nll = float(-uniform_log_probs.mean())
     if bool(present_classes.any()):
-        unigram_macro_nll = float(
-            (-unigram_log_probs[present_classes]).mean()
-        )
+        unigram_macro_nll = float((-unigram_log_probs[present_classes]).mean())
     else:
         unigram_macro_nll = None
 
@@ -926,36 +821,20 @@ def compute_reference_baselines(
         "unigram_loss": loss_unigram,
         "unigram_train_bytes": int(train_total),
         "unigram_train_bytes_raw": int(raw_train_total),
-        "unigram_train_excluded_bytes": int(
-            raw_train_total - train_total
-        ),
+        "unigram_train_excluded_bytes": int(raw_train_total - train_total),
         "majority_byte": unigram_prediction,
-        "unigram_token_accuracy": class_metrics[
-            "token_accuracy"
-        ],
-        "unigram_majority_accuracy": class_metrics[
-            "majority_accuracy"
-        ],
+        "unigram_token_accuracy": class_metrics["token_accuracy"],
+        "unigram_majority_accuracy": class_metrics["majority_accuracy"],
         "unigram_macro_f1": class_metrics["macro_f1"],
-        "unigram_weighted_f1": class_metrics[
-            "weighted_f1"
-        ],
+        "unigram_weighted_f1": class_metrics["weighted_f1"],
         # precision / recall：与 evaluate 同口径（macro 对
         # support > 0 的类等权、weighted 按 support 加权），
         # 供假设以「召回率/精确率」判定时核对基线是否强于
         # 无上下文预测器。
-        "unigram_precision_macro": class_metrics[
-            "precision_macro"
-        ],
-        "unigram_precision_weighted": class_metrics[
-            "precision_weighted"
-        ],
-        "unigram_recall_macro": class_metrics[
-            "recall_macro"
-        ],
-        "unigram_recall_weighted": class_metrics[
-            "recall_weighted"
-        ],
+        "unigram_precision_macro": class_metrics["precision_macro"],
+        "unigram_precision_weighted": class_metrics["precision_weighted"],
+        "unigram_recall_macro": class_metrics["recall_macro"],
+        "unigram_recall_weighted": class_metrics["recall_weighted"],
         # 序数指标（AUC）的常数预测器参考（见上方注释）。
         "unigram_pr_auc_macro_chance": pr_auc_chance,
         # 常数预测器的 PR-AUC lift = prevalence - prevalence = 0；
@@ -965,11 +844,8 @@ def compute_reference_baselines(
         # 类平衡似然参考（macro NLL）：与 val_macro_nll 同口径。
         "uniform_macro_nll": uniform_macro_nll,
         "unigram_macro_nll": unigram_macro_nll,
-        "macro_nll_classes_present": float(
-            int(present_classes.sum())
-        ),
+        "macro_nll_classes_present": float(int(present_classes.sum())),
     }
-
 
 
 # ============================================================
@@ -994,9 +870,8 @@ _NGRAM_MAX_ORDER = 7
 
 
 # 每阶计数使用的最大训练窗口数；超过时按等距步长抽样
-#（抽样是确定性的）。
+# （抽样是确定性的）。
 _NGRAM_COUNT_CAP = 4_000_000
-
 
 
 class NgramBaseline:
@@ -1021,16 +896,10 @@ class NgramBaseline:
     ):
         if not 1 <= max_order <= _NGRAM_MAX_ORDER:
             raise ValueError(
-                "n-gram 阶数必须落在 "
-                f"[1, {_NGRAM_MAX_ORDER}]（字节精确打包"
-                "的 int64 上限）"
+                f"n-gram 阶数必须落在 [1, {_NGRAM_MAX_ORDER}]（字节精确打包的 int64 上限）"
             )
 
-        if (
-            not isinstance(count_cap, int)
-            or isinstance(count_cap, bool)
-            or count_cap <= 0
-        ):
+        if not isinstance(count_cap, int) or isinstance(count_cap, bool) or count_cap <= 0:
             raise ValueError("count_cap 必须是正整数")
         self.max_order = max_order
         self.vocab_size = 256
@@ -1046,18 +915,11 @@ class NgramBaseline:
         data = train_bytes
         n_train = data.numel()
         excluded_bytes = sum(
-            end - start
-            for start, end in _merge_byte_intervals(
-                self.exclude_spans
-            )
+            end - start for start, end in _merge_byte_intervals(self.exclude_spans)
         )
         self.counting_metadata["train_bytes"] = int(n_train)
-        self.counting_metadata["effective_train_bytes"] = int(
-            n_train - excluded_bytes
-        )
-        self.counting_metadata["excluded_train_bytes"] = int(
-            excluded_bytes
-        )
+        self.counting_metadata["effective_train_bytes"] = int(n_train - excluded_bytes)
+        self.counting_metadata["excluded_train_bytes"] = int(excluded_bytes)
 
         self.levels: Dict[int, Dict[str, torch.Tensor]] = {}
 
@@ -1097,14 +959,8 @@ class NgramBaseline:
                 "eligible_observations": eligible,
                 "counted_observations": counted,
                 "sampling_stride": stride,
-                "coverage_fraction": (
-                    counted / eligible if eligible > 0 else 0.0
-                ),
-                "sampling": (
-                    "full"
-                    if stride == 1
-                    else "systematic_stride"
-                ),
+                "coverage_fraction": (counted / eligible if eligible > 0 else 0.0),
+                "sampling": ("full" if stride == 1 else "systematic_stride"),
             }
 
         for order in range(1, max_order + 1):
@@ -1146,10 +1002,7 @@ class NgramBaseline:
                 # 清洗群组之外的窗口才参与计数，避免统计
                 # 基线通过重复群组看到 val/test。
                 lengths = torch.tensor(
-                    [
-                        high - low + 1
-                        for low, high in valid_intervals
-                    ],
+                    [high - low + 1 for low, high in valid_intervals],
                     dtype=torch.int64,
                 )
                 total_valid = int(lengths.sum())
@@ -1169,9 +1022,7 @@ class NgramBaseline:
                     global_index,
                     right=True,
                 )
-                offsets = global_index - (
-                    cumulative[interval] - lengths[interval]
-                )
+                offsets = global_index - (cumulative[interval] - lengths[interval])
                 lows = torch.tensor(
                     [low for low, _ in valid_intervals],
                     dtype=torch.int64,
@@ -1187,9 +1038,7 @@ class NgramBaseline:
 
             keys = windows[:, 0].to(torch.int64)
             for column in range(1, order):
-                keys = keys * 256 + windows[
-                    :, column
-                ].to(torch.int64)
+                keys = keys * 256 + windows[:, column].to(torch.int64)
 
             pair_keys, pair_counts = torch.unique(
                 keys,
@@ -1222,9 +1071,7 @@ class NgramBaseline:
         # 参考/归一。
         first = self.levels[1]
         if first["ctx_uniq"].numel():
-            self.train_total = int(
-                first["ctx_counts"][0]
-            )
+            self.train_total = int(first["ctx_counts"][0])
         else:
             self.train_total = 0
 
@@ -1237,9 +1084,7 @@ class NgramBaseline:
         """
         keys = context[:, 0].to(torch.int64)
         for column in range(1, context.size(1)):
-            keys = keys * 256 + context[
-                :, column
-            ].to(torch.int64)
+            keys = keys * 256 + context[:, column].to(torch.int64)
         return keys
 
     def _valid_contexts(
@@ -1301,10 +1146,7 @@ class NgramBaseline:
             batch,
             dtype=torch.int32,
         ).repeat_interleave(n_valid)
-        offsets = (
-            torch.arange(n_valid, dtype=torch.int32)
-            + t_min
-        ).repeat(batch)
+        offsets = (torch.arange(n_valid, dtype=torch.int32) + t_min).repeat(batch)
 
         positions = batch_index * seq_len + offsets
 
@@ -1351,20 +1193,14 @@ class NgramBaseline:
         positions 为空（窗口比阶还短）的阶记为 None，由插值
         阶段整阶保持低阶回退值。
         """
-        targets = windows[
-            :, 1:
-        ].reshape(-1).to(torch.int64)
+        targets = windows[:, 1:].reshape(-1).to(torch.int64)
 
-        tables: List[
-            Optional[Dict[str, torch.Tensor]]
-        ] = []
+        tables: List[Optional[Dict[str, torch.Tensor]]] = []
 
         for order in range(1, self.max_order + 1):
             level = self.levels[order]
 
-            ctx_keys, positions, _ = (
-                self._valid_contexts(windows, order)
-            )
+            ctx_keys, positions, _ = self._valid_contexts(windows, order)
 
             if positions.numel() == 0:
                 tables.append(None)
@@ -1376,29 +1212,27 @@ class NgramBaseline:
                 ctx_keys,
             ).double()
 
-            pair_keys = ctx_keys * 256 + targets[
-                positions
-            ]
+            pair_keys = ctx_keys * 256 + targets[positions]
             count_pair = self._lookup(
                 level["pair_keys"],
                 level["pair_counts"],
                 pair_keys,
             ).double()
 
-            tables.append({
-                "positions": positions,
-                "n_ctx": n_ctx,
-                "count_pair": count_pair,
-            })
+            tables.append(
+                {
+                    "positions": positions,
+                    "n_ctx": n_ctx,
+                    "count_pair": count_pair,
+                }
+            )
 
         return tables
 
     def _interpolate_log_probs(
         self,
         windows: torch.Tensor,
-        tables: List[
-            Optional[Dict[str, torch.Tensor]]
-        ],
+        tables: List[Optional[Dict[str, torch.Tensor]]],
         alpha: float,
     ) -> torch.Tensor:
         """
@@ -1440,10 +1274,9 @@ class NgramBaseline:
                 # 与「按掩码只复制无效位置」结果一致。
                 row.copy_(log_probs[order - 2])
 
-            interpolated = (
-                table["count_pair"]
-                + alpha * probability[positions]
-            ) / (table["n_ctx"] + alpha)
+            interpolated = (table["count_pair"] + alpha * probability[positions]) / (
+                table["n_ctx"] + alpha
+            )
 
             row[positions] = interpolated.clamp_min(1e-30).log()
 
@@ -1496,11 +1329,9 @@ class NgramBaseline:
         for current in range(1, order + 1):
             level = self.levels[current]
 
-            ctx_keys, positions, _ = (
-                self._valid_contexts(
-                    windows,
-                    current,
-                )
+            ctx_keys, positions, _ = self._valid_contexts(
+                windows,
+                current,
             )
 
             if positions.numel() == 0:
@@ -1512,17 +1343,13 @@ class NgramBaseline:
                 ctx_keys,
             ).double()
 
-            if n_ctx.numel() and (
-                level["pair_keys"].numel() == 0
-            ):
+            if n_ctx.numel() and (level["pair_keys"].numel() == 0):
                 # 该阶没有任何计数：分布保持低阶回退。
                 continue
 
             denominator = n_ctx + alpha
 
-            updated = probabilities[
-                positions
-            ] * (alpha / denominator.unsqueeze(1))
+            updated = probabilities[positions] * (alpha / denominator.unsqueeze(1))
 
             # 同一 ctx 的 (ctx, c) 对在升序 pair_keys 中
             # 连续：散射该 ctx 的全部非零计数行。
@@ -1546,32 +1373,22 @@ class NgramBaseline:
                     ),
                     lengths,
                 )
-                offsets = torch.cumsum(lengths, 0) - (
-                    lengths
-                )
-                intra = torch.arange(total_nnz) - (
-                    offsets[row_of]
-                )
+                offsets = torch.cumsum(lengths, 0) - (lengths)
+                intra = torch.arange(total_nnz) - (offsets[row_of])
                 flat_index = starts[row_of] + intra
 
-                classes = level["pair_keys"][
-                    flat_index
-                ] % 256
-                counts = level["pair_counts"][
-                    flat_index
-                ].double()
+                classes = level["pair_keys"][flat_index] % 256
+                counts = level["pair_counts"][flat_index].double()
 
                 updated.index_put_(
                     (row_of, classes),
-                    counts
-                    / denominator[row_of],
+                    counts / denominator[row_of],
                     accumulate=True,
                 )
 
             probabilities[positions] = updated
 
         return probabilities
-
 
 
 def _ngram_eval_batches(

@@ -5,7 +5,6 @@ import hashlib
 from ._helpers import _AUDIT_CONFLICT_FLAGS, _active_flags
 
 
-
 def audit_run_directory(
     root: Path,
     *,
@@ -96,8 +95,7 @@ def audit_run_directory(
         if config.get("config_schema") != _ENVIRONMENT_CONFIG_SCHEMA:
             add_error(
                 "config_schema_mismatch",
-                "config.json 的 config_schema 不是 "
-                f"{_ENVIRONMENT_CONFIG_SCHEMA}",
+                f"config.json 的 config_schema 不是 {_ENVIRONMENT_CONFIG_SCHEMA}",
                 value=config.get("config_schema"),
             )
 
@@ -129,9 +127,7 @@ def audit_run_directory(
             "config.json 缺少 run_metadata/original_run_metadata",
         )
     checks["provenance"] = {
-        "resumed": isinstance(
-            config.get("original_run_metadata"), dict
-        ),
+        "resumed": isinstance(config.get("original_run_metadata"), dict),
         "resume_count": config.get("resume_count", 0),
         "timestamp_utc": metadata.get("timestamp_utc"),
         "command": metadata.get("command"),
@@ -139,27 +135,18 @@ def audit_run_directory(
         "git_commit": metadata.get("git_commit"),
         "git_dirty": metadata.get("git_dirty"),
         "script_sha256": metadata.get("script_sha256"),
-        "source_tree_sha256": metadata.get(
-            "source_tree_sha256"
-        ),
-        "source_tree_file_count": metadata.get(
-            "source_tree_file_count"
-        ),
+        "source_tree_sha256": metadata.get("source_tree_sha256"),
+        "source_tree_file_count": metadata.get("source_tree_file_count"),
         "environment_id": metadata.get("environment_id"),
-        "pythonhashseed_at_start": metadata.get(
-            "pythonhashseed_at_start"
-        ),
-        "deterministic_algorithms": metadata.get(
-            "deterministic_algorithms"
-        ),
+        "pythonhashseed_at_start": metadata.get("pythonhashseed_at_start"),
+        "deterministic_algorithms": metadata.get("deterministic_algorithms"),
     }
 
     script_sha = metadata.get("script_sha256")
     if not _audit_digest(script_sha):
         add_error(
             "script_sha_missing",
-            "run_metadata 缺少合法的 script_sha256："
-            "无法证明结果由哪份代码产出",
+            "run_metadata 缺少合法的 script_sha256：无法证明结果由哪份代码产出",
         )
         script_sha = None
 
@@ -173,15 +160,10 @@ def audit_run_directory(
         )
         source_tree_sha = None
     recorded_source_tree = metadata.get("source_tree")
-    if (
-        isinstance(recorded_source_tree, dict)
-        and source_tree_sha is not None
-    ):
+    if isinstance(recorded_source_tree, dict) and source_tree_sha is not None:
         files = recorded_source_tree.get("files")
         try:
-            recomputed = _source_tree_digest(
-                files if isinstance(files, list) else []
-            )
+            recomputed = _source_tree_digest(files if isinstance(files, list) else [])
         except (KeyError, TypeError, ValueError):
             recomputed = None
         if recomputed != source_tree_sha:
@@ -207,37 +189,30 @@ def audit_run_directory(
     if metadata.get("git_dirty") is True:
         add_warning(
             "git_dirty",
-            "运行时代码工作区是脏的：结果不能仅凭 git commit "
-            "复现",
+            "运行时代码工作区是脏的：结果不能仅凭 git commit 复现",
             git_diff_sha256=metadata.get("git_diff_sha256"),
         )
         if not _audit_digest(metadata.get("git_diff_sha256")):
             add_warning(
                 "git_diff_sha_missing",
-                "工作区脏但缺少 git_diff_sha256：无法区分同一 "
-                "commit 下的不同未提交状态",
+                "工作区脏但缺少 git_diff_sha256：无法区分同一 commit 下的不同未提交状态",
             )
     if not isinstance(metadata.get("rng_seed_manifest"), dict):
         add_warning(
             "rng_manifest_missing",
-            "run_metadata 缺少 rng_seed_manifest：无法核对随机源"
-            "是否实际播种",
+            "run_metadata 缺少 rng_seed_manifest：无法核对随机源是否实际播种",
         )
     if metadata.get("pythonhashseed_at_start") is None:
         add_warning(
             "pythonhashseed_unset",
-            "进程启动时 PYTHONHASHSEED 未固定：严格逐位复现应"
-            "在命令行前缀 PYTHONHASHSEED=<seed>",
+            "进程启动时 PYTHONHASHSEED 未固定：严格逐位复现应在命令行前缀 PYTHONHASHSEED=<seed>",
         )
     if metadata.get("deterministic_algorithms") is not True:
         add_warning(
             "nondeterministic_algorithms",
-            "未启用 PyTorch 确定性算法：同机同种子结果不保证"
-            "逐位一致",
+            "未启用 PyTorch 确定性算法：同机同种子结果不保证逐位一致",
         )
-    if metadata.get(
-        "deterministic_algorithms_warn_only"
-    ) is True:
+    if metadata.get("deterministic_algorithms_warn_only") is True:
         add_warning(
             "deterministic_warn_only",
             "确定性算法处于 warn_only 模式：遇到无确定性实现的"
@@ -248,13 +223,10 @@ def audit_run_directory(
             "cudnn_nondeterministic",
             "cuDNN 未启用确定性模式",
         )
-    if metadata.get("allow_tf32_matmul") is True or metadata.get(
-        "allow_tf32_cudnn"
-    ) is True:
+    if metadata.get("allow_tf32_matmul") is True or metadata.get("allow_tf32_cudnn") is True:
         add_warning(
             "tf32_enabled",
-            "启用了 TF32：矩阵乘尾数被截断，跨设备数值结果"
-            "不可比",
+            "启用了 TF32：矩阵乘尾数被截断，跨设备数值结果不可比",
         )
 
     # ---------- 数据指纹 ----------
@@ -262,17 +234,12 @@ def audit_run_directory(
     if not _audit_digest(data_sha):
         add_error(
             "data_sha_missing",
-            "config.data.sha256 缺失或不是 64 位十六进制："
-            "无法证明训练语料是哪一份",
+            "config.data.sha256 缺失或不是 64 位十六进制：无法证明训练语料是哪一份",
         )
         data_sha = None
     split_sha = data.get("split_sha256")
-    split_ok = (
-        isinstance(split_sha, dict)
-        and all(
-            _audit_digest(split_sha.get(name))
-            for name in ("train", "val", "test")
-        )
+    split_ok = isinstance(split_sha, dict) and all(
+        _audit_digest(split_sha.get(name)) for name in ("train", "val", "test")
     )
     if not split_ok:
         add_warning(
@@ -302,14 +269,11 @@ def audit_run_directory(
             )
             actual_environment_id = None
         else:
-            canonical = _canonical_json_sha256(
-                _environment_identity_payload(snapshot)
-            )
+            canonical = _canonical_json_sha256(_environment_identity_payload(snapshot))
             if actual_environment_id != canonical:
                 add_error(
                     "environment_id_inconsistent",
-                    "environment.json 的 environment_id 与快照内容"
-                    "不一致（文件可能被手工编辑）",
+                    "environment.json 的 environment_id 与快照内容不一致（文件可能被手工编辑）",
                     recorded=actual_environment_id,
                     recomputed=canonical,
                 )
@@ -320,8 +284,7 @@ def audit_run_directory(
         ):
             add_error(
                 "environment_id_mismatch",
-                "config.run_metadata.environment_id 与 "
-                "environment.json 不一致",
+                "config.run_metadata.environment_id 与 environment.json 不一致",
                 config=environment_id,
                 snapshot=actual_environment_id,
             )
@@ -341,8 +304,7 @@ def audit_run_directory(
             ):
                 add_error(
                     "environment_summary_mismatch",
-                    "config.environment 摘要的 id 与 "
-                    "environment.json 不一致",
+                    "config.environment 摘要的 id 与 environment.json 不一致",
                     summary=summary_id,
                     snapshot=actual_environment_id,
                 )
@@ -353,14 +315,11 @@ def audit_run_directory(
                 if not environment_path.is_file():
                     add_error(
                         "environment_file_missing",
-                        "config.environment 指向的 "
-                        f"{file_name} 不存在",
+                        f"config.environment 指向的 {file_name} 不存在",
                     )
                 elif _audit_digest(file_sha):
                     try:
-                        actual_file_sha = _sha256_file(
-                            environment_path
-                        )
+                        actual_file_sha = _sha256_file(environment_path)
                     except OSError as error:
                         add_error(
                             "environment_file_unreadable",
@@ -370,22 +329,19 @@ def audit_run_directory(
                         if actual_file_sha != file_sha:
                             add_error(
                                 "environment_file_sha_mismatch",
-                                f"{file_name} 的 SHA-256 与 "
-                                "config.environment 记录不一致",
+                                f"{file_name} 的 SHA-256 与 config.environment 记录不一致",
                                 expected=file_sha,
                                 actual=actual_file_sha,
                             )
                 else:
                     add_warning(
                         "environment_file_sha_missing",
-                        "config.environment 缺少 file_sha256："
-                        "无法证明 environment.json 未被替换",
+                        "config.environment 缺少 file_sha256：无法证明 environment.json 未被替换",
                     )
     elif environment_id is not None:
         add_warning(
             "environment_snapshot_missing",
-            "config 记录了 environment_id，但没有可读取的"
-            " environment.json/内嵌快照",
+            "config 记录了 environment_id，但没有可读取的 environment.json/内嵌快照",
         )
 
     # ---------- metrics.jsonl 与跨文件身份 ----------
@@ -402,39 +358,30 @@ def audit_run_directory(
         if metrics_log.get("error"):
             add_error(
                 "metrics_unreadable",
-                "无法读取 metrics.jsonl: "
-                f"{metrics_log.get('error')}",
+                f"无法读取 metrics.jsonl: {metrics_log.get('error')}",
             )
         loaded_records = metrics_log.get("records")
         if isinstance(loaded_records, list):
-            records = [
-                record
-                for record in loaded_records
-                if isinstance(record, dict)
-            ]
+            records = [record for record in loaded_records if isinstance(record, dict)]
         if not records:
             add_error(
                 "metrics_empty",
                 "metrics.jsonl 没有可解析的记录",
             )
         malformed_lines = metrics_log.get("malformed_lines") or []
-        invalid_utf8_lines = (
-            metrics_log.get("invalid_utf8_lines") or []
-        )
+        invalid_utf8_lines = metrics_log.get("invalid_utf8_lines") or []
         blank_lines = metrics_log.get("blank_lines") or []
         if malformed_lines or invalid_utf8_lines:
             add_error(
                 "metrics_malformed_lines",
-                "metrics.jsonl 含无法解析或非 UTF-8 的行：日志"
-                "可能被截断、拼接或手工编辑",
+                "metrics.jsonl 含无法解析或非 UTF-8 的行：日志可能被截断、拼接或手工编辑",
                 malformed_lines=malformed_lines,
                 invalid_utf8_lines=invalid_utf8_lines,
             )
         if metrics_log.get("trailing_partial"):
             add_warning(
                 "metrics_trailing_partial",
-                "metrics.jsonl 末尾是没有换行的半行：进程可能在"
-                "写记录时崩溃，最后一条记录不可信",
+                "metrics.jsonl 末尾是没有换行的半行：进程可能在写记录时崩溃，最后一条记录不可信",
             )
         if blank_lines:
             add_warning(
@@ -443,21 +390,17 @@ def audit_run_directory(
                 lines=blank_lines,
             )
         duplicate_steps = metrics_log.get("duplicate_steps") or []
-        nonmonotonic_steps = (
-            metrics_log.get("nonmonotonic_steps") or []
-        )
+        nonmonotonic_steps = metrics_log.get("nonmonotonic_steps") or []
         if duplicate_steps:
             add_error(
                 "metrics_duplicate_steps",
-                "metrics.jsonl 含重复的训练步记录：日志可能由两次"
-                "运行拼接或写入了重复评估",
+                "metrics.jsonl 含重复的训练步记录：日志可能由两次运行拼接或写入了重复评估",
                 duplicates=duplicate_steps,
             )
         if nonmonotonic_steps:
             add_error(
                 "metrics_nonmonotonic_steps",
-                "metrics.jsonl 的训练步不是严格递增：日志可能"
-                "被拼接、重排或来自恢复点之前",
+                "metrics.jsonl 的训练步不是严格递增：日志可能被拼接、重排或来自恢复点之前",
                 transitions=nonmonotonic_steps,
             )
 
@@ -491,8 +434,7 @@ def audit_run_directory(
             if not _audit_same(record.get(key), value):
                 add_error(
                     "record_identity_mismatch",
-                    f"{label} 的 {key} 与 config 不一致"
-                    "（日志与配置可能来自不同运行）",
+                    f"{label} 的 {key} 与 config 不一致（日志与配置可能来自不同运行）",
                     record=label,
                     field=key,
                     expected=value,
@@ -504,16 +446,10 @@ def audit_run_directory(
         optional_expected = {
             "git_commit": metadata.get("git_commit"),
             "git_dirty": metadata.get("git_dirty"),
-            "pythonhashseed_at_start": metadata.get(
-                "pythonhashseed_at_start"
-            ),
-            "deterministic_algorithms": metadata.get(
-                "deterministic_algorithms"
-            ),
+            "pythonhashseed_at_start": metadata.get("pythonhashseed_at_start"),
+            "deterministic_algorithms": metadata.get("deterministic_algorithms"),
             "rng_seed_manifest": metadata.get("rng_seed_manifest"),
-            "data_effective_train_sha256": data.get(
-                "effective_train_sha256"
-            ),
+            "data_effective_train_sha256": data.get("effective_train_sha256"),
             "run_started_utc": metadata.get("timestamp_utc"),
         }
         for key, value in optional_expected.items():
@@ -522,24 +458,18 @@ def audit_run_directory(
             if not _audit_same(record.get(key), value):
                 add_error(
                     "record_identity_mismatch",
-                    f"{label} 的 {key} 与 config 不一致"
-                    "（日志与配置可能来自不同运行）",
+                    f"{label} 的 {key} 与 config 不一致（日志与配置可能来自不同运行）",
                     record=label,
                     field=key,
                     expected=value,
                     actual=record.get(key),
                 )
 
-    headers = [
-        record
-        for record in records
-        if record.get("step") == "reference_baselines"
-    ]
+    headers = [record for record in records if record.get("step") == "reference_baselines"]
     if records and not headers:
         add_error(
             "metrics_header_missing",
-            "metrics.jsonl 缺少 reference_baselines 首行："
-            "无法核对日志属于哪次运行",
+            "metrics.jsonl 缺少 reference_baselines 首行：无法核对日志属于哪次运行",
         )
     if headers:
         check_record_identity(
@@ -562,19 +492,14 @@ def audit_run_directory(
             )
         config_reference = config.get("reference_baselines")
         if isinstance(config_reference, dict) and config_reference:
-            missing = [
-                key
-                for key in config_reference
-                if key not in headers[0]
-            ]
+            missing = [key for key in config_reference if key not in headers[0]]
             mismatched = {
                 key: {
                     "expected": value,
                     "actual": headers[0].get(key),
                 }
                 for key, value in config_reference.items()
-                if key in headers[0]
-                and not _audit_same(headers[0].get(key), value)
+                if key in headers[0] and not _audit_same(headers[0].get(key), value)
             }
             if missing:
                 add_warning(
@@ -592,47 +517,23 @@ def audit_run_directory(
                     fields=mismatched,
                 )
 
-    final_records = [
-        record
-        for record in records
-        if record.get("step") == "final"
-    ]
-    test_records = [
-        record
-        for record in records
-        if record.get("step") == "test"
-    ]
-    test_started_records = [
-        record
-        for record in records
-        if record.get("step") == "test_started"
-    ]
+    final_records = [record for record in records if record.get("step") == "final"]
+    test_records = [record for record in records if record.get("step") == "test"]
+    test_started_records = [record for record in records if record.get("step") == "test_started"]
     test_bad_case_records = [
         record
         for record in records
-        if record.get("step") == "bad_cases"
-        and record.get("split") == "test"
+        if record.get("step") == "bad_cases" and record.get("split") == "test"
     ]
-    final_indices = [
-        index
-        for index, record in enumerate(records)
-        if record.get("step") == "final"
-    ]
-    test_indices = [
-        index
-        for index, record in enumerate(records)
-        if record.get("step") == "test"
-    ]
+    final_indices = [index for index, record in enumerate(records) if record.get("step") == "final"]
+    test_indices = [index for index, record in enumerate(records) if record.get("step") == "test"]
     test_started_indices = [
-        index
-        for index, record in enumerate(records)
-        if record.get("step") == "test_started"
+        index for index, record in enumerate(records) if record.get("step") == "test_started"
     ]
     if len(final_records) > 1:
         add_error(
             "multiple_final_records",
-            "metrics.jsonl 含多条 final 记录：日志可能由多次"
-            "运行拼接，终态结果不唯一",
+            "metrics.jsonl 含多条 final 记录：日志可能由多次运行拼接，终态结果不唯一",
             count=len(final_records),
         )
     if final_indices and test_indices:
@@ -647,14 +548,12 @@ def audit_run_directory(
         if min(test_started_indices) > first_test:
             add_error(
                 "test_started_after_test",
-                "test_started 标记出现在 test 汇总之后：解封顺序"
-                "不成立，日志可能被重排",
+                "test_started 标记出现在 test 汇总之后：解封顺序不成立，日志可能被重排",
             )
     elif test_indices and not test_started_indices:
         add_warning(
             "test_started_missing",
-            "存在 test 汇总但没有 test_started 标记：无法从日志"
-            "确认解封前已登记访问",
+            "存在 test 汇总但没有 test_started 标记：无法从日志确认解封前已登记访问",
         )
     if test_indices:
         last_test = max(test_indices)
@@ -668,8 +567,7 @@ def audit_run_directory(
         if trailing:
             add_error(
                 "records_after_test",
-                "test 汇总之后仍有 metrics 记录：测试集解封后不应"
-                "再追加结果或调参记录",
+                "test 汇总之后仍有 metrics 记录：测试集解封后不应再追加结果或调参记录",
                 records=trailing,
             )
     if final_indices:
@@ -686,8 +584,7 @@ def audit_run_directory(
         if numeric_after_final:
             add_error(
                 "metrics_numeric_records_after_final",
-                "final 记录之后仍有训练步记录：终态汇总早于最后"
-                "一次评估，日志可能被截断或拼接",
+                "final 记录之后仍有训练步记录：终态汇总早于最后一次评估，日志可能被截断或拼接",
                 records=numeric_after_final,
             )
     for record in final_records:
@@ -705,8 +602,7 @@ def audit_run_directory(
     if len(test_records) > 1:
         add_error(
             "multiple_test_records",
-            "metrics.jsonl 含多条 test 汇总记录：测试集可能被"
-            "重复解封，不能当作一次最终确认",
+            "metrics.jsonl 含多条 test 汇总记录：测试集可能被重复解封，不能当作一次最终确认",
             count=len(test_records),
         )
     if len(test_started_records) > 1:
@@ -720,8 +616,7 @@ def audit_run_directory(
     if len(test_bad_case_records) > 1:
         add_error(
             "multiple_test_bad_cases",
-            "metrics.jsonl 含多条 test 坏案例记录：测试集可能"
-            "被重复评估，不能当作一次最终确认",
+            "metrics.jsonl 含多条 test 坏案例记录：测试集可能被重复评估，不能当作一次最终确认",
             count=len(test_bad_case_records),
         )
 
@@ -733,29 +628,17 @@ def audit_run_directory(
         "final": len(final_records),
         "test": len(test_records),
         "malformed_lines": metrics_log.get("malformed_lines", []),
-        "invalid_utf8_lines": metrics_log.get(
-            "invalid_utf8_lines", []
-        ),
+        "invalid_utf8_lines": metrics_log.get("invalid_utf8_lines", []),
         "blank_lines": metrics_log.get("blank_lines", []),
-        "trailing_partial": metrics_log.get(
-            "trailing_partial", False
-        ),
-        "duplicate_steps": metrics_log.get(
-            "duplicate_steps", []
-        ),
-        "nonmonotonic_steps": metrics_log.get(
-            "nonmonotonic_steps", []
-        ),
+        "trailing_partial": metrics_log.get("trailing_partial", False),
+        "duplicate_steps": metrics_log.get("duplicate_steps", []),
+        "nonmonotonic_steps": metrics_log.get("nonmonotonic_steps", []),
     }
 
     # ---------- test 封条与访问账本 ----------
     seal_path = _test_seal_path(root)
     seal_exists = seal_path.is_file()
-    test_log_evidence = bool(
-        test_records
-        or test_started_records
-        or test_bad_case_records
-    )
+    test_log_evidence = bool(test_records or test_started_records or test_bad_case_records)
     # 访问账本可能写在全局路径（--test-ledger），不一定在运行
     # 目录内；配置里的相对路径按运行时的 cwd 还原，避免把
     # 合法的全局账本误报为缺失。
@@ -766,11 +649,7 @@ def audit_run_directory(
         configured_path = Path(configured_ledger)
         ledger_candidates.insert(0, configured_path)
         cwd = metadata.get("cwd")
-        if (
-            not configured_path.is_absolute()
-            and isinstance(cwd, str)
-            and cwd.strip()
-        ):
+        if not configured_path.is_absolute() and isinstance(cwd, str) and cwd.strip():
             ledger_candidates.insert(0, Path(cwd) / configured_path)
     existing_ledger_paths: List[Path] = []
     seen_ledger_paths = set()
@@ -789,14 +668,10 @@ def audit_run_directory(
     entries: List[Dict[str, object]] = []
     ledger_read_errors: List[str] = []
     for ledger_path in existing_ledger_paths:
-        ledger_entries, ledger_error = (
-            _read_test_access_ledger_entries(ledger_path)
-        )
+        ledger_entries, ledger_error = _read_test_access_ledger_entries(ledger_path)
         entries.extend(ledger_entries)
         if ledger_error is not None:
-            ledger_read_errors.append(
-                f"{ledger_path}: {ledger_error}"
-            )
+            ledger_read_errors.append(f"{ledger_path}: {ledger_error}")
     metadata_cwd = metadata.get("cwd")
     if not isinstance(metadata_cwd, str) or not metadata_cwd.strip():
         metadata_cwd = None
@@ -808,9 +683,7 @@ def audit_run_directory(
     matching = [
         entry
         for entry in entries
-        if _test_access_entry_matches_key(
-            entry, audit_access_key
-        )
+        if _test_access_entry_matches_key(entry, audit_access_key)
         and (
             _run_paths_match(
                 entry.get("out_dir"),
@@ -828,12 +701,7 @@ def audit_run_directory(
     # --test-ledger 指向的全局文件；两者都必须计入，否则会把
     # 中途崩溃的候选误判成「从未解封」。
     local_ledger_evidence = _path_exists(local_ledger_path)
-    test_evidence = bool(
-        test_log_evidence
-        or seal_exists
-        or local_ledger_evidence
-        or matching
-    )
+    test_evidence = bool(test_log_evidence or seal_exists or local_ledger_evidence or matching)
     if test_evidence and not seal_exists:
         add_warning(
             "test_seal_missing",
@@ -859,22 +727,18 @@ def audit_run_directory(
             if ledger_read_errors:
                 add_warning(
                     "test_ledger_unreadable",
-                    "访问账本存在但无法读取：无法核对这次解封"
-                    "是否已登记",
+                    "访问账本存在但无法读取：无法核对这次解封是否已登记",
                     errors=ledger_read_errors,
                 )
             if not matching and not ledger_read_errors:
                 add_warning(
                     "test_ledger_entry_missing",
-                    "本目录有 test 记录，但访问账本中没有对应条目："
-                    "无法核对这次解封是否已登记",
+                    "本目录有 test 记录，但访问账本中没有对应条目：无法核对这次解封是否已登记",
                 )
     if len(matching) > 1:
         details = {
             "count": len(matching),
-            "out_dirs": [
-                str(entry.get("out_dir")) for entry in matching[:5]
-            ],
+            "out_dirs": [str(entry.get("out_dir")) for entry in matching[:5]],
         }
         if args.get("allow_repeat_test_access") is True:
             add_warning(
@@ -886,8 +750,7 @@ def audit_run_directory(
         else:
             add_error(
                 "multiple_test_ledger_entries",
-                "访问账本含多条本目录的测试集访问记录：测试集"
-                "可能被重复解封，不能当作一次最终确认",
+                "访问账本含多条本目录的测试集访问记录：测试集可能被重复解封，不能当作一次最终确认",
                 **details,
             )
     checks["test_seal"] = {
@@ -904,38 +767,32 @@ def audit_run_directory(
     if not isinstance(sanity, dict):
         add_warning(
             "sanity_check_missing",
-            "config.json 缺少 sanity_check：没有训练前过拟合/"
-            "梯度探针证据",
+            "config.json 缺少 sanity_check：没有训练前过拟合/梯度探针证据",
         )
     else:
         reproducibility = sanity.get("reproducibility")
         if not isinstance(reproducibility, dict):
             add_warning(
                 "sanity_repeat_missing",
-                "sanity_check 缺少重复运行记录：同机同种子逐位"
-                "一致尚未被验证",
+                "sanity_check 缺少重复运行记录：同机同种子逐位一致尚未被验证",
             )
         elif reproducibility.get("identical") is False:
             add_error(
                 "sanity_repeat_mismatch",
-                "同配置/同种子的 sanity 重复运行结果不一致："
-                "当前环境不能逐位复现",
+                "同配置/同种子的 sanity 重复运行结果不一致：当前环境不能逐位复现",
                 mismatches=reproducibility.get("mismatches"),
             )
         elif reproducibility.get("identical") is None:
             add_warning(
                 "sanity_repeat_not_verified",
-                "sanity 重复运行次数不足 2：未验证同机同种子"
-                "逐位一致",
+                "sanity 重复运行次数不足 2：未验证同机同种子逐位一致",
                 repeats=reproducibility.get("repeats"),
             )
 
     # ---------- artifact_manifest.json ----------
     manifest_path = root / _ARTIFACT_MANIFEST_NAME
     if manifest_path.is_file():
-        manifest_report = verify_artifact_manifest(
-            root, strict=False
-        )
+        manifest_report = verify_artifact_manifest(root, strict=False)
         untracked = [
             item
             for item in manifest_report.get("untracked", [])
@@ -943,19 +800,14 @@ def audit_run_directory(
         ]
         checks["artifact_manifest"] = {
             "path": str(manifest_path),
-            "manifest_sha256": manifest_report.get(
-                "manifest_sha256"
-            ),
-            "integrity_ok": manifest_report.get(
-                "integrity_ok"
-            ),
+            "manifest_sha256": manifest_report.get("manifest_sha256"),
+            "integrity_ok": manifest_report.get("integrity_ok"),
             "untracked": untracked,
         }
         if not manifest_report.get("ok"):
             add_error(
                 "manifest_integrity",
-                "artifact_manifest.json 完整性校验失败：目录内容"
-                "与清单不一致",
+                "artifact_manifest.json 完整性校验失败：目录内容与清单不一致",
                 missing=manifest_report.get("missing"),
                 mismatched=manifest_report.get("mismatched"),
                 errors=manifest_report.get("errors"),
@@ -963,8 +815,7 @@ def audit_run_directory(
         if untracked:
             add_warning(
                 "manifest_untracked",
-                "存在清单外文件：归档前需重新生成清单，或确认"
-                "这些文件不属于归档内容",
+                "存在清单外文件：归档前需重新生成清单，或确认这些文件不属于归档内容",
                 untracked=untracked,
             )
     else:
@@ -986,9 +837,7 @@ def audit_run_directory(
             entry["kind"] = "source_tree"
             fingerprint = source_tree_fingerprint(source)
             entry["sha256"] = fingerprint.get("sha256")
-            entry["available"] = bool(
-                fingerprint.get("available")
-            )
+            entry["available"] = bool(fingerprint.get("available"))
             entry["file_count"] = fingerprint.get("file_count")
             if not fingerprint.get("available"):
                 add_error(
@@ -999,19 +848,14 @@ def audit_run_directory(
             if source_tree_sha is None:
                 add_error(
                     "source_tree_sha_missing",
-                    "运行记录没有 source_tree_sha256，无法与归档"
-                    "源码目录核对",
+                    "运行记录没有 source_tree_sha256，无法与归档源码目录核对",
                 )
             else:
-                entry["matches"] = (
-                    fingerprint.get("sha256")
-                    == source_tree_sha
-                )
+                entry["matches"] = fingerprint.get("sha256") == source_tree_sha
                 if not entry["matches"]:
                     add_error(
                         "source_tree_sha_mismatch",
-                        "归档源码树的指纹与运行记录的 "
-                        "source_tree_sha256 不一致",
+                        "归档源码树的指纹与运行记录的 source_tree_sha256 不一致",
                         expected=source_tree_sha,
                         actual=fingerprint.get("sha256"),
                     )
@@ -1032,15 +876,12 @@ def audit_run_directory(
                 actual = None
             entry["sha256"] = actual
             entry["matches"] = (
-                None
-                if actual is None or script_sha is None
-                else actual == script_sha
+                None if actual is None or script_sha is None else actual == script_sha
             )
             if entry["matches"] is False:
                 add_error(
                     "source_sha_mismatch",
-                    "归档源码的 SHA-256 与运行记录的 script_sha256 "
-                    "不一致",
+                    "归档源码的 SHA-256 与运行记录的 script_sha256 不一致",
                     expected=script_sha,
                     actual=actual,
                 )
@@ -1064,16 +905,11 @@ def audit_run_directory(
                 )
                 actual = None
             entry["sha256"] = actual
-            entry["matches"] = (
-                None
-                if actual is None or data_sha is None
-                else actual == data_sha
-            )
+            entry["matches"] = None if actual is None or data_sha is None else actual == data_sha
             if entry["matches"] is False:
                 add_error(
                     "data_sha_mismatch",
-                    "归档语料的 SHA-256 与 config.data.sha256 "
-                    "不一致",
+                    "归档语料的 SHA-256 与 config.data.sha256 不一致",
                     expected=data_sha,
                     actual=actual,
                 )
@@ -1086,8 +922,7 @@ def audit_run_directory(
         if not isinstance(record, dict):
             add_error(
                 "preregistration_record_missing",
-                "运行目录没有预注册核对记录，无法与外部预注册"
-                "文件比对",
+                "运行目录没有预注册核对记录，无法与外部预注册文件比对",
             )
         elif not prereg_file.is_file():
             add_error(
@@ -1096,9 +931,7 @@ def audit_run_directory(
             )
         else:
             try:
-                prereg_payload, prereg_sha = load_preregistration(
-                    prereg_file
-                )
+                prereg_payload, prereg_sha = load_preregistration(prereg_file)
             except ValueError as error:
                 add_error(
                     "preregistration_invalid",
@@ -1108,15 +941,12 @@ def audit_run_directory(
                 prereg_sha = None
             entry["sha256"] = prereg_sha
             entry["matches"] = (
-                None
-                if prereg_sha is None
-                else prereg_sha == record.get("file_sha256")
+                None if prereg_sha is None else prereg_sha == record.get("file_sha256")
             )
             if entry["matches"] is False:
                 add_error(
                     "preregistration_sha_mismatch",
-                    "外部预注册文件的 SHA-256 与运行记录不一致"
-                    "（文件在运行后可能被编辑）",
+                    "外部预注册文件的 SHA-256 与运行记录不一致（文件在运行后可能被编辑）",
                     expected=record.get("file_sha256"),
                     actual=prereg_sha,
                 )
@@ -1146,18 +976,14 @@ def audit_run_directory(
                         )
                 prereg_data = prereg_payload.get("data")
                 if isinstance(prereg_data, dict) and data_sha is not None:
-                    if not _audit_same(
-                        prereg_data.get("sha256"), data_sha
-                    ):
+                    if not _audit_same(prereg_data.get("sha256"), data_sha):
                         add_error(
                             "preregistration_data_mismatch",
                             "预注册 data.sha256 与运行语料不一致",
                             expected=data_sha,
                             actual=prereg_data.get("sha256"),
                         )
-                frozen_script = prereg_payload.get(
-                    "frozen_script_sha256"
-                )
+                frozen_script = prereg_payload.get("frozen_script_sha256")
                 if (
                     _audit_digest(frozen_script)
                     and script_sha is not None
@@ -1165,42 +991,33 @@ def audit_run_directory(
                 ):
                     add_error(
                         "frozen_script_mismatch",
-                        "预注册 frozen_script_sha256 与运行记录的"
-                        " script_sha256 不一致",
+                        "预注册 frozen_script_sha256 与运行记录的 script_sha256 不一致",
                         expected=script_sha,
                         actual=frozen_script,
                     )
-                frozen_source_tree = prereg_payload.get(
-                    "frozen_source_tree_sha256"
-                )
+                frozen_source_tree = prereg_payload.get("frozen_source_tree_sha256")
                 if (
                     _audit_digest(frozen_source_tree)
                     and source_tree_sha is not None
-                    and frozen_source_tree.lower()
-                    != source_tree_sha.lower()
+                    and frozen_source_tree.lower() != source_tree_sha.lower()
                 ):
                     add_error(
                         "frozen_source_tree_mismatch",
-                        "预注册 frozen_source_tree_sha256 与运行"
-                        "记录的 source_tree_sha256 不一致",
+                        "预注册 frozen_source_tree_sha256 与运行记录的 source_tree_sha256 不一致",
                         expected=source_tree_sha,
                         actual=frozen_source_tree,
                     )
                 prereg_record = config.get("preregistration")
                 if isinstance(prereg_record, dict):
-                    record_source_tree = prereg_record.get(
-                        "source_tree_sha256"
-                    )
+                    record_source_tree = prereg_record.get("source_tree_sha256")
                     if (
                         _audit_digest(record_source_tree)
                         and source_tree_sha is not None
-                        and record_source_tree.lower()
-                        != source_tree_sha.lower()
+                        and record_source_tree.lower() != source_tree_sha.lower()
                     ):
                         add_error(
                             "preregistration_source_tree_mismatch",
-                            "config.preregistration 记录的源码树"
-                            "指纹与 run_metadata 不一致",
+                            "config.preregistration 记录的源码树指纹与 run_metadata 不一致",
                             expected=source_tree_sha,
                             actual=record_source_tree,
                         )
@@ -1215,7 +1032,6 @@ def audit_run_directory(
     return report
 
 
-
 def print_run_audit(report: Dict[str, object]) -> None:
     """打印运行级复现审计摘要；完整报告由调用方决定是否落盘。"""
     print(f"[audit] run={report.get('run')}")
@@ -1223,10 +1039,7 @@ def print_run_audit(report: Dict[str, object]) -> None:
     if isinstance(checks, dict):
         config = checks.get("config")
         if isinstance(config, dict):
-            print(
-                "[audit] config schema="
-                f"{config.get('schema')}"
-            )
+            print(f"[audit] config schema={config.get('schema')}")
         provenance = checks.get("provenance")
         if isinstance(provenance, dict):
             print(
@@ -1238,10 +1051,7 @@ def print_run_audit(report: Dict[str, object]) -> None:
             )
         environment = checks.get("environment")
         if isinstance(environment, dict):
-            print(
-                "[audit] environment_id="
-                f"{environment.get('environment_id')}"
-            )
+            print(f"[audit] environment_id={environment.get('environment_id')}")
         metrics = checks.get("metrics")
         if isinstance(metrics, dict):
             print(
@@ -1252,27 +1062,14 @@ def print_run_audit(report: Dict[str, object]) -> None:
             )
     for item in report.get("errors", []):
         if isinstance(item, dict):
-            print(
-                f"[audit][error] {item.get('code')}: "
-                f"{item.get('message')}"
-            )
+            print(f"[audit][error] {item.get('code')}: {item.get('message')}")
     for item in report.get("warnings", []):
         if isinstance(item, dict):
-            print(
-                f"[audit][warn] {item.get('code')}: "
-                f"{item.get('message')}"
-            )
+            print(f"[audit][warn] {item.get('code')}: {item.get('message')}")
     if report.get("ok"):
-        print(
-            "[audit] OK: config / environment / metrics / "
-            "归档证据互相一致"
-        )
+        print("[audit] OK: config / environment / metrics / 归档证据互相一致")
     else:
-        print(
-            "[audit] FAILED: 复现证据不一致或不足；"
-            "修复/补齐后再归档，不能把该运行当作可复现证据"
-        )
-
+        print("[audit] FAILED: 复现证据不一致或不足；修复/补齐后再归档，不能把该运行当作可复现证据")
 
 
 def audit_mode_error(args) -> Optional[str]:
@@ -1281,9 +1078,7 @@ def audit_mode_error(args) -> Optional[str]:
     report_path = getattr(args, "audit_report", None)
     source_path = getattr(args, "audit_source", None)
     data_path = getattr(args, "audit_data", None)
-    prereg_path = getattr(
-        args, "audit_preregistration", None
-    )
+    prereg_path = getattr(args, "audit_preregistration", None)
     strict = bool(getattr(args, "audit_strict", False))
 
     if audit_run is None:
@@ -1302,21 +1097,16 @@ def audit_mode_error(args) -> Optional[str]:
             if active
         ]
         if extras:
-            return (
-                "以下参数必须与 --audit-run 一起使用: "
-                + ", ".join(extras)
-            )
+            return "以下参数必须与 --audit-run 一起使用: " + ", ".join(extras)
         return None
 
     conflicts = _active_flags(args, _AUDIT_CONFLICT_FLAGS)
     if conflicts:
         return (
             "运行级复现审计（--audit-run）是只读入口，不能与"
-            "以下训练/分析参数同时使用: "
-            + ", ".join(conflicts)
+            "以下训练/分析参数同时使用: " + ", ".join(conflicts)
         )
     return None
-
 
 
 def training_batch_fingerprint(
@@ -1355,7 +1145,6 @@ def training_batch_fingerprint(
     }
 
 
-
 def build_scale_guard(
     cfg: Config,
     args: argparse.Namespace,
@@ -1371,15 +1160,9 @@ def build_scale_guard(
     阈值时给出 [scale] 警告，避免把玩具规模的结果说成普遍结论。
     """
     tokens_seen = (
-        int(getattr(args, "steps", 0))
-        * int(getattr(args, "batch_size", 0))
-        * int(cfg.seq_len)
+        int(getattr(args, "steps", 0)) * int(getattr(args, "batch_size", 0)) * int(cfg.seq_len)
     )
-    tokens_per_param = (
-        tokens_seen / float(n_params)
-        if n_params > 0
-        else None
-    )
+    tokens_per_param = tokens_seen / float(n_params) if n_params > 0 else None
     train_bytes = None
     epochs = None
     if dataset is not None:

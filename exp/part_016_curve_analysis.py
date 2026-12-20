@@ -5,7 +5,6 @@ from __future__ import annotations
 # torch.Generator().manual_seed(...) and are unaffected.
 
 
-
 def analyze_training_curve(
     records: List[Dict[str, object]],
     baseline_loss: Optional[float] = None,
@@ -73,15 +72,10 @@ def analyze_training_curve(
             train_value = _finite_float(train_loss)
             train_finite = train_value is not None
             grad_value = _finite_float(grad_norm)
-            grad_nonfinite = (
-                "grad_norm" in record and grad_value is None
-            )
+            grad_nonfinite = "grad_norm" in record and grad_value is None
             nonfinite = not train_finite or grad_nonfinite
             if nonfinite:
-                if (
-                    not nonfinite_steps
-                    or nonfinite_steps[-1] != step
-                ):
+                if not nonfinite_steps or nonfinite_steps[-1] != step:
                     nonfinite_steps.append(step)
             if train_finite:
                 train_points.append((step, train_value))
@@ -97,10 +91,7 @@ def analyze_training_curve(
             record_lr = _finite_float(record.get("lr"))
             if record_lr is not None:
                 last_lr = record_lr
-                if (
-                    peak_lr is None
-                    or record_lr > peak_lr
-                ):
+                if peak_lr is None or record_lr > peak_lr:
                     peak_lr = record_lr
 
         if "val_loss" not in record:
@@ -111,16 +102,15 @@ def analyze_training_curve(
         # 处理，避免 NaN/溢出值流入 _sparkline 的 int() 转换。
         val_loss = _finite_float(record.get("val_loss"))
         if val_loss is None:
-            if (
-                not nonfinite_steps
-                or nonfinite_steps[-1] != step
-            ):
+            if not nonfinite_steps or nonfinite_steps[-1] != step:
                 nonfinite_steps.append(step)
-            eval_points.append({
-                "step": step,
-                "val_loss": None,
-                "train_loss": None,
-            })
+            eval_points.append(
+                {
+                    "step": step,
+                    "val_loss": None,
+                    "train_loss": None,
+                }
+            )
             pending = []
             continue
 
@@ -129,33 +119,26 @@ def analyze_training_curve(
         # 以及由它派生的 gap/发散判据全部失真。正常量级下
         # _mean 仍走原来的直接求和路径，历史数值不变。
         train_at_eval = (
-            _mean(pending)
-            if pending
-            else (train_points[-1][1] if train_points else None)
+            _mean(pending) if pending else (train_points[-1][1] if train_points else None)
         )
 
-        eval_points.append({
-            "step": step,
-            "val_loss": val_loss,
-            "train_loss": train_at_eval,
-        })
+        eval_points.append(
+            {
+                "step": step,
+                "val_loss": val_loss,
+                "train_loss": train_at_eval,
+            }
+        )
         pending = []
 
-    finite_evals = [
-        point
-        for point in eval_points
-        if point["val_loss"] is not None
-    ]
+    finite_evals = [point for point in eval_points if point["val_loss"] is not None]
 
     # 「最近仍是非有限」才判定发散；早先出现过 NaN 但后续恢复
     # 的运行保留警告但不直接判发散。
     recent_nonfinite = bool(nonfinite_steps) and (
-        not train_points
-        or nonfinite_steps[-1] >= train_points[-1][0]
+        not train_points or nonfinite_steps[-1] >= train_points[-1][0]
     )
-    last_eval_nonfinite = bool(
-        eval_points and eval_points[-1]["val_loss"] is None
-    )
+    last_eval_nonfinite = bool(eval_points and eval_points[-1]["val_loss"] is None)
 
     warnings: List[str] = []
 
@@ -170,26 +153,17 @@ def analyze_training_curve(
         grad_values = [value for _, value in grad_points]
         recent_count = max(
             _CURVE_GRAD_SPIKE_MIN_RECENT,
-            int(
-                len(grad_values)
-                * _CURVE_GRAD_SPIKE_RECENT_FRACTION
-            ),
+            int(len(grad_values) * _CURVE_GRAD_SPIKE_RECENT_FRACTION),
         )
         recent_count = min(recent_count, len(grad_values) - 1)
         prior_values = sorted(grad_values[:-recent_count])
-        grad_spike_recent_max = max(
-            grad_values[-recent_count:]
-        )
+        grad_spike_recent_max = max(grad_values[-recent_count:])
         grad_prior_median = _median(prior_values)
         if grad_prior_median > 0.0:
-            ratio = (
-                grad_spike_recent_max / grad_prior_median
-            )
+            ratio = grad_spike_recent_max / grad_prior_median
             if math.isfinite(ratio):
                 grad_spike_ratio = ratio
-                grad_spike = (
-                    ratio >= _CURVE_GRAD_SPIKE_RATIO
-                )
+                grad_spike = ratio >= _CURVE_GRAD_SPIKE_RATIO
             else:
                 # 中位数极小、近期最大值极大时比值会溢出成 inf；
                 # 尖峰仍然真实存在，但报告字段必须是有限数或
@@ -201,19 +175,13 @@ def analyze_training_curve(
         "n_eval_points": len(finite_evals),
         "n_nonfinite_events": len(nonfinite_steps),
         "recent_grad_norm_max": (
-            round(grad_spike_recent_max, 6)
-            if grad_spike_recent_max is not None
-            else None
+            round(grad_spike_recent_max, 6) if grad_spike_recent_max is not None else None
         ),
         "prior_grad_norm_median": (
-            round(grad_prior_median, 6)
-            if grad_prior_median is not None
-            else None
+            round(grad_prior_median, 6) if grad_prior_median is not None else None
         ),
         "grad_norm_spike_ratio": (
-            round(grad_spike_ratio, 6)
-            if grad_spike_ratio is not None
-            else None
+            round(grad_spike_ratio, 6) if grad_spike_ratio is not None else None
         ),
         "grad_norm_spike_warning": bool(grad_spike),
         "nonfinite_steps": nonfinite_steps[-10:],
@@ -221,17 +189,12 @@ def analyze_training_curve(
         "last_lr": last_lr,
         "last_lr_over_peak": (
             _safe_ratio(last_lr, peak_lr)
-            if peak_lr is not None
-            and peak_lr > 0.0
-            and last_lr is not None
+            if peak_lr is not None and peak_lr > 0.0 and last_lr is not None
             else None
         ),
         "warnings": warnings,
         "status": "insufficient_data",
-        "recommendation": (
-            "验证点不足，继续训练后再看曲线；"
-            "至少需要 3 个周期验证点。"
-        ),
+        "recommendation": ("验证点不足，继续训练后再看曲线；至少需要 3 个周期验证点。"),
     }
 
     if nonfinite_steps:
@@ -245,9 +208,7 @@ def analyze_training_curve(
 
     if grad_spike:
         ratio_text = (
-            f"{grad_spike_ratio:.1f} 倍"
-            if grad_spike_ratio is not None
-            else "超出可表示的倍数范围"
+            f"{grad_spike_ratio:.1f} 倍" if grad_spike_ratio is not None else "超出可表示的倍数范围"
         )
         warnings.append(
             "近期梯度范数最大值 "
@@ -268,27 +229,19 @@ def analyze_training_curve(
         "grad_spike": bool(grad_spike),
     }
 
-    if (recent_nonfinite or last_eval_nonfinite) and (
-        eval_points or train_points
-    ):
+    if (recent_nonfinite or last_eval_nonfinite) and (eval_points or train_points):
         analysis["status"] = "diverged"
         analysis["recommendation"] = (
             "损失已发散为 NaN/Inf，不要继续加载该检查点训练；"
             "先按 diagnose_non_finite 的四步路径排查，"
             "再考虑降低学习率/开启梯度裁剪后重跑。"
         )
-        analysis["curve_sparkline_train"] = _sparkline(
-            [value for _, value in train_points]
-        )
+        analysis["curve_sparkline_train"] = _sparkline([value for _, value in train_points])
         return analysis
 
     if len(finite_evals) < _CURVE_MIN_EVAL_POINTS:
-        analysis["curve_sparkline_train"] = _sparkline(
-            [value for _, value in train_points]
-        )
-        analysis["curve_sparkline_val"] = _sparkline(
-            [point["val_loss"] for point in finite_evals]
-        )
+        analysis["curve_sparkline_train"] = _sparkline([value for _, value in train_points])
+        analysis["curve_sparkline_val"] = _sparkline([point["val_loss"] for point in finite_evals])
         return analysis
 
     first = finite_evals[0]
@@ -301,10 +254,7 @@ def analyze_training_curve(
     )
     best = finite_evals[best_index]
 
-    regression = (
-        (last["val_loss"] - best["val_loss"])
-        / max(float(best["val_loss"]), 1e-12)
-    )
+    regression = (last["val_loss"] - best["val_loss"]) / max(float(best["val_loss"]), 1e-12)
     # 两端损失各自有限，但差值/相对值仍可能越过 float 上限；
     # 无法表示时按缺失处理，不能让 inf 进入状态判定与报告。
     if not math.isfinite(regression):
@@ -332,8 +282,7 @@ def analyze_training_curve(
         and last["train_loss"] is not None
         and best["train_loss"] is not None
         and float(last["train_loss"])
-        < float(best["train_loss"])
-        * (1.0 - _CURVE_TRAIN_STILL_DESCENDING)
+        < float(best["train_loss"]) * (1.0 - _CURVE_TRAIN_STILL_DESCENDING)
     )
     recent_train_drop = _relative_drop(
         last["train_loss"],
@@ -343,16 +292,8 @@ def analyze_training_curve(
         last["val_loss"],
         previous["val_loss"],
     )
-    recent_train_rise = (
-        None
-        if recent_train_drop is None
-        else -recent_train_drop
-    )
-    recent_val_rise = (
-        None
-        if recent_val_drop is None
-        else -recent_val_drop
-    )
+    recent_train_rise = None if recent_train_drop is None else -recent_train_drop
+    recent_val_rise = None if recent_val_drop is None else -recent_val_drop
 
     # 有限发散：最近一个验证间隔内训练与验证损失同时明显
     # 上升。它不是过拟合（过拟合要求训练损失仍在下降），也不是
@@ -369,16 +310,12 @@ def analyze_training_curve(
     # regime 下训练损失常在低位走平而不再「仍在下降」，但
     # 大 gap + 验证回升同样是典型过拟合证据。
     def _gap_ratio(point):
-        if (
-            point["train_loss"] is None
-            or float(point["val_loss"]) <= 0.0
-        ):
+        if point["train_loss"] is None or float(point["val_loss"]) <= 0.0:
             return None
         try:
-            value = (
-                float(point["val_loss"])
-                - float(point["train_loss"])
-            ) / float(point["val_loss"])
+            value = (float(point["val_loss"]) - float(point["train_loss"])) / float(
+                point["val_loss"]
+            )
         except OverflowError:
             return None
         return value if math.isfinite(value) else None
@@ -387,60 +324,42 @@ def analyze_training_curve(
     generalization_gap_ratio_first = _gap_ratio(first)
     generalization_gap_trend = (
         generalization_gap_ratio - generalization_gap_ratio_first
-        if generalization_gap_ratio is not None
-        and generalization_gap_ratio_first is not None
+        if generalization_gap_ratio is not None and generalization_gap_ratio_first is not None
         else None
     )
-    if (
-        generalization_gap_trend is not None
-        and not math.isfinite(generalization_gap_trend)
-    ):
+    if generalization_gap_trend is not None and not math.isfinite(generalization_gap_trend):
         generalization_gap_trend = None
     train_below_val = (
         generalization_gap_ratio is not None
         and generalization_gap_ratio >= _CURVE_GENERALIZATION_GAP
     )
 
-    analysis.update({
-        "first_train_loss": first["train_loss"],
-        "last_train_loss": last["train_loss"],
-        "first_val_loss": first["val_loss"],
-        "last_val_loss": last["val_loss"],
-        "best_val_loss": best["val_loss"],
-        "best_val_step": best["step"],
-        "val_regression_from_best": (
-            round(regression, 6)
-            if regression is not None
-            else None
-        ),
-        "train_val_gap_first": _finite_gap(
-            first["train_loss"], first["val_loss"]
-        ),
-        "train_val_gap_last": _finite_gap(
-            last["train_loss"], last["val_loss"]
-        ),
-        "generalization_gap_ratio_last": (
-            None
-            if generalization_gap_ratio is None
-            else round(generalization_gap_ratio, 6)
-        ),
-        "generalization_gap_ratio_first": (
-            None
-            if generalization_gap_ratio_first is None
-            else round(generalization_gap_ratio_first, 6)
-        ),
-        "generalization_gap_trend": (
-            None
-            if generalization_gap_trend is None
-            else round(generalization_gap_trend, 6)
-        ),
-        "curve_sparkline_train": _sparkline(
-            [value for _, value in train_points]
-        ),
-        "curve_sparkline_val": _sparkline(
-            [point["val_loss"] for point in finite_evals]
-        ),
-    })
+    analysis.update(
+        {
+            "first_train_loss": first["train_loss"],
+            "last_train_loss": last["train_loss"],
+            "first_val_loss": first["val_loss"],
+            "last_val_loss": last["val_loss"],
+            "best_val_loss": best["val_loss"],
+            "best_val_step": best["step"],
+            "val_regression_from_best": (round(regression, 6) if regression is not None else None),
+            "train_val_gap_first": _finite_gap(first["train_loss"], first["val_loss"]),
+            "train_val_gap_last": _finite_gap(last["train_loss"], last["val_loss"]),
+            "generalization_gap_ratio_last": (
+                None if generalization_gap_ratio is None else round(generalization_gap_ratio, 6)
+            ),
+            "generalization_gap_ratio_first": (
+                None
+                if generalization_gap_ratio_first is None
+                else round(generalization_gap_ratio_first, 6)
+            ),
+            "generalization_gap_trend": (
+                None if generalization_gap_trend is None else round(generalization_gap_trend, 6)
+            ),
+            "curve_sparkline_train": _sparkline([value for _, value in train_points]),
+            "curve_sparkline_val": _sparkline([point["val_loss"] for point in finite_evals]),
+        }
+    )
 
     # 过拟合前兆：验证损失尚未明显回升（未触发 overfitting），
     # 但泛化 gap 从首个验证点起持续扩大且已不低。此时训练损失
@@ -453,23 +372,13 @@ def analyze_training_curve(
         and generalization_gap_ratio >= _CURVE_GENERALIZATION_GAP
     )
     analysis["gap_widening_warning"] = bool(gap_widening)
-    analysis["warning_flags"]["gap_widening"] = bool(
-        gap_widening
-    )
+    analysis["warning_flags"]["gap_widening"] = bool(gap_widening)
     analysis["recent_train_rise"] = (
-        None
-        if recent_train_rise is None
-        else round(recent_train_rise, 6)
+        None if recent_train_rise is None else round(recent_train_rise, 6)
     )
-    analysis["recent_val_rise"] = (
-        None
-        if recent_val_rise is None
-        else round(recent_val_rise, 6)
-    )
+    analysis["recent_val_rise"] = None if recent_val_rise is None else round(recent_val_rise, 6)
     analysis["finite_diverging"] = bool(finite_diverging)
-    analysis["warning_flags"]["diverging"] = bool(
-        finite_diverging
-    )
+    analysis["warning_flags"]["diverging"] = bool(finite_diverging)
     if gap_widening:
         warnings.append(
             "泛化 gap 相对首个验证点扩大 "
@@ -526,8 +435,7 @@ def analyze_training_curve(
             baseline_loss is None
             or (
                 last["train_loss"] is not None
-                and float(last["train_loss"])
-                > _CURVE_NO_LEARN_BASELINE * baseline_loss
+                and float(last["train_loss"]) > _CURVE_NO_LEARN_BASELINE * baseline_loss
             )
         )
     ):
@@ -555,8 +463,7 @@ def analyze_training_curve(
             peak_lr is not None
             and peak_lr > 0.0
             and last_lr is not None
-            and last_lr
-            < _CURVE_LR_ANNEALED_FRACTION * peak_lr
+            and last_lr < _CURVE_LR_ANNEALED_FRACTION * peak_lr
         )
         drops_text = (
             f"训练 {max(0.0, recent_train_drop) * 100:.1f}% / "
@@ -618,27 +525,19 @@ def analyze_training_curve(
         "not_converged",
     ):
         analysis["recommendation"] = (
-            str(analysis["recommendation"])
-            + " 注意泛化 gap 正在扩大（训练损失下降、验证收益"
+            str(analysis["recommendation"]) + " 注意泛化 gap 正在扩大（训练损失下降、验证收益"
             "停滞）：建议立即设定或收紧早停"
             "（--early-stop-patience），并加强正则化/增大数据，"
             "避免验证损失回升后才被动止损。"
         )
 
     analysis["recent_train_drop"] = (
-        None
-        if recent_train_drop is None
-        else round(recent_train_drop, 6)
+        None if recent_train_drop is None else round(recent_train_drop, 6)
     )
-    analysis["recent_val_drop"] = (
-        None
-        if recent_val_drop is None
-        else round(recent_val_drop, 6)
-    )
+    analysis["recent_val_drop"] = None if recent_val_drop is None else round(recent_val_drop, 6)
     analysis["train_still_down"] = train_still_down
 
     return analysis
-
 
 
 def print_curve_analysis(analysis: Dict[str, object]) -> None:
@@ -655,11 +554,7 @@ def print_curve_analysis(analysis: Dict[str, object]) -> None:
         # NaN/Inf 后恢复的运行），此时 last_train_loss 为 None，
         # 与其它字段一致按缺失值打印。
         last_train_loss = analysis.get("last_train_loss")
-        last_train_text = (
-            _format_finite(last_train_loss)
-            if last_train_loss is not None
-            else "-"
-        )
+        last_train_text = _format_finite(last_train_loss) if last_train_loss is not None else "-"
         regression = analysis.get("val_regression_from_best")
         if regression is None:
             regression = 0.0
@@ -676,20 +571,15 @@ def print_curve_analysis(analysis: Dict[str, object]) -> None:
         )
 
     if analysis.get("curve_sparkline_train"):
-        print(
-            "[curve] train " + str(analysis["curve_sparkline_train"])
-        )
+        print("[curve] train " + str(analysis["curve_sparkline_train"]))
 
     if analysis.get("curve_sparkline_val"):
-        print(
-            "[curve] val   " + str(analysis["curve_sparkline_val"])
-        )
+        print("[curve] val   " + str(analysis["curve_sparkline_val"]))
 
     for warning in analysis.get("warnings", []):
         print(f"[curve] 警告: {warning}")
 
     print(f"[curve] 建议: {analysis.get('recommendation')}")
-
 
 
 def monitor_training_curve(
@@ -723,10 +613,7 @@ def monitor_training_curve(
     warning_flags = analysis.get("warning_flags")
     if not isinstance(warning_flags, dict):
         warning_flags = {}
-    analysis["warning_flags"] = {
-        str(key): bool(value)
-        for key, value in warning_flags.items()
-    }
+    analysis["warning_flags"] = {str(key): bool(value) for key, value in warning_flags.items()}
 
     if status != previous_status:
         analysis["monitor_trigger"] = "status_change"
@@ -749,7 +636,6 @@ def monitor_training_curve(
         return analysis, status
 
     return analysis, None
-
 
 
 def selection_improved(
@@ -780,7 +666,6 @@ def selection_improved(
     if higher_is_better:
         return value > best_value + delta
     return value < best_value - delta
-
 
 
 def early_stop_state_from_records(
@@ -831,7 +716,6 @@ def early_stop_state_from_records(
             evals_without_improvement += 1
 
     return best_value, best_step, evals_without_improvement
-
 
 
 # ============================================================
@@ -904,9 +788,7 @@ _BAD_CASE_CATEGORIES: Tuple[str, ...] = (
 # 逐 token 错误率的上下文位置分层：自回归模型在序列开头的
 # 有效上下文最短，错误率若显著高于后段，改进方向应是位置/
 # 前缀建模而不是继续堆参数。区间为 [lower, upper)。
-_BAD_CASE_POSITION_BUCKETS: Tuple[
-    Tuple[str, int, Optional[int]], ...
-] = (
+_BAD_CASE_POSITION_BUCKETS: Tuple[Tuple[str, int, Optional[int]], ...] = (
     ("position_0", 0, 1),
     ("position_1_3", 1, 4),
     ("position_4_7", 4, 8),
@@ -920,15 +802,12 @@ _BAD_CASE_POSITION_BUCKETS: Tuple[
 # 说明问题在数据不平衡/覆盖不足；高频目标错误率高则更像
 # 模型盲区。区间为 [lower, upper)，share 是训练集中该字节
 # 的 token 占比。
-_BAD_CASE_FREQUENCY_BUCKETS: Tuple[
-    Tuple[str, float, Optional[float]], ...
-] = (
+_BAD_CASE_FREQUENCY_BUCKETS: Tuple[Tuple[str, float, Optional[float]], ...] = (
     ("train_share_lt_0.1pct", 0.0, 0.001),
     ("train_share_0.1pct_to_1pct", 0.001, 0.01),
     ("train_share_1pct_to_5pct", 0.01, 0.05),
     ("train_share_ge_5pct", 0.05, None),
 )
-
 
 
 def _stratified_error_rows(
@@ -954,19 +833,18 @@ def _stratified_error_rows(
         if tokens <= 0:
             continue
         wrong = int((mask & wrong_mask).sum().item())
-        rows.append({
-            "name": name,
-            "tokens": tokens,
-            "wrong": wrong,
-            "error_rate": round(wrong / tokens, 6),
-            "share_of_errors": (
-                round(wrong / max(total_wrong, 1), 6)
-                if total_wrong > 0
-                else None
-            ),
-        })
+        rows.append(
+            {
+                "name": name,
+                "tokens": tokens,
+                "wrong": wrong,
+                "error_rate": round(wrong / tokens, 6),
+                "share_of_errors": (
+                    round(wrong / max(total_wrong, 1), 6) if total_wrong > 0 else None
+                ),
+            }
+        )
     return rows
-
 
 
 def _render_byte(value: int) -> str:
@@ -977,11 +855,9 @@ def _render_byte(value: int) -> str:
     return f"\\x{value:02x}"
 
 
-
 def _render_bytes(values) -> str:
     """把字节序列渲染为可打印文本。"""
     return "".join(_render_byte(value) for value in values)
-
 
 
 def _calibration_report(
@@ -1017,38 +893,36 @@ def _calibration_report(
         lower = index / max(num_bins, 1)
         upper = (index + 1) / max(num_bins, 1)
         if index == num_bins - 1:
-            mask = (confidence >= lower) & (
-                confidence <= upper
-            )
+            mask = (confidence >= lower) & (confidence <= upper)
         else:
-            mask = (confidence >= lower) & (
-                confidence < upper
-            )
+            mask = (confidence >= lower) & (confidence < upper)
         count = int(mask.sum().item())
         if count == 0:
-            bins.append({
-                "lower": round(lower, 6),
-                "upper": round(upper, 6),
-                "count": 0,
-                "mean_confidence": None,
-                "accuracy": None,
-                "gap": None,
-            })
+            bins.append(
+                {
+                    "lower": round(lower, 6),
+                    "upper": round(upper, 6),
+                    "count": 0,
+                    "mean_confidence": None,
+                    "accuracy": None,
+                    "gap": None,
+                }
+            )
             continue
-        mean_confidence = float(
-            confidence[mask].mean().item()
-        )
+        mean_confidence = float(confidence[mask].mean().item())
         accuracy = float(correct[mask].mean().item())
         gap = accuracy - mean_confidence
         ece += (count / max(total, 1)) * abs(gap)
-        bins.append({
-            "lower": round(lower, 6),
-            "upper": round(upper, 6),
-            "count": count,
-            "mean_confidence": round(mean_confidence, 6),
-            "accuracy": round(accuracy, 6),
-            "gap": round(gap, 6),
-        })
+        bins.append(
+            {
+                "lower": round(lower, 6),
+                "upper": round(upper, 6),
+                "count": count,
+                "mean_confidence": round(mean_confidence, 6),
+                "accuracy": round(accuracy, 6),
+                "gap": round(gap, 6),
+            }
+        )
 
     mean_confidence = float(confidence.mean().item())
     accuracy = float(correct.mean().item())
@@ -1062,12 +936,8 @@ def _calibration_report(
             6,
         ),
         "bins": bins,
-        "note": (
-            "ECE 为 0 表示置信度与正确率完全一致；"
-            "ECE 越大，模型自报概率越不可用于阈值决策。"
-        ),
+        "note": ("ECE 为 0 表示置信度与正确率完全一致；ECE 越大，模型自报概率越不可用于阈值决策。"),
     }
-
 
 
 def _train_next_byte_evidence(
@@ -1094,9 +964,7 @@ def _train_next_byte_evidence(
     # 与 train_excluded_spans 相交的命中必须跳过，否则清洗掉的
     # 重复内容会冒充「训练里见过同一上下文」的核验证据（与
     # effective_train_byte_counts / 数据审计同一口径）。
-    excluded_spans = _merge_byte_intervals(
-        dataset.train_excluded_spans
-    )
+    excluded_spans = _merge_byte_intervals(dataset.train_excluded_spans)
 
     for context in unique_contexts:
         counts: Dict[int, int] = {}
@@ -1111,15 +979,12 @@ def _train_next_byte_evidence(
                 # 命中区间为 [position, next_position]（上下文加
                 # 目标字节，闭区间），半开化后与排除区间求交。
                 if excluded_spans and any(
-                    low <= next_position and high > position
-                    for low, high in excluded_spans
+                    low <= next_position and high > position for low, high in excluded_spans
                 ):
                     start = position + 1
                     continue
                 next_byte = train_bytes[next_position]
-                counts[next_byte] = (
-                    counts.get(next_byte, 0) + 1
-                )
+                counts[next_byte] = counts.get(next_byte, 0) + 1
                 support += 1
             start = position + 1
 
@@ -1155,7 +1020,6 @@ def _train_next_byte_evidence(
     return evidence
 
 
-
 def _label_noise_context_verdict(
     evidence: Optional[Dict[str, object]],
     target: int,
@@ -1182,13 +1046,11 @@ def _label_noise_context_verdict(
     verified = bool(
         support >= _BAD_CASE_LABEL_MIN_SUPPORT
         and target_share <= _BAD_CASE_LABEL_TARGET_MAX_SHARE
-        and float(majority_share)
-        >= _BAD_CASE_LABEL_MAJORITY_MIN_SHARE
+        and float(majority_share) >= _BAD_CASE_LABEL_MAJORITY_MIN_SHARE
         and majority_byte is not None
         and int(majority_byte) != int(target)
     )
     return verified, target_share
-
 
 
 def _empty_bad_case_report(
@@ -1218,12 +1080,8 @@ def _empty_bad_case_report(
         "error_rate_by_train_frequency": [],
         "error_frequency_basis": None,
         "category_counts": {},
-        "error_category_counts": {
-            name: 0 for name in _BAD_CASE_CATEGORIES
-        },
-        "error_category_shares": {
-            name: None for name in _BAD_CASE_CATEGORIES
-        },
+        "error_category_counts": {name: 0 for name in _BAD_CASE_CATEGORIES},
+        "error_category_shares": {name: None for name in _BAD_CASE_CATEGORIES},
         "calibration": {
             "ece": None,
             "mean_confidence": None,
@@ -1235,12 +1093,8 @@ def _empty_bad_case_report(
         "label_noise_verification": {
             "context_length": _BAD_CASE_LABEL_CONTEXT,
             "min_train_support": _BAD_CASE_LABEL_MIN_SUPPORT,
-            "max_target_share_in_context": (
-                _BAD_CASE_LABEL_TARGET_MAX_SHARE
-            ),
-            "min_majority_share_in_context": (
-                _BAD_CASE_LABEL_MAJORITY_MIN_SHARE
-            ),
+            "max_target_share_in_context": (_BAD_CASE_LABEL_TARGET_MAX_SHARE),
+            "min_majority_share_in_context": (_BAD_CASE_LABEL_MAJORITY_MIN_SHARE),
             "candidates": 0,
             "verified": 0,
             "unverified": 0,

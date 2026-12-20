@@ -10,6 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+
 def run_experiment_sweep(args: argparse.Namespace) -> None:
     """
     执行多随机种子 / 模式套件 / 全因子消融 / 基线调参套件，
@@ -35,5 +36,5 @@ def run_experiment_sweep(args: argparse.Namespace) -> None:
         return
 
     _root = os.path.dirname(os.path.abspath(__file__))
-    _paths = [os.path.join(_root, 'exp', 'mainflow', _name) for _name in _manifest.MAIN_PARTS]
+    _paths = [os.path.join(_root, "exp", "mainflow", _name) for _name in _manifest.MAIN_PARTS]
     return run_isolated(_paths, globals(), _manifest.MAIN_OWNED, _manifest.MAIN_ENTRY, {})

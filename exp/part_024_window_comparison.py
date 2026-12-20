@@ -38,8 +38,7 @@ def paired_window_comparison(
     if fingerprint_a != fingerprint_b:
         mismatched = [
             key
-            for (key, value_a), (_, value_b)
-            in zip(fingerprint_a, fingerprint_b)
+            for (key, value_a), (_, value_b) in zip(fingerprint_a, fingerprint_b)
             if value_a != value_b
         ]
         return {
@@ -54,9 +53,7 @@ def paired_window_comparison(
 
     windows_a = payload_a.get("windows")
     windows_b = payload_b.get("windows")
-    if not isinstance(windows_a, list) or not isinstance(
-        windows_b, list
-    ):
+    if not isinstance(windows_a, list) or not isinstance(windows_b, list):
         return {
             "status": "missing_windows",
             "reason": "评估窗口记录缺失，无法逐窗口配对",
@@ -66,10 +63,7 @@ def paired_window_comparison(
             "status": "window_count_mismatch",
             "n_windows_a": len(windows_a),
             "n_windows_b": len(windows_b),
-            "reason": (
-                "两个运行的窗口数不同：不是同一批窗口，逐窗口"
-                "配对无效"
-            ),
+            "reason": ("两个运行的窗口数不同：不是同一批窗口，逐窗口配对无效"),
         }
     if not windows_a:
         return {
@@ -81,9 +75,7 @@ def paired_window_comparison(
     accuracy_differences: List[float] = []
     invalid_loss_windows: List[int] = []
     invalid_accuracy_windows: List[int] = []
-    for index, (window_a, window_b) in enumerate(
-        zip(windows_a, windows_b)
-    ):
+    for index, (window_a, window_b) in enumerate(zip(windows_a, windows_b)):
         loss_a = _window_per_token_loss(window_a)
         loss_b = _window_per_token_loss(window_b)
         if loss_a is not None and loss_b is not None:
@@ -107,9 +99,7 @@ def paired_window_comparison(
             "invalid_window_indices": invalid_loss_windows,
             "reason": (
                 "窗口记录缺少有效损失或损失非有限（窗口下标："
-                + ", ".join(
-                    str(index) for index in invalid_loss_windows
-                )
+                + ", ".join(str(index) for index in invalid_loss_windows)
                 + "）：无法完整逐窗口配对，不能只对剩余窗口"
                 "选择性比较"
             ),
@@ -122,14 +112,8 @@ def paired_window_comparison(
             "status": "invalid_values",
             "reason": "窗口差值没有可用的有限均值",
         }
-    better_fraction = (
-        sum(1 for value in loss_differences if value < 0.0)
-        / n_windows
-    )
-    tie_fraction = (
-        sum(1 for value in loss_differences if value == 0.0)
-        / n_windows
-    )
+    better_fraction = sum(1 for value in loss_differences if value < 0.0) / n_windows
+    tie_fraction = sum(1 for value in loss_differences if value == 0.0) / n_windows
     bootstrap = _paired_window_bootstrap_ci(
         loss_differences,
         _randomization_seed(loss_differences),
@@ -147,23 +131,15 @@ def paired_window_comparison(
         "fraction_tied": tie_fraction,
         "window_p_value": test.get("p_value"),
         "window_test": test.get("test"),
-        "window_randomization_p_value": randomization.get(
-            "p_value"
-        ),
-        "window_lag1_autocorrelation": ar1_test.get(
-            "lag1_autocorrelation"
-        ),
-        "window_effective_windows": ar1_test.get(
-            "effective_windows"
-        ),
+        "window_randomization_p_value": randomization.get("p_value"),
+        "window_lag1_autocorrelation": ar1_test.get("lag1_autocorrelation"),
+        "window_effective_windows": ar1_test.get("effective_windows"),
         "window_ar1_adjustment_applied": ar1_test.get("applied"),
         "window_ci_inflation_ar1": ar1_test.get("ci_inflation"),
         "window_p_value_ar1": ar1_test.get("p_value"),
         "window_df_ar1": ar1_test.get("df"),
         "window_ar1_note": ar1_test.get("note"),
-        "overlap_fraction": _finite_float(
-            payload_a.get("overlap_fraction")
-        ),
+        "overlap_fraction": _finite_float(payload_a.get("overlap_fraction")),
         "bootstrap_ci95": bootstrap,
     }
     if invalid_accuracy_windows:
@@ -172,39 +148,26 @@ def paired_window_comparison(
         # 配对结果。与损失侧一样拒绝选择性缩小样本，并显式
         # 记录哪些窗口无法配对。
         result["accuracy_status"] = "missing_windows"
-        result["invalid_accuracy_window_indices"] = (
-            invalid_accuracy_windows
-        )
+        result["invalid_accuracy_window_indices"] = invalid_accuracy_windows
         result["accuracy_unavailable_reason"] = (
             "窗口记录缺少有效准确率（窗口下标："
-            + ", ".join(
-                str(index) for index in invalid_accuracy_windows
-            )
+            + ", ".join(str(index) for index in invalid_accuracy_windows)
             + "）：不能只对剩余窗口计算准确率配对"
         )
     elif accuracy_differences:
-        accuracy_mean = (
-            sum(accuracy_differences) / max(len(accuracy_differences), 1)
-        )
+        accuracy_mean = sum(accuracy_differences) / max(len(accuracy_differences), 1)
         result["accuracy_status"] = "ok"
-        result["n_accuracy_windows"] = len(
-            accuracy_differences
-        )
+        result["n_accuracy_windows"] = len(accuracy_differences)
         result["mean_accuracy_diff"] = accuracy_mean
-        result["fraction_variant_more_accurate"] = (
-            sum(
-                1
-                for value in accuracy_differences
-                if value > 0.0
-            ) / max(len(accuracy_differences), 1)
-        )
+        result["fraction_variant_more_accurate"] = sum(
+            1 for value in accuracy_differences if value > 0.0
+        ) / max(len(accuracy_differences), 1)
     # 默认不把逐窗口差值写进结果（报告体积大）；两层 bootstrap
     # 需要按种子聚集的原始差值，调用方显式要求才返回，并在
     # 归档前由调用方取出、不落入 per_seed 明细。
     if include_differences:
         result["loss_differences"] = list(loss_differences)
     return result
-
 
 
 def _cell_window_payloads_by_seed(
@@ -240,7 +203,6 @@ def _cell_window_payloads_by_seed(
     return by_seed, sorted(duplicate_seeds)
 
 
-
 def _clean_window_differences(
     per_seed_differences: Dict[int, List[float]],
 ) -> Dict[int, List[float]]:
@@ -257,11 +219,7 @@ def _clean_window_differences(
         cleaned[int(seed)] = numeric
     # 先清理键再排序：损坏 JSON 可能混入字符串/None 等不可比较
     # 的键，直接 sorted() 会在报告阶段抛 TypeError。
-    return {
-        seed: cleaned[seed]
-        for seed in sorted(cleaned)
-    }
-
+    return {seed: cleaned[seed] for seed in sorted(cleaned)}
 
 
 def _hierarchical_window_bootstrap_ci(
@@ -317,33 +275,24 @@ def _hierarchical_window_bootstrap_ci(
         }
     replicates = replicate_count
     cleaned = _clean_window_differences(per_seed_differences)
-    usable = {
-        seed: values
-        for seed, values in cleaned.items()
-        if len(values) >= 2
-    }
+    usable = {seed: values for seed, values in cleaned.items() if len(values) >= 2}
     if len(usable) < 2:
         return {
             "available": False,
             "reason": "insufficient_seeds_or_windows",
             "n_seeds": len(usable),
             "note": (
-                "两层 bootstrap 至少需要 2 个种子且每个种子至少 "
-                "2 个评估窗口；不足时不伪造区间"
+                "两层 bootstrap 至少需要 2 个种子且每个种子至少 2 个评估窗口；不足时不伪造区间"
             ),
         }
     seed_order = sorted(usable)
-    window_counts = {
-        len(usable[seed]) for seed in seed_order
-    }
+    window_counts = {len(usable[seed]) for seed in seed_order}
     if len(window_counts) != 1:
         return {
             "available": False,
             "reason": "inconsistent_window_counts",
             "n_seeds": len(seed_order),
-            "window_counts": [
-                len(usable[seed]) for seed in seed_order
-            ],
+            "window_counts": [len(usable[seed]) for seed in seed_order],
             "note": (
                 "固定评估窗口在各运行间应逐位相同；窗口数不一致"
                 "时不能用同一组窗口下标做交叉 bootstrap"
@@ -351,27 +300,18 @@ def _hierarchical_window_bootstrap_ci(
         }
     seed_count = len(seed_order)
     window_count = len(usable[seed_order[0]])
-    flatten = [
-        value
-        for seed in seed_order
-        for value in usable[seed]
-    ]
+    flatten = [value for seed in seed_order for value in usable[seed]]
     # 与单层窗口 bootstrap 相同：合法的大差值在重采样求均值时
     # 会把总和溢出成 inf，区间随之变成 NaN。两层 bootstrap 的
     # 均值同样对公共尺度等变，按所有种子/窗口的最大绝对值统一
     # 归一化，最后再还原；随机种子仍由原始值派生。
     scale = max(abs(value) for value in flatten)
     if scale > 1.0e150:
-        scaled_usable = {
-            seed: [value / scale for value in usable[seed]]
-            for seed in seed_order
-        }
+        scaled_usable = {seed: [value / scale for value in usable[seed]] for seed in seed_order}
     else:
         scale = 1.0
         scaled_usable = usable
-    generator = torch.Generator().manual_seed(
-        _randomization_seed(flatten)
-    )
+    generator = torch.Generator().manual_seed(_randomization_seed(flatten))
     # (R, S) 的种子重采样下标与 (R, W) 的窗口重采样下标：
     # 所有抽中的种子共用同一组窗口下标，保留跨种子配对结构。
     seed_indices = torch.randint(
@@ -391,15 +331,9 @@ def _hierarchical_window_bootstrap_ci(
         dtype=torch.float64,
     )
     for column, seed in enumerate(seed_order):
-        values = torch.tensor(
-            scaled_usable[seed], dtype=torch.float64
-        )
-        resampled_means[:, column] = values[
-            window_indices
-        ].mean(dim=1)
-    draws = torch.gather(
-        resampled_means, 1, seed_indices
-    ).mean(dim=1)
+        values = torch.tensor(scaled_usable[seed], dtype=torch.float64)
+        resampled_means[:, column] = values[window_indices].mean(dim=1)
+    draws = torch.gather(resampled_means, 1, seed_indices).mean(dim=1)
     low = float(torch.quantile(draws, 0.025).item()) * scale
     high = float(torch.quantile(draws, 0.975).item()) * scale
     return {
@@ -420,7 +354,6 @@ def _hierarchical_window_bootstrap_ci(
             "区间只作描述，不能替代增加独立种子或扩大评估集"
         ),
     }
-
 
 
 def _window_variance_components(
@@ -455,20 +388,14 @@ def _window_variance_components(
     用两向 ANOVA 的均方扣除，避免重复计入。
     """
     cleaned = _clean_window_differences(per_seed_differences)
-    usable = {
-        seed: values
-        for seed, values in cleaned.items()
-        if len(values) >= 2
-    }
+    usable = {seed: values for seed, values in cleaned.items() if len(values) >= 2}
     if not usable:
         return {
             "available": False,
             "reason": "no_seed_with_multiple_windows",
         }
     seed_order = sorted(usable)
-    window_counts = [
-        len(usable[seed]) for seed in seed_order
-    ]
+    window_counts = [len(usable[seed]) for seed in seed_order]
     seed_count = len(seed_order)
     if len(set(window_counts)) != 1:
         return {
@@ -476,10 +403,7 @@ def _window_variance_components(
             "reason": "unbalanced_window_counts",
             "n_seeds": seed_count,
             "window_counts": window_counts,
-            "note": (
-                "两向方差分解要求每个种子使用同一批固定窗口；"
-                "窗口数不一致时不做该分解"
-            ),
+            "note": ("两向方差分解要求每个种子使用同一批固定窗口；窗口数不一致时不做该分解"),
         }
     window_count = window_counts[0]
     if seed_count < 2 or window_count < 2:
@@ -488,10 +412,7 @@ def _window_variance_components(
             "reason": "insufficient_seeds_for_variance_components",
             "n_seeds": seed_count,
             "n_windows": window_count,
-            "note": (
-                "至少需要 2 个种子与 2 个窗口才能分离种子层与"
-                "窗口层方差；不足时不伪造分解"
-            ),
+            "note": ("至少需要 2 个种子与 2 个窗口才能分离种子层与窗口层方差；不足时不伪造分解"),
         }
 
     matrix = [usable[seed] for seed in seed_order]
@@ -500,96 +421,47 @@ def _window_variance_components(
     # ``** 2`` 抛 OverflowError）。方差占比与自由度对公共尺度
     # 不变；绝对分量在最后再按 scale² 还原，超出 float 范围时
     # 明确返回 None。
-    max_abs = max(
-        abs(value) for row in matrix for value in row
-    )
+    max_abs = max(abs(value) for row in matrix for value in row)
     # 正常量级不缩放（scale=1.0），保持历史方差分量的逐位一致；
     # 平方可能溢出（超大）或下溢（极小但非零）时归一化。
-    scale = (
-        max_abs
-        if max_abs > 1.0e150 or 0.0 < max_abs < 1.0e-150
-        else 1.0
-    )
+    scale = max_abs if max_abs > 1.0e150 or 0.0 < max_abs < 1.0e-150 else 1.0
     # 精确零检查：np.isclose 的默认 atol=1e-8 会把极小非零的
     # max_abs 当成 0，极小尺度下的方差分解会被整体清零。
     if max_abs == 0.0:
-        scaled_matrix = [
-            [0.0 for _ in row] for row in matrix
-        ]
+        scaled_matrix = [[0.0 for _ in row] for row in matrix]
     else:
-        scaled_matrix = [
-            [value / scale for value in row]
-            for row in matrix
-        ]
-    grand_mean_norm = (
-        sum(sum(row) for row in scaled_matrix)
-        / float(seed_count * window_count)
-    )
-    seed_means_norm = [
-        sum(row) / float(window_count)
-        for row in scaled_matrix
-    ]
+        scaled_matrix = [[value / scale for value in row] for row in matrix]
+    grand_mean_norm = sum(sum(row) for row in scaled_matrix) / float(seed_count * window_count)
+    seed_means_norm = [sum(row) / float(window_count) for row in scaled_matrix]
     window_means_norm = [
-        sum(
-            scaled_matrix[index][column]
-            for index in range(seed_count)
-        )
-        / float(seed_count)
+        sum(scaled_matrix[index][column] for index in range(seed_count)) / float(seed_count)
         for column in range(window_count)
     ]
-    ss_seed_norm = window_count * sum(
-        (mean - grand_mean_norm) ** 2
-        for mean in seed_means_norm
-    )
-    ss_window_norm = seed_count * sum(
-        (mean - grand_mean_norm) ** 2
-        for mean in window_means_norm
-    )
-    ss_total_norm = sum(
-        (value - grand_mean_norm) ** 2
-        for row in scaled_matrix
-        for value in row
-    )
+    ss_seed_norm = window_count * sum((mean - grand_mean_norm) ** 2 for mean in seed_means_norm)
+    ss_window_norm = seed_count * sum((mean - grand_mean_norm) ** 2 for mean in window_means_norm)
+    ss_total_norm = sum((value - grand_mean_norm) ** 2 for row in scaled_matrix for value in row)
     # 浮点误差可能让三项之和大一点点；截断到 0 而不是产生
     # 负的方差分量。
-    ss_error_norm = max(
-        0.0, ss_total_norm - ss_seed_norm - ss_window_norm
-    )
+    ss_error_norm = max(0.0, ss_total_norm - ss_seed_norm - ss_window_norm)
     df_seed = seed_count - 1
     df_window = window_count - 1
     df_error = df_seed * df_window
     ms_seed_norm = ss_seed_norm / float(df_seed)
     ms_window_norm = ss_window_norm / float(df_window)
-    ms_error_norm = (
-        ss_error_norm / float(df_error)
-        if df_error > 0
-        else 0.0
-    )
+    ms_error_norm = ss_error_norm / float(df_error) if df_error > 0 else 0.0
 
     # 两向随机效应方差分量（可能为负，按惯例截断到 0，并记录）。
-    raw_seed_var_norm = (
-        ms_seed_norm - ms_error_norm
-    ) / float(window_count)
-    raw_window_var_norm = (
-        ms_window_norm - ms_error_norm
-    ) / float(seed_count)
+    raw_seed_var_norm = (ms_seed_norm - ms_error_norm) / float(window_count)
+    raw_window_var_norm = (ms_window_norm - ms_error_norm) / float(seed_count)
     seed_var_norm = max(0.0, raw_seed_var_norm)
     window_var_norm = max(0.0, raw_window_var_norm)
     error_var_norm = max(0.0, ms_error_norm)
 
     mean_seed_var_norm = seed_var_norm / float(seed_count)
     mean_window_var_norm = window_var_norm / float(window_count)
-    mean_error_var_norm = error_var_norm / float(
-        seed_count * window_count
-    )
-    total_mean_var_norm = (
-        mean_seed_var_norm
-        + mean_window_var_norm
-        + mean_error_var_norm
-    )
-    same_window_mean_var_norm = (
-        mean_seed_var_norm + mean_error_var_norm
-    )
+    mean_error_var_norm = error_var_norm / float(seed_count * window_count)
+    total_mean_var_norm = mean_seed_var_norm + mean_window_var_norm + mean_error_var_norm
+    same_window_mean_var_norm = mean_seed_var_norm + mean_error_var_norm
 
     def _rescale_square(
         value: float,
@@ -625,19 +497,13 @@ def _window_variance_components(
     seed_var = _rescale_square(seed_var_norm)
     window_var = _rescale_square(window_var_norm)
     error_var = _rescale_square(error_var_norm)
-    raw_seed_var = _rescale_square(
-        raw_seed_var_norm, signed=True
-    )
-    raw_window_var = _rescale_square(
-        raw_window_var_norm, signed=True
-    )
+    raw_seed_var = _rescale_square(raw_seed_var_norm, signed=True)
+    raw_window_var = _rescale_square(raw_window_var_norm, signed=True)
     mean_seed_var = _rescale_square(mean_seed_var_norm)
     mean_window_var = _rescale_square(mean_window_var_norm)
     mean_error_var = _rescale_square(mean_error_var_norm)
     total_mean_var = _rescale_square(total_mean_var_norm)
-    same_window_mean_var = _rescale_square(
-        same_window_mean_var_norm
-    )
+    same_window_mean_var = _rescale_square(same_window_mean_var_norm)
 
     components: Dict[str, object] = {
         "available": True,
@@ -650,19 +516,14 @@ def _window_variance_components(
         "between_seed_sd": _rescale_root(seed_var_norm),
         "window_sd": _rescale_root(window_var_norm),
         "within_seed_sd_mean": _rescale_root(error_var_norm),
-        "within_seed_mean_sd": _rescale_root(
-            error_var_norm / float(window_count)
-        ),
+        "within_seed_mean_sd": _rescale_root(error_var_norm / float(window_count)),
         "variance_components_single_observation": {
             "seed": seed_var,
             "window": window_var,
             "interaction": error_var,
             "raw_seed": raw_seed_var,
             "raw_window": raw_window_var,
-            "truncated_at_zero": bool(
-                raw_seed_var_norm < 0.0
-                or raw_window_var_norm < 0.0
-            ),
+            "truncated_at_zero": bool(raw_seed_var_norm < 0.0 or raw_window_var_norm < 0.0),
         },
         "variance_components_of_mean": {
             "seed": mean_seed_var,
@@ -671,13 +532,9 @@ def _window_variance_components(
             "total": total_mean_var,
         },
         "variance_of_mean": total_mean_var,
-        "std_error_of_mean": _rescale_root(
-            total_mean_var_norm
-        ),
+        "std_error_of_mean": _rescale_root(total_mean_var_norm),
         "variance_of_mean_same_windows": same_window_mean_var,
-        "std_error_of_mean_same_windows": _rescale_root(
-            same_window_mean_var_norm
-        ),
+        "std_error_of_mean_same_windows": _rescale_root(same_window_mean_var_norm),
         "variance_share_seed": None,
         "variance_share_window": None,
         "variance_share_interaction": None,
@@ -708,17 +565,11 @@ def _window_variance_components(
 
     if total_mean_var_norm > 0.0:
         share_seed = mean_seed_var_norm / total_mean_var_norm
-        share_window = (
-            mean_window_var_norm / total_mean_var_norm
-        )
-        share_interaction = (
-            mean_error_var_norm / total_mean_var_norm
-        )
+        share_window = mean_window_var_norm / total_mean_var_norm
+        share_interaction = mean_error_var_norm / total_mean_var_norm
         components["variance_share_seed"] = share_seed
         components["variance_share_window"] = share_window
-        components["variance_share_interaction"] = (
-            share_interaction
-        )
+        components["variance_share_interaction"] = share_interaction
         if share_seed >= 0.8:
             dominant = "training_seed"
             advisory = (
@@ -729,20 +580,17 @@ def _window_variance_components(
         elif share_window >= 0.8:
             dominant = "evaluation_windows"
             advisory = (
-                "不确定性主要来自评估窗口：盲目增加种子不"
-                "经济，应扩大/改进评估集或降低窗口级噪声"
+                "不确定性主要来自评估窗口：盲目增加种子不经济，应扩大/改进评估集或降低窗口级噪声"
             )
         elif share_interaction >= 0.8:
             dominant = "seed_window_interaction"
             advisory = (
-                "不确定性主要来自种子×窗口交互：需要同时增加"
-                "独立种子并扩大评估集，单补一层不够"
+                "不确定性主要来自种子×窗口交互：需要同时增加独立种子并扩大评估集，单补一层不够"
             )
         else:
             dominant = "mixed"
             advisory = (
-                "种子、窗口与交互三层方差都不小：需要同时"
-                "增加独立种子并扩大评估集，单补一层不够"
+                "种子、窗口与交互三层方差都不小：需要同时增加独立种子并扩大评估集，单补一层不够"
             )
         components["dominant_source"] = dominant
         components["advisory"] = advisory
@@ -754,44 +602,26 @@ def _window_variance_components(
         components["variance_share_interaction_same_windows"] = (
             mean_error_var_norm / same_window_mean_var_norm
         )
-        if (
-            mean_seed_var_norm / same_window_mean_var_norm
-            >= 0.8
-        ):
-            components["dominant_source_same_windows"] = (
-                "training_seed"
-            )
-        elif (
-            mean_error_var_norm / same_window_mean_var_norm
-            >= 0.8
-        ):
-            components["dominant_source_same_windows"] = (
-                "seed_window_interaction"
-            )
+        if mean_seed_var_norm / same_window_mean_var_norm >= 0.8:
+            components["dominant_source_same_windows"] = "training_seed"
+        elif mean_error_var_norm / same_window_mean_var_norm >= 0.8:
+            components["dominant_source_same_windows"] = "seed_window_interaction"
         else:
             components["dominant_source_same_windows"] = "mixed"
 
-    reliability_denominator = seed_var_norm + (
-        error_var_norm / float(window_count)
-    )
+    reliability_denominator = seed_var_norm + (error_var_norm / float(window_count))
     if reliability_denominator > 0.0:
-        components["seed_mean_reliability"] = (
-            seed_var_norm / reliability_denominator
-        )
+        components["seed_mean_reliability"] = seed_var_norm / reliability_denominator
 
     if seed_count >= 3:
         critical = _t_critical(float(seed_count - 1))
         if critical is not None:
-            predicted_sd = _rescale_root(
-                seed_var_norm + error_var_norm / float(window_count)
-            )
+            predicted_sd = _rescale_root(seed_var_norm + error_var_norm / float(window_count))
             if predicted_sd is not None:
                 low = grand_mean - critical * predicted_sd
                 high = grand_mean + critical * predicted_sd
                 if math.isfinite(low) and math.isfinite(high):
-                    components[
-                        "new_seed_mean_prediction_interval_95"
-                    ] = {
+                    components["new_seed_mean_prediction_interval_95"] = {
                         "low": low,
                         "high": high,
                         "df": seed_count - 1,
@@ -804,7 +634,6 @@ def _window_variance_components(
                         ),
                     }
     return components
-
 
 
 def _cell_window_paired_analysis(
@@ -822,12 +651,8 @@ def _cell_window_paired_analysis(
         cell_a = {}
     if not isinstance(cell_b, dict):
         cell_b = {}
-    payloads_a, duplicate_a = _cell_window_payloads_by_seed(
-        cell_a
-    )
-    payloads_b, duplicate_b = _cell_window_payloads_by_seed(
-        cell_b
-    )
+    payloads_a, duplicate_a = _cell_window_payloads_by_seed(cell_a)
+    payloads_b, duplicate_b = _cell_window_payloads_by_seed(cell_b)
     duplicate_seeds = sorted(set(duplicate_a) | set(duplicate_b))
     for seed in duplicate_seeds:
         payloads_a.pop(seed, None)
@@ -838,13 +663,10 @@ def _cell_window_paired_analysis(
         return {
             "available": False,
             "reason": (
-                "没有逐窗口评估记录（运行由旧版本产生或未落盘）："
-                "无法给出窗口级配对证据"
+                "没有逐窗口评估记录（运行由旧版本产生或未落盘）：无法给出窗口级配对证据"
                 if not duplicate_seeds
                 else "实验单元内存在重复随机种子（"
-                + ", ".join(
-                    str(seed) for seed in duplicate_seeds
-                )
+                + ", ".join(str(seed) for seed in duplicate_seeds)
                 + "），剔除后没有可唯一确定运行归属的逐窗口记录："
                 "无法给出窗口级配对证据"
             ),
@@ -858,9 +680,7 @@ def _cell_window_paired_analysis(
                 "逐窗口记录"
                 + (
                     "（重复随机种子 "
-                    + ", ".join(
-                        str(seed) for seed in duplicate_seeds
-                    )
+                    + ", ".join(str(seed) for seed in duplicate_seeds)
                     + " 已剔除）"
                     if duplicate_seeds
                     else ""
@@ -879,13 +699,8 @@ def _cell_window_paired_analysis(
             include_differences=True,
         )
         differences = comparison.pop("loss_differences", None)
-        if (
-            comparison.get("status") == "ok"
-            and isinstance(differences, list)
-        ):
-            seed_loss_differences[int(seed)] = [
-                float(value) for value in differences
-            ]
+        if comparison.get("status") == "ok" and isinstance(differences, list):
+            seed_loss_differences[int(seed)] = [float(value) for value in differences]
         group_comparison = _group_cluster_paired_comparison(
             payloads_a[seed],
             payloads_b[seed],
@@ -896,10 +711,7 @@ def _cell_window_paired_analysis(
                 "group_differences",
                 None,
             )
-            if (
-                group_comparison.get("available")
-                and isinstance(group_differences, list)
-            ):
+            if group_comparison.get("available") and isinstance(group_differences, list):
                 mapping: Dict[int, Tuple[float, float]] = {}
                 valid_groups = True
                 for item in group_differences:
@@ -914,11 +726,7 @@ def _cell_window_paired_analysis(
                         break
                     group_difference = _finite_float(item[1])
                     group_tokens = _finite_float(item[2])
-                    if (
-                        group_difference is None
-                        or group_tokens is None
-                        or group_tokens <= 0.0
-                    ):
+                    if group_difference is None or group_tokens is None or group_tokens <= 0.0:
                         valid_groups = False
                         break
                     mapping[int(item[0])] = (
@@ -930,28 +738,19 @@ def _cell_window_paired_analysis(
             comparison["group_cluster"] = group_comparison
         per_seed.append({"seed": seed, **comparison})
 
-    usable = [
-        entry
-        for entry in per_seed
-        if entry.get("status") == "ok"
-    ]
+    usable = [entry for entry in per_seed if entry.get("status") == "ok"]
     if not usable:
         return {
             "available": False,
             "reason": (
                 "逐窗口比较没有可用结果："
-                + "; ".join(
-                    str(entry.get("reason", entry.get("status")))
-                    for entry in per_seed
-                )
+                + "; ".join(str(entry.get("reason", entry.get("status"))) for entry in per_seed)
             ),
             "per_seed": per_seed,
             "duplicate_seeds_excluded": duplicate_seeds,
         }
 
-    mean_diffs = [
-        float(entry["mean_loss_diff"]) for entry in usable
-    ]
+    mean_diffs = [float(entry["mean_loss_diff"]) for entry in usable]
     # 每个种子的窗口均值各自有限（如 1e308）时，跨种子直接
     # 求和仍可能溢出成 inf；用带缩放的均值保留真实点估计。
     overall_mean = _mean(mean_diffs)
@@ -965,15 +764,9 @@ def _cell_window_paired_analysis(
     # 两层不确定性：逐窗口 bootstrap（现有字段）只覆盖一个种子
     # 的窗口抽样；这里再把种子作为 cluster 纳入，并给出方差
     # 分解，回答「该加种子还是该扩大评估集」。
-    hierarchical = _hierarchical_window_bootstrap_ci(
-        seed_loss_differences
-    )
-    hierarchical_group = _hierarchical_group_bootstrap_ci(
-        seed_group_differences
-    )
-    variance_components = _window_variance_components(
-        seed_loss_differences
-    )
+    hierarchical = _hierarchical_window_bootstrap_ci(seed_loss_differences)
+    hierarchical_group = _hierarchical_group_bootstrap_ci(seed_group_differences)
+    variance_components = _window_variance_components(seed_loss_differences)
     overlap_fractions = [
         entry.get("overlap_fraction")
         for entry in usable
@@ -1002,9 +795,7 @@ def _cell_window_paired_analysis(
             "重采样单位；没有群组记录的运行不参与该分析，"
             "群组数很少时区间仅作描述性证据"
         )
-    notes.append(
-        "窗口级结果与种子级检验来自同一批运行，不是两次独立验证"
-    )
+    notes.append("窗口级结果与种子级检验来自同一批运行，不是两次独立验证")
     variance_advisory = variance_components.get("advisory")
     if isinstance(variance_advisory, str) and variance_advisory:
         notes.append(variance_advisory)
@@ -1018,18 +809,13 @@ def _cell_window_paired_analysis(
         "seeds": [int(entry["seed"]) for entry in usable],
         "per_seed": per_seed,
         "mean_loss_diff": overall_mean,
-        "mean_loss_diff_spread": (
-            spread if len(mean_diffs) > 1 else 0.0
-        ),
+        "mean_loss_diff_spread": (spread if len(mean_diffs) > 1 else 0.0),
         "n_seeds_favoring_variant": favoring,
         "n_seeds_favoring_baseline": against,
-        "direction_consistent": bool(
-            favoring == 0 or against == 0
-        ),
+        "direction_consistent": bool(favoring == 0 or against == 0),
         "duplicate_seeds_excluded": duplicate_seeds,
         "notes": notes,
     }
-
 
 
 def _leave_one_out_effect_stability(
@@ -1058,10 +844,7 @@ def _leave_one_out_effect_stability(
     # 总和溢出时会把每个 leave-one-out 效应都变成 inf/nan。
     leave_one_out = [
         effect
-        for effect in (
-            _mean(numeric[:index] + numeric[index + 1:])
-            for index in range(n)
-        )
+        for effect in (_mean(numeric[:index] + numeric[index + 1 :]) for index in range(n))
         if effect is not None
     ]
     if len(leave_one_out) != n:
@@ -1070,18 +853,13 @@ def _leave_one_out_effect_stability(
     # 真实方向差异当成零效应，从而把方向翻转误报为稳定。
     tolerance = 1e-12 * abs(full_effect)
     if abs(full_effect) <= tolerance:
-        stable = all(
-            abs(value) <= tolerance
-            for value in leave_one_out
-        )
+        stable = all(abs(value) <= tolerance for value in leave_one_out)
     else:
         # 直接比较符号，而不是 value * full_effect > 0：两个
         # 极小但同向的效应相乘会下溢成 0，把方向稳定误报成
         # 翻转。零效应仍按不稳定处理（与乘积口径一致）。
         stable = all(
-            value != 0.0
-            and (value > 0.0) == (full_effect > 0.0)
-            for value in leave_one_out
+            value != 0.0 and (value > 0.0) == (full_effect > 0.0) for value in leave_one_out
         )
 
     return {
@@ -1089,7 +867,6 @@ def _leave_one_out_effect_stability(
         "leave_one_out_effect_max": max(leave_one_out),
         "leave_one_out_sign_stable": stable,
     }
-
 
 
 def _exact_sign_test(
@@ -1127,11 +904,10 @@ def _exact_sign_test(
     else:
         # 用整数分母做真除法：n>1023 时 float(2**n) 会溢出，
         # 而 Python 的大整数除法对可表示的结果仍能正确舍入。
-        denominator = 2 ** n
-        tail = sum(
-            math.comb(n, index)
-            for index in range(min(positives, negatives) + 1)
-        ) / max(denominator, 1)
+        denominator = 2**n
+        tail = sum(math.comb(n, index) for index in range(min(positives, negatives) + 1)) / max(
+            denominator, 1
+        )
         p_value = min(1.0, 2.0 * tail)
         # math.ldexp 直接给出 2^(1-n)，n 极大时安全地下溢到 0。
         min_attainable = min(1.0, math.ldexp(2.0, -n))
@@ -1146,23 +922,18 @@ def _exact_sign_test(
         "n_negative": negatives,
         "p_value": p_value,
         "alpha": alpha_value,
-        "significant": bool(
-            n > 0 and p_value <= alpha_value
-        ),
+        "significant": bool(n > 0 and p_value <= alpha_value),
         "min_attainable_p": min_attainable,
         # n=0（全部差值为 0）时最小可达 p=1，同样不可能达到
         # alpha；它也必须被标为分辨率受限，不能与「有分辨率但
         # 未发现方向」混为一谈。
-        "resolution_limited": bool(
-            min_attainable > alpha_value
-        ),
+        "resolution_limited": bool(min_attainable > alpha_value),
         "note": (
             "只看差值方向、不使用幅度；零差值被丢弃。"
             "最小可达双侧 p=2/2^n，n≤5 时在 0.05 水平上"
             "不可能显著"
         ),
     }
-
 
 
 # 逐一删除种子做敏感性分析时，最多尝试删除多少个种子。
@@ -1172,7 +943,6 @@ def _exact_sign_test(
 _FRAGILITY_MAX_DELETIONS = 3
 
 _FRAGILITY_MAX_SUBSETS = 5000
-
 
 
 def _paired_result_fragility(
@@ -1244,57 +1014,44 @@ def _paired_result_fragility(
             "available": False,
             "reason": "no_p_value",
             "n": n,
-            "note": (
-                "差值零方差或检验不可用：不能做删除种子的"
-                "显著性敏感性分析"
-            ),
+            "note": ("差值零方差或检验不可用：不能做删除种子的显著性敏感性分析"),
         }
     alpha_value = float(alpha)
     significant = bool(float(base_p) <= alpha_value)
     # 删除一个种子后仍要有至少 _MIN_SEEDS_FOR_STATS 个观测，
     # 才能重做配对 t 检验；n=3 时单删只剩 2 个，不能伪装成
     # 「删除后仍显著」。
-    leave_one_out_evaluable = bool(
-        n > _MIN_SEEDS_FOR_STATS
-    )
+    leave_one_out_evaluable = bool(n > _MIN_SEEDS_FOR_STATS)
 
     labels: List[object] = (
-        list(seeds)
-        if isinstance(seeds, (list, tuple))
-        and len(seeds) == n
-        else list(range(n))
+        list(seeds) if isinstance(seeds, (list, tuple)) and len(seeds) == n else list(range(n))
     )
     # 单删：报告每个被删除种子的影响，而不只给最大 p。
     leave_one_out: List[Dict[str, object]] = []
     for index in range(n):
-        reduced = numeric[:index] + numeric[index + 1:]
+        reduced = numeric[:index] + numeric[index + 1 :]
         reduced_test = _paired_t_test(reduced)
         reduced_p = reduced_test.get("p_value")
         reduced_effect = reduced_test.get("effect")
         if reduced_effect is None:
             reduced_effect = _mean(reduced)
-        leave_one_out.append({
-            "seed": labels[index],
-            "effect": reduced_effect,
-            "p_value": reduced_p,
-            "significant": bool(
-                reduced_p is not None
-                and float(reduced_p) <= alpha_value
-            ),
-            "note": reduced_test.get("note"),
-        })
+        leave_one_out.append(
+            {
+                "seed": labels[index],
+                "effect": reduced_effect,
+                "p_value": reduced_p,
+                "significant": bool(reduced_p is not None and float(reduced_p) <= alpha_value),
+                "note": reduced_test.get("note"),
+            }
+        )
     valid_loo_p = [
         float(entry["p_value"])
         for entry in leave_one_out
-        if entry.get("p_value") is not None
-        and entry.get("note") != "noise_free_separation"
+        if entry.get("p_value") is not None and entry.get("note") != "noise_free_separation"
     ]
     max_loo_p = max(valid_loo_p) if valid_loo_p else None
     survives_loo = (
-        bool(
-            valid_loo_p
-            and all(value <= alpha_value for value in valid_loo_p)
-        )
+        bool(valid_loo_p and all(value <= alpha_value for value in valid_loo_p))
         if leave_one_out_evaluable
         else None
     )
@@ -1329,15 +1086,9 @@ def _paired_result_fragility(
                 break
             max_deletions_tested = delete_count
             found = False
-            for combo in itertools.combinations(
-                range(n), delete_count
-            ):
+            for combo in itertools.combinations(range(n), delete_count):
                 deleted = set(combo)
-                reduced = [
-                    value
-                    for index, value in enumerate(numeric)
-                    if index not in deleted
-                ]
+                reduced = [value for index, value in enumerate(numeric) if index not in deleted]
                 reduced_test = _paired_t_test(reduced)
                 reduced_p = reduced_test.get("p_value")
                 # Skip zero-variance cases: when std=0, the t-test
@@ -1360,9 +1111,7 @@ def _paired_result_fragility(
     sign_test = _exact_sign_test(numeric, alpha=alpha_value)
     n_positive = int(sign_test.get("n_positive", 0))
     n_negative = int(sign_test.get("n_negative", 0))
-    direction_consistent = bool(
-        n_positive == 0 or n_negative == 0
-    )
+    direction_consistent = bool(n_positive == 0 or n_negative == 0)
     if not significant:
         verdict = "not_significant"
     elif not leave_one_out_evaluable:
@@ -1406,9 +1155,7 @@ def _paired_result_fragility(
         "leave_one_out_evaluable": leave_one_out_evaluable,
         "max_leave_one_out_p_value": max_loo_p,
         "significance_survives_leave_one_out": survives_loo,
-        "leave_one_out_sign_flip_seeds": [
-            entry.get("seed") for entry in sign_flip_loo
-        ],
+        "leave_one_out_sign_flip_seeds": [entry.get("seed") for entry in sign_flip_loo],
         "min_seed_deletions_to_lose_significance": min_deletions,
         "min_seed_deletions_p_value": min_deletions_p_value,
         "deletions_tested": deletions_tested,
@@ -1419,10 +1166,6 @@ def _paired_result_fragility(
             "删除种子后重新做配对 t 检验；alpha 为家族校正后"
             "阈值。fragile 表示去掉不超过 max_deletions_tested "
             "个种子后显著性消失，不能作为稳健结论。"
-            + (
-                " 组合数超过上限，只检查了部分删除组合。"
-                if not exhaustive
-                else ""
-            )
+            + (" 组合数超过上限，只检查了部分删除组合。" if not exhaustive else "")
         ),
     }

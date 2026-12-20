@@ -91,14 +91,16 @@ def detect_pseudoreplication(
     for row in rows:
         fp = _run_fingerprint(row)
         if fp is None:
-            unverifiable.append({
-                "run": str(row.get("run")),
-                "seed": row.get(seed_key),
-                "mode": row.get(mode_key),
-                "reason": "missing_split_fingerprint",
-                "note": "config.json 缺少数据切分指纹字段，无法判定是否与其它运行共享切分；"
-                "按单独实现保守计入，但不参与伪重复折叠。",
-            })
+            unverifiable.append(
+                {
+                    "run": str(row.get("run")),
+                    "seed": row.get(seed_key),
+                    "mode": row.get(mode_key),
+                    "reason": "missing_split_fingerprint",
+                    "note": "config.json 缺少数据切分指纹字段，无法判定是否与其它运行共享切分；"
+                    "按单独实现保守计入，但不参与伪重复折叠。",
+                }
+            )
             continue
         if fp not in clusters:
             clusters[fp] = []
@@ -112,27 +114,27 @@ def detect_pseudoreplication(
     for fp in cluster_order:
         members = clusters[fp]
         n_fingerprinted += len(members)
-        seeds = [
-            m.get(seed_key) for m in members if m.get(seed_key) is not None
-        ]
+        seeds = [m.get(seed_key) for m in members if m.get(seed_key) is not None]
         distinct_seeds = len({_stable_factor_key(s) for s in seeds})
         is_pseudo = len(members) > 1 and distinct_seeds > 1
         modes = {str(m.get(mode_key)) for m in members if m.get(mode_key) is not None}
-        cluster_reports.append({
-            "fingerprint": fp,
-            "n_runs": len(members),
-            "distinct_seeds": distinct_seeds,
-            "seeds": sorted(str(s) for s in seeds),
-            "runs": [str(m.get("run")) for m in members],
-            "modes": sorted(modes),
-            "is_pseudoreplicated": is_pseudo,
-            "note": (
-                "同一数据切分下的多种子运行：种子差异不构成独立数据重复，"
-                "按独立种子计入会高估自由度。"
-            ) if is_pseudo else (
-                "单一数据切分上的单种子运行，可作为独立重复。"
-            ),
-        })
+        cluster_reports.append(
+            {
+                "fingerprint": fp,
+                "n_runs": len(members),
+                "distinct_seeds": distinct_seeds,
+                "seeds": sorted(str(s) for s in seeds),
+                "runs": [str(m.get("run")) for m in members],
+                "modes": sorted(modes),
+                "is_pseudoreplicated": is_pseudo,
+                "note": (
+                    "同一数据切分下的多种子运行：种子差异不构成独立数据重复，"
+                    "按独立种子计入会高估自由度。"
+                )
+                if is_pseudo
+                else ("单一数据切分上的单种子运行，可作为独立重复。"),
+            }
+        )
         if is_pseudo:
             pseudoreplicated.append(cluster_reports[-1])
 
@@ -142,9 +144,7 @@ def detect_pseudoreplication(
     effective_independent = n_distinct_splits
     seed_count = sum(1 for r in rows if r.get(seed_key) is not None)
     inflation_factor = (
-        round(seed_count / effective_independent, 4)
-        if effective_independent > 0
-        else None
+        round(seed_count / effective_independent, 4) if effective_independent > 0 else None
     )
 
     advisories: List[str] = []
@@ -204,11 +204,7 @@ def collapse_by_split(
 
     for cluster in pr["clusters"]:
         fp = cluster["fingerprint"]
-        values = [
-            _finite_float(row.get(metric))
-            for row in rows
-            if _run_fingerprint(row) == fp
-        ]
+        values = [_finite_float(row.get(metric)) for row in rows if _run_fingerprint(row) == fp]
         values = [v for v in values if v is not None]
         if not values:
             continue
@@ -216,18 +212,20 @@ def collapse_by_split(
         n = len(values)
         mean = _mean(values)
         std = _sample_std(values)
-        se = (std / (n ** 0.5)) if (std is not None and n > 0) else None
+        se = (std / (n**0.5)) if (std is not None and n > 0) else None
         cluster_means.append(mean)  # type: ignore[arg-type]
-        cluster_details.append({
-            "fingerprint": fp,
-            "n_seeds": n,
-            "seeds": cluster["seeds"],
-            "runs": cluster["runs"],
-            "metric": metric,
-            "cluster_mean": mean,
-            "cluster_std": std,
-            "cluster_se": se,
-        })
+        cluster_details.append(
+            {
+                "fingerprint": fp,
+                "n_seeds": n,
+                "seeds": cluster["seeds"],
+                "runs": cluster["runs"],
+                "metric": metric,
+                "cluster_mean": mean,
+                "cluster_std": std,
+                "cluster_se": se,
+            }
+        )
 
     overall_mean = _mean(cluster_means)
     overall_std = _sample_std(cluster_means)

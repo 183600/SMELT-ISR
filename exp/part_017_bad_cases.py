@@ -5,7 +5,6 @@ from __future__ import annotations
 # torch.Generator().manual_seed(...) and are unaffected.
 
 
-
 def _bad_case_report_from_buffers(
     loss_buffer: torch.Tensor,
     target_buffer: torch.Tensor,
@@ -13,9 +12,7 @@ def _bad_case_report_from_buffers(
     confidence_buffer: torch.Tensor,
     margin_buffer: torch.Tensor,
     written: int,
-    top_candidates: List[
-        Tuple[float, int, torch.Tensor, int, int, int, float, float]
-    ],
+    top_candidates: List[Tuple[float, int, torch.Tensor, int, int, int, float, float]],
     split: str,
     top_n: int,
     context_before: int,
@@ -33,9 +30,7 @@ def _bad_case_report_from_buffers(
     num_tokens = loss_all.numel()
 
     wrong_mask = target_all != predicted_all
-    token_accuracy = float(
-        (1.0 - wrong_mask.float().mean()).item()
-    )
+    token_accuracy = float((1.0 - wrong_mask.float().mean()).item())
 
     # 逐目标字节在评估 split 中的占比，用于标注噪声提示。
     target_counts = torch.bincount(
@@ -54,14 +49,8 @@ def _bad_case_report_from_buffers(
     if dataset is not None:
         train_tokens = int(dataset.effective_train_bytes)
         if train_tokens > 0:
-            train_target_counts = (
-                dataset.effective_train_byte_counts().to(
-                    torch.float64
-                )
-            )
-            train_target_share = (
-                train_target_counts / float(train_tokens)
-            )
+            train_target_counts = dataset.effective_train_byte_counts().to(torch.float64)
+            train_target_share = train_target_counts / float(train_tokens)
 
     # 错误归因的两个关键分层：位置与目标频率。它们把
     # 「模型错在哪些 token」从个例提升为可行动的分布结论：
@@ -70,10 +59,7 @@ def _bad_case_report_from_buffers(
     total_wrong = int(wrong_mask.sum().item())
     error_rate_by_position: List[Dict[str, object]] = []
     if dataset is not None and int(dataset.seq_len) > 1:
-        positions = (
-            torch.arange(num_tokens)
-            % int(dataset.seq_len)
-        )
+        positions = torch.arange(num_tokens) % int(dataset.seq_len)
         error_rate_by_position = _stratified_error_rows(
             positions,
             wrong_mask,
@@ -108,27 +94,19 @@ def _bad_case_report_from_buffers(
                 0,
                 target_position - _BAD_CASE_LABEL_CONTEXT,
             )
-            candidate_contexts.append(
-                bytes(
-                    window_row[begin:target_position].tolist()
-                )
-            )
+            candidate_contexts.append(bytes(window_row[begin:target_position].tolist()))
         context_evidence = _train_next_byte_evidence(
             dataset,
             candidate_contexts,
         )
 
     # 高频混淆对：target * vocab + predicted。
-    confusion_index = (
-        target_all * vocab_size + predicted_all
-    )
+    confusion_index = target_all * vocab_size + predicted_all
     confusion_counts = torch.bincount(
         confusion_index[wrong_mask],
         minlength=vocab_size * vocab_size,
     )
-    confusion_count_by_token = confusion_counts[
-        confusion_index
-    ]
+    confusion_count_by_token = confusion_counts[confusion_index]
 
     top_confusion_values, top_confusion_indices = torch.topk(
         confusion_counts,
@@ -142,11 +120,13 @@ def _bad_case_report_from_buffers(
     ):
         if count <= 0:
             break
-        top_confusions.append([
-            int(index) // max(vocab_size, 1),
-            int(index) % vocab_size,
-            int(count),
-        ])
+        top_confusions.append(
+            [
+                int(index) // max(vocab_size, 1),
+                int(index) % vocab_size,
+                int(count),
+            ]
+        )
 
     # 逐目标字节错误率（只保留出现过的目标字节，按错误率排序）。
     error_counts = torch.bincount(
@@ -155,8 +135,7 @@ def _bad_case_report_from_buffers(
     )
     error_rate = torch.where(
         target_counts > 0,
-        error_counts.to(torch.float64)
-        / target_counts.clamp(min=1),
+        error_counts.to(torch.float64) / target_counts.clamp(min=1),
         torch.zeros(vocab_size, dtype=torch.float64),
     )
     seen = target_counts > 0
@@ -166,18 +145,18 @@ def _bad_case_report_from_buffers(
     error_rate_by_target = []
     for index in order[:10].tolist():
         byte = int(seen_indices[index])
-        error_rate_by_target.append([
-            byte,
-            round(float(seen_rates[index]), 6),
-            int(target_counts[byte]),
-        ])
+        error_rate_by_target.append(
+            [
+                byte,
+                round(float(seen_rates[index]), 6),
+                int(target_counts[byte]),
+            ]
+        )
 
     # 污染最严重的 top_n token：候选在流式循环中以「每批
     # top-N + 跨批截断」精确维护（全局 top-N 必在各批
     # top-N 内），这里只做最终排序与上下文渲染。
-    top_candidates.sort(
-        key=lambda entry: (-entry[0], entry[1])
-    )
+    top_candidates.sort(key=lambda entry: (-entry[0], entry[1]))
 
     top_cases = []
     for rank, entry in enumerate(top_candidates):
@@ -192,11 +171,7 @@ def _bad_case_report_from_buffers(
             margin,
         ) = entry
 
-        pair_count = int(
-            confusion_counts[
-                target * vocab_size + predicted
-            ]
-        )
+        pair_count = int(confusion_counts[target * vocab_size + predicted])
 
         # 窗口 = [x[0]] + y，目标 token 是窗口的第
         # position+1 个元素（候选构建时已知）。
@@ -206,34 +181,25 @@ def _bad_case_report_from_buffers(
             0,
             target_position - _BAD_CASE_LABEL_CONTEXT,
         )
-        context_key = bytes(
-            window_row[
-                context_begin:target_position
-            ].tolist()
-        )
+        context_key = bytes(window_row[context_begin:target_position].tolist())
         evidence = context_evidence.get(context_key)
-        label_noise_verified, train_context_target_share = (
-            _label_noise_context_verdict(evidence, target)
+        label_noise_verified, train_context_target_share = _label_noise_context_verdict(
+            evidence, target
         )
 
         train_rare = bool(
             train_target_share is None
-            or float(train_target_share[target])
-            < _BAD_CASE_RARE_TARGET_SHARE
+            or float(train_target_share[target]) < _BAD_CASE_RARE_TARGET_SHARE
         )
 
         if margin < _BAD_CASE_AMBIGUOUS_MARGIN:
             category = "ambiguous"
-        elif (
-            pair_count >= _BAD_CASE_SYSTEMATIC_COUNT
-            and confidence >= 0.5
-        ):
+        elif pair_count >= _BAD_CASE_SYSTEMATIC_COUNT and confidence >= 0.5:
             category = "systematic_confusion"
         elif (
             confidence >= _BAD_CASE_CONFIDENT
             and train_rare
-            and float(target_share[target])
-            < _BAD_CASE_RARE_TARGET_SHARE
+            and float(target_share[target]) < _BAD_CASE_RARE_TARGET_SHARE
             and label_noise_verified
         ):
             # 「稀有目标 + 高置信度」本身不是标注错误：还必须
@@ -256,64 +222,56 @@ def _bad_case_report_from_buffers(
             + "["
             + _render_byte(target)
             + "]"
-            + _render_bytes(fragment[marker + 1:])
+            + _render_bytes(fragment[marker + 1 :])
         )
 
-        top_cases.append({
-            "rank": rank + 1,
-            "position": target_position,
-            "target": target,
-            "target_text": _render_byte(target),
-            "predicted": predicted,
-            "predicted_text": _render_byte(predicted),
-            "loss": round(float(entry_loss), 6),
-            "confidence": round(confidence, 6),
-            "margin": round(margin, 6),
-            "category": category,
-            "confusion_count": pair_count,
-            # 标签噪声核验证据：训练集同一上下文的支持数、
-            # 主流后续字节及其占比、评估目标在该上下文中的
-            # 占比。support=0 表示无法核验，不等于标注正确。
-            "label_noise_verified": label_noise_verified,
-            "train_context_support": (
-                int(evidence["support"])
-                if evidence is not None
-                else 0
-            ),
-            "train_context_majority_byte": (
-                int(evidence["majority_byte"])
-                if evidence is not None
-                and evidence.get("majority_byte") is not None
-                else None
-            ),
-            "train_context_majority_share": (
-                float(evidence["majority_share"])
-                if evidence is not None
-                and evidence.get("majority_share") is not None
-                else None
-            ),
-            "train_context_target_share": (
-                round(train_context_target_share, 6)
-                if train_context_target_share is not None
-                else None
-            ),
-            "train_target_share": (
-                round(float(train_target_share[target]), 6)
-                if train_target_share is not None
-                else None
-            ),
-            "context": context,
-            "window_text": _render_bytes(
-                window_row.tolist()
-            ),
-        })
+        top_cases.append(
+            {
+                "rank": rank + 1,
+                "position": target_position,
+                "target": target,
+                "target_text": _render_byte(target),
+                "predicted": predicted,
+                "predicted_text": _render_byte(predicted),
+                "loss": round(float(entry_loss), 6),
+                "confidence": round(confidence, 6),
+                "margin": round(margin, 6),
+                "category": category,
+                "confusion_count": pair_count,
+                # 标签噪声核验证据：训练集同一上下文的支持数、
+                # 主流后续字节及其占比、评估目标在该上下文中的
+                # 占比。support=0 表示无法核验，不等于标注正确。
+                "label_noise_verified": label_noise_verified,
+                "train_context_support": (int(evidence["support"]) if evidence is not None else 0),
+                "train_context_majority_byte": (
+                    int(evidence["majority_byte"])
+                    if evidence is not None and evidence.get("majority_byte") is not None
+                    else None
+                ),
+                "train_context_majority_share": (
+                    float(evidence["majority_share"])
+                    if evidence is not None and evidence.get("majority_share") is not None
+                    else None
+                ),
+                "train_context_target_share": (
+                    round(train_context_target_share, 6)
+                    if train_context_target_share is not None
+                    else None
+                ),
+                "train_target_share": (
+                    round(float(train_target_share[target]), 6)
+                    if train_target_share is not None
+                    else None
+                ),
+                "context": context,
+                "window_text": _render_bytes(window_row.tolist()),
+            }
+        )
 
     category_counts: Dict[str, int] = {}
     for case in top_cases:
         key = str(case["category"])
-        category_counts[key] = (
-            category_counts.get(key, 0) + 1
-        )
+        category_counts[key] = category_counts.get(key, 0) + 1
 
     # top-N 案例的来源窗口是否重复：同一窗口的多个位置都被
     # 选中时，案例数会被高估为独立证据；保留重复计数并在
@@ -321,24 +279,17 @@ def _bad_case_report_from_buffers(
     window_counts: Dict[str, int] = {}
     for case in top_cases:
         window_key = str(case["window_text"])
-        window_counts[window_key] = (
-            window_counts.get(window_key, 0) + 1
-        )
+        window_counts[window_key] = window_counts.get(window_key, 0) + 1
     for case in top_cases:
-        case["window_repeat_count"] = window_counts[
-            str(case["window_text"])
-        ]
+        case["window_repeat_count"] = window_counts[str(case["window_text"])]
     top_cases_window_concentration = (
-        max(window_counts.values()) / max(len(top_cases), 1)
-        if top_cases
-        else None
+        max(window_counts.values()) / max(len(top_cases), 1) if top_cases else None
     )
     top_cases_concentration_warning = bool(
         top_cases
         and len(top_cases) >= _BAD_CASE_WINDOW_MIN_CASES
         and top_cases_window_concentration is not None
-        and top_cases_window_concentration
-        >= _BAD_CASE_WINDOW_CONCENTRATION
+        and top_cases_window_concentration >= _BAD_CASE_WINDOW_CONCENTRATION
     )
 
     # 全量错误 token 的类别归因（不只是 top_n 个最差样本）：
@@ -350,19 +301,13 @@ def _bad_case_report_from_buffers(
     train_rare_all = (
         torch.ones_like(target_all, dtype=torch.bool)
         if train_target_share is None
-        else (
-            train_target_share[target_all]
-            < _BAD_CASE_RARE_TARGET_SHARE
-        )
+        else (train_target_share[target_all] < _BAD_CASE_RARE_TARGET_SHARE)
     )
     wrong_category_code = torch.full_like(target_all, 3)
     wrong_category_code = torch.where(
         (
             (confidence_all >= _BAD_CASE_CONFIDENT)
-            & (
-                target_share[target_all]
-                < _BAD_CASE_RARE_TARGET_SHARE
-            )
+            & (target_share[target_all] < _BAD_CASE_RARE_TARGET_SHARE)
             # 全量归因无法逐 token 做上下文查找（成本过高），
             # 但至少要求目标在训练集同样稀少；否则「评估稀有」
             # 只是抽样波动，不能归因于标注。
@@ -372,10 +317,7 @@ def _bad_case_report_from_buffers(
         wrong_category_code,
     )
     wrong_category_code = torch.where(
-        (
-            (confusion_count_by_token >= _BAD_CASE_SYSTEMATIC_COUNT)
-            & (confidence_all >= 0.5)
-        ),
+        ((confusion_count_by_token >= _BAD_CASE_SYSTEMATIC_COUNT) & (confidence_all >= 0.5)),
         torch.full_like(wrong_category_code, 1),
         wrong_category_code,
     )
@@ -389,15 +331,10 @@ def _bad_case_report_from_buffers(
     category_names = _BAD_CASE_CATEGORIES
     wrong_tokens = int(wrong_mask.sum())
     error_category_counts = {
-        name: int((wrong_category_code == code).sum())
-        for code, name in enumerate(category_names)
+        name: int((wrong_category_code == code).sum()) for code, name in enumerate(category_names)
     }
     error_category_shares = {
-        name: (
-            round(count / wrong_tokens, 6)
-            if wrong_tokens > 0
-            else None
-        )
+        name: (round(count / wrong_tokens, 6) if wrong_tokens > 0 else None)
         for name, count in error_category_counts.items()
     }
 
@@ -406,49 +343,28 @@ def _bad_case_report_from_buffers(
         ~wrong_mask,
     )
     high_confidence_errors = int(
-        (
-            wrong_mask
-            & (
-                confidence_all
-                >= _BAD_CASE_OVERCONFIDENT_THRESHOLD
-            )
-        ).sum().item()
+        (wrong_mask & (confidence_all >= _BAD_CASE_OVERCONFIDENT_THRESHOLD)).sum().item()
     )
     if wrong_tokens > 0:
-        calibration["high_confidence_error_count"] = (
-            high_confidence_errors
-        )
+        calibration["high_confidence_error_count"] = high_confidence_errors
         calibration["high_confidence_error_share"] = round(
             high_confidence_errors / wrong_tokens,
             6,
         )
 
-    verified_label_noise = sum(
-        1
-        for case in top_cases
-        if case.get("label_noise_verified")
-    )
+    verified_label_noise = sum(1 for case in top_cases if case.get("label_noise_verified"))
     unverifiable_label_noise = sum(
-        1
-        for case in top_cases
-        if int(case.get("train_context_support") or 0) == 0
+        1 for case in top_cases if int(case.get("train_context_support") or 0) == 0
     )
     label_noise_verification = {
         "context_length": _BAD_CASE_LABEL_CONTEXT,
         "min_train_support": _BAD_CASE_LABEL_MIN_SUPPORT,
-        "max_target_share_in_context": (
-            _BAD_CASE_LABEL_TARGET_MAX_SHARE
-        ),
-        "min_majority_share_in_context": (
-            _BAD_CASE_LABEL_MAJORITY_MIN_SHARE
-        ),
+        "max_target_share_in_context": (_BAD_CASE_LABEL_TARGET_MAX_SHARE),
+        "min_majority_share_in_context": (_BAD_CASE_LABEL_MAJORITY_MIN_SHARE),
         "candidates": len(top_cases),
         "verified": verified_label_noise,
-        "unverified": len(top_cases)
-        - verified_label_noise,
-        "unverifiable_no_train_context": (
-            unverifiable_label_noise
-        ),
+        "unverified": len(top_cases) - verified_label_noise,
+        "unverifiable_no_train_context": (unverifiable_label_noise),
         "note": (
             "只有训练集中同一上下文有足够支持、评估目标占比低、"
             "且主流后续字节有实质优势（≥50%）时，top-N 案例才"
@@ -503,28 +419,21 @@ def _bad_case_report_from_buffers(
             if top_cases_window_concentration is not None
             else None
         ),
-        "top_cases_concentration_warning": (
-            top_cases_concentration_warning
-        ),
+        "top_cases_concentration_warning": (top_cases_concentration_warning),
         "top_confusions": top_confusions,
         "error_rate_by_target": error_rate_by_target,
         "error_rate_by_position": error_rate_by_position,
-        "error_rate_by_train_frequency": (
-            error_rate_by_frequency
-        ),
+        "error_rate_by_train_frequency": (error_rate_by_frequency),
         "error_frequency_basis": frequency_basis,
         "category_counts": category_counts,
         "error_category_counts": error_category_counts,
         "error_category_shares": error_category_shares,
         "calibration": calibration,
-        "label_noise_verification": (
-            label_noise_verification
-        ),
+        "label_noise_verification": (label_noise_verification),
         "summary": summary,
     }
 
     return report
-
 
 
 class _BadCaseCollector:
@@ -557,30 +466,15 @@ class _BadCaseCollector:
 
         _, eval_data = dataset._eval_windows(split)
         num_starts = len(eval_data) - self.sequence_length
-        capacity = (
-            min(batches * batch_size, num_starts)
-            * self.sequence_length
-        )
+        capacity = min(batches * batch_size, num_starts) * self.sequence_length
 
-        self.async_copy = (
-            device is not None and device.type == "cuda"
-        )
+        self.async_copy = device is not None and device.type == "cuda"
         pin = self.async_copy
-        self.loss_buffer = torch.empty(
-            capacity, dtype=torch.float32, pin_memory=pin
-        )
-        self.target_buffer = torch.empty(
-            capacity, dtype=torch.uint8, pin_memory=pin
-        )
-        self.predicted_buffer = torch.empty(
-            capacity, dtype=torch.int16, pin_memory=pin
-        )
-        self.confidence_buffer = torch.empty(
-            capacity, dtype=torch.float16, pin_memory=pin
-        )
-        self.margin_buffer = torch.empty(
-            capacity, dtype=torch.float16, pin_memory=pin
-        )
+        self.loss_buffer = torch.empty(capacity, dtype=torch.float32, pin_memory=pin)
+        self.target_buffer = torch.empty(capacity, dtype=torch.uint8, pin_memory=pin)
+        self.predicted_buffer = torch.empty(capacity, dtype=torch.int16, pin_memory=pin)
+        self.confidence_buffer = torch.empty(capacity, dtype=torch.float16, pin_memory=pin)
+        self.margin_buffer = torch.empty(capacity, dtype=torch.float16, pin_memory=pin)
 
         self.top_candidates: List[
             Tuple[
@@ -594,9 +488,7 @@ class _BadCaseCollector:
                 float,
             ]
         ] = []
-        self.pending_candidates: List[
-            Dict[str, torch.Tensor]
-        ] = []
+        self.pending_candidates: List[Dict[str, torch.Tensor]] = []
         self._candidates_materialized = False
         self.written = 0
 
@@ -618,9 +510,7 @@ class _BadCaseCollector:
 
         top_values, predicted = logits.max(dim=-1)
         confidence = (top_values - log_normalizer).exp()
-        target_probability = (
-            target_logits - log_normalizer
-        ).exp()
+        target_probability = (target_logits - log_normalizer).exp()
 
         window = torch.cat(
             [x[:, :1].to(torch.uint8), y],
@@ -631,38 +521,24 @@ class _BadCaseCollector:
         batch_target = y.reshape(-1)
         batch_predicted = predicted.reshape(-1)
         batch_confidence = confidence.reshape(-1)
-        batch_margin = (
-            confidence - target_probability
-        ).reshape(-1)
+        batch_margin = (confidence - target_probability).reshape(-1)
 
         batch_rows = batch_loss.numel()
         batch_end = self.written + batch_rows
-        self.loss_buffer[
-            self.written:batch_end
-        ].copy_(
-            batch_loss, non_blocking=self.async_copy
-        )
-        self.target_buffer[
-            self.written:batch_end
-        ].copy_(
+        self.loss_buffer[self.written : batch_end].copy_(batch_loss, non_blocking=self.async_copy)
+        self.target_buffer[self.written : batch_end].copy_(
             batch_target.to(torch.uint8),
             non_blocking=self.async_copy,
         )
-        self.predicted_buffer[
-            self.written:batch_end
-        ].copy_(
+        self.predicted_buffer[self.written : batch_end].copy_(
             batch_predicted.to(torch.int16),
             non_blocking=self.async_copy,
         )
-        self.confidence_buffer[
-            self.written:batch_end
-        ].copy_(
+        self.confidence_buffer[self.written : batch_end].copy_(
             batch_confidence.to(torch.float16),
             non_blocking=self.async_copy,
         )
-        self.margin_buffer[
-            self.written:batch_end
-        ].copy_(
+        self.margin_buffer[self.written : batch_end].copy_(
             batch_margin.to(torch.float16),
             non_blocking=self.async_copy,
         )
@@ -670,12 +546,8 @@ class _BadCaseCollector:
 
         if self.top_n > 0 and batch_loss.numel() > 0:
             batch_k = min(self.top_n, batch_loss.numel())
-            batch_top_losses, batch_top_indices = (
-                torch.topk(batch_loss, k=batch_k)
-            )
-            batch_top_indices = (
-                batch_top_indices.reshape(-1)
-            )
+            batch_top_losses, batch_top_indices = torch.topk(batch_loss, k=batch_k)
+            batch_top_indices = batch_top_indices.reshape(-1)
             rows = torch.div(
                 batch_top_indices,
                 self.sequence_length,
@@ -684,23 +556,17 @@ class _BadCaseCollector:
             # 候选数据先在设备上暂存，报告阶段一次取回：
             # 每批 top-N 已经保证全局 top-N 必在并集中，
             # 最终按 (loss, 插入序号) 排序截断即可。
-            self.pending_candidates.append({
-                "losses": batch_top_losses,
-                "indices": batch_top_indices,
-                "windows": window.index_select(0, rows),
-                "targets": batch_target.index_select(
-                    0, batch_top_indices
-                ),
-                "predicted": batch_predicted.index_select(
-                    0, batch_top_indices
-                ),
-                "confidence": batch_confidence.index_select(
-                    0, batch_top_indices
-                ),
-                "margin": batch_margin.index_select(
-                    0, batch_top_indices
-                ),
-            })
+            self.pending_candidates.append(
+                {
+                    "losses": batch_top_losses,
+                    "indices": batch_top_indices,
+                    "windows": window.index_select(0, rows),
+                    "targets": batch_target.index_select(0, batch_top_indices),
+                    "predicted": batch_predicted.index_select(0, batch_top_indices),
+                    "confidence": batch_confidence.index_select(0, batch_top_indices),
+                    "margin": batch_margin.index_select(0, batch_top_indices),
+                }
+            )
 
     def _materialize_candidates(self) -> None:
         """一次性取回流式暂存的 top-N 候选并重建全局列表。"""
@@ -711,52 +577,41 @@ class _BadCaseCollector:
         if not self.pending_candidates:
             return
 
-        losses = torch.cat(
-            [item["losses"] for item in self.pending_candidates]
-        ).cpu().tolist()
-        indices = torch.cat(
-            [item["indices"] for item in self.pending_candidates]
-        ).cpu().tolist()
-        windows = torch.cat(
-            [item["windows"] for item in self.pending_candidates]
-        ).cpu()
-        targets = torch.cat(
-            [item["targets"] for item in self.pending_candidates]
-        ).cpu().tolist()
-        predicted = torch.cat(
-            [item["predicted"] for item in self.pending_candidates]
-        ).cpu().tolist()
-        confidence = torch.cat(
-            [item["confidence"] for item in self.pending_candidates]
-        ).cpu().tolist()
-        margin = torch.cat(
-            [item["margin"] for item in self.pending_candidates]
-        ).cpu().tolist()
+        losses = torch.cat([item["losses"] for item in self.pending_candidates]).cpu().tolist()
+        indices = torch.cat([item["indices"] for item in self.pending_candidates]).cpu().tolist()
+        windows = torch.cat([item["windows"] for item in self.pending_candidates]).cpu()
+        targets = torch.cat([item["targets"] for item in self.pending_candidates]).cpu().tolist()
+        predicted = (
+            torch.cat([item["predicted"] for item in self.pending_candidates]).cpu().tolist()
+        )
+        confidence = (
+            torch.cat([item["confidence"] for item in self.pending_candidates]).cpu().tolist()
+        )
+        margin = torch.cat([item["margin"] for item in self.pending_candidates]).cpu().tolist()
 
         offset = 0
         counter = 0
         for item in self.pending_candidates:
             count = int(item["losses"].numel())
             for slot in range(offset, offset + count):
-                self.top_candidates.append((
-                    float(losses[slot]),
-                    counter,
-                    windows[slot],
-                    int(indices[slot])
-                    % self.sequence_length,
-                    int(targets[slot]),
-                    int(predicted[slot]),
-                    float(confidence[slot]),
-                    float(margin[slot]),
-                ))
+                self.top_candidates.append(
+                    (
+                        float(losses[slot]),
+                        counter,
+                        windows[slot],
+                        int(indices[slot]) % self.sequence_length,
+                        int(targets[slot]),
+                        int(predicted[slot]),
+                        float(confidence[slot]),
+                        float(margin[slot]),
+                    )
+                )
                 counter += 1
             offset += count
 
         self.pending_candidates.clear()
-        self.top_candidates.sort(
-            key=lambda entry: (-entry[0], entry[1])
-        )
-        del self.top_candidates[self.top_n:]
+        self.top_candidates.sort(key=lambda entry: (-entry[0], entry[1]))
+        del self.top_candidates[self.top_n :]
 
     def report(self, vocab_size: int) -> Dict[str, object]:
         """生成与独立分析路径逐位一致的坏案例报告。"""
@@ -783,7 +638,6 @@ class _BadCaseCollector:
             vocab_size,
             dataset=self.dataset,
         )
-
 
 
 @torch.inference_mode()
@@ -838,18 +692,13 @@ def analyze_bad_cases(
     同窗口前向统计。
     """
     if collector is not None:
-        return collector.report(
-            _unwrap_model(model).cfg.vocab_size
-        )
+        return collector.report(_unwrap_model(model).cfg.vocab_size)
 
     was_training = model.training
     model.eval()
     # (torch.no_grad() applied via @torch.inference_mode() decorator on this function)
 
-    use_amp = (
-        amp_dtype is not None
-        and device.type == "cuda"
-    )
+    use_amp = amp_dtype is not None and device.type == "cuda"
 
     vocab_size = _unwrap_model(model).cfg.vocab_size
 
@@ -866,32 +715,20 @@ def analyze_bad_cases(
     capacity = min(batches * batch_size, num_starts) * sequence_length
     # CUDA 路径在全部批次结束后统一同步。CPU 路径保持同步语义。
     async_copy = device.type == "cuda"
-    loss_buffer = torch.empty(
-        capacity, dtype=torch.float32, pin_memory=async_copy
-    )
-    target_buffer = torch.empty(
-        capacity, dtype=torch.uint8, pin_memory=async_copy
-    )
-    predicted_buffer = torch.empty(
-        capacity, dtype=torch.int16, pin_memory=async_copy
-    )
-    confidence_buffer = torch.empty(
-        capacity, dtype=torch.float16, pin_memory=async_copy
-    )
-    margin_buffer = torch.empty(
-        capacity, dtype=torch.float16, pin_memory=async_copy
-    )
+    loss_buffer = torch.empty(capacity, dtype=torch.float32, pin_memory=async_copy)
+    target_buffer = torch.empty(capacity, dtype=torch.uint8, pin_memory=async_copy)
+    predicted_buffer = torch.empty(capacity, dtype=torch.int16, pin_memory=async_copy)
+    confidence_buffer = torch.empty(capacity, dtype=torch.float16, pin_memory=async_copy)
+    margin_buffer = torch.empty(capacity, dtype=torch.float16, pin_memory=async_copy)
     written = 0
 
     # 全局 top-N 最差 token：每批先取本批 top-N 候选再跨批截断
-    #（全局 top-N 必然在各自批次的 top-N 内），窗口只为入选
+    # （全局 top-N 必然在各自批次的 top-N 内），窗口只为入选
     # 样本保留。
     # 插入序号保证并列损失下的排序确定（报告可复现）。
     # 候选项：(loss, 插入序号, 窗口行, 目标位置, target,
     # predicted, confidence, margin)。
-    top_candidates: List[
-        Tuple[float, int, torch.Tensor, int, int, int, float, float]
-    ] = []
+    top_candidates: List[Tuple[float, int, torch.Tensor, int, int, int, float, float]] = []
     top_insert_counter = 0
 
     try:
@@ -929,12 +766,8 @@ def analyze_bad_cases(
                 # 预测与置信度只取 top1，与 evaluate 的
                 # argmax 口径一致。
                 top_values, predicted = logits.max(dim=-1)
-                confidence = (
-                    top_values - log_normalizer
-                ).exp()
-                target_probability = (
-                    target_logits - log_normalizer
-                ).exp()
+                confidence = (top_values - log_normalizer).exp()
+                target_probability = (target_logits - log_normalizer).exp()
 
                 # 还原完整窗口：x = tokens[:-1]，y = tokens[1:]。
                 window = torch.cat(
@@ -946,15 +779,11 @@ def analyze_bad_cases(
                 batch_target = y.reshape(-1)
                 batch_predicted = predicted.reshape(-1)
                 batch_confidence = confidence.reshape(-1)
-                batch_margin = (
-                    confidence - target_probability
-                ).reshape(-1)
+                batch_margin = (confidence - target_probability).reshape(-1)
 
                 batch_rows = batch_loss.numel()
                 batch_end = written + batch_rows
-                loss_buffer[written:batch_end].copy_(
-                    batch_loss, non_blocking=async_copy
-                )
+                loss_buffer[written:batch_end].copy_(batch_loss, non_blocking=async_copy)
                 target_buffer[written:batch_end].copy_(
                     batch_target.to(torch.uint8),
                     non_blocking=async_copy,
@@ -976,69 +805,55 @@ def analyze_bad_cases(
                 # 本批的 top-N 候选（全局 top-N 必在其中）。
                 if top_n > 0 and batch_loss.numel() > 0:
                     batch_k = min(top_n, batch_loss.numel())
-                    batch_top_losses, batch_top_indices = (
-                        torch.topk(batch_loss, k=batch_k)
-                    )
+                    batch_top_losses, batch_top_indices = torch.topk(batch_loss, k=batch_k)
                     # 取回本批候选损失，随后按索引取回候选标量
                     # 与窗口行。
-                    batch_top_losses = (
-                        batch_top_losses.cpu().tolist()
-                    )
-                    batch_top_indices = (
-                        batch_top_indices.reshape(-1)
-                    )
+                    batch_top_losses = batch_top_losses.cpu().tolist()
+                    batch_top_indices = batch_top_indices.reshape(-1)
                     rows = torch.div(
                         batch_top_indices,
                         sequence_length,
                         rounding_mode="floor",
                     )
                     candidate_target = (
-                        batch_target.index_select(
-                            0, batch_top_indices
-                        ).cpu().tolist()
+                        batch_target.index_select(0, batch_top_indices).cpu().tolist()
                     )
                     candidate_predicted = (
-                        batch_predicted.index_select(
-                            0, batch_top_indices
-                        ).cpu().tolist()
+                        batch_predicted.index_select(0, batch_top_indices).cpu().tolist()
                     )
                     candidate_confidence = (
-                        batch_confidence.index_select(
-                            0, batch_top_indices
-                        ).cpu().tolist()
+                        batch_confidence.index_select(0, batch_top_indices).cpu().tolist()
                     )
                     candidate_margin = (
-                        batch_margin.index_select(
-                            0, batch_top_indices
-                        ).cpu().tolist()
+                        batch_margin.index_select(0, batch_top_indices).cpu().tolist()
                     )
                     window_cpu = window.index_select(0, rows).cpu()
                     for candidate_slot, (
                         local_loss,
                         local_index,
-                    ) in enumerate(zip(
-                        batch_top_losses,
-                        batch_top_indices.tolist(),
-                    )):
+                    ) in enumerate(
+                        zip(
+                            batch_top_losses,
+                            batch_top_indices.tolist(),
+                        )
+                    ):
                         position = local_index % sequence_length
-                        top_candidates.append((
-                            float(local_loss),
-                            top_insert_counter,
-                            window_cpu[candidate_slot],
-                            position,
-                            int(candidate_target[candidate_slot]),
-                            int(candidate_predicted[candidate_slot]),
-                            float(
-                                candidate_confidence[candidate_slot]
-                            ),
-                            float(candidate_margin[candidate_slot]),
-                        ))
+                        top_candidates.append(
+                            (
+                                float(local_loss),
+                                top_insert_counter,
+                                window_cpu[candidate_slot],
+                                position,
+                                int(candidate_target[candidate_slot]),
+                                int(candidate_predicted[candidate_slot]),
+                                float(candidate_confidence[candidate_slot]),
+                                float(candidate_margin[candidate_slot]),
+                            )
+                        )
                         top_insert_counter += 1
 
                     if len(top_candidates) > top_n:
-                        top_candidates.sort(
-                            key=lambda entry: (-entry[0], entry[1])
-                        )
+                        top_candidates.sort(key=lambda entry: (-entry[0], entry[1]))
                         del top_candidates[top_n:]
 
         # 读取 CPU 缓冲前统一等待。
@@ -1065,7 +880,6 @@ def analyze_bad_cases(
         )
     finally:
         model.train(was_training)
-
 
 
 def print_bad_cases(report: Dict[str, object]) -> None:
@@ -1100,11 +914,8 @@ def print_bad_cases(report: Dict[str, object]) -> None:
 
     if report.get("top_confusions"):
         pairs = " ".join(
-            f"'{_render_byte(target)}'→"
-            f"'{_render_byte(predicted)}'({count})"
-            for target, predicted, count in report[
-                "top_confusions"
-            ][:5]
+            f"'{_render_byte(target)}'→'{_render_byte(predicted)}'({count})"
+            for target, predicted, count in report["top_confusions"][:5]
         )
         print(f"[bad-case] 高频混淆对: {pairs}")
 
@@ -1118,25 +929,13 @@ def print_bad_cases(report: Dict[str, object]) -> None:
 
     position_rows = report.get("error_rate_by_position")
     if position_rows:
-        print(
-            "[bad-case] 按序列位置错误率: "
-            + _stratified_text(position_rows)
-        )
+        print("[bad-case] 按序列位置错误率: " + _stratified_text(position_rows))
 
-    frequency_rows = report.get(
-        "error_rate_by_train_frequency"
-    )
+    frequency_rows = report.get("error_rate_by_train_frequency")
     if frequency_rows:
         basis = report.get("error_frequency_basis")
-        basis_text = (
-            "训练集目标占比"
-            if basis == "train_target_share"
-            else "评估集目标占比"
-        )
-        print(
-            f"[bad-case] 按目标频率错误率（{basis_text}）: "
-            + _stratified_text(frequency_rows)
-        )
+        basis_text = "训练集目标占比" if basis == "train_target_share" else "评估集目标占比"
+        print(f"[bad-case] 按目标频率错误率（{basis_text}）: " + _stratified_text(frequency_rows))
 
     if report.get("category_counts"):
         print(
@@ -1148,9 +947,7 @@ def print_bad_cases(report: Dict[str, object]) -> None:
         )
 
     calibration = report.get("calibration")
-    if isinstance(calibration, dict) and calibration.get(
-        "ece"
-    ) is not None:
+    if isinstance(calibration, dict) and calibration.get("ece") is not None:
         print(
             "[bad-case] 置信度校准: "
             f"ECE={_format_finite(calibration.get('ece'))} "
@@ -1165,9 +962,7 @@ def print_bad_cases(report: Dict[str, object]) -> None:
             " 个）"
         )
 
-    verification = report.get(
-        "label_noise_verification"
-    )
+    verification = report.get("label_noise_verification")
     if isinstance(verification, dict):
         print(
             "[bad-case] 标签噪声核验: "
@@ -1189,18 +984,11 @@ def print_bad_cases(report: Dict[str, object]) -> None:
                 if shares.get(name) is not None
                 else ""
             )
-            for name, count in report[
-                "error_category_counts"
-            ].items()
+            for name, count in report["error_category_counts"].items()
         )
-        print(
-            "[bad-case] 全量错误归因"
-            f"（共 {report.get('wrong_tokens')} 个错误 token）: "
-            f"{detail}"
-        )
+        print(f"[bad-case] 全量错误归因（共 {report.get('wrong_tokens')} 个错误 token）: {detail}")
 
     print(f"[bad-case] 小结: {report.get('summary')}")
-
 
 
 # ============================================================
@@ -1256,7 +1044,6 @@ def _routing_set_bool(
     return out
 
 
-
 def _routing_set_metrics_bool(
     a_bool: torch.Tensor,
     b_bool: torch.Tensor,
@@ -1299,30 +1086,18 @@ def _routing_set_metrics_bool(
     jaccard_mean = float(jaccard.mean())
 
     # 均匀随机基线：E|A∩B| = |A|·|B|/E。
-    expected_uniform = (
-        r1_size * r2_size / max(1, n_experts)
-    )
-    union_uniform = (
-        r1_size + r2_size - expected_uniform
-    ).clamp_min(1e-12)
-    chance_uniform = float(
-        (expected_uniform / union_uniform).mean()
-    )
+    expected_uniform = r1_size * r2_size / max(1, n_experts)
+    union_uniform = (r1_size + r2_size - expected_uniform).clamp_min(1e-12)
+    chance_uniform = float((expected_uniform / union_uniform).mean())
 
     # 边际负载保持基线：P(e∈B) 取第二轮的经验负载份额，
     # 对每个 token 的 A 集合求和得到期望交集。该口径保留
     # 「某些专家本来就更常被选中」带来的重合，避免把负载
     # 集中误读成路由机制。
     b_load = b_bool.float().mean(dim=0)
-    expected_marginal = (
-        a_bool.float() * b_load.unsqueeze(0)
-    ).sum(dim=-1)
-    union_marginal = (
-        r1_size + r2_size - expected_marginal
-    ).clamp_min(1e-12)
-    chance_marginal = float(
-        (expected_marginal / union_marginal).mean()
-    )
+    expected_marginal = (a_bool.float() * b_load.unsqueeze(0)).sum(dim=-1)
+    union_marginal = (r1_size + r2_size - expected_marginal).clamp_min(1e-12)
+    chance_marginal = float((expected_marginal / union_marginal).mean())
 
     def _adjusted(chance: float) -> Optional[float]:
         if chance >= 1.0:
@@ -1337,18 +1112,10 @@ def _routing_set_metrics_bool(
     return {
         "units": int(a_bool.size(0)),
         "second_round_jaccard_mean": jaccard_mean,
-        "second_round_exact_match_share": float(
-            (intersection == union).float().mean()
-        ),
-        "first_round_recall_mean": float(
-            (intersection / r1_size.clamp_min(1e-12)).mean()
-        ),
-        "second_round_unique_reuse_mean": float(
-            (intersection / r2_size.clamp_min(1e-12)).mean()
-        ),
-        "expected_intersection_uniform": float(
-            expected_uniform.mean()
-        ),
+        "second_round_exact_match_share": float((intersection == union).float().mean()),
+        "first_round_recall_mean": float((intersection / r1_size.clamp_min(1e-12)).mean()),
+        "second_round_unique_reuse_mean": float((intersection / r2_size.clamp_min(1e-12)).mean()),
+        "expected_intersection_uniform": float(expected_uniform.mean()),
         "jaccard_chance_uniform": chance_uniform,
         "jaccard_chance_marginal": chance_marginal,
         "jaccard_lift_over_uniform": _lift(chance_uniform),
@@ -1362,7 +1129,6 @@ def _routing_set_metrics_bool(
             "或负载分布比较"
         ),
     }
-
 
 
 def _routing_set_metrics(

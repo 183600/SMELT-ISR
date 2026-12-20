@@ -42,7 +42,6 @@ def data_plan_cleaning_block(args: object) -> Dict[str, object]:
     return cleaning
 
 
-
 def data_plan_methodology_extensions_block(args: object) -> Dict[str, object]:
     """
     把本次实际生效的方法论审计口径整理成可冻结的对象。
@@ -60,9 +59,7 @@ def data_plan_methodology_extensions_block(args: object) -> Dict[str, object]:
     block: Dict[str, object] = {}
     for key in _DATA_METHODOLOGY_SETTING_DEFAULTS:
         block[key] = settings[key]
-    block["time_order_manifest_used"] = bool(
-        settings["time_order_manifest_used"]
-    )
+    block["time_order_manifest_used"] = bool(settings["time_order_manifest_used"])
     return block
 
 
@@ -83,21 +80,13 @@ def data_plan_preregistration_block(
     """
     block: Dict[str, object] = {
         "sha256": str(getattr(dataset, "data_sha256", "")),
-        "split_policy": str(
-            getattr(args, "split_policy", "contiguous")
-        ),
+        "split_policy": str(getattr(args, "split_policy", "contiguous")),
         "val_fraction": float(getattr(dataset, "val_fraction", 0.0)),
-        "test_fraction": float(
-            getattr(dataset, "test_fraction", 0.0)
-        ),
+        "test_fraction": float(getattr(dataset, "test_fraction", 0.0)),
         "group_separator": getattr(args, "group_separator", None),
         "cleaning": data_plan_cleaning_block(args),
-        "processing": build_data_processing_record(dataset)[
-            "protocol"
-        ],
-        "methodology_extensions": (
-            data_plan_methodology_extensions_block(args)
-        ),
+        "processing": build_data_processing_record(dataset)["protocol"],
+        "methodology_extensions": (data_plan_methodology_extensions_block(args)),
     }
     for key, attribute in (
         ("entity_manifest_sha256", "entity_manifest"),
@@ -110,7 +99,6 @@ def data_plan_preregistration_block(
         if digest:
             block[key] = digest
     return block
-
 
 
 def data_plan_time_order_evidence(
@@ -128,21 +116,17 @@ def data_plan_time_order_evidence(
     policy = str(getattr(args, "split_policy", "contiguous"))
     if policy == "chronological" and not path:
         raise ValueError(
-            "--split-policy chronological 需要 --time-order-manifest："
-            "仅凭文件顺序不能证明时间顺序"
+            "--split-policy chronological 需要 --time-order-manifest：仅凭文件顺序不能证明时间顺序"
         )
     if not path:
         return None
     evidence = read_time_order_manifest(path)
-    if policy == "chronological" and not evidence.get(
-        "monotonic_non_decreasing"
-    ):
+    if policy == "chronological" and not evidence.get("monotonic_non_decreasing"):
         raise ValueError(
             "--time-order-manifest 的时间戳不是单调不减：语料文件"
             "顺序与时间顺序不一致，不能按时间前缀切分"
         )
     return evidence
-
 
 
 def build_data_plan(
@@ -162,15 +146,11 @@ def build_data_plan(
     """
     split_bounds = {
         str(split): [int(begin), int(end)]
-        for split, (begin, end) in dict(
-            getattr(dataset, "split_bounds", {}) or {}
-        ).items()
+        for split, (begin, end) in dict(getattr(dataset, "split_bounds", {}) or {}).items()
     }
     split_fingerprints = {
         str(split): str(digest)
-        for split, digest in dict(
-            getattr(dataset, "split_sha256", {}) or {}
-        ).items()
+        for split, digest in dict(getattr(dataset, "split_sha256", {}) or {}).items()
     }
     groups_per_split = getattr(dataset, "groups_per_split", None)
     core: Dict[str, object] = {
@@ -181,55 +161,32 @@ def build_data_plan(
             "bytes": int(getattr(dataset, "num_bytes", 0)),
         },
         "split": {
-            "policy": str(
-                getattr(args, "split_policy", "contiguous")
-            ),
-            "val_fraction": float(
-                getattr(dataset, "val_fraction", 0.0)
-            ),
-            "test_fraction": float(
-                getattr(dataset, "test_fraction", 0.0)
-            ),
-            "group_separator": getattr(
-                args, "group_separator", None
-            ),
+            "policy": str(getattr(args, "split_policy", "contiguous")),
+            "val_fraction": float(getattr(dataset, "val_fraction", 0.0)),
+            "test_fraction": float(getattr(dataset, "test_fraction", 0.0)),
+            "group_separator": getattr(args, "group_separator", None),
             "bounds": split_bounds,
             "sha256": split_fingerprints,
-            "effective_train_sha256": str(
-                getattr(dataset, "effective_train_sha256", "") or ""
-            ),
+            "effective_train_sha256": str(getattr(dataset, "effective_train_sha256", "") or ""),
             "groups_per_split": (
-                {
-                    str(split): int(count)
-                    for split, count in dict(groups_per_split).items()
-                }
+                {str(split): int(count) for split, count in dict(groups_per_split).items()}
                 if isinstance(groups_per_split, dict)
                 else None
             ),
-            "isolation": dict(
-                getattr(dataset, "split_isolation", {}) or {}
-            ),
+            "isolation": dict(getattr(dataset, "split_isolation", {}) or {}),
         },
         "cleaning": data_plan_cleaning_block(args),
         "processing": build_data_processing_record(dataset),
         "manifests": {
-            "entity_manifest_sha256": _sha256_file(
-                Path(args.entity_manifest)
-            )
+            "entity_manifest_sha256": _sha256_file(Path(args.entity_manifest))
             if getattr(args, "entity_manifest", None)
             else None,
-            "time_order_manifest_sha256": _sha256_file(
-                Path(args.time_order_manifest)
-            )
+            "time_order_manifest_sha256": _sha256_file(Path(args.time_order_manifest))
             if getattr(args, "time_order_manifest", None)
             else None,
         },
-        "eval_content_access": dict(
-            getattr(dataset, "eval_content_access", {}) or {}
-        ),
-        "preregistration_data_block": (
-            data_plan_preregistration_block(args, dataset)
-        ),
+        "eval_content_access": dict(getattr(dataset, "eval_content_access", {}) or {}),
+        "preregistration_data_block": (data_plan_preregistration_block(args, dataset)),
     }
     if time_order_evidence is not None:
         core["time_order_evidence"] = time_order_evidence
@@ -238,11 +195,8 @@ def build_data_plan(
     plan_id = data_plan_id(core)
     payload = dict(core)
     payload["plan_id"] = plan_id
-    payload["created_utc"] = datetime.datetime.now(
-        datetime.timezone.utc
-    ).isoformat()
+    payload["created_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     return payload
-
 
 
 def data_plan_id(payload: Dict[str, object]) -> str:
@@ -255,7 +209,6 @@ def data_plan_id(payload: Dict[str, object]) -> str:
     ``created_utc`` 只是写入时间，都不参与指纹。
     """
     return _plan_fingerprint(payload, ("plan_id", "created_utc"))
-
 
 
 def write_data_plan(
@@ -288,8 +241,7 @@ def write_data_plan(
         existing_id = existing.get("plan_id")
         if data_plan_id(existing) != existing_id:
             raise ValueError(
-                f"目标路径已有的 {target.name} 内容与其 plan_id "
-                "不一致：文件可能被改写，拒绝覆盖"
+                f"目标路径已有的 {target.name} 内容与其 plan_id 不一致：文件可能被改写，拒绝覆盖"
             )
         if str(existing_id) != str(plan.get("plan_id")):
             raise ValueError(
@@ -314,7 +266,6 @@ def write_data_plan(
     }
 
 
-
 def load_data_plan(path: object) -> Dict[str, object]:
     """
     读取 ``data_plan.json`` 并核对内容与 ``plan_id`` 的一致性。
@@ -333,9 +284,7 @@ def load_data_plan(path: object) -> Dict[str, object]:
         UnicodeDecodeError,
         json.JSONDecodeError,
     ) as error:
-        raise ValueError(
-            f"无法读取数据计划 {target}: {error}"
-        ) from error
+        raise ValueError(f"无法读取数据计划 {target}: {error}") from error
     if not isinstance(plan, dict):
         raise ValueError(f"数据计划 {target} 不是 JSON 对象")
     plan_id = plan.get("plan_id")
@@ -347,15 +296,12 @@ def load_data_plan(path: object) -> Dict[str, object]:
             "文件可能在冻结后被改写；数据协议不能被替换，"
             "请重新生成计划并重新预注册"
         )
-    if not isinstance(
-        plan.get("preregistration_data_block"), dict
-    ):
+    if not isinstance(plan.get("preregistration_data_block"), dict):
         raise ValueError(
             f"数据计划 {target} 缺少 preregistration_data_block："
             "该计划无法参与数据协议核对，请用当前代码重新生成"
         )
     return plan
-
 
 
 def data_protocol_cli_setup(
@@ -374,13 +320,9 @@ def data_protocol_cli_setup(
     group_separator_bytes: Optional[bytes] = None
     if args.group_separator is not None:
         try:
-            group_separator_bytes = parse_group_separator(
-                args.group_separator
-            )
+            group_separator_bytes = parse_group_separator(args.group_separator)
         except ValueError as error:
-            raise ValueError(
-                f"--group-separator 无效: {error}"
-            ) from error
+            raise ValueError(f"--group-separator 无效: {error}") from error
     if args.deduplicate_train_groups and group_separator_bytes is None:
         raise ValueError(
             "--deduplicate-train-groups 需要 --group-separator："
@@ -391,10 +333,7 @@ def data_protocol_cli_setup(
             "--drop-train-shared-chunks 需要 --group-separator："
             "没有显式群组边界时无法整组清洗跨 split 共享内容而不改动 val/test"
         )
-    if (
-        args.drop_train_near_duplicate_groups
-        and group_separator_bytes is None
-    ):
+    if args.drop_train_near_duplicate_groups and group_separator_bytes is None:
         raise ValueError(
             "--drop-train-near-duplicate-groups 需要 --group-separator："
             "近重复按群组定义，没有显式群组边界时无法只清洗 train 而不改动 val/test"
@@ -411,21 +350,14 @@ def data_protocol_cli_setup(
         not math.isfinite(args.near_duplicate_threshold)
         or not 0.0 < args.near_duplicate_threshold <= 1.0
     ):
-        raise ValueError(
-            "--near-duplicate-threshold 必须是 (0, 1] 内的有限数"
-        )
+        raise ValueError("--near-duplicate-threshold 必须是 (0, 1] 内的有限数")
     if not (
         isinstance(args.near_duplicate_shingle_bytes, int)
         and (not isinstance(args.near_duplicate_shingle_bytes, bool))
-        and (
-            1
-            <= args.near_duplicate_shingle_bytes
-            <= _NEAR_DUP_MAX_SHINGLE_BYTES
-        )
+        and (1 <= args.near_duplicate_shingle_bytes <= _NEAR_DUP_MAX_SHINGLE_BYTES)
     ):
         raise ValueError(
-            "--near-duplicate-shingle-bytes 必须是 1.."
-            f"{_NEAR_DUP_MAX_SHINGLE_BYTES} 的整数"
+            f"--near-duplicate-shingle-bytes 必须是 1..{_NEAR_DUP_MAX_SHINGLE_BYTES} 的整数"
         )
     if args.clean_train_against_test and (
         not (
@@ -450,18 +382,12 @@ def data_protocol_cli_setup(
             "连续字节流；有群组边界时请用 --drop-train-corrupt-groups "
             "以保持群组完整"
         )
-    if (
-        args.drop_train_degenerate_groups
-        and group_separator_bytes is None
-    ):
+    if args.drop_train_degenerate_groups and group_separator_bytes is None:
         raise ValueError(
             "--drop-train-degenerate-groups 需要 --group-separator："
             "没有显式群组边界时无法只清洗 train 而不改动 val/test"
         )
-    if (
-        args.drop_train_degenerate_runs
-        and group_separator_bytes is not None
-    ):
+    if args.drop_train_degenerate_runs and group_separator_bytes is not None:
         raise ValueError(
             "--drop-train-degenerate-runs 仅用于无 --group-separator 的"
             "连续字节流；有群组边界时请用 --drop-train-degenerate-groups "
@@ -479,14 +405,9 @@ def data_protocol_cli_setup(
             args.drop_train_degenerate_runs,
         ),
     )
-    enabled_cleaning = [
-        name for name, enabled in cleaning_flags if enabled
-    ]
+    enabled_cleaning = [name for name, enabled in cleaning_flags if enabled]
     if enabled_cleaning and (
-        not (
-            args.domain_justification
-            and str(args.domain_justification).strip()
-        )
+        not (args.domain_justification and str(args.domain_justification).strip())
     ):
         raise ValueError(
             "启用训练集清洗（"
@@ -498,39 +419,24 @@ def data_protocol_cli_setup(
             "严格门而不删除"
         )
     args.cleaning_domain_justification = (
-        str(args.domain_justification).strip()
-        if args.domain_justification
-        else None
+        str(args.domain_justification).strip() if args.domain_justification else None
     )
-    split_policy = str(
-        getattr(args, "split_policy", "contiguous")
-    )
+    split_policy = str(getattr(args, "split_policy", "contiguous"))
     time_order_evidence: Optional[Dict[str, object]] = None
     if split_policy == "chronological" and not args.time_order_manifest:
         raise ValueError(
-            "--split-policy chronological 需要 --time-order-manifest："
-            "仅凭文件顺序不能证明时间顺序"
+            "--split-policy chronological 需要 --time-order-manifest：仅凭文件顺序不能证明时间顺序"
         )
     if args.time_order_manifest is not None:
         try:
-            time_order_evidence = read_time_order_manifest(
-                args.time_order_manifest
-            )
+            time_order_evidence = read_time_order_manifest(args.time_order_manifest)
         except (OSError, ValueError) as error:
-            raise ValueError(
-                f"--time-order-manifest 无效: {error}"
-            ) from error
-        if (
-            split_policy == "chronological"
-            and not time_order_evidence["monotonic_non_decreasing"]
-        ):
+            raise ValueError(f"--time-order-manifest 无效: {error}") from error
+        if split_policy == "chronological" and not time_order_evidence["monotonic_non_decreasing"]:
             raise ValueError(
                 "--time-order-manifest 的时间戳不是单调不减：语料文件"
                 "顺序与时间顺序不一致，不能按时间前缀切分（违规行: "
-                + ", ".join(
-                    str(item)
-                    for item in time_order_evidence["order_violations"]
-                )
+                + ", ".join(str(item) for item in time_order_evidence["order_violations"])
                 + "）"
             )
         if split_policy != "chronological":
@@ -549,27 +455,19 @@ def data_protocol_cli_setup(
     domain_evidence: Optional[Dict[str, object]] = None
     domain_manifest_path = getattr(args, "domain_manifest", None)
     if domain_manifest_path is not None:
-        domain_evidence = read_domain_manifest(
-            str(domain_manifest_path)
-        )
+        domain_evidence = read_domain_manifest(str(domain_manifest_path))
         if not domain_evidence.get("ok", False):
             raise ValueError(
                 "--domain-manifest 无效: "
                 + "; ".join(
-                    str(violation)
-                    for violation in (
-                        domain_evidence.get("violations") or []
-                    )
+                    str(violation) for violation in (domain_evidence.get("violations") or [])
                 )
             )
     args.domain_manifest_evidence = domain_evidence
     args.domain_manifest_sha256 = (
-        domain_evidence.get("sha256")
-        if domain_evidence is not None
-        else None
+        domain_evidence.get("sha256") if domain_evidence is not None else None
     )
     return group_separator_bytes, time_order_evidence
-
 
 
 def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
@@ -586,16 +484,9 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
     check_mode = getattr(args, "check_data_plan", None)
     train_mode = getattr(args, "data_plan", None)
     if write_mode is not None and check_mode is not None:
-        return (
-            "--write-data-plan 与 --check-data-plan 不能同时使用："
-            "先生成数据计划，再单独调用核对"
-        )
+        return "--write-data-plan 与 --check-data-plan 不能同时使用：先生成数据计划，再单独调用核对"
     if write_mode is not None or check_mode is not None:
-        prep_flag = (
-            "--write-data-plan"
-            if write_mode is not None
-            else "--check-data-plan"
-        )
+        prep_flag = "--write-data-plan" if write_mode is not None else "--check-data-plan"
         conflicts = [
             flag
             for flag, active in (
@@ -610,10 +501,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--compare-preregistration",
-                    getattr(
-                        args, "compare_preregistration", None
-                    )
-                    is not None,
+                    getattr(args, "compare_preregistration", None) is not None,
                 ),
                 (
                     "--allow-preregistration-coverage-deviation",
@@ -627,8 +515,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--final-test-comparison",
-                    getattr(args, "final_test_comparison", None)
-                    is not None,
+                    getattr(args, "final_test_comparison", None) is not None,
                 ),
                 (
                     "--sanity-only",
@@ -640,18 +527,14 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--suite-baseline-tuning",
-                    bool(
-                        getattr(args, "suite_baseline_tuning", False)
-                    ),
+                    bool(getattr(args, "suite_baseline_tuning", False)),
                 ),
                 # --check-data-plan 的核对对象就是预注册文件，两者
                 # 是必需搭配而不是冲突；--write-data-plan 才与
                 # --preregistration 互斥（计划在预注册之前生成）。
                 (
                     "--preregistration",
-                    write_mode is not None
-                    and getattr(args, "preregistration", None)
-                    is not None,
+                    write_mode is not None and getattr(args, "preregistration", None) is not None,
                 ),
                 (
                     "--plan-design",
@@ -659,8 +542,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--design-pilot-runs",
-                    getattr(args, "design_pilot_runs", None)
-                    is not None,
+                    getattr(args, "design_pilot_runs", None) is not None,
                 ),
                 (
                     "--suite-modes",
@@ -681,8 +563,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--check-environment",
-                    getattr(args, "check_environment", None)
-                    is not None,
+                    getattr(args, "check_environment", None) is not None,
                 ),
                 (
                     "--check-source",
@@ -690,11 +571,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--print-source-fingerprint",
-                    bool(
-                        getattr(
-                            args, "print_source_fingerprint", False
-                        )
-                    ),
+                    bool(getattr(args, "print_source_fingerprint", False)),
                 ),
                 (
                     "--audit-run",
@@ -713,8 +590,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
         if conflicts:
             return (
                 f"{prep_flag} 是训练前的数据协议准备入口，不能与"
-                "以下参数同时使用（否则其中一个会被静默忽略）: "
-                + ", ".join(conflicts)
+                "以下参数同时使用（否则其中一个会被静默忽略）: " + ", ".join(conflicts)
             )
         if getattr(args, "data", None) is None:
             return (
@@ -728,10 +604,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 "核对对象是预注册文件声明的 data 块与冻结的数据计划"
             )
         if train_mode is not None:
-            return (
-                "--check-data-plan 是只读核对，--data-plan 用于"
-                "训练入口核对，二者不能同时使用"
-            )
+            return "--check-data-plan 是只读核对，--data-plan 用于训练入口核对，二者不能同时使用"
         return None
     if train_mode is not None:
         conflicts = [
@@ -748,10 +621,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--compare-preregistration",
-                    getattr(
-                        args, "compare_preregistration", None
-                    )
-                    is not None,
+                    getattr(args, "compare_preregistration", None) is not None,
                 ),
                 (
                     "--allow-preregistration-coverage-deviation",
@@ -765,8 +635,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--final-test-comparison",
-                    getattr(args, "final_test_comparison", None)
-                    is not None,
+                    getattr(args, "final_test_comparison", None) is not None,
                 ),
                 (
                     "--sanity-only",
@@ -778,9 +647,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--suite-baseline-tuning",
-                    bool(
-                        getattr(args, "suite_baseline_tuning", False)
-                    ),
+                    bool(getattr(args, "suite_baseline_tuning", False)),
                 ),
                 (
                     "--plan-design",
@@ -788,8 +655,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--design-pilot-runs",
-                    getattr(args, "design_pilot_runs", None)
-                    is not None,
+                    getattr(args, "design_pilot_runs", None) is not None,
                 ),
                 (
                     "--write-data-plan",
@@ -809,8 +675,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--check-environment",
-                    getattr(args, "check_environment", None)
-                    is not None,
+                    getattr(args, "check_environment", None) is not None,
                 ),
                 (
                     "--check-source",
@@ -818,11 +683,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
                 ),
                 (
                     "--print-source-fingerprint",
-                    bool(
-                        getattr(
-                            args, "print_source_fingerprint", False
-                        )
-                    ),
+                    bool(getattr(args, "print_source_fingerprint", False)),
                 ),
                 (
                     "--audit-run",
@@ -834,8 +695,7 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
         if conflicts:
             return (
                 "--data-plan 是训练入口的数据协议核对伴侣，不能与"
-                "以下只读/评估入口同时使用: "
-                + ", ".join(conflicts)
+                "以下只读/评估入口同时使用: " + ", ".join(conflicts)
             )
         if getattr(args, "preregistration", None) is None:
             return (
@@ -847,13 +707,11 @@ def data_plan_mode_error(args: argparse.Namespace) -> Optional[str]:
     return None
 
 
-
 def _data_plan_group_separator_bytes(value: object) -> Optional[bytes]:
     """把群组分隔符字符串解析成字节；None/缺省表示不使用群组切分。"""
     if value is None:
         return None
     return parse_group_separator(str(value))
-
 
 
 def data_plan_differences(
@@ -901,9 +759,7 @@ def data_plan_differences(
             }
         )
 
-    if str(declared.get("split_policy")) != str(
-        expected.get("split_policy")
-    ):
+    if str(declared.get("split_policy")) != str(expected.get("split_policy")):
         differences.append(
             {
                 "field": "data.split_policy",
@@ -985,12 +841,10 @@ def data_plan_differences(
         expected_cleaning = {}
 
     declared_effective = any(
-        bool(declared_cleaning.get(key, False))
-        for key in _CLEAN_AGAINST_TEST_ALIASES
+        bool(declared_cleaning.get(key, False)) for key in _CLEAN_AGAINST_TEST_ALIASES
     )
     expected_effective = any(
-        bool(expected_cleaning.get(key, False))
-        for key in _CLEAN_AGAINST_TEST_ALIASES
+        bool(expected_cleaning.get(key, False)) for key in _CLEAN_AGAINST_TEST_ALIASES
     )
     if declared_effective != expected_effective:
         differences.append(
@@ -1017,9 +871,7 @@ def data_plan_differences(
             )
     numeric_defaults = {
         "near_duplicate_threshold": _NEAR_DUP_DEFAULT_THRESHOLD,
-        "near_duplicate_shingle_bytes": (
-            _NEAR_DUP_DEFAULT_SHINGLE_BYTES
-        ),
+        "near_duplicate_shingle_bytes": (_NEAR_DUP_DEFAULT_SHINGLE_BYTES),
     }
     for key, default in numeric_defaults.items():
         declared_value = declared_cleaning.get(key, default)
@@ -1061,8 +913,7 @@ def data_plan_differences(
                             "declared": declared_value,
                             "expected": expected_value,
                             "reason": (
-                                "数据处理协议不一致：切分内容、清洗"
-                                "结果或样本选择依赖已经改变"
+                                "数据处理协议不一致：切分内容、清洗结果或样本选择依赖已经改变"
                             ),
                         }
                     )
@@ -1072,10 +923,7 @@ def data_plan_differences(
                 "field": "data.processing",
                 "declared": None,
                 "expected": expected_processing,
-                "reason": (
-                    "预注册缺少数据处理协议：无法核对清洗后的"
-                    "有效训练内容与样本选择依赖"
-                ),
+                "reason": ("预注册缺少数据处理协议：无法核对清洗后的有效训练内容与样本选择依赖"),
             }
         )
 
@@ -1105,35 +953,25 @@ def data_plan_differences(
             if (
                 key in declared_methodology
                 and key in expected_methodology
-                and bool(declared_methodology[key])
-                != bool(expected_methodology[key])
+                and bool(declared_methodology[key]) != bool(expected_methodology[key])
             ):
                 differences.append(
                     {
-                        "field": (
-                            "data.methodology_extensions."
-                            "time_order_manifest_used"
-                        ),
+                        "field": ("data.methodology_extensions.time_order_manifest_used"),
                         "declared": declared_methodology.get(key),
                         "expected": expected_methodology.get(key),
-                        "reason": (
-                            "是否提供时间清单是时间切分证据的一部分，"
-                            "不能在冻结后更改"
-                        ),
+                        "reason": ("是否提供时间清单是时间切分证据的一部分，不能在冻结后更改"),
                     }
                 )
             continue
-        if (
-            key not in _DATA_METHODOLOGY_SETTING_DEFAULTS
-        ):
+        if key not in _DATA_METHODOLOGY_SETTING_DEFAULTS:
             differences.append(
                 {
                     "field": f"data.methodology_extensions.{key}",
                     "declared": declared_methodology.get(key),
                     "expected": expected_methodology.get(key),
                     "reason": (
-                        "data.methodology_extensions 含未知键；"
-                        "审计设计参数只能按 canonical 键冻结"
+                        "data.methodology_extensions 含未知键；审计设计参数只能按 canonical 键冻结"
                     ),
                 }
             )
@@ -1186,7 +1024,6 @@ def data_plan_differences(
     return differences
 
 
-
 def check_data_plan(
     preregistration_payload: Dict[str, object],
     plan: Dict[str, object],
@@ -1207,19 +1044,13 @@ def check_data_plan(
     differences = data_plan_differences(declared, expected)
     gate_error: Optional[str] = None
     if args is not None and dataset is not None:
-        gate_error = preregistration_data_error(
-            args, preregistration_payload, dataset
-        )
+        gate_error = preregistration_data_error(args, preregistration_payload, dataset)
     metadata = preregistration_payload.get("metadata")
     metadata_id: Optional[str] = None
     metadata_status = "not_declared"
     if isinstance(metadata, dict) and metadata.get("data_plan_id"):
         metadata_id = str(metadata.get("data_plan_id"))
-        metadata_status = (
-            "matched"
-            if metadata_id == str(plan.get("plan_id"))
-            else "mismatched"
-        )
+        metadata_status = "matched" if metadata_id == str(plan.get("plan_id")) else "mismatched"
         if metadata_status == "mismatched":
             differences.append(
                 {
@@ -1254,21 +1085,14 @@ def check_data_plan(
     }
 
 
-
 def print_data_plan_check(report: Dict[str, object]) -> None:
     """打印数据协议核对结论（逐项差异 + 应写入的 data 块）。"""
     differences = report.get("differences") or []
     if report.get("ok"):
-        print(
-            "[data-plan] 数据协议核对通过：预注册的 data 块与当前"
-            "语料/清洗口径逐项一致"
-        )
+        print("[data-plan] 数据协议核对通过：预注册的 data 块与当前语料/清洗口径逐项一致")
         metadata_status = report.get("metadata_data_plan_id_status")
         if metadata_status == "matched":
-            print(
-                "[data-plan] 预注册 metadata.data_plan_id 与当前数据"
-                "计划指纹一致"
-            )
+            print("[data-plan] 预注册 metadata.data_plan_id 与当前数据计划指纹一致")
         return
     print("[data-plan] 数据协议核对未通过：")
     for difference in differences:
@@ -1283,9 +1107,7 @@ def print_data_plan_check(report: Dict[str, object]) -> None:
         print(f"[data-plan] 训练入口同样会拒绝启动：{gate_error}")
     for note in report.get("notes") or []:
         print(f"[data-plan] [warn] {note}")
-    print(
-        "[data-plan] 应写入预注册的 data 块："
-    )
+    print("[data-plan] 应写入预注册的 data 块：")
     print(
         json.dumps(
             _json_safe(report.get("expected")),

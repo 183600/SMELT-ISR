@@ -76,10 +76,7 @@ def _linear_quantile(
     lower = int(math.floor(position))
     upper = min(lower + 1, len(sorted_values) - 1)
     weight = position - lower
-    return float(
-        sorted_values[lower] * (1.0 - weight)
-        + sorted_values[upper] * weight
-    )
+    return float(sorted_values[lower] * (1.0 - weight) + sorted_values[upper] * weight)
 
 
 def _effective_value_tensor(
@@ -133,8 +130,8 @@ def _effective_bigram_values(
     ):
         if end - begin < 2:
             continue
-        left = values[begin:end - 1]
-        right = values[begin + 1:end]
+        left = values[begin : end - 1]
+        right = values[begin + 1 : end]
         pieces.append(left * 256 + right)
     if not pieces:
         return values[:0].to(torch.int64)
@@ -213,15 +210,7 @@ def _permutation_null_for_pair(
     pooled = torch.cat([left_values, right_values])
     pooled = _subsample_pooled(pooled, generator)
     total = int(pooled.numel())
-    n_left = int(
-        round(
-            total
-            * (
-                original_left
-                / max(original_left + original_right, 1)
-            )
-        )
-    )
+    n_left = int(round(total * (original_left / max(original_left + original_right, 1))))
     n_left = min(max(n_left, 0), total)
     null_values: List[float] = []
     for _ in range(permutations):
@@ -293,10 +282,7 @@ def build_shift_null_calibration(
         or isinstance(permutations, bool)
         or not 1 <= permutations <= _SHIFT_NULL_MAX_PERMUTATIONS
     ):
-        raise ValueError(
-            "shift-null permutations 必须是 1.."
-            f"{_SHIFT_NULL_MAX_PERMUTATIONS} 的整数"
-        )
+        raise ValueError(f"shift-null permutations 必须是 1..{_SHIFT_NULL_MAX_PERMUTATIONS} 的整数")
     split_names = ["train", "val"]
     if include_test and dataset.has_test:
         split_names.append("test")
@@ -325,36 +311,20 @@ def build_shift_null_calibration(
                 if metric_kind == "unigram":
                     left_values = _effective_value_tensor(
                         getattr(dataset, left),
-                        (
-                            dataset.train_excluded_spans
-                            if left == "train"
-                            else None
-                        ),
+                        (dataset.train_excluded_spans if left == "train" else None),
                     )
                     right_values = _effective_value_tensor(
                         getattr(dataset, right),
-                        (
-                            dataset.train_excluded_spans
-                            if right == "train"
-                            else None
-                        ),
+                        (dataset.train_excluded_spans if right == "train" else None),
                     )
                 else:
                     left_values = _effective_bigram_values(
                         getattr(dataset, left),
-                        (
-                            dataset.train_excluded_spans
-                            if left == "train"
-                            else None
-                        ),
+                        (dataset.train_excluded_spans if left == "train" else None),
                     )
                     right_values = _effective_bigram_values(
                         getattr(dataset, right),
-                        (
-                            dataset.train_excluded_spans
-                            if right == "train"
-                            else None
-                        ),
+                        (dataset.train_excluded_spans if right == "train" else None),
                     )
                 if left_values.numel() == 0 or right_values.numel() == 0:
                     continue
@@ -363,13 +333,8 @@ def build_shift_null_calibration(
                 # 抽取不依赖其他统计量的执行顺序。子种子由
                 # sha256 派生——不能用 hash()：字符串哈希按
                 # 进程加盐（PYTHONHASHSEED），跨进程不可复现。
-                digest = hashlib.sha256(
-                    f"{key}|{metric_name}".encode("utf-8")
-                ).digest()
-                sub_seed = (
-                    int(seed) * 1_000_003
-                    + int.from_bytes(digest[:4], "big")
-                ) % (2 ** 31 - 1)
+                digest = hashlib.sha256(f"{key}|{metric_name}".encode("utf-8")).digest()
+                sub_seed = (int(seed) * 1_000_003 + int.from_bytes(digest[:4], "big")) % (2**31 - 1)
                 generator = torch.Generator()
                 generator.manual_seed(sub_seed)
                 null_values, subsampled = _permutation_null_for_pair(
@@ -432,11 +397,7 @@ def build_train_drift_scan(
     抽样噪声越大；解读应结合 shift_null_calibration 的
     零标定，而不是只看固定阈值。
     """
-    if (
-        not isinstance(n_blocks, int)
-        or isinstance(n_blocks, bool)
-        or not 2 <= n_blocks <= 64
-    ):
+    if not isinstance(n_blocks, int) or isinstance(n_blocks, bool) or not 2 <= n_blocks <= 64:
         raise ValueError("train drift n_blocks 必须是 2..64 的整数")
 
     tokens = dataset.train
@@ -451,10 +412,7 @@ def build_train_drift_scan(
             "schema": "smelt-isr/train-drift/v1",
             "available": False,
             "n_blocks": n_blocks,
-            "reason": (
-                f"有效训练内容 {valid_total} 字节不足以分成 "
-                f"{n_blocks} 个非空块"
-            ),
+            "reason": (f"有效训练内容 {valid_total} 字节不足以分成 {n_blocks} 个非空块"),
             "warnings": [],
             "note": "train 内部漂移扫描需要每个块至少 2 字节",
         }
@@ -489,9 +447,7 @@ def build_train_drift_scan(
             0,
             train_end,
         ):
-            cumulative.append(
-                _valid_offset_at(min(span_end, train_end))
-            )
+            cumulative.append(_valid_offset_at(min(span_end, train_end)))
         if cumulative:
             cumulative = sorted(set(cumulative))
             snapped = {0, valid_total}
@@ -577,11 +533,7 @@ def build_train_drift_scan(
 
     first_last = _js_distance(block_hists[0], block_hists[-1])
     section_warnings: List[str] = []
-    exceed_pairs = [
-        label
-        for label, value in pairwise.items()
-        if value > _AUDIT_SHIFT_WARN
-    ]
+    exceed_pairs = [label for label, value in pairwise.items() if value > _AUDIT_SHIFT_WARN]
     if exceed_pairs:
         section_warnings.append(
             "train 内部块间字节 JS 超过告警阈值 "
@@ -631,8 +583,7 @@ def build_group_length_diagnostics(
             "reason": "未提供群组分隔符，语料没有群组定义",
             "warnings": [],
             "note": (
-                "群组长度诊断需要 --group-separator；"
-                "无群组语料只有单一字节流，长度分布无定义"
+                "群组长度诊断需要 --group-separator；无群组语料只有单一字节流，长度分布无定义"
             ),
         }
 
@@ -660,13 +611,9 @@ def build_group_length_diagnostics(
         total = sum(ordered)
         median = _linear_quantile(ordered, 0.5)
         p90 = _linear_quantile(ordered, 0.9)
-        top_decile_share = sum(
-            value for value in ordered if value >= p90
-        ) / max(total, 1.0)
+        top_decile_share = sum(value for value in ordered if value >= p90) / max(total, 1.0)
         max_value = ordered[-1]
-        imbalance = (
-            max_value / median if median > 0 else float("inf")
-        )
+        imbalance = max_value / median if median > 0 else float("inf")
         splits_report[split] = {
             "groups": len(ordered),
             "bytes": end - begin,
@@ -678,11 +625,7 @@ def build_group_length_diagnostics(
             "p99": round(_linear_quantile(ordered, 0.99), 1),
             "max": int(max_value),
             "mean": round(total / len(ordered), 1),
-            "max_over_median": (
-                round(imbalance, 2)
-                if math.isfinite(imbalance)
-                else None
-            ),
+            "max_over_median": (round(imbalance, 2) if math.isfinite(imbalance) else None),
             "top_decile_byte_share": round(top_decile_share, 4),
         }
         if math.isfinite(imbalance) and imbalance > _GROUP_LENGTH_IMBALANCE_WARN:
@@ -743,10 +686,7 @@ def collect_near_duplicate_pair_scores(
         if not math.isfinite(number) or not 0.0 < number <= 1.0:
             raise ValueError(f"{name} 必须落在 (0, 1]")
     if not 0.0 < float(score_floor) <= float(threshold) + 1e-12:
-        raise ValueError(
-            "score_floor 不能高于 threshold（否则审计看不到阈值"
-            "附近的行为）"
-        )
+        raise ValueError("score_floor 不能高于 threshold（否则审计看不到阈值附近的行为）")
 
     excluded_merged = _merge_byte_intervals(list(already_excluded or []))
 
@@ -763,16 +703,8 @@ def collect_near_duplicate_pair_scores(
     skipped_oversized = 0
     skipped_short = 0
 
-    eval_order = [
-        split for split in ("val", "test") if split in eval_ranges
-    ]
-    eval_order.extend(
-        sorted(
-            split
-            for split in eval_ranges
-            if split not in ("val", "test")
-        )
-    )
+    eval_order = [split for split in ("val", "test") if split in eval_ranges]
+    eval_order.extend(sorted(split for split in eval_ranges if split not in ("val", "test")))
     for split in eval_order:
         begin, end = eval_ranges[split]
         if end <= begin:
@@ -803,9 +735,7 @@ def collect_near_duplicate_pair_scores(
             for value in sketch:
                 eval_index.setdefault(value, []).append(group_index)
 
-    exact_cache: "OrderedDict[Tuple[int, int], Tuple[object, int]]" = (
-        OrderedDict()
-    )
+    exact_cache: "OrderedDict[Tuple[int, int], Tuple[object, int]]" = OrderedDict()
     exact_cache_bytes = 0
 
     def _full_shingles(span: Tuple[int, int]):
@@ -822,18 +752,14 @@ def collect_near_duplicate_pair_scores(
         )
         exact_cache[span] = (values, nbytes)
         exact_cache_bytes += nbytes
-        while exact_cache_bytes > _NEAR_DUP_EXACT_CACHE_BYTES and len(
-            exact_cache
-        ) > 1:
+        while exact_cache_bytes > _NEAR_DUP_EXACT_CACHE_BYTES and len(exact_cache) > 1:
             _, (_, freed) = exact_cache.popitem(last=False)
             exact_cache_bytes -= freed
         return values
 
     def _overlap(left, right) -> Tuple[int, int, int]:
         if np is not None and isinstance(left, np.ndarray):
-            intersection = int(
-                np.intersect1d(left, right, assume_unique=True).size
-            )
+            intersection = int(np.intersect1d(left, right, assume_unique=True).size)
             size_left = int(left.size)
             size_right = int(right.size)
         else:
@@ -877,9 +803,7 @@ def collect_near_duplicate_pair_scores(
             continue
         train_values = _full_shingles((span_start, span_end))
         for eval_index_value in sorted(candidates):
-            eval_split, eval_start, eval_end = eval_groups[
-                eval_index_value
-            ]
+            eval_split, eval_start, eval_end = eval_groups[eval_index_value]
             eval_values = _full_shingles(
                 (eval_start, eval_end),
             )
@@ -969,18 +893,13 @@ def build_near_duplicate_threshold_sensitivity(
         if jaccard >= threshold:
             flagged_total += 1
             split = str(pair["eval_split"])
-            flagged_by_split[split] = (
-                flagged_by_split.get(split, 0) + 1
-            )
+            flagged_by_split[split] = flagged_by_split.get(split, 0) + 1
         else:
             if max_below is None or jaccard > max_below:
                 max_below = jaccard
             if jaccard >= threshold - margin:
                 near_miss += 1
-                near_miss_groups.add(
-                    (int(pair["train_group"][0]),
-                     int(pair["train_group"][1]))
-                )
+                near_miss_groups.add((int(pair["train_group"][0]), int(pair["train_group"][1])))
         if containment >= threshold > jaccard:
             containment_only += 1
 
@@ -995,10 +914,7 @@ def build_near_duplicate_threshold_sensitivity(
             jaccard = float(pair["jaccard"])
             if lowered <= jaccard < threshold:
                 new_pairs += 1
-                new_groups.add(
-                    (int(pair["train_group"][0]),
-                     int(pair["train_group"][1]))
-                )
+                new_groups.add((int(pair["train_group"][0]), int(pair["train_group"][1])))
         flip_table.append(
             {
                 "threshold": round(lowered, 6),
@@ -1011,8 +927,7 @@ def build_near_duplicate_threshold_sensitivity(
     close_band = [
         entry
         for entry in flip_table
-        if entry["threshold"] >= threshold - 0.05
-        and entry["newly_flagged_pairs"] > 0
+        if entry["threshold"] >= threshold - 0.05 and entry["newly_flagged_pairs"] > 0
     ]
     if close_band:
         section_warnings.append(
@@ -1037,9 +952,7 @@ def build_near_duplicate_threshold_sensitivity(
             "pairs": near_miss,
             "train_groups_affected": len(near_miss_groups),
         },
-        "max_jaccard_below_threshold": (
-            round(max_below, 6) if max_below is not None else None
-        ),
+        "max_jaccard_below_threshold": (round(max_below, 6) if max_below is not None else None),
         "containment_only_pairs": containment_only,
         "flip_table": flip_table,
         "truncated": bool(pair_scores.get("truncated")),
@@ -1104,9 +1017,7 @@ def build_near_dup_containment_audit(
         "containment_only_pairs": sum(counts_by_split.values()),
         "counts_by_eval_split": counts_by_split,
         "examples": flagged,
-        "skipped_oversized_groups": pair_scores.get(
-            "skipped_oversized_groups"
-        ),
+        "skipped_oversized_groups": pair_scores.get("skipped_oversized_groups"),
         "truncated": bool(pair_scores.get("truncated")),
         "warnings": section_warnings,
         "note": (
@@ -1134,19 +1045,14 @@ def crosscheck_time_order_manifest(
         "schema": "smelt-isr/time-manifest-crosscheck/v1",
         "ok": None,
         "violations": [],
-        "note": (
-            "时间切分语义：第 i 个群组对应清单第 i 条时间戳；"
-            "记录数与群组数必须严格相等"
-        ),
+        "note": ("时间切分语义：第 i 个群组对应清单第 i 条时间戳；记录数与群组数必须严格相等"),
     }
     if manifest is None:
         section["note"] = "未提供时间清单，无可核对项"
         return section
     records = manifest.get("records")
     if records is None:
-        section["violations"].append(
-            "时间清单缺少 records 计数，无法交叉核对"
-        )
+        section["violations"].append("时间清单缺少 records 计数，无法交叉核对")
         section["ok"] = False
         return section
     section["records"] = int(records)
@@ -1247,18 +1153,13 @@ def _methodology_int_setting(
     if value is None:
         return 0
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(
-            f"--{attr.replace('_', '-')} 必须是整数，收到 {value!r}"
-        )
+        raise ValueError(f"--{attr.replace('_', '-')} 必须是整数，收到 {value!r}")
     if value == 0 and allow_zero:
         return 0
     if not minimum <= value <= maximum:
-        upper_note = (
-            f"或 0（显式关闭）" if allow_zero else ""
-        )
+        upper_note = f"或 0（显式关闭）" if allow_zero else ""
         raise ValueError(
-            f"--{attr.replace('_', '-')} 必须落在 "
-            f"{minimum}..{maximum}{upper_note}，收到 {value}"
+            f"--{attr.replace('_', '-')} 必须落在 {minimum}..{maximum}{upper_note}，收到 {value}"
         )
     return value
 
@@ -1298,11 +1199,7 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
 
     explicit_drift = getattr(args, "train_drift_blocks", None)
     if explicit_drift is None:
-        drift_blocks = (
-            _DATA_METHODOLOGY_DEFAULT_TRAIN_DRIFT_BLOCKS
-            if master
-            else 0
-        )
+        drift_blocks = _DATA_METHODOLOGY_DEFAULT_TRAIN_DRIFT_BLOCKS if master else 0
     else:
         drift_blocks = _methodology_int_setting(
             args,
@@ -1324,27 +1221,17 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
     if seed is None:
         seed = _DATA_METHODOLOGY_SETTING_DEFAULTS["shift_null_seed"]
     if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError(
-            "--shift-null-seed 必须是整数，收到 "
-            f"{seed!r}"
-        )
+        raise ValueError(f"--shift-null-seed 必须是整数，收到 {seed!r}")
 
     margin = getattr(args, "near_dup_sensitivity_margin", None)
     if margin is None:
-        margin = _DATA_METHODOLOGY_SETTING_DEFAULTS[
-            "near_dup_sensitivity_margin"
-        ]
+        margin = _DATA_METHODOLOGY_SETTING_DEFAULTS["near_dup_sensitivity_margin"]
     try:
         margin_value = float(margin)
     except (TypeError, ValueError, OverflowError) as error:
-        raise ValueError(
-            "--near-dup-sensitivity-margin 必须是数值"
-        ) from error
+        raise ValueError("--near-dup-sensitivity-margin 必须是数值") from error
     if not math.isfinite(margin_value) or not 0.0 < margin_value < 1.0:
-        raise ValueError(
-            "--near-dup-sensitivity-margin 必须落在 (0, 1)，"
-            f"收到 {margin!r}"
-        )
+        raise ValueError(f"--near-dup-sensitivity-margin 必须落在 (0, 1)，收到 {margin!r}")
 
     # 重切分敏感性：与零假设标定同类——每次重切分都要全量
     # 扫直方图，不随主开关自动启用，只由显式
@@ -1374,57 +1261,42 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
 
     resplit_seed = getattr(args, "resplit_seed", None)
     if resplit_seed is None:
-        resplit_seed = _DATA_METHODOLOGY_SETTING_DEFAULTS[
-            "resplit_seed"
-        ]
-    if isinstance(resplit_seed, bool) or not isinstance(
-        resplit_seed, int
-    ):
-        raise ValueError(
-            "--resplit-seed 必须是整数，收到 "
-            f"{resplit_seed!r}"
-        )
+        resplit_seed = _DATA_METHODOLOGY_SETTING_DEFAULTS["resplit_seed"]
+    if isinstance(resplit_seed, bool) or not isinstance(resplit_seed, int):
+        raise ValueError(f"--resplit-seed 必须是整数，收到 {resplit_seed!r}")
 
-# ── 方法论扩展生效标志（此前已由 data_methodology_effective_settings
-#     统一布尔化，此处只读取已转换后的布尔整数） ─────────────────────
-    _master = bool(master) if isinstance(master, bool) else bool(
-        getattr(args, "data_methodology_audit", False)
+    # ── 方法论扩展生效标志（此前已由 data_methodology_effective_settings
+    #     统一布尔化，此处只读取已转换后的布尔整数） ─────────────────────
+    _master = (
+        bool(master)
+        if isinstance(master, bool)
+        else bool(getattr(args, "data_methodology_audit", False))
     )
-    group_length_diagnostics = getattr(
-        args, "group_length_diagnostics", None
-    )
+    group_length_diagnostics = getattr(args, "group_length_diagnostics", None)
     if group_length_diagnostics is None:
         group_length_diagnostics = _master
     else:
         group_length_diagnostics = bool(group_length_diagnostics)
 
-    subpopulation_shift_audit = getattr(
-        args, "subpopulation_shift_audit", None
-    )
+    subpopulation_shift_audit = getattr(args, "subpopulation_shift_audit", None)
     if subpopulation_shift_audit is None:
         subpopulation_shift_audit = _master
     else:
         subpopulation_shift_audit = bool(subpopulation_shift_audit)
 
-    near_dup_threshold_sensitivity = getattr(
-        args, "near_dup_threshold_sensitivity", None
-    )
+    near_dup_threshold_sensitivity = getattr(args, "near_dup_threshold_sensitivity", None)
     if near_dup_threshold_sensitivity is None:
         near_dup_threshold_sensitivity = _master
     else:
         near_dup_threshold_sensitivity = bool(near_dup_threshold_sensitivity)
 
-    near_dup_containment_audit = getattr(
-        args, "near_dup_containment_audit", None
-    )
+    near_dup_containment_audit = getattr(args, "near_dup_containment_audit", None)
     if near_dup_containment_audit is None:
         near_dup_containment_audit = _master
     else:
         near_dup_containment_audit = bool(near_dup_containment_audit)
 
-    resplit_sensitivity_audit = getattr(
-        args, "resplit_sensitivity_audit", None
-    )
+    resplit_sensitivity_audit = getattr(args, "resplit_sensitivity_audit", None)
     if resplit_sensitivity_audit is None:
         resplit_sensitivity_audit = False
     else:
@@ -1444,9 +1316,7 @@ def data_methodology_effective_settings(args) -> Dict[str, object]:
         "resplit_sensitivity_audit": resplit_sensitivity_audit,
         "resplit_count": int(resplit_count),
         "resplit_seed": int(resplit_seed),
-        "time_order_manifest_used": (
-            getattr(args, "time_order_evidence", None) is not None
-        ),
+        "time_order_manifest_used": (getattr(args, "time_order_evidence", None) is not None),
     }
 
 
@@ -1464,32 +1334,23 @@ def data_methodology_audit_kwargs(args) -> Dict[str, object]:
     settings = data_methodology_effective_settings(args)
     kwargs: Dict[str, object] = {}
     if int(settings["shift_null_permutations"]) > 0:
-        kwargs["shift_null_permutations"] = int(
-            settings["shift_null_permutations"]
-        )
+        kwargs["shift_null_permutations"] = int(settings["shift_null_permutations"])
         kwargs["shift_null_seed"] = int(settings["shift_null_seed"])
     if int(settings["train_drift_blocks"]) >= 2:
-        kwargs["train_drift_blocks"] = int(
-            settings["train_drift_blocks"]
-        )
+        kwargs["train_drift_blocks"] = int(settings["train_drift_blocks"])
     if settings["group_length_diagnostics"]:
         kwargs["group_length_diagnostics"] = True
     near_dup_enabled = bool(
-        settings["near_dup_threshold_sensitivity"]
-        or settings["near_dup_containment_audit"]
+        settings["near_dup_threshold_sensitivity"] or settings["near_dup_containment_audit"]
     )
     if settings["near_dup_threshold_sensitivity"]:
         kwargs["near_dup_sensitivity"] = True
     if settings["near_dup_containment_audit"]:
         kwargs["near_dup_containment"] = True
     if near_dup_enabled:
-        kwargs["near_dup_sensitivity_margin"] = float(
-            settings["near_dup_sensitivity_margin"]
-        )
+        kwargs["near_dup_sensitivity_margin"] = float(settings["near_dup_sensitivity_margin"])
     if settings["subpopulation_shift_audit"]:
-        kwargs["domain_manifest"] = getattr(
-            args, "domain_manifest_evidence", None
-        )
+        kwargs["domain_manifest"] = getattr(args, "domain_manifest_evidence", None)
     if int(settings["resplit_count"]) >= 2:
         kwargs["resplit_count"] = int(settings["resplit_count"])
         kwargs["resplit_seed"] = int(settings["resplit_seed"])
@@ -1525,53 +1386,32 @@ def preregistration_methodology_extensions_error(
     if not isinstance(declared, dict):
         return "data.methodology_extensions 必须是对象或 null"
     unknown = sorted(
-        set(declared)
-        - set(_DATA_METHODOLOGY_SETTING_DEFAULTS)
-        - {"time_order_manifest_used"}
+        set(declared) - set(_DATA_METHODOLOGY_SETTING_DEFAULTS) - {"time_order_manifest_used"}
     )
     if unknown:
-        return (
-            "data.methodology_extensions 含未知键: "
-            + ", ".join(unknown)
-        )
+        return "data.methodology_extensions 含未知键: " + ", ".join(unknown)
     for key, value in declared.items():
         default = _DATA_METHODOLOGY_SETTING_DEFAULTS.get(key)
         if key == "time_order_manifest_used":
             if not isinstance(value, bool):
-                return (
-                    "data.methodology_extensions."
-                    "time_order_manifest_used 必须是布尔值"
-                )
+                return "data.methodology_extensions.time_order_manifest_used 必须是布尔值"
             continue
         if isinstance(default, bool):
             if not isinstance(value, bool):
-                return (
-                    f"data.methodology_extensions.{key} "
-                    "必须是布尔值"
-                )
+                return f"data.methodology_extensions.{key} 必须是布尔值"
             continue
-        if isinstance(default, int) and not isinstance(
-            default, bool
-        ):
-            if isinstance(value, bool) or not isinstance(
-                value, int
-            ):
-                return (
-                    f"data.methodology_extensions.{key} "
-                    "必须是整数"
-                )
+        if isinstance(default, int) and not isinstance(default, bool):
+            if isinstance(value, bool) or not isinstance(value, int):
+                return f"data.methodology_extensions.{key} 必须是整数"
             continue
         # 浮点键（margin）
-        if isinstance(value, bool) or not isinstance(
-            value, (int, float)
-        ):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
             return f"data.methodology_extensions.{key} 必须是数值"
 
     settings = data_methodology_effective_settings(args)
     shift_null_on = int(settings["shift_null_permutations"]) > 0
     near_dup_on = bool(
-        settings["near_dup_threshold_sensitivity"]
-        or settings["near_dup_containment_audit"]
+        settings["near_dup_threshold_sensitivity"] or settings["near_dup_containment_audit"]
     )
     resplit_on = int(settings["resplit_count"]) >= 2
     for key, default in _DATA_METHODOLOGY_SETTING_DEFAULTS.items():

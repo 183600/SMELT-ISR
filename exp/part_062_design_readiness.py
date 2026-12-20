@@ -95,9 +95,7 @@ def _readiness_sha256_file(path: Path) -> Optional[str]:
     digest = hashlib.sha256()
     try:
         with open(path, "rb") as handle:
-            for chunk in iter(
-                lambda: handle.read(_READINESS_DATA_SCAN_CHUNK), b""
-            ):
+            for chunk in iter(lambda: handle.read(_READINESS_DATA_SCAN_CHUNK), b""):
                 digest.update(chunk)
     except OSError:
         return None
@@ -159,11 +157,7 @@ def _readiness_hypothesis_gate(
 ) -> Dict[str, object]:
     hypothesis_error = hypothesis_check_error(args)
     judgement_error = hypothesis_preregistration_error(args)
-    errors = [
-        error
-        for error in (hypothesis_error, judgement_error)
-        if error is not None
-    ]
+    errors = [error for error in (hypothesis_error, judgement_error) if error is not None]
     hypothesis_text = str(getattr(args, "hypothesis", "") or "")
     skipped = bool(getattr(args, "skip_hypothesis_check", False))
     if errors:
@@ -188,8 +182,7 @@ def _readiness_hypothesis_gate(
             "hypothesis",
             "假设与判定口径",
             _READINESS_WARN,
-            "已用 --skip-hypothesis-check 跳过假设检查：该运行"
-            "不能支撑任何科学主张",
+            "已用 --skip-hypothesis-check 跳过假设检查：该运行不能支撑任何科学主张",
             details={"skip_hypothesis_check": True},
             actions=[
                 "正式实验不要跳过假设检查；调试结束后移除该豁免",
@@ -221,8 +214,7 @@ def _readiness_preregistration_gate(
             "preregistration",
             "预注册一致性",
             _READINESS_WARN,
-            "未提供 --preregistration：本次运行不是预注册的"
-            "确证实验，结论只能按探索性证据解读",
+            "未提供 --preregistration：本次运行不是预注册的确证实验，结论只能按探索性证据解读",
             details={"provided": False},
             actions=[
                 "正式确证研究先冻结代码（EXPERIMENT_FREEZE）并"
@@ -247,9 +239,7 @@ def _readiness_preregistration_gate(
     working_tree_dirty = bool(_git_output("status", "--porcelain"))
     current_script_sha256 = _script_sha256()
     current_source_tree_sha256 = _source_tree_sha256()
-    frozen_code_matches = preregistration_frozen_commit_status(
-        str(payload["frozen_commit"])
-    )
+    frozen_code_matches = preregistration_frozen_commit_status(str(payload["frozen_commit"]))
     applied_fields: List[str] = []
     apply_error: Optional[str] = None
     try:
@@ -266,9 +256,7 @@ def _readiness_preregistration_gate(
         apply_error = f"预注册核对过程出错: {error}"
     report_state["preregistration_payload"] = payload
     report_state["preregistration_file_sha256"] = file_sha256
-    report_state["preregistration_applied_fields"] = list(
-        applied_fields
-    )
+    report_state["preregistration_applied_fields"] = list(applied_fields)
     if apply_error is not None:
         return _readiness_gate(
             "preregistration",
@@ -294,27 +282,19 @@ def _readiness_preregistration_gate(
             ],
         )
     if applied_fields:
-        print(
-            "[readiness] 预注册补齐命令行字段: "
-            + ", ".join(applied_fields)
-        )
+        print("[readiness] 预注册补齐命令行字段: " + ", ".join(applied_fields))
     # 冻结的数据计划核对（与训练入口同一口径）：预注册声明了
     # metadata.data_plan_id 时必须提供 --data-plan，且 plan_id
     # 一致——数据协议不能在预注册后被替换。
     metadata = payload.get("metadata")
-    declared_plan_id = (
-        metadata.get("data_plan_id")
-        if isinstance(metadata, dict)
-        else None
-    )
+    declared_plan_id = metadata.get("data_plan_id") if isinstance(metadata, dict) else None
     data_plan_path = getattr(args, "data_plan", None)
     if declared_plan_id is not None and data_plan_path is None:
         return _readiness_gate(
             "preregistration",
             "预注册一致性",
             _READINESS_FAIL,
-            "预注册 metadata.data_plan_id 已声明，但未提供 "
-            "--data-plan：冻结的数据计划无法核对",
+            "预注册 metadata.data_plan_id 已声明，但未提供 --data-plan：冻结的数据计划无法核对",
             details={
                 "provided": True,
                 "path": str(prereg_path),
@@ -323,8 +303,7 @@ def _readiness_preregistration_gate(
                 "declared_data_plan_id": declared_plan_id,
             },
             actions=[
-                "训练与就绪度预检都传 --data-plan FILE；核对通过"
-                "后把数据计划与预注册文件一起归档",
+                "训练与就绪度预检都传 --data-plan FILE；核对通过后把数据计划与预注册文件一起归档",
             ],
         )
     if data_plan_path is not None:
@@ -343,9 +322,9 @@ def _readiness_preregistration_gate(
                 },
                 actions=["重新用 --write-data-plan 生成数据计划"],
             )
-        if declared_plan_id is not None and str(
-            declared_plan_id
-        ) != str(data_plan_payload["plan_id"]):
+        if declared_plan_id is not None and str(declared_plan_id) != str(
+            data_plan_payload["plan_id"]
+        ):
             return _readiness_gate(
                 "preregistration",
                 "预注册一致性",
@@ -360,10 +339,7 @@ def _readiness_preregistration_gate(
                     "declared_data_plan_id": declared_plan_id,
                     "actual_plan_id": data_plan_payload["plan_id"],
                 },
-                actions=[
-                    "恢复被冻结的数据计划，或作为新研究阶段重新"
-                    "冻结预注册"
-                ],
+                actions=["恢复被冻结的数据计划，或作为新研究阶段重新冻结预注册"],
             )
         report_state["data_plan_id"] = data_plan_payload["plan_id"]
     return _readiness_gate(
@@ -448,19 +424,9 @@ def _readiness_data_gate(
                 "--domain-justification），再冻结数据协议"
             )
         if integrity.get("nul_bytes"):
-            warnings.append(
-                f"语料含 {integrity.get('nul_bytes')} 个 NUL 字节"
-                "（训练期审计会告警）"
-            )
-    if (
-        isinstance(integrity, dict)
-        and integrity.get("available")
-        and integrity.get("truncated")
-    ):
-        warnings.append(
-            "语料超过 1GiB，就绪度预检只扫描了前 1GiB（完整审计"
-            "仍由训练入口执行）"
-        )
+            warnings.append(f"语料含 {integrity.get('nul_bytes')} 个 NUL 字节（训练期审计会告警）")
+    if isinstance(integrity, dict) and integrity.get("available") and integrity.get("truncated"):
+        warnings.append("语料超过 1GiB，就绪度预检只扫描了前 1GiB（完整审计仍由训练入口执行）")
     val_fraction = getattr(args, "val_fraction", None)
     test_fraction = getattr(args, "test_fraction", None)
     fractions_ok = (
@@ -475,8 +441,7 @@ def _readiness_data_gate(
             "data",
             "数据准备",
             _READINESS_FAIL,
-            "切分比例无效：val 须在 (0,1)、test 可为 0 但须 <1，"
-            "且两者之和 <1",
+            "切分比例无效：val 须在 (0,1)、test 可为 0 但须 <1，且两者之和 <1",
             details={
                 "path": str(corpus),
                 "val_fraction": val_fraction,
@@ -489,16 +454,8 @@ def _readiness_data_gate(
     # 预注册声明的语料指纹必须与当前语料逐位一致；一致才能
     # 把「冻结的数据协议」与「实际训练的数据」绑定。
     prereg_payload = report_state.get("preregistration_payload")
-    prereg_data = (
-        prereg_payload.get("data")
-        if isinstance(prereg_payload, dict)
-        else None
-    )
-    prereg_sha = (
-        prereg_data.get("sha256")
-        if isinstance(prereg_data, dict)
-        else None
-    )
+    prereg_data = prereg_payload.get("data") if isinstance(prereg_payload, dict) else None
+    prereg_sha = prereg_data.get("sha256") if isinstance(prereg_data, dict) else None
     fingerprint_status = "not_declared"
     if isinstance(prereg_sha, str) and prereg_sha:
         if corpus_sha256 is None:
@@ -506,8 +463,7 @@ def _readiness_data_gate(
                 "data",
                 "数据准备",
                 _READINESS_FAIL,
-                "无法计算语料 SHA-256（读取失败），无法核对预注册"
-                " data.sha256",
+                "无法计算语料 SHA-256（读取失败），无法核对预注册 data.sha256",
                 details={"path": str(corpus)},
                 actions=["检查语料文件读取权限"],
             )
@@ -525,20 +481,11 @@ def _readiness_data_gate(
                     "actual_sha256": corpus_sha256,
                     "declared_sha256": prereg_sha,
                 },
-                actions=[
-                    "确认语料是否被改动；协议变更须用 "
-                    "--write-data-plan 重新冻结并更新预注册"
-                ],
+                actions=["确认语料是否被改动；协议变更须用 --write-data-plan 重新冻结并更新预注册"],
             )
     elif isinstance(prereg_payload, dict):
-        warnings.append(
-            "预注册未声明 data.sha256：数据身份未冻结，"
-            "不能声称结论绑定在特定语料上"
-        )
-        actions.append(
-            "用 --write-data-plan 生成数据计划，并把 data 块"
-            "粘进预注册后重新冻结"
-        )
+        warnings.append("预注册未声明 data.sha256：数据身份未冻结，不能声称结论绑定在特定语料上")
+        actions.append("用 --write-data-plan 生成数据计划，并把 data 块粘进预注册后重新冻结")
     details: Dict[str, object] = {
         "provided": True,
         "path": str(corpus),
@@ -594,17 +541,13 @@ def _readiness_design_gate(
                     if getattr(args, "suite_baseline_tuning", False)
                     else (
                         "suite_cleaning_ablation"
-                        if getattr(
-                            args, "suite_cleaning_ablation", False
-                        )
+                        if getattr(args, "suite_cleaning_ablation", False)
                         else "single_run"
                     )
                 )
             ),
         ),
-        "allow_underpowered": bool(
-            getattr(args, "allow_underpowered", False)
-        ),
+        "allow_underpowered": bool(getattr(args, "allow_underpowered", False)),
     }
     if not seeds:
         if suites:
@@ -614,21 +557,16 @@ def _readiness_design_gate(
                 _READINESS_FAIL,
                 "套件入口必须配合 --seeds（或由预注册补齐种子集合）",
                 details=details,
-                actions=[
-                    "用 --seeds 声明随机种子集合；确证套件按预注册"
-                    "固定种子"
-                ],
+                actions=["用 --seeds 声明随机种子集合；确证套件按预注册固定种子"],
             ), None
         return _readiness_gate(
             "statistical_design",
             "统计设计与功效",
             _READINESS_WARN,
-            "单次运行设计无法支撑统计主张（Mean±Std、显著性检验"
-            "都不可用）",
+            "单次运行设计无法支撑统计主张（Mean±Std、显著性检验都不可用）",
             details=details,
             actions=[
-                "正式对比用 --seeds 运行多种子套件；单次运行只作"
-                "调试或个案证据",
+                "正式对比用 --seeds 运行多种子套件；单次运行只作调试或个案证据",
             ],
         ), None
     unique_seeds = list(dict.fromkeys(int(item) for item in seeds))
@@ -637,8 +575,7 @@ def _readiness_design_gate(
             "statistical_design",
             "统计设计与功效",
             _READINESS_FAIL,
-            "--seeds 存在重复种子：重复种子是伪重复，不增加统计"
-            "信息量",
+            "--seeds 存在重复种子：重复种子是伪重复，不增加统计信息量",
             details=details,
             actions=["去掉重复种子，或声明更多独立种子"],
         ), None
@@ -654,27 +591,19 @@ def _readiness_design_gate(
                 f"{len(unique_seeds)}）；训练入口会拒绝该设计",
                 details=details,
                 actions=[
-                    "增加独立种子；调试请显式 --allow-underpowered"
-                    "（豁免会记录进报告）",
+                    "增加独立种子；调试请显式 --allow-underpowered（豁免会记录进报告）",
                 ],
             ), None
         details["underpowered_acknowledged"] = True
     prereg_payload = report_state.get("preregistration_payload")
-    prereg_seeds = (
-        prereg_payload.get("seeds")
-        if isinstance(prereg_payload, dict)
-        else None
-    )
+    prereg_seeds = prereg_payload.get("seeds") if isinstance(prereg_payload, dict) else None
     if isinstance(prereg_seeds, list) and prereg_seeds:
-        if sorted(int(item) for item in unique_seeds) != sorted(
-            int(item) for item in prereg_seeds
-        ):
+        if sorted(int(item) for item in unique_seeds) != sorted(int(item) for item in prereg_seeds):
             return _readiness_gate(
                 "statistical_design",
                 "统计设计与功效",
                 _READINESS_FAIL,
-                "命令行 --seeds 与预注册 seeds 不一致：确证套件的"
-                "种子集合必须在训练前固定",
+                "命令行 --seeds 与预注册 seeds 不一致：确证套件的种子集合必须在训练前固定",
                 details={
                     **details,
                     "prereg_seeds": list(prereg_seeds),
@@ -688,9 +617,7 @@ def _readiness_design_gate(
         plan = build_sweep_plan(
             seeds=unique_seeds,
             modes=(
-                list(getattr(args, "suite_modes"))
-                if getattr(args, "suite_modes", None)
-                else None
+                list(getattr(args, "suite_modes")) if getattr(args, "suite_modes", None) else None
             ),
             ablation=bool(getattr(args, "suite_ablation", False)),
             balance_coef=float(getattr(args, "balance_coef", 0.0) or 0.0),
@@ -700,12 +627,8 @@ def _readiness_design_gate(
                 if getattr(args, "ablation_modes", None)
                 else None
             ),
-            mechanism_controls=bool(
-                getattr(args, "ablation_mechanism_controls", False)
-            ),
-            multi_scale_ablation=bool(
-                getattr(args, "suite_ablation_scales", False)
-            ),
+            mechanism_controls=bool(getattr(args, "ablation_mechanism_controls", False)),
+            multi_scale_ablation=bool(getattr(args, "suite_ablation_scales", False)),
         )
     except (KeyError, TypeError, ValueError) as error:
         return _readiness_gate(
@@ -734,8 +657,7 @@ def _readiness_design_gate(
                 f"清洗消融套件配置无效: {suite_error}",
                 details=details,
                 actions=[
-                    "启用至少一种训练集清洗，或修正 "
-                    "--cleaning-ablation-kinds 声明",
+                    "启用至少一种训练集清洗，或修正 --cleaning-ablation-kinds 声明",
                 ],
             ), None
         try:
@@ -755,9 +677,7 @@ def _readiness_design_gate(
     details["planned_comparisons"] = int(planned_comparisons)
     details["planned_contrasts"] = list(planned_contrasts)
     power_status = "not_declared"
-    if isinstance(prereg_payload, dict) and isinstance(
-        prereg_payload.get("power"), dict
-    ):
+    if isinstance(prereg_payload, dict) and isinstance(prereg_payload.get("power"), dict):
         power = dict(prereg_payload["power"])
         power_status = "declared"
         try:
@@ -767,9 +687,7 @@ def _readiness_design_gate(
                 len(unique_seeds),
                 int(planned_comparisons),
                 contrast_types=list(planned_contrasts),
-                equivalence_margin=prereg_payload.get(
-                    "equivalence_margin"
-                ),
+                equivalence_margin=prereg_payload.get("equivalence_margin"),
             )
         except (KeyError, TypeError, ValueError, OverflowError) as error:
             power_status = "recompute_failed"
@@ -777,34 +695,22 @@ def _readiness_design_gate(
                 "statistical_design",
                 "统计设计与功效",
                 _READINESS_WARN,
-                f"先验功效重算失败: {error}；设计计划阶段会拒绝"
-                "无法重算的功效记录",
+                f"先验功效重算失败: {error}；设计计划阶段会拒绝无法重算的功效记录",
                 details={
                     **details,
                     "power_status": power_status,
                     "recompute_error": str(error),
                 },
-                actions=[
-                    "补全预注册 power 块（min_effect/planned_seeds）"
-                    "后重新生成设计计划"
-                ],
+                actions=["补全预注册 power 块（min_effect/planned_seeds）后重新生成设计计划"],
             ), None
         details["power_status"] = power_status
         details["power_adequate"] = power_plan.get("adequate")
         details["required_seeds"] = power_plan.get("required_seeds")
-        details[
-            "required_seeds_with_attrition"
-        ] = power_plan.get("required_seeds_with_attrition")
-        details["binding_contrast"] = power_plan.get(
-            "binding_contrast_label"
-        )
-        details["achieved_power_at_min_effect"] = power_plan.get(
-            "achieved_power_at_min_effect"
-        )
+        details["required_seeds_with_attrition"] = power_plan.get("required_seeds_with_attrition")
+        details["binding_contrast"] = power_plan.get("binding_contrast_label")
+        details["achieved_power_at_min_effect"] = power_plan.get("achieved_power_at_min_effect")
         report_state["power_plan"] = power_plan
-        acknowledged = bool(
-            power.get("underpowered_acknowledged")
-        )
+        acknowledged = bool(power.get("underpowered_acknowledged"))
         details["underpowered_acknowledged"] = acknowledged
         if power_plan.get("adequate") is False and not acknowledged:
             binding = power_plan.get("binding_contrast_label")
@@ -816,8 +722,7 @@ def _readiness_design_gate(
                 "先验功效不足：按预注册 sd/alpha/家族规模，当前"
                 f"种子数检不出预注册最小效应"
                 + (
-                    f"（最吃种子的对比类型 {binding}，需要 ≥"
-                    f"{required} 个启动种子）"
+                    f"（最吃种子的对比类型 {binding}，需要 ≥{required} 个启动种子）"
                     if required
                     else ""
                 )
@@ -835,8 +740,7 @@ def _readiness_design_gate(
                 "statistical_design",
                 "统计设计与功效",
                 _READINESS_WARN,
-                "设计欠功效但已在预注册中显式承认：结果只能按"
-                "「无法检出」解读，不能当作阴性证据",
+                "设计欠功效但已在预注册中显式承认：结果只能按「无法检出」解读，不能当作阴性证据",
                 details=details,
             ), None
         return _readiness_gate(
@@ -851,8 +755,7 @@ def _readiness_design_gate(
             "statistical_design",
             "统计设计与功效",
             _READINESS_WARN,
-            "预注册未声明 power 块：种子数只按统计硬下限核对，"
-            "无法回答「能否检出预注册最小效应」",
+            "预注册未声明 power 块：种子数只按统计硬下限核对，无法回答「能否检出预注册最小效应」",
             details=details,
             actions=[
                 "在预注册中声明 power（expected_seed_sd_relative/"
@@ -890,9 +793,7 @@ def _readiness_budget_gate(
     prereg_view: Dict[str, object] = {}
     if isinstance(prereg_payload, dict):
         prereg_view = dict(prereg_payload)
-        prereg_view["file_sha256"] = report_state.get(
-            "preregistration_file_sha256"
-        )
+        prereg_view["file_sha256"] = report_state.get("preregistration_file_sha256")
     planned_comparisons = report_state.get("planned_comparisons")
     try:
         ordered = order_sweep_plan(plan, scheme, order_seed)
@@ -909,9 +810,7 @@ def _readiness_budget_gate(
     try:
         # 设计计划写入临时目录：只读预检不在用户目录留下文件。
         args.preregistration_record = prereg_view or None
-        with tempfile.TemporaryDirectory(
-            prefix="smelt-readiness-plan-"
-        ) as tmp:
+        with tempfile.TemporaryDirectory(prefix="smelt-readiness-plan-") as tmp:
             try:
                 design = write_design_plan(
                     Path(tmp),
@@ -928,10 +827,7 @@ def _readiness_budget_gate(
                     _READINESS_FAIL,
                     f"设计计划无法冻结: {error}",
                     details={"order_scheme": scheme},
-                    actions=[
-                        "按错误修正设计（数据指纹/试点可比性/"
-                        "运行上限），再重新预检"
-                    ],
+                    actions=["按错误修正设计（数据指纹/试点可比性/运行上限），再重新预检"],
                 ), None
     finally:
         args.preregistration_record = original_record
@@ -944,15 +840,11 @@ def _readiness_budget_gate(
     budget = budget if isinstance(budget, dict) else {}
     budget_error = design_budget_gate_error(
         design,
-        allow_over_budget=bool(
-            getattr(args, "allow_over_compute_budget", False)
-        ),
+        allow_over_budget=bool(getattr(args, "allow_over_compute_budget", False)),
     )
     memory_error = design_memory_gate_error(
         design,
-        allow_over_budget=bool(
-            getattr(args, "allow_over_memory_budget", False)
-        ),
+        allow_over_budget=bool(getattr(args, "allow_over_memory_budget", False)),
     )
     details: Dict[str, object] = {
         "evaluated": True,
@@ -1030,8 +922,7 @@ def _readiness_budget_gate(
             "compute_budget",
             "算力预算与设计计划",
             _READINESS_WARN,
-            "设计计划可冻结，但没有显存峰值估计（计划里没有可"
-            "评估的处理单元）：显存可行性无法判定",
+            "设计计划可冻结，但没有显存峰值估计（计划里没有可评估的处理单元）：显存可行性无法判定",
             details=details,
             actions=actions,
         ), design
@@ -1096,40 +987,25 @@ def _readiness_pilot_gate(
 ) -> Dict[str, object]:
     pilot_runs = getattr(args, "design_pilot_runs", None)
     prereg_payload = report_state.get("preregistration_payload")
-    has_power = (
-        isinstance(prereg_payload, dict)
-        and isinstance(prereg_payload.get("power"), dict)
-    )
+    has_power = isinstance(prereg_payload, dict) and isinstance(prereg_payload.get("power"), dict)
     if pilot_runs:
-        evidence = (
-            design.get("pilot_evidence")
-            if isinstance(design, dict)
-            else None
-        )
+        evidence = design.get("pilot_evidence") if isinstance(design, dict) else None
         evidence = evidence if isinstance(evidence, dict) else None
         if evidence is None:
             return _readiness_gate(
                 "pilot_calibration",
                 "试点校准",
                 _READINESS_WARN,
-                "提供了试点运行，但没有生成试点证据（设计计划阶段"
-                "未执行或试点不可比被跳过）",
+                "提供了试点运行，但没有生成试点证据（设计计划阶段未执行或试点不可比被跳过）",
                 details={"pilot_runs": [str(p) for p in pilot_runs]},
-                actions=[
-                    "用 --plan-design --design-pilot-runs 重新生成"
-                    "带试点证据的设计计划"
-                ],
+                actions=["用 --plan-design --design-pilot-runs 重新生成带试点证据的设计计划"],
             )
         details: Dict[str, object] = {
             "pilot_runs": [str(p) for p in pilot_runs],
             "comparability": evidence.get("comparability"),
             "calibration": {
-                "observed_paired_sd_relative": evidence.get(
-                    "observed_paired_sd_relative"
-                ),
-                "observed_attrition_rate": evidence.get(
-                    "observed_attrition_rate"
-                ),
+                "observed_paired_sd_relative": evidence.get("observed_paired_sd_relative"),
+                "observed_attrition_rate": evidence.get("observed_attrition_rate"),
                 "declared_expected_seed_sd_relative": evidence.get(
                     "declared_expected_seed_sd_relative"
                 ),
@@ -1150,17 +1026,13 @@ def _readiness_pilot_gate(
                 "试点观测值上调后功效重算失败：不能宣称「已按试点"
                 "校准」，请补全预注册 power 原始字段",
                 details=details,
-                actions=[
-                    "补全预注册 power（min_effect/planned_seeds）"
-                    "后重新生成设计计划"
-                ],
+                actions=["补全预注册 power（min_effect/planned_seeds）后重新生成设计计划"],
             )
         return _readiness_gate(
             "pilot_calibration",
             "试点校准",
             _READINESS_PASS,
-            "试点证据已生成并与正式计划协议可比；功效按试点观测"
-            "值校准",
+            "试点证据已生成并与正式计划协议可比；功效按试点观测值校准",
             details=details,
         )
     if has_power:
@@ -1198,23 +1070,20 @@ def _readiness_source_gate(
     warnings: List[str] = []
     actions: List[str] = []
     if commit is None:
-        warnings.append("git 不可用：无法记录冻结提交，只能依赖"
-                        "脚本/源码树指纹核对代码身份")
-        actions.append("在 git 仓库内运行，或显式用 "
-                       "--print-source-fingerprint 记录代码身份")
+        warnings.append("git 不可用：无法记录冻结提交，只能依赖脚本/源码树指纹核对代码身份")
+        actions.append("在 git 仓库内运行，或显式用 --print-source-fingerprint 记录代码身份")
     if dirty:
-        warnings.append("git 工作区存在未提交修改：预注册入口会"
-                        "拒绝启动；exp/ 的改动也可能未进入指纹")
+        warnings.append(
+            "git 工作区存在未提交修改：预注册入口会拒绝启动；exp/ 的改动也可能未进入指纹"
+        )
         actions.append("提交或还原改动后再冻结/预注册")
     pythonhashseed = (
-        determinism.get("pythonhashseed_at_start")
-        if isinstance(determinism, dict)
-        else None
+        determinism.get("pythonhashseed_at_start") if isinstance(determinism, dict) else None
     )
     if pythonhashseed in (None, "", "random"):
-        warnings.append("PYTHONHASHSEED 未固定：同种子逐位复现"
-                        "检查依赖固定哈希种子（--audit-strict 会"
-                        "判失败）")
+        warnings.append(
+            "PYTHONHASHSEED 未固定：同种子逐位复现检查依赖固定哈希种子（--audit-strict 会判失败）"
+        )
         actions.append("用 PYTHONHASHSEED=<固定值> 启动训练进程")
     details: Dict[str, object] = {
         "git_commit": commit,
@@ -1231,8 +1100,7 @@ def _readiness_source_gate(
             "source_and_environment",
             "代码冻结与数值环境",
             _READINESS_WARN,
-            "代码身份/数值环境存在未就绪项（不阻塞探索性运行，"
-            "但会阻塞预注册入口或复现审计）",
+            "代码身份/数值环境存在未就绪项（不阻塞探索性运行，但会阻塞预注册入口或复现审计）",
             details=details,
             actions=actions,
         )
@@ -1274,9 +1142,7 @@ def build_design_readiness_report(
         # report_state 的话 context 恒为 None，建议功能永不产出；
         # 且 n_seeds 取到 None 时 `n_seeds < 3` 会 TypeError。
         design_details = design_gate.get("details", {})
-        report_state["planned_comparisons"] = (
-            design_details.get("planned_comparisons")
-        )
+        report_state["planned_comparisons"] = design_details.get("planned_comparisons")
         for key in (
             "power_status",
             "n_seeds",
@@ -1285,38 +1151,22 @@ def build_design_readiness_report(
         ):
             if key in design_details:
                 report_state[key] = design_details[key]
-    budget_gate, design = _readiness_budget_gate(
-        args, report_state, plan
-    )
+    budget_gate, design = _readiness_budget_gate(args, report_state, plan)
     gates.append(budget_gate)
     gates.append(_readiness_pilot_gate(args, report_state, design))
     gates.append(_readiness_source_gate(args, report_state))
-    failures = [
-        gate
-        for gate in gates
-        if gate.get("status") == _READINESS_FAIL
-    ]
-    warnings = [
-        gate
-        for gate in gates
-        if gate.get("status") == _READINESS_WARN
-    ]
+    failures = [gate for gate in gates if gate.get("status") == _READINESS_FAIL]
+    warnings = [gate for gate in gates if gate.get("status") == _READINESS_WARN]
     next_actions: List[str] = []
     for gate in gates:
         for action in gate.get("actions") or []:
             if action not in next_actions:
                 next_actions.append(action)
     prereg_payload = report_state.get("preregistration_payload")
-    prereg_seeds = (
-        prereg_payload.get("seeds")
-        if isinstance(prereg_payload, dict)
-        else None
-    )
+    prereg_seeds = prereg_payload.get("seeds") if isinstance(prereg_payload, dict) else None
     report: Dict[str, object] = {
         "schema": _READINESS_SCHEMA,
-        "verdict": (
-            "ready" if not failures else "not_ready"
-        ),
+        "verdict": ("ready" if not failures else "not_ready"),
         "blocking_gates": [gate["gate"] for gate in failures],
         "warning_gates": [gate["gate"] for gate in warnings],
         "n_blocking": len(failures),
@@ -1331,17 +1181,11 @@ def build_design_readiness_report(
             "out": getattr(args, "out", None),
             "steps": getattr(args, "steps", None),
             "preregistration": getattr(args, "preregistration", None),
-            "preregistration_file_sha256": report_state.get(
-                "preregistration_file_sha256"
-            ),
+            "preregistration_file_sha256": report_state.get("preregistration_file_sha256"),
             "study_id": (
-                prereg_payload.get("study_id")
-                if isinstance(prereg_payload, dict)
-                else None
+                prereg_payload.get("study_id") if isinstance(prereg_payload, dict) else None
             ),
-            "design_plan_preview": report_state.get(
-                "design_plan_preview"
-            ),
+            "design_plan_preview": report_state.get("design_plan_preview"),
             "power_status": report_state.get("power_status"),
             "n_seeds": report_state.get("n_seeds"),
             "planned_comparisons": report_state.get("planned_comparisons"),
@@ -1363,10 +1207,7 @@ def _format_design_recommendations(
 ) -> List[str]:
     """根据就绪度报告生成行动建议列表。"""
     next_actions = report.get("next_actions") or []
-    return [
-        f"{i + 1}. {action}"
-        for i, action in enumerate(next_actions)
-    ]
+    return [f"{i + 1}. {action}" for i, action in enumerate(next_actions)]
 
 
 def _format_power_recommendations(
@@ -1380,9 +1221,7 @@ def _format_power_recommendations(
     n_seeds_raw = context.get("n_seeds")
     n_seeds = n_seeds_raw if isinstance(n_seeds_raw, (int, float)) else 0
     planned_raw = context.get("planned_comparisons")
-    planned_comparisons = (
-        planned_raw if isinstance(planned_raw, (int, float)) else 0
-    )
+    planned_comparisons = planned_raw if isinstance(planned_raw, (int, float)) else 0
     binding_contrast = context.get("binding_contrast")
     power_adequate = context.get("power_adequate")
 
@@ -1400,8 +1239,7 @@ def _format_power_recommendations(
         )
     if power_adequate is True:
         recommendations.append(
-            "种子数已满足先验功效要求：可在预注册中声明 plan_equivalence=true"
-            "，进一步检查等价性功效"
+            "种子数已满足先验功效要求：可在预注册中声明 plan_equivalence=true，进一步检查等价性功效"
         )
     if power_status == "not_declared" and n_seeds < 3:
         recommendations.append(
@@ -1413,10 +1251,7 @@ def _format_power_recommendations(
 
 def print_design_readiness(report: Dict[str, object]) -> None:
     """打印设计就绪度报告的终端摘要。"""
-    print(
-        "[readiness] 设计就绪度预检（只读：不训练、不加载张量"
-        "管线、不写运行目录）"
-    )
+    print("[readiness] 设计就绪度预检（只读：不训练、不加载张量管线、不写运行目录）")
     marks = {
         _READINESS_PASS: "PASS",
         _READINESS_WARN: "WARN",
@@ -1439,11 +1274,7 @@ def print_design_readiness(report: Dict[str, object]) -> None:
             print("[readiness] 功效建议：")
             for rec in power_recs:
                 print(f"  - {rec}")
-        print(
-            "[readiness] 裁决: ready（"
-            f"{len(warning)} 个警告）——按当前参数启动不会被"
-            "既有硬门拒绝"
-        )
+        print(f"[readiness] 裁决: ready（{len(warning)} 个警告）——按当前参数启动不会被既有硬门拒绝")
     else:
         print(
             f"[readiness] 裁决: not_ready（阻塞门: "

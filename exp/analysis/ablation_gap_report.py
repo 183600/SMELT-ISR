@@ -107,18 +107,11 @@ def build_gap_matrix(
             }
         matrix[mode] = row_map
 
-    n_missing = sum(
-        1 for m in matrix.values() for c in m.values()
-        if c["status"] == "missing"
-    )
+    n_missing = sum(1 for m in matrix.values() for c in m.values() if c["status"] == "missing")
     n_insufficient = sum(
-        1 for m in matrix.values() for c in m.values()
-        if c["status"] == "insufficient_seed"
+        1 for m in matrix.values() for c in m.values() if c["status"] == "insufficient_seed"
     )
-    n_present = sum(
-        1 for m in matrix.values() for c in m.values()
-        if c["status"] == "present"
-    )
+    n_present = sum(1 for m in matrix.values() for c in m.values() if c["status"] == "present")
 
     return {
         "modes": list(_MODES),
@@ -176,20 +169,21 @@ def structural_drift_matrix(
             consistent = len(values) <= 1
             drift[key][cell] = consistent
             if not consistent:
-                inconsistent_cells.append({
-                    "cell": cell,
-                    "key": key,
-                    "values": sorted(str(v) for v in values),
-                    "n_runs": len(cell_rows),
-                })
+                inconsistent_cells.append(
+                    {
+                        "cell": cell,
+                        "key": key,
+                        "values": sorted(str(v) for v in values),
+                        "n_runs": len(cell_rows),
+                    }
+                )
 
     return {
         "structural_keys": list(structural_keys),
         "drift": drift,
         "inconsistent_cells": inconsistent_cells,
         "n_inconsistent_cells": len(inconsistent_cells),
-        "note": "任一结构键在单元格内不一致 → 该单元格的主效应混入结构差异，"
-        "组件主张须被阻断。",
+        "note": "任一结构键在单元格内不一致 → 该单元格的主效应混入结构差异，组件主张须被阻断。",
     }
 
 
@@ -222,7 +216,8 @@ def mechanism_gap(
                 break
 
         missing_cells_for_mode = [
-            c for c in mechanism_missing
+            c
+            for c in mechanism_missing
             if isinstance(c, dict) and str(c.get("delayed_mode")) == delayed_mode
         ]
 
@@ -235,14 +230,10 @@ def mechanism_gap(
             entry_status = str(entry.get("status", "unknown"))
             if entry_status == "confounded":
                 status = "confounded"
-                blockers.append(
-                    f"{delayed_mode} 与 {control_mode} 除 mode 外仍有协议项差异"
-                )
+                blockers.append(f"{delayed_mode} 与 {control_mode} 除 mode 外仍有协议项差异")
             elif entry_status == "unverifiable":
                 status = "unverifiable"
-                blockers.append(
-                    f"{delayed_mode} 与 {control_mode} 一侧缺协议记录，无法核对单因素"
-                )
+                blockers.append(f"{delayed_mode} 与 {control_mode} 一侧缺协议记录，无法核对单因素")
             elif entry_status in ("supported", "partial", "not_supported"):
                 status = entry_status
             else:
@@ -253,9 +244,7 @@ def mechanism_gap(
             status = "missing_levels"
             for mc in missing_cells_for_mode:
                 level = mc.get("balance_level") or mc.get("level")
-                blockers.append(
-                    f"{control_mode}/balance={level} 缺失"
-                )
+                blockers.append(f"{control_mode}/balance={level} 缺失")
 
         report[delayed_mode] = {
             "control_mode": control_mode,
@@ -307,14 +296,12 @@ def required_runs(
                 continue
             current_seeds = 0
             # 从 coverage 的 seed_alignment 里尝试取当前种子数。
-            for sa in (coverage_report.get("seed_alignment") or []):
+            for sa in coverage_report.get("seed_alignment") or []:
                 if isinstance(sa, dict):
                     sm = str(sa.get("delayed_mode") or sa.get("mode"))
                     sl = str(sa.get("balance_level") or sa.get("level"))
                     if sm == mode and sl == level:
-                        current_seeds = int(
-                            sa.get("n_common_seeds") or sa.get("n_seeds") or 0
-                        )
+                        current_seeds = int(sa.get("n_common_seeds") or sa.get("n_seeds") or 0)
                         break
 
             needed = max(0, min_seeds_per_cell - current_seeds)
@@ -322,22 +309,22 @@ def required_runs(
             if status == "missing":
                 reason.append("单元格无任何运行")
             elif status == "insufficient_seed":
-                reason.append(
-                    f"仅 {current_seeds} 个共同种子，需 ≥ {min_seeds_per_cell}"
-                )
+                reason.append(f"仅 {current_seeds} 个共同种子，需 ≥ {min_seeds_per_cell}")
             if (mode, level) in confounded_cells:
                 reason.append("结构键不一致（k1/k2/top_k/residual_scale 漂移）")
 
-            entries.append({
-                "mode": mode,
-                "balance": level,
-                "status": status,
-                "current_seeds": current_seeds,
-                "min_seeds_required": min_seeds_per_cell,
-                "additional_seeds_needed": needed,
-                "reason": "; ".join(reason),
-                "priority": "high" if status == "missing" else "medium",
-            })
+            entries.append(
+                {
+                    "mode": mode,
+                    "balance": level,
+                    "status": status,
+                    "current_seeds": current_seeds,
+                    "min_seeds_required": min_seeds_per_cell,
+                    "additional_seeds_needed": needed,
+                    "reason": "; ".join(reason),
+                    "priority": "high" if status == "missing" else "medium",
+                }
+            )
 
     # 缺失整格优先于种子不足。
     entries.sort(
@@ -374,13 +361,12 @@ def blocked_claims(
         # 检查该方案的两个 balance 单元格是否都 present。
         mode_matrix = gap_matrix.get("matrix", {}).get(mode, {})
         missing_levels = [
-            level for level, cell in mode_matrix.items()
+            level
+            for level, cell in mode_matrix.items()
             if cell.get("status") in ("missing", "insufficient_seed")
         ]
         if missing_levels:
-            blocked_reasons.append(
-                f"单元格缺失/种子不足: {', '.join(sorted(missing_levels))}"
-            )
+            blocked_reasons.append(f"单元格缺失/种子不足: {', '.join(sorted(missing_levels))}")
 
         # 检查结构混杂。
         structural = coverage_report.get("structural_confounds") or []
@@ -391,9 +377,7 @@ def blocked_claims(
                 and len(item["cell"]) >= 2
                 and str(item["cell"][0]) == mode
             ):
-                blocked_reasons.append(
-                    f"结构混杂于 {item['cell'][1]} 档：{item.get('reason', '')}"
-                )
+                blocked_reasons.append(f"结构混杂于 {item['cell'][1]} 档：{item.get('reason', '')}")
 
         if mech.get("blocked") or missing_levels:
             status = "blocked"
@@ -415,9 +399,7 @@ def blocked_claims(
     return {
         "claims": claims,
         "any_blocked": any_blocked,
-        "n_blocked": sum(
-            1 for v in claims.values() if not v["can_claim_component"]
-        ),
+        "n_blocked": sum(1 for v in claims.values() if not v["can_claim_component"]),
         "advisories": list(advisories),
         "note": "没有单因素对照通过时，不得宣称「延迟合并方案 A/B 各自有用」；"
         "缺对照不是「机制无效」，只是归因未就绪。",

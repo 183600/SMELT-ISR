@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 
-
 def analyze_baseline_tuning(
     rows: List[Dict[str, object]],
     metric: str,
@@ -46,9 +45,7 @@ def analyze_baseline_tuning(
         # 完整受控变量协议（除学习率这个调参因子以外）：记录
         # 下来供 --baseline-tuning-from 逐项核对，避免「在
         # 一种协议下调参、在另一种协议下训练最终基线」。
-        "training_config": {
-            key: None for key in _BASELINE_TUNING_PROTOCOL_KEYS
-        },
+        "training_config": {key: None for key in _BASELINE_TUNING_PROTOCOL_KEYS},
         "protocol_keys": list(_BASELINE_TUNING_PROTOCOL_KEYS),
         "candidates": [],
         "winner": None,
@@ -96,12 +93,8 @@ def analyze_baseline_tuning(
     # 训练配置一致性：调参网格的受控变量。逐项核对完整协议；
     # 只统计有协议记录的运行，缺失记录不能被当成「训练配置
     # 不同」虚报（但仍会在来源核对阶段要求补齐）。
-    protocol_values: Dict[str, set] = {
-        key: set() for key in _BASELINE_TUNING_PROTOCOL_KEYS
-    }
-    protocol_value_counts = {
-        key: 0 for key in _BASELINE_TUNING_PROTOCOL_KEYS
-    }
+    protocol_values: Dict[str, set] = {key: set() for key in _BASELINE_TUNING_PROTOCOL_KEYS}
+    protocol_value_counts = {key: 0 for key in _BASELINE_TUNING_PROTOCOL_KEYS}
     recorded_protocol = 0
     for row in rows:
         protocol = row.get("protocol")
@@ -122,11 +115,7 @@ def analyze_baseline_tuning(
                 )
             )
 
-    inconsistent_keys = [
-        key
-        for key, values in protocol_values.items()
-        if len(values) > 1
-    ]
+    inconsistent_keys = [key for key, values in protocol_values.items() if len(values) > 1]
     if inconsistent_keys:
         report["issues"].append(
             "候选之间的训练协议不一致（"
@@ -139,13 +128,8 @@ def analyze_baseline_tuning(
         # 记录每个键的（唯一）取值；缺记录或候选间不一致的
         # 键保持 None，由来源核对阶段显式拒绝。
         for key, values in protocol_values.items():
-            if (
-                len(values) == 1
-                and protocol_value_counts[key] == recorded_protocol
-            ):
-                report["training_config"][key] = json.loads(
-                    next(iter(values))
-                )
+            if len(values) == 1 and protocol_value_counts[key] == recorded_protocol:
+                report["training_config"][key] = json.loads(next(iter(values)))
             elif len(values) == 1:
                 partial_protocol_keys.append(key)
     if partial_protocol_keys:
@@ -165,33 +149,21 @@ def analyze_baseline_tuning(
     candidates: List[Dict[str, object]] = []
     seed_alignment = report["seed_alignment"]
     if not isinstance(seed_alignment, dict):
-        raise TypeError(
-            f"seed_alignment 必须是 dict，实际类型: {type(seed_alignment)}"
-        )
-    candidate_seed_sets = seed_alignment[
-        "candidate_seed_sets"
-    ]
-    duplicate_seeds_by_candidate = seed_alignment[
-        "duplicate_seeds"
-    ]
+        raise TypeError(f"seed_alignment 必须是 dict，实际类型: {type(seed_alignment)}")
+    candidate_seed_sets = seed_alignment["candidate_seed_sets"]
+    duplicate_seeds_by_candidate = seed_alignment["duplicate_seeds"]
     missing_seed_runs = seed_alignment["missing_seed_runs"]
     if not isinstance(candidate_seed_sets, dict):
-        raise TypeError(
-            f"candidate_seed_sets 必须是 dict，实际类型: {type(candidate_seed_sets)}"
-        )
+        raise TypeError(f"candidate_seed_sets 必须是 dict，实际类型: {type(candidate_seed_sets)}")
     if not isinstance(duplicate_seeds_by_candidate, dict):
         raise TypeError(
             f"duplicate_seeds_by_candidate 必须是 dict，实际类型: {type(duplicate_seeds_by_candidate)}"
         )
     if not isinstance(missing_seed_runs, list):
-        raise TypeError(
-            f"missing_seed_runs 必须是 list，实际类型: {type(missing_seed_runs)}"
-        )
+        raise TypeError(f"missing_seed_runs 必须是 list，实际类型: {type(missing_seed_runs)}")
 
     for lr in lrs:
-        lr_rows = [
-            row for row in rows if _row_lr(row) == _finite_float(lr)
-        ]
+        lr_rows = [row for row in rows if _row_lr(row) == _finite_float(lr)]
         values: List[float] = []
         seed_metric: Dict[int, float] = {}
         for row in lr_rows:
@@ -215,11 +187,7 @@ def analyze_baseline_tuning(
         label = format(lr, "g")
         unique_seeds = sorted(set(seed_values))
         candidate_seed_sets[label] = unique_seeds
-        duplicate_seeds = sorted({
-            seed
-            for seed in unique_seeds
-            if seed_values.count(seed) > 1
-        })
+        duplicate_seeds = sorted({seed for seed in unique_seeds if seed_values.count(seed) > 1})
         if duplicate_seeds:
             duplicate_seeds_by_candidate[label] = duplicate_seeds
 
@@ -248,21 +216,14 @@ def analyze_baseline_tuning(
     # 种子集合核对：只有所有候选都在同一组种子上评估，
     # 均值差才能归因到学习率；否则 winner 可能只是抽到了
     # 更容易/更难的种子。重复种子是伪重复，会低估方差。
-    nonempty_sets = [
-        tuple(seeds)
-        for seeds in candidate_seed_sets.values()
-        if seeds
-    ]
+    nonempty_sets = [tuple(seeds) for seeds in candidate_seed_sets.values() if seeds]
     if duplicate_seeds_by_candidate:
         seed_alignment["aligned"] = False
         report["issues"].append(
             "同一学习率候选内出现重复随机种子（伪重复）："
             + "; ".join(
-                f"lr={label} 种子 "
-                + ", ".join(str(seed) for seed in seeds)
-                for label, seeds in sorted(
-                    duplicate_seeds_by_candidate.items()
-                )
+                f"lr={label} 种子 " + ", ".join(str(seed) for seed in seeds)
+                for label, seeds in sorted(duplicate_seeds_by_candidate.items())
             )
             + "。重复运行不是独立样本，会低估种子间方差，"
             "winner 不能作为「调优过的基线」证据"
@@ -271,45 +232,33 @@ def analyze_baseline_tuning(
         seed_alignment["aligned"] = None
         report["issues"].append(
             "部分调参运行缺少随机种子记录，无法核对候选是否"
-            "在同一组种子上评估（" + ", ".join(
-                missing_seed_runs
-            ) + "）：均值差可能混入种子差异，不能作为"
+            "在同一组种子上评估（"
+            + ", ".join(missing_seed_runs)
+            + "）：均值差可能混入种子差异，不能作为"
             "「调优过的基线」证据"
         )
-    elif len(set(nonempty_sets)) > 1 or len(
-        nonempty_sets
-    ) != len(lrs):
+    elif len(set(nonempty_sets)) > 1 or len(nonempty_sets) != len(lrs):
         seed_alignment["aligned"] = False
         report["issues"].append(
             "各学习率候选使用的随机种子集合不一致："
             + "; ".join(
-                f"lr={label} 种子=["
-                + ", ".join(str(seed) for seed in seeds)
-                + "]"
-                for label, seeds in sorted(
-                    candidate_seed_sets.items()
-                )
+                f"lr={label} 种子=[" + ", ".join(str(seed) for seed in seeds) + "]"
+                for label, seeds in sorted(candidate_seed_sets.items())
             )
             + "。均值差可能是种子难度差异而不是学习率差异，"
             "winner 不能作为「调优过的基线」证据"
         )
     else:
         seed_alignment["aligned"] = True
-        seed_alignment["common_seeds"] = (
-            list(nonempty_sets[0]) if nonempty_sets else []
-        )
+        seed_alignment["common_seeds"] = list(nonempty_sets[0]) if nonempty_sets else []
 
     usable = [
         candidate
         for candidate in candidates
-        if candidate["metric_mean"] is not None
-        and int(candidate["n_runs"]) > 0
+        if candidate["metric_mean"] is not None and int(candidate["n_runs"]) > 0
     ]
     if not usable:
-        report["issues"].append(
-            f"没有任何候选提供可用的 {metric}，无法选出"
-            "基线学习率"
-        )
+        report["issues"].append(f"没有任何候选提供可用的 {metric}，无法选出基线学习率")
         return report
 
     def _mean_order(candidate: Dict[str, object]) -> float:
@@ -331,11 +280,7 @@ def analyze_baseline_tuning(
         mean = float(candidate["metric_mean"])
         # gap = 候选比最优均值「差」多少（方向上非负；
         # 精确并列时为 0，浮点比较可能得到极小负值）。
-        gap = (
-            best_mean - mean
-            if higher_is_better
-            else mean - best_mean
-        )
+        gap = best_mean - mean if higher_is_better else mean - best_mean
         # 并列判定优先用**同种子配对差值**的 t 检验：std 是
         # 种子间离散度，不是均值差的标准误，且忽略配对。
         # 配对不显著时只能说明当前种子数无法区分，这是预先
@@ -343,23 +288,16 @@ def analyze_baseline_tuning(
         # 时才退回旧的 std 启发式，并在报告中标明规则。
         best_seed_metric = best.get("seed_metric") or {}
         cand_seed_metric = candidate.get("seed_metric") or {}
-        common_train_seeds = sorted(
-            set(best_seed_metric) & set(cand_seed_metric)
-        )
+        common_train_seeds = sorted(set(best_seed_metric) & set(cand_seed_metric))
         paired_rule = None
         is_tied = gap <= 0.0
-        if (
-            not is_tied
-            and len(common_train_seeds) >= _MIN_SEEDS_FOR_STATS
-        ):
+        if not is_tied and len(common_train_seeds) >= _MIN_SEEDS_FOR_STATS:
             # 方向统一成「候选相对最优的改善量」，越大越好。
             diffs = [
                 (
-                    cand_seed_metric[seed]
-                    - best_seed_metric[seed]
+                    cand_seed_metric[seed] - best_seed_metric[seed]
                     if higher_is_better
-                    else best_seed_metric[seed]
-                    - cand_seed_metric[seed]
+                    else best_seed_metric[seed] - cand_seed_metric[seed]
                 )
                 for seed in common_train_seeds
             ]
@@ -373,15 +311,13 @@ def analyze_baseline_tuning(
                 "p_value": paired_test.get("p_value"),
                 "alpha": _SIGNIFICANCE_LEVEL,
                 "basis": (
-                    "不显著只能说明当前种子数无法区分候选，"
-                    "不是等价性证明；这是预声明的选型简化规则"
+                    "不显著只能说明当前种子数无法区分候选，不是等价性证明；这是预声明的选型简化规则"
                 ),
             }
             # 配对差值不显著 → 无法区分 → 进入保守并列集合。
             is_tied = bool(
                 paired_test.get("p_value") is not None
-                and float(paired_test["p_value"])
-                > _SIGNIFICANCE_LEVEL
+                and float(paired_test["p_value"]) > _SIGNIFICANCE_LEVEL
             )
         if paired_rule is None and not is_tied:
             noise = max(
@@ -407,14 +343,8 @@ def analyze_baseline_tuning(
         "n_runs": int(winner["n_runs"]),
         "runs": winner["runs"],
     }
-    report["tied_lrs"] = sorted(
-        float(candidate["lr"]) for candidate in tied
-    )
-    report["winner_selection"] = (
-        "conservative_tie_break"
-        if conservative_tie_break
-        else "best_mean"
-    )
+    report["tied_lrs"] = sorted(float(candidate["lr"]) for candidate in tied)
+    report["winner_selection"] = "conservative_tie_break" if conservative_tie_break else "best_mean"
     report["selection_rule"] = {
         "tie_break": "smallest_lr",
         "tie_test": (
@@ -435,15 +365,12 @@ def analyze_baseline_tuning(
             "以下学习率候选与最优均值候选无法在统计上区分"
             "（同种子配对 t 检验不显著；已按 selection_rule "
             "从并列集合中取更小 lr 作为保守 winner）: "
-            + ", ".join(
-                format(lr, "g") for lr in indistinguishable
-            )
+            + ", ".join(format(lr, "g") for lr in indistinguishable)
         )
     elif conservative_tie_break:
         # 均值精确相等的并列情形（噪声为 0 或无候选 std）。
         report["issues"].append(
-            "存在与最优均值恰好并列的学习率候选，已按 "
-            "selection_rule 取更小的学习率（保守解）"
+            "存在与最优均值恰好并列的学习率候选，已按 selection_rule 取更小的学习率（保守解）"
         )
 
     # 收敛性：winner 的学习率候选若在曲线诊断里仍是
@@ -455,7 +382,8 @@ def analyze_baseline_tuning(
         str(row.get("run"))
         for row in rows
         if _row_lr(row) == winner_lr
-        and row.get("curve_status") in (
+        and row.get("curve_status")
+        in (
             "not_converged",
             "underfitting",
             "diverged",
@@ -480,32 +408,21 @@ def analyze_baseline_tuning(
     # 保守并列 winner 会漏掉「最优均值在边界、保守 winner 在
     # 内部」的情形。
     sorted_grid = sorted(float(lr) for lr in lrs)
-    boundary_lrs = (
-        (sorted_grid[0], sorted_grid[-1]) if sorted_grid else ()
-    )
-    winner_at_boundary = bool(boundary_lrs) and (
-        float(winner["lr"]) in boundary_lrs
-    )
-    best_at_boundary = bool(boundary_lrs) and (
-        float(best["lr"]) in boundary_lrs
-    )
+    boundary_lrs = (sorted_grid[0], sorted_grid[-1]) if sorted_grid else ()
+    winner_at_boundary = bool(boundary_lrs) and (float(winner["lr"]) in boundary_lrs)
+    best_at_boundary = bool(boundary_lrs) and (float(best["lr"]) in boundary_lrs)
     report["winner_at_grid_boundary"] = winner_at_boundary
     report["best_mean_at_grid_boundary"] = best_at_boundary
-    if (winner_at_boundary or best_at_boundary) and len(
-        sorted_grid
-    ) > 1:
+    if (winner_at_boundary or best_at_boundary) and len(sorted_grid) > 1:
         reason = (
             f"winner lr={format(float(winner['lr']), 'g')}"
             if winner_at_boundary
-            else "最优均值候选 lr="
-            f"{format(float(best['lr']), 'g')}"
+            else f"最优均值候选 lr={format(float(best['lr']), 'g')}"
         )
         report["issues"].append(
             reason
             + " 位于候选网格边界（"
-            + ", ".join(
-                format(lr, "g") for lr in sorted_grid
-            )
+            + ", ".join(format(lr, "g") for lr in sorted_grid)
             + "）：最优可能落在网格之外，当前「调过参的"
             "基线」仍可能被网格边界限制；建议扩展 "
             "--baseline-tuning-lrs（如加入更小/更大的"
@@ -513,7 +430,6 @@ def analyze_baseline_tuning(
         )
 
     return report
-
 
 
 def _axis_value_equal(left: object, right: object) -> bool:
@@ -535,7 +451,6 @@ def _axis_value_equal(left: object, right: object) -> bool:
     return left == right
 
 
-
 def _axis_value_sort_key(value: object) -> Tuple[int, object, str]:
     """轴取值的排序键：数值升序在前，其余按文本。"""
     if isinstance(value, bool):
@@ -550,7 +465,6 @@ def _axis_value_sort_key(value: object) -> Tuple[int, object, str]:
     return (1, 0.0, str(value))
 
 
-
 def _axis_value_text(value: object) -> str:
     """轴取值的可读文本（错误消息与表格用）。"""
     if isinstance(value, bool):
@@ -562,7 +476,6 @@ def _axis_value_text(value: object) -> str:
     return str(value)
 
 
-
 # 调参轴 → 命令行开关（推荐配置与错误消息用）。
 _BASELINE_TUNING_AXIS_CLI_FLAGS: Dict[str, str] = {
     "lr": "--lr",
@@ -571,13 +484,11 @@ _BASELINE_TUNING_AXIS_CLI_FLAGS: Dict[str, str] = {
 }
 
 
-
 def _axis_cli_flag(axis_name: str) -> str:
     return _BASELINE_TUNING_AXIS_CLI_FLAGS.get(
         axis_name,
         f"--{axis_name.replace('_', '-')}",
     )
-
 
 
 def analyze_baseline_tuning_axes(
@@ -650,10 +561,7 @@ def analyze_baseline_tuning_axes(
         for value in list(candidate_values) + [base_value]:
             if value is None:
                 continue
-            if not any(
-                _axis_value_equal(value, other)
-                for other in list(observed_values)
-            ):
+            if not any(_axis_value_equal(value, other) for other in list(observed_values)):
                 observed_values.append(value)
         observed_values.sort(key=_axis_value_sort_key)
 
@@ -663,11 +571,7 @@ def analyze_baseline_tuning_axes(
         missing_seed_runs: List[str] = []
 
         for value in observed_values:
-            value_rows = [
-                row
-                for observed, row in group
-                if _axis_value_equal(observed, value)
-            ]
+            value_rows = [row for observed, row in group if _axis_value_equal(observed, value)]
             metric_values = [
                 number
                 for row in value_rows
@@ -684,23 +588,21 @@ def analyze_baseline_tuning_axes(
             unique_seeds = sorted(set(seed_values))
             value_key = _axis_value_text(value)
             candidate_seed_sets[value_key] = unique_seeds
-            duplicates = sorted({
-                seed
-                for seed in unique_seeds
-                if seed_values.count(seed) > 1
-            })
+            duplicates = sorted({seed for seed in unique_seeds if seed_values.count(seed) > 1})
             if duplicates:
                 duplicate_seeds_by_value[value_key] = duplicates
-            candidates.append({
-                "value": value,
-                "is_base": _axis_value_equal(value, base_value),
-                "n_runs": len(value_rows),
-                "n_metric_runs": len(metric_values),
-                "metric_mean": _mean(metric_values),
-                "metric_std": _sample_std(metric_values),
-                "runs": [str(row.get("run")) for row in value_rows],
-                "seeds": unique_seeds,
-            })
+            candidates.append(
+                {
+                    "value": value,
+                    "is_base": _axis_value_equal(value, base_value),
+                    "n_runs": len(value_rows),
+                    "n_metric_runs": len(metric_values),
+                    "metric_mean": _mean(metric_values),
+                    "metric_std": _sample_std(metric_values),
+                    "runs": [str(row.get("run")) for row in value_rows],
+                    "seeds": unique_seeds,
+                }
+            )
             if len(metric_values) < len(value_rows):
                 axis_issues.append(
                     f"{label}={value_key} 有 "
@@ -718,22 +620,18 @@ def analyze_baseline_tuning_axes(
             "missing_seed_runs": missing_seed_runs,
         }
         nonempty_sets = [
-            tuple(value_seeds)
-            for value_seeds in candidate_seed_sets.values()
-            if value_seeds
+            tuple(value_seeds) for value_seeds in candidate_seed_sets.values() if value_seeds
         ]
         if duplicate_seeds_by_value:
             seed_alignment["aligned"] = False
             axis_issues.append(
                 f"同一{label}候选内出现重复随机种子（伪重复）："
                 + "; ".join(
-                    f"{value_key} 种子 "
-                    + ", ".join(str(seed) for seed in value_seeds)
+                    f"{value_key} 种子 " + ", ".join(str(seed) for seed in value_seeds)
                     for value_seeds, value_key in sorted(
                         (
                             (value_seeds, value_key)
-                            for value_key, value_seeds
-                            in duplicate_seeds_by_value.items()
+                            for value_key, value_seeds in duplicate_seeds_by_value.items()
                         )
                     )
                 )
@@ -747,42 +645,28 @@ def analyze_baseline_tuning_axes(
                 "候选是否在同一组种子上评估：均值差可能混入种子"
                 "差异，不能作为「调优过的基线」证据"
             )
-        elif len(set(nonempty_sets)) > 1 or len(
-            nonempty_sets
-        ) != len(observed_values):
+        elif len(set(nonempty_sets)) > 1 or len(nonempty_sets) != len(observed_values):
             seed_alignment["aligned"] = False
             axis_issues.append(
                 f"各{label}候选使用的随机种子集合不一致："
                 + "; ".join(
-                    f"{value_key} 种子=["
-                    + ", ".join(str(seed) for seed in value_seeds)
-                    + "]"
-                    for value_key, value_seeds in sorted(
-                        candidate_seed_sets.items()
-                    )
+                    f"{value_key} 种子=[" + ", ".join(str(seed) for seed in value_seeds) + "]"
+                    for value_key, value_seeds in sorted(candidate_seed_sets.items())
                 )
                 + "。均值差可能是种子难度差异而不是该轴的差异，"
                 "winner 不能作为「调优过的基线」证据"
             )
         else:
             seed_alignment["aligned"] = True
-            seed_alignment["common_seeds"] = (
-                list(nonempty_sets[0]) if nonempty_sets else []
-            )
+            seed_alignment["common_seeds"] = list(nonempty_sets[0]) if nonempty_sets else []
 
         # 组内训练协议一致性：除该轴自身外必须逐项相同，否则
         # 「该轴更优」可能与「换了别的训练配置」混杂。
         protocol_keys = [
-            protocol_key
-            for protocol_key in _BASELINE_TUNING_PROTOCOL_KEYS
-            if protocol_key != key
+            protocol_key for protocol_key in _BASELINE_TUNING_PROTOCOL_KEYS if protocol_key != key
         ]
-        protocol_values: Dict[str, set] = {
-            protocol_key: set() for protocol_key in protocol_keys
-        }
-        protocol_value_counts = {
-            protocol_key: 0 for protocol_key in protocol_keys
-        }
+        protocol_values: Dict[str, set] = {protocol_key: set() for protocol_key in protocol_keys}
+        protocol_value_counts = {protocol_key: 0 for protocol_key in protocol_keys}
         recorded_protocol = 0
         for _, row in group:
             protocol = row.get("protocol")
@@ -794,13 +678,9 @@ def analyze_baseline_tuning_axes(
                 if value is None:
                     continue
                 protocol_value_counts[protocol_key] += 1
-                protocol_values[protocol_key].add(
-                    _protocol_value_text(value)
-                )
+                protocol_values[protocol_key].add(_protocol_value_text(value))
         inconsistent_keys = [
-            protocol_key
-            for protocol_key, values in protocol_values.items()
-            if len(values) > 1
+            protocol_key for protocol_key, values in protocol_values.items() if len(values) > 1
         ]
         if inconsistent_keys:
             axis_issues.append(
@@ -813,14 +693,8 @@ def analyze_baseline_tuning_axes(
         axis_training_config: Dict[str, object] = {}
         if recorded_protocol:
             for protocol_key, values in protocol_values.items():
-                if (
-                    len(values) == 1
-                    and protocol_value_counts[protocol_key]
-                    == recorded_protocol
-                ):
-                    axis_training_config[protocol_key] = json.loads(
-                        next(iter(values))
-                    )
+                if len(values) == 1 and protocol_value_counts[protocol_key] == recorded_protocol:
+                    axis_training_config[protocol_key] = json.loads(next(iter(values)))
                 elif len(values) == 1:
                     partial_protocol_keys.append(protocol_key)
         if partial_protocol_keys:
@@ -837,19 +711,16 @@ def analyze_baseline_tuning_axes(
         usable = [
             candidate
             for candidate in candidates
-            if candidate["metric_mean"] is not None
-            and int(candidate["n_runs"]) > 0
+            if candidate["metric_mean"] is not None and int(candidate["n_runs"]) > 0
         ]
         winner: Optional[Dict[str, object]] = None
         tied: List[Dict[str, object]] = []
         best: Optional[Dict[str, object]] = None
         winner_selection = "none"
         if not usable:
-            axis_issues.append(
-                f"没有任何候选提供可用的 {metric}，无法选出"
-                f"{label}的 winner"
-            )
+            axis_issues.append(f"没有任何候选提供可用的 {metric}，无法选出{label}的 winner")
         else:
+
             def _mean_order(
                 candidate: Dict[str, object],
             ) -> float:
@@ -861,11 +732,7 @@ def analyze_baseline_tuning_axes(
             best_std = float(best["metric_std"] or 0.0)
             for candidate in usable:
                 mean = float(candidate["metric_mean"])
-                gap = (
-                    best_mean - mean
-                    if higher_is_better
-                    else mean - best_mean
-                )
+                gap = best_mean - mean if higher_is_better else mean - best_mean
                 noise = max(
                     best_std,
                     float(candidate["metric_std"] or 0.0),
@@ -879,28 +746,20 @@ def analyze_baseline_tuning_axes(
                     _axis_value_sort_key(candidate["value"]),
                 ),
             )
-            winner_selection = (
-                "conservative_tie_break" if len(tied) > 1 else "best_mean"
-            )
-            indistinguishable = [
-                candidate
-                for candidate in tied
-                if candidate is not winner
-            ]
+            winner_selection = "conservative_tie_break" if len(tied) > 1 else "best_mean"
+            indistinguishable = [candidate for candidate in tied if candidate is not winner]
             if indistinguishable:
                 axis_issues.append(
                     f"以下{label}候选与最优均值候选的差距小于种子"
                     "波动（无法在统计上区分，已按 selection_rule "
                     "从并列集合中取保守 winner）: "
                     + ", ".join(
-                        _axis_value_text(candidate["value"])
-                        for candidate in indistinguishable
+                        _axis_value_text(candidate["value"]) for candidate in indistinguishable
                     )
                 )
             elif len(tied) > 1:
                 axis_issues.append(
-                    f"存在与最优均值恰好并列的{label}候选，已按 "
-                    "selection_rule 取保守 winner"
+                    f"存在与最优均值恰好并列的{label}候选，已按 selection_rule 取保守 winner"
                 )
 
         # 收敛性：winner 仍在欠训/发散时，限制基线的可能不是该
@@ -911,7 +770,8 @@ def analyze_baseline_tuning_axes(
                 str(row.get("run"))
                 for observed, row in group
                 if _axis_value_equal(observed, winner["value"])
-                and row.get("curve_status") in (
+                and row.get("curve_status")
+                in (
                     "not_converged",
                     "underfitting",
                     "diverged",
@@ -935,100 +795,76 @@ def analyze_baseline_tuning_axes(
         for value in candidate_values:
             if value is None:
                 continue
-            if not any(
-                _axis_value_equal(value, other)
-                for other in candidate_grid
-            ):
+            if not any(_axis_value_equal(value, other) for other in candidate_grid):
                 candidate_grid.append(value)
         candidate_grid.sort(key=_axis_value_sort_key)
-        boundary_values = (
-            (candidate_grid[0], candidate_grid[-1])
-            if candidate_grid
-            else ()
-        )
+        boundary_values = (candidate_grid[0], candidate_grid[-1]) if candidate_grid else ()
         winner_at_boundary = False
         best_at_boundary = False
         if boundary_values and winner is not None:
             winner_at_boundary = any(
-                _axis_value_equal(winner["value"], edge)
-                for edge in boundary_values
+                _axis_value_equal(winner["value"], edge) for edge in boundary_values
             )
             best_at_boundary = any(
-                _axis_value_equal(best["value"], edge)
-                for edge in boundary_values
+                _axis_value_equal(best["value"], edge) for edge in boundary_values
             )
-            if (
-                winner_at_boundary or best_at_boundary
-            ) and len(candidate_grid) > 1:
+            if (winner_at_boundary or best_at_boundary) and len(candidate_grid) > 1:
                 reason = (
-                    f"winner {label}="
-                    f"{_axis_value_text(winner['value'])}"
+                    f"winner {label}={_axis_value_text(winner['value'])}"
                     if winner_at_boundary
-                    else f"最优均值候选 {label}="
-                    f"{_axis_value_text(best['value'])}"
+                    else f"最优均值候选 {label}={_axis_value_text(best['value'])}"
                 )
                 axis_issues.append(
                     reason
                     + " 位于候选网格边界（"
-                    + ", ".join(
-                        _axis_value_text(value)
-                        for value in candidate_grid
-                    )
+                    + ", ".join(_axis_value_text(value) for value in candidate_grid)
                     + "）：最优可能落在网格之外，当前「调过参的"
                     "基线」仍可能被网格边界限制；建议扩展该轴的"
                     "候选后重跑调参"
                 )
 
-        axis_reports.append({
-            "name": str(axis.get("name", key)),
-            "protocol_key": key,
-            "label": label,
-            "base_value": base_value,
-            "values": observed_values,
-            "candidates": candidates,
-            "winner": (
-                {
-                    "value": winner["value"],
-                    # 学习率轴额外给出 winner.lr：下游的调参来源
-                    # 记录与基线合理性检查按 winner.lr 核对。
-                    **(
-                        {"lr": winner["value"]}
-                        if key == "lr"
-                        else {}
-                    ),
-                    "metric": metric,
-                    "metric_mean": winner["metric_mean"],
-                    "metric_std": winner["metric_std"],
-                    "n_runs": winner["n_runs"],
-                    "runs": winner["runs"],
-                }
-                if winner is not None
-                else None
-            ),
-            "tied_values": [
-                candidate["value"] for candidate in tied
-            ],
-            "winner_selection": winner_selection,
-            "winner_at_boundary": winner_at_boundary,
-            "best_mean_at_boundary": best_at_boundary,
-            "winner_unconverged_runs": winner_unconverged_runs,
-            "seed_alignment": seed_alignment,
-            "training_config": axis_training_config,
-            "issues": axis_issues,
-        })
+        axis_reports.append(
+            {
+                "name": str(axis.get("name", key)),
+                "protocol_key": key,
+                "label": label,
+                "base_value": base_value,
+                "values": observed_values,
+                "candidates": candidates,
+                "winner": (
+                    {
+                        "value": winner["value"],
+                        # 学习率轴额外给出 winner.lr：下游的调参来源
+                        # 记录与基线合理性检查按 winner.lr 核对。
+                        **({"lr": winner["value"]} if key == "lr" else {}),
+                        "metric": metric,
+                        "metric_mean": winner["metric_mean"],
+                        "metric_std": winner["metric_std"],
+                        "n_runs": winner["n_runs"],
+                        "runs": winner["runs"],
+                    }
+                    if winner is not None
+                    else None
+                ),
+                "tied_values": [candidate["value"] for candidate in tied],
+                "winner_selection": winner_selection,
+                "winner_at_boundary": winner_at_boundary,
+                "best_mean_at_boundary": best_at_boundary,
+                "winner_unconverged_runs": winner_unconverged_runs,
+                "seed_alignment": seed_alignment,
+                "training_config": axis_training_config,
+                "issues": axis_issues,
+            }
+        )
 
     # 推荐配置：各轴 winner 的组合。
     axis_winners: Dict[str, object] = {}
     for axis_report in axis_reports:
         winner = axis_report.get("winner")
         if isinstance(winner, dict):
-            axis_winners[str(axis_report["name"])] = winner.get(
-                "value"
-            )
+            axis_winners[str(axis_report["name"])] = winner.get("value")
         else:
-            axis_winners[str(axis_report["name"])] = axis_report.get(
-                "base_value"
-            )
+            axis_winners[str(axis_report["name"])] = axis_report.get("base_value")
 
     recommended_config: Dict[str, object] = {}
     for axis in axes:
@@ -1070,8 +906,7 @@ def analyze_baseline_tuning_axes(
         issues.append(
             "各轴 winner 组合出的推荐配置（"
             + ", ".join(
-                f"{name}={_axis_value_text(value)}"
-                for name, value in recommended_config.items()
+                f"{name}={_axis_value_text(value)}" for name, value in recommended_config.items()
             )
             + "）没有在本轮坐标式网格中被直接评估过（坐标式"
             "设计每次只改一个轴）：它是各轴结论的组合猜测，"
@@ -1082,17 +917,11 @@ def analyze_baseline_tuning_axes(
     # 训练配置（基线协议的公共部分）：调参轴自身的取值由推荐
     # 配置单独记录。
     lr_axis = next(
-        (
-            axis_report
-            for axis_report in axis_reports
-            if axis_report["protocol_key"] == "lr"
-        ),
+        (axis_report for axis_report in axis_reports if axis_report["protocol_key"] == "lr"),
         None,
     )
 
-    training_config: Dict[str, object] = {
-        key: None for key in _BASELINE_TUNING_PROTOCOL_KEYS
-    }
+    training_config: Dict[str, object] = {key: None for key in _BASELINE_TUNING_PROTOCOL_KEYS}
     if isinstance(lr_axis, dict):
         axis_config = lr_axis.get("training_config")
         if isinstance(axis_config, dict):
@@ -1111,16 +940,10 @@ def analyze_baseline_tuning_axes(
         "recommended_config": recommended_config,
         "recommended_config_evaluated": recommended_evaluated,
         "grid": [
-            float(value)
-            for value in (
-                lr_axis.get("values") if isinstance(lr_axis, dict) else []
-            )
+            float(value) for value in (lr_axis.get("values") if isinstance(lr_axis, dict) else [])
         ],
         "seeds": [int(seed) for seed in seeds],
-        "n_candidates": sum(
-            len(axis_report["candidates"])
-            for axis_report in axis_reports
-        ),
+        "n_candidates": sum(len(axis_report["candidates"]) for axis_report in axis_reports),
         "n_runs": len(rows),
         "training_config": training_config,
         "protocol_keys": list(_BASELINE_TUNING_PROTOCOL_KEYS),
@@ -1132,46 +955,29 @@ def analyze_baseline_tuning_axes(
             for axis_report in axis_reports
             for candidate in axis_report["candidates"]
         ],
-        "winner": (
-            lr_axis.get("winner") if isinstance(lr_axis, dict) else None
-        ),
+        "winner": (lr_axis.get("winner") if isinstance(lr_axis, dict) else None),
         "winner_selection": (
-            lr_axis.get("winner_selection")
-            if isinstance(lr_axis, dict)
-            else "none"
+            lr_axis.get("winner_selection") if isinstance(lr_axis, dict) else "none"
         ),
         "tied_lrs": (
-            [
-                float(value)
-                for value in (lr_axis.get("tied_values") or [])
-            ]
+            [float(value) for value in (lr_axis.get("tied_values") or [])]
             if isinstance(lr_axis, dict)
             else []
         ),
         "winner_at_grid_boundary": (
-            bool(lr_axis.get("winner_at_boundary"))
-            if isinstance(lr_axis, dict)
-            else False
+            bool(lr_axis.get("winner_at_boundary")) if isinstance(lr_axis, dict) else False
         ),
         "best_mean_at_grid_boundary": (
-            bool(lr_axis.get("best_mean_at_boundary"))
-            if isinstance(lr_axis, dict)
-            else False
+            bool(lr_axis.get("best_mean_at_boundary")) if isinstance(lr_axis, dict) else False
         ),
         "winner_unconverged_runs": (
-            list(lr_axis.get("winner_unconverged_runs") or [])
-            if isinstance(lr_axis, dict)
-            else []
+            list(lr_axis.get("winner_unconverged_runs") or []) if isinstance(lr_axis, dict) else []
         ),
         "seed_plan": _build_seed_plan(
             seeds,
             False,
         ),
-        "seed_alignment": (
-            lr_axis.get("seed_alignment")
-            if isinstance(lr_axis, dict)
-            else {}
-        ),
+        "seed_alignment": (lr_axis.get("seed_alignment") if isinstance(lr_axis, dict) else {}),
         "selection_rule": (
             "逐轴在 val 上先取指标均值最优的候选；与最优均值的"
             "差距小于种子波动（两侧 std 的较大者）的候选视为并列"
@@ -1197,18 +1003,13 @@ def analyze_baseline_tuning_axes(
     return report
 
 
-
 def print_baseline_tuning_report(
     report: Dict[str, object],
     out_root: Path,
 ) -> None:
     """打印基线调参网格结果与后续使用方式。"""
     metric = report["metric"]
-    direction = (
-        "越高越好"
-        if report.get("higher_is_better")
-        else "越低越好"
-    )
+    direction = "越高越好" if report.get("higher_is_better") else "越低越好"
     config = report.get("training_config") or {}
 
     def _fmt(value) -> str:
@@ -1224,11 +1025,7 @@ def print_baseline_tuning_report(
         )
         print(
             f"  模式: {report['mode']}；指标: {metric}（{direction}"
-            + (
-                f"，来源={report['metric_source']}"
-                if report.get("metric_source")
-                else ""
-            )
+            + (f"，来源={report['metric_source']}" if report.get("metric_source") else "")
             + "）；"
             f"训练配置: steps={config.get('total_steps')}, "
             f"batch_size={config.get('batch_size')}"
@@ -1236,10 +1033,7 @@ def print_baseline_tuning_report(
         for axis_report in report.get("axes", []):
             label = axis_report.get("label", axis_report.get("name"))
             print(f"  [{label}] 候选：")
-            print(
-                f"  {'value':>12} {'base':>6} {'n':>3} "
-                f"{'mean':>12} {'std':>12}"
-            )
+            print(f"  {'value':>12} {'base':>6} {'n':>3} {'mean':>12} {'std':>12}")
             for candidate in axis_report.get("candidates", []):
                 print(
                     f"  {_axis_value_text(candidate['value']):>12} "
@@ -1262,15 +1056,13 @@ def print_baseline_tuning_report(
         print(
             "  [推荐配置] "
             + ", ".join(
-                f"--{_axis_cli_flag(name)} "
-                f"{_axis_value_text(value)}"
+                f"--{_axis_cli_flag(name)} {_axis_value_text(value)}"
                 for name, value in recommended.items()
             )
             + (
                 "（该组合已在本轮网格中直接评估）"
                 if report.get("recommended_config_evaluated")
-                else "（该组合未在本轮网格中直接评估：必须用它再"
-                "训练一次基线来确认）"
+                else "（该组合未在本轮网格中直接评估：必须用它再训练一次基线来确认）"
             )
         )
         print(
@@ -1286,17 +1078,10 @@ def print_baseline_tuning_report(
         return
 
     print()
-    print(
-        "[baseline-tuning] 简单基线学习率网格搜索（val，"
-        "test 集尘封不参与）"
-    )
+    print("[baseline-tuning] 简单基线学习率网格搜索（val，test 集尘封不参与）")
     print(
         f"  模式: {report['mode']}；指标: {metric}（{direction}"
-        + (
-            f"，来源={report['metric_source']}"
-            if report.get("metric_source")
-            else ""
-        )
+        + (f"，来源={report['metric_source']}" if report.get("metric_source") else "")
         + "）；"
         f"训练配置: steps={config.get('total_steps')}, "
         f"batch_size={config.get('batch_size')}"
@@ -1325,16 +1110,10 @@ def print_baseline_tuning_report(
             print(
                 "  [winner-selection] 最优均值候选与更小 lr 的"
                 "差距落在种子波动内，按 selection_rule 取保守"
-                "解；并列候选: "
-                + ", ".join(
-                    _format_finite(lr, "g") for lr in tied
-                )
+                "解；并列候选: " + ", ".join(_format_finite(lr, "g") for lr in tied)
             )
         else:
-            print(
-                "  [winner-selection] winner 为最优均值候选"
-                "（没有与之无法区分的更小 lr）"
-            )
+            print("  [winner-selection] winner 为最优均值候选（没有与之无法区分的更小 lr）")
         print(
             "  下一步：用 --suite-modes "
             f"{report['mode']} --seeds ... --lr "
@@ -1349,7 +1128,6 @@ def print_baseline_tuning_report(
         print(f"  [note] {caveat}")
 
 
-
 def write_baseline_tuning_report(
     out_dir: Path,
     report: Dict[str, object],
@@ -1359,9 +1137,7 @@ def write_baseline_tuning_report(
     path = out_dir / _BASELINE_TUNING_FILENAME
 
     payload = {
-        "generated_at": datetime.datetime.now().isoformat(
-            timespec="seconds"
-        ),
+        "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         **report,
     }
 

@@ -104,7 +104,7 @@ def mde_at_seeds(
         return None
 
     if design == "paired":
-        se = sd_value / (n_value ** 0.5)
+        se = sd_value / (n_value**0.5)
         df = float(n_value - 1)
     elif design == "welch":
         se = sd_value * (2.0 / n_value) ** 0.5
@@ -267,9 +267,7 @@ def preregistration_power_audit(
     返回:
         包含承诺是否兑现、实际可达功效、建议补跑种子数等字段。
     """
-    target_power = (
-        float(declared_power) if declared_power is not None else _TARGET_POWER
-    )
+    target_power = float(declared_power) if declared_power is not None else _TARGET_POWER
     min_effect = _finite_float(declared_min_effect)
     effective_alpha = _finite_float(alpha)
 
@@ -315,7 +313,11 @@ def preregistration_power_audit(
     elif seed_sd is None or seed_sd <= 0.0:
         reason = "无法估计种子间标准差（种子数 < 2 或方差为 0），无法核对功效承诺。"
 
-    if observed_effect is not None and min_effect is not None and abs(observed_effect) < abs(min_effect):
+    if (
+        observed_effect is not None
+        and min_effect is not None
+        and abs(observed_effect) < abs(min_effect)
+    ):
         reason = (
             (reason + " " if reason else "")
             + f"观测效应 {observed_effect:.4g} 小于预注册最小效应 {min_effect}："

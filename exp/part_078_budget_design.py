@@ -111,9 +111,7 @@ def plan_budget_design(
     compute_budget = prereg.get("compute_budget")
     declared_hours: Optional[float] = None
     if isinstance(compute_budget, dict):
-        declared_hours = _budget_finite(
-            compute_budget.get("max_total_training_hours")
-        )
+        declared_hours = _budget_finite(compute_budget.get("max_total_training_hours"))
         if declared_hours is not None and declared_hours <= 0.0:
             declared_hours = None
     if declared_hours is None:
@@ -124,9 +122,7 @@ def plan_budget_design(
             "代替申报"
         )
         return block
-    if not isinstance(wall_clock, dict) or not wall_clock.get(
-        "available"
-    ):
+    if not isinstance(wall_clock, dict) or not wall_clock.get("available"):
         block["unavailable_reason"] = "no_wall_clock_estimate"
         block["note"] = (
             "没有试点效率记录外推的墙钟估计（--design-pilot-runs"
@@ -136,18 +132,11 @@ def plan_budget_design(
             "跑一个够大的试点，再重新生成设计计划"
         )
         return block
-    estimated_hours = _budget_finite(
-        wall_clock.get("estimated_total_training_hours")
-    )
-    if (
-        estimated_hours is None
-        or estimated_hours <= 0.0
-        or planned_seed_blocks <= 0
-    ):
+    estimated_hours = _budget_finite(wall_clock.get("estimated_total_training_hours"))
+    if estimated_hours is None or estimated_hours <= 0.0 or planned_seed_blocks <= 0:
         block["unavailable_reason"] = "wall_clock_not_scalable"
         block["note"] = (
-            "墙钟估计缺少可折算的总小时数或计划种子区组数为 0："
-            "无法回答「每个种子区组要多少小时」"
+            "墙钟估计缺少可折算的总小时数或计划种子区组数为 0：无法回答「每个种子区组要多少小时」"
         )
         return block
 
@@ -158,35 +147,25 @@ def plan_budget_design(
         or overhead > _BUDGET_PLANNING_OVERHEAD_MAX
     ):
         overhead = _BUDGET_PLANNING_OVERHEAD_DEFAULT
-    hours_per_seed_block = estimated_hours / float(
-        planned_seed_blocks
-    )
+    hours_per_seed_block = estimated_hours / float(planned_seed_blocks)
     effective_hours = declared_hours / overhead
-    affordable_blocks = int(
-        math.floor(effective_hours / hours_per_seed_block)
-    )
+    affordable_blocks = int(math.floor(effective_hours / hours_per_seed_block))
     if affordable_blocks < 0:
         affordable_blocks = 0
 
     min_effect = _budget_finite(power.get("min_effect_relative"))
     target = _budget_finite(power.get("target_power"))
     alpha = _budget_finite(power.get("alpha"))
-    attrition = _budget_finite(
-        power.get("expected_attrition_rate")
-    )
+    attrition = _budget_finite(power.get("expected_attrition_rate"))
     if attrition is None or not 0.0 <= attrition < 1.0:
         attrition = 0.0
     alpha_adjusted = _budget_finite(power.get("alpha_bonferroni"))
     contrast_power = power.get("contrast_power")
     contrast_entries: Dict[str, Dict[str, object]] = (
-        dict(contrast_power)
-        if isinstance(contrast_power, dict)
-        else {}
+        dict(contrast_power) if isinstance(contrast_power, dict) else {}
     )
     plan_equivalence = bool(power.get("plan_equivalence"))
-    equivalence_margin = _budget_finite(
-        power.get("equivalence_margin_relative")
-    )
+    equivalence_margin = _budget_finite(power.get("equivalence_margin_relative"))
 
     # 功效需求侧：按最吃种子的对比类型（与启动门同一 binding
     # 口径），等价性主张单独取最吃种子的等价性需求。
@@ -206,14 +185,9 @@ def plan_budget_design(
             binding_required = str(name)
     equivalence = power.get("equivalence")
     eq_required_blocks: Optional[int] = None
-    if (
-        plan_equivalence
-        and isinstance(equivalence, dict)
-    ):
+    if plan_equivalence and isinstance(equivalence, dict):
         eq_value = equivalence.get("required_seeds_with_attrition")
-        if isinstance(eq_value, int) and not isinstance(
-            eq_value, bool
-        ):
+        if isinstance(eq_value, int) and not isinstance(eq_value, bool):
             eq_required_blocks = int(eq_value)
         else:
             # 等价性需求不可达时同样按不可行处理，但不覆盖
@@ -222,22 +196,16 @@ def plan_budget_design(
 
     # 可行设计侧：在 affordable_seed_blocks 下重算各对比类型
     # 的 MDE（与等价性精度），判断能否支撑预注册主张。
-    affordable_usable = int(
-        math.floor(affordable_blocks * (1.0 - attrition))
-    )
+    affordable_usable = int(math.floor(affordable_blocks * (1.0 - attrition)))
     mde_by_contrast: Dict[str, Optional[float]] = {}
     binding_mde: Optional[float] = None
     eq_margin_at_affordable: Optional[float] = None
     if affordable_usable >= 3 and contrast_entries:
-        se_base = _budget_finite(
-            power.get("expected_seed_sd_relative")
-        )
+        se_base = _budget_finite(power.get("expected_seed_sd_relative"))
         for name, entry in contrast_entries.items():
             if not isinstance(entry, dict):
                 continue
-            entry_sd = _budget_finite(
-                entry.get("expected_seed_sd_relative")
-            )
+            entry_sd = _budget_finite(entry.get("expected_seed_sd_relative"))
             if entry_sd is None:
                 entry_sd = se_base
             if (
@@ -256,9 +224,7 @@ def plan_budget_design(
                 float(alpha_adjusted),
             )
             mde_by_contrast[str(name)] = mde
-            if mde is not None and (
-                binding_mde is None or mde > binding_mde
-            ):
+            if mde is not None and (binding_mde is None or mde > binding_mde):
                 binding_mde = mde
         if plan_equivalence and equivalence_margin is not None:
             # 等价性按其 binding 对比的方差乘数取最保守精度。
@@ -266,27 +232,19 @@ def plan_budget_design(
             if isinstance(equivalence, dict):
                 eq_binding_name = equivalence.get("binding_contrast")
             eq_entry = contrast_entries.get(
-                str(eq_binding_name)
-                if eq_binding_name is not None
-                else ""
+                str(eq_binding_name) if eq_binding_name is not None else ""
             )
             entry_sd = (
-                _budget_finite(
-                    eq_entry.get("expected_seed_sd_relative")
-                )
+                _budget_finite(eq_entry.get("expected_seed_sd_relative"))
                 if isinstance(eq_entry, dict)
                 else None
             )
             if entry_sd is None:
                 entry_sd = se_base
             if entry_sd is not None and (
-                alpha_adjusted is not None
-                and alpha_adjusted > 0.0
-                and target is not None
+                alpha_adjusted is not None and alpha_adjusted > 0.0 and target is not None
             ):
-                se = entry_sd / math.sqrt(
-                    float(affordable_usable)
-                )
+                se = entry_sd / math.sqrt(float(affordable_usable))
                 eq_margin_at_affordable = _tost_margin_for_power(
                     se,
                     float(affordable_usable - 1),
@@ -294,22 +252,13 @@ def plan_budget_design(
                     float(alpha_adjusted),
                 )
 
-    feasible = (
-        required_blocks is not None
-        and affordable_blocks >= required_blocks
-    )
+    feasible = required_blocks is not None and affordable_blocks >= required_blocks
     if required_blocks is None:
         feasible = False
     if plan_equivalence and eq_required_blocks is not None:
-        feasible = feasible and (
-            affordable_blocks >= eq_required_blocks
-        )
+        feasible = feasible and (affordable_blocks >= eq_required_blocks)
     supports_min_effect: Optional[bool] = None
-    if (
-        min_effect is not None
-        and min_effect > 0.0
-        and binding_mde is not None
-    ):
+    if min_effect is not None and min_effect > 0.0 and binding_mde is not None:
         supports_min_effect = binding_mde <= min_effect
     supports_equivalence: Optional[bool] = None
     if (
@@ -318,23 +267,16 @@ def plan_budget_design(
         and equivalence_margin > 0.0
         and eq_margin_at_affordable is not None
     ):
-        supports_equivalence = (
-            eq_margin_at_affordable <= equivalence_margin
-        )
+        supports_equivalence = eq_margin_at_affordable <= equivalence_margin
 
     required_budget_hours: Optional[float] = None
     binding_for_budget = required_blocks
     if eq_required_blocks is not None and (
-        binding_for_budget is None
-        or eq_required_blocks > binding_for_budget
+        binding_for_budget is None or eq_required_blocks > binding_for_budget
     ):
         binding_for_budget = eq_required_blocks
     if binding_for_budget is not None and binding_for_budget > 0:
-        required_budget_hours = (
-            float(binding_for_budget)
-            * hours_per_seed_block
-            * overhead
-        )
+        required_budget_hours = float(binding_for_budget) * hours_per_seed_block * overhead
 
     actions: List[str] = []
     if not feasible:
@@ -351,8 +293,7 @@ def plan_budget_design(
                 "underpowered_acknowledged=true 与非空 "
                 "justification：承认按预算内种子数运行，报告不得"
                 "把它写成「计划功效充足」",
-                "不允许在同一份预注册下直接砍种子后照跑：那会把"
-                "功效不足的设计伪装成已批准的设计",
+                "不允许在同一份预注册下直接砍种子后照跑：那会把功效不足的设计伪装成已批准的设计",
             ]
         )
     else:
@@ -373,9 +314,7 @@ def plan_budget_design(
                 "hours_per_seed_block": hours_per_seed_block,
                 "covered_runs": wall_clock.get("covered_runs"),
                 "planned_runs": wall_clock.get("planned_runs"),
-                "uncovered_modes": wall_clock.get(
-                    "uncovered_modes"
-                ),
+                "uncovered_modes": wall_clock.get("uncovered_modes"),
             },
             "planned_seed_blocks": int(planned_seed_blocks),
             "affordable_seed_blocks": affordable_blocks,
@@ -384,23 +323,13 @@ def plan_budget_design(
             "required_binding_contrast": binding_required,
             "equivalence_required_seed_blocks": eq_required_blocks,
             "feasible_within_budget": feasible,
-            "mde_at_affordable_seeds_relative": (
-                mde_by_contrast if mde_by_contrast else None
-            ),
+            "mde_at_affordable_seeds_relative": (mde_by_contrast if mde_by_contrast else None),
             "binding_mde_at_affordable_seeds_relative": binding_mde,
             "min_effect_relative": min_effect,
-            "supports_preregistered_min_effect": (
-                supports_min_effect
-            ),
-            "equivalence_margin_at_affordable_seeds_relative": (
-                eq_margin_at_affordable
-            ),
-            "supports_preregistered_equivalence_margin": (
-                supports_equivalence
-            ),
-            "required_budget_hours_for_declared_design": (
-                required_budget_hours
-            ),
+            "supports_preregistered_min_effect": (supports_min_effect),
+            "equivalence_margin_at_affordable_seeds_relative": (eq_margin_at_affordable),
+            "supports_preregistered_equivalence_margin": (supports_equivalence),
+            "required_budget_hours_for_declared_design": (required_budget_hours),
             "actions": actions,
             "note": (
                 "hours_per_seed_block 取设计计划自己的墙钟估计"
@@ -423,26 +352,16 @@ def print_budget_design_summary(block: object) -> None:
     """打印预算协商摘要（--plan-design / 套件设计阶段可见）。"""
     if not isinstance(block, dict) or not block.get("available"):
         return
-    declared = _budget_finite(
-        block.get("declared_max_total_training_hours")
-    )
-    overhead = _budget_finite(
-        block.get("planning_overhead_factor")
-    )
+    declared = _budget_finite(block.get("declared_max_total_training_hours"))
+    overhead = _budget_finite(block.get("planning_overhead_factor"))
     affordable = block.get("affordable_seed_blocks")
     required = block.get("required_seed_blocks")
     feasible = block.get("feasible_within_budget")
-    required_hours = _budget_finite(
-        block.get("required_budget_hours_for_declared_design")
-    )
+    required_hours = _budget_finite(block.get("required_budget_hours_for_declared_design"))
     if feasible:
         print(
             "[design][budget-feasible] 预算可行：申报 "
-            + (
-                f"{declared:.2f} 小时"
-                if declared is not None
-                else "NA"
-            )
+            + (f"{declared:.2f} 小时" if declared is not None else "NA")
             + f"（规划余量 ×{overhead:g}）≈ 支撑 "
             f"{affordable} 个种子区组，功效需求 "
             f"{required} 个（binding="
@@ -450,9 +369,7 @@ def print_budget_design_summary(block: object) -> None:
             "冻结前核对 affordable 设计的 MDE 仍支撑 min_effect"
         )
         return
-    binding_mde = _budget_finite(
-        block.get("binding_mde_at_affordable_seeds_relative")
-    )
+    binding_mde = _budget_finite(block.get("binding_mde_at_affordable_seeds_relative"))
     min_effect = _budget_finite(block.get("min_effect_relative"))
     supports = block.get("supports_preregistered_min_effect")
     print(
@@ -463,26 +380,17 @@ def print_budget_design_summary(block: object) -> None:
         f"{affordable} 个种子区组，功效需求 {required} 个"
         + (
             f"（等价性需求 {block.get('equivalence_required_seed_blocks')} 个）"
-            if block.get("equivalence_required_seed_blocks")
-            is not None
+            if block.get("equivalence_required_seed_blocks") is not None
             else ""
         )
         + "；按预注册功效完成本设计约需 "
-        + (
-            f"{required_hours:.2f} 小时"
-            if required_hours is not None
-            else "NA"
-        )
+        + (f"{required_hours:.2f} 小时" if required_hours is not None else "NA")
     )
     if binding_mde is not None:
         tail = (
             "，可支撑 min_effect"
             if supports
-            else (
-                f"，不足以支撑 min_effect={min_effect:g}"
-                if min_effect is not None
-                else ""
-            )
+            else (f"，不足以支撑 min_effect={min_effect:g}" if min_effect is not None else "")
         )
         print(
             "[design][budget-feasible][warn] 预算内可行设计的 "

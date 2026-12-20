@@ -4,7 +4,6 @@ import math
 import numpy as np
 
 
-
 def _noncentral_t_cdf(
     value: float,
     df: float,
@@ -22,11 +21,7 @@ def _noncentral_t_cdf(
     # 先排除未定义输入：NaN 自由度/非中心参数/取值都没有 CDF。
     # 原实现把 df=NaN/-inf 误送进「大 df 正态极限」分支，返回
     # 一个看似合法的正态 CDF，调用方会把无效结果当成证据。
-    if (
-        math.isnan(value)
-        or math.isnan(df)
-        or math.isnan(noncentrality)
-    ):
+    if math.isnan(value) or math.isnan(df) or math.isnan(noncentrality):
         return None
     if df <= 0.0:
         return None
@@ -47,9 +42,12 @@ def _noncentral_t_cdf(
         # 避免低自由度截断积分少算 chi 尾部概率。
         return _normal_cdf(-noncentrality)
     shift_scale = abs(value) / math.sqrt(df)
-    if df < 3.0 and (
-        (value > 0.0) == (noncentrality > 0.0)
-    ) and shift_scale >= 0.05 and abs(noncentrality) >= 50.0:
+    if (
+        df < 3.0
+        and ((value > 0.0) == (noncentrality > 0.0))
+        and shift_scale >= 0.05
+        and abs(noncentrality) >= 50.0
+    ):
         return _noncentral_t_cdf_large_shift(
             value,
             df,
@@ -70,24 +68,16 @@ def _noncentral_t_cdf(
         # 从而丢掉整个可表示的正尾概率。
         a = value * scale
         peak_u = a * noncentrality / (1.0 + a * a)
-        default_u_max = (
-            math.sqrt(df - 1.0) + _T_POWER_TAIL
-            if df > 1.0
-            else _T_POWER_TAIL
-        )
+        default_u_max = math.sqrt(df - 1.0) + _T_POWER_TAIL if df > 1.0 else _T_POWER_TAIL
         if peak_u > default_u_max - 2.0:
             extended_u_max = peak_u + _T_POWER_TAIL
             if math.isfinite(extended_u_max):
-                u_values, weighted = _t_power_nodes(
-                    df, extended_u_max
-                )
+                u_values, weighted = _t_power_nodes(df, extended_u_max)
                 total = 0.0
                 for u, weight in zip(u_values, weighted):
                     if weight == 0.0:
                         continue
-                    total += weight * _normal_cdf(
-                        value * u * scale - noncentrality
-                    )
+                    total += weight * _normal_cdf(value * u * scale - noncentrality)
                 return min(1.0, max(0.0, total))
 
     u_values, weighted = _t_power_nodes(df)
@@ -95,11 +85,8 @@ def _noncentral_t_cdf(
     for u, weight in zip(u_values, weighted):
         if weight == 0.0:
             continue
-        total += weight * _normal_cdf(
-            value * u * scale - noncentrality
-        )
+        total += weight * _normal_cdf(value * u * scale - noncentrality)
     return min(1.0, max(0.0, total))
-
 
 
 def _tost_test(
@@ -166,9 +153,7 @@ def _tost_test(
 
     p_upper = cdf_upper
     if t_lower >= 0.0:
-        two_sided_lower = _two_sided_t_p_value(
-            t_lower, df_value
-        )
+        two_sided_lower = _two_sided_t_p_value(t_lower, df_value)
         if two_sided_lower is None:
             return {}
         p_lower = two_sided_lower / 2.0
@@ -183,7 +168,6 @@ def _tost_test(
         "tost_p_value": max(p_lower, p_upper),
         "tost_margin": margin_value,
     }
-
 
 
 def _tost_power_normal_mix(
@@ -243,17 +227,12 @@ def _tost_power_normal_mix(
         if not math.isfinite(threshold):
             survival = 0.0
         else:
-            survival = _chi_square_survival(
-                threshold, df_value
-            )
+            survival = _chi_square_survival(threshold, df_value)
             if survival is None:
                 survival = 0.0
-        density = math.exp(-0.5 * t * t) / math.sqrt(
-            2.0 * math.pi
-        )
+        density = math.exp(-0.5 * t * t) / math.sqrt(2.0 * math.pi)
         total += simpson * density * survival
     return min(1.0, max(0.0, total))
-
 
 
 def _tost_power(
@@ -322,10 +301,7 @@ def _tost_power(
         # 除以 δ 后只剩 sqrt(max(V/df, 0.0)) ≥ 1/r（r=U/δ），
         # 即 V ≥ df·(effect/half_width)²。忽略下界（极限为 0）。
         try:
-            threshold = (
-                df_value
-                * (effect_value / half_width) ** 2
-            )
+            threshold = df_value * (effect_value / half_width) ** 2
         except OverflowError:
             return 0.0
         if not math.isfinite(threshold):
@@ -342,23 +318,13 @@ def _tost_power(
             upper - noncentrality,
         )
         return min(1.0, max(0.0, power))
-    if (
-        abs(noncentrality) > 16.0
-        or (df_value >= 2.0 and upper < 10.0)
-    ):
-        return _tost_power_normal_mix(
-            df_value, noncentrality, upper
-        )
-    cdf_upper = _noncentral_t_cdf(
-        upper, df_value, noncentrality
-    )
-    cdf_lower = _noncentral_t_cdf(
-        lower, df_value, noncentrality
-    )
+    if abs(noncentrality) > 16.0 or (df_value >= 2.0 and upper < 10.0):
+        return _tost_power_normal_mix(df_value, noncentrality, upper)
+    cdf_upper = _noncentral_t_cdf(upper, df_value, noncentrality)
+    cdf_lower = _noncentral_t_cdf(lower, df_value, noncentrality)
     if cdf_upper is None or cdf_lower is None:
         return None
     return min(1.0, max(0.0, cdf_upper - cdf_lower))
-
 
 
 def _seeds_for_tost(
@@ -402,13 +368,10 @@ def _seeds_for_tost(
     sd_contrast = sd_value * math.sqrt(factor)
     for n in range(_MIN_SEEDS_FOR_STATS, max_seeds + 1):
         se = sd_contrast / math.sqrt(float(n))
-        power = _tost_power(
-            0.0, se, float(n - 1), margin_value, alpha
-        )
+        power = _tost_power(0.0, se, float(n - 1), margin_value, alpha)
         if power is not None and power >= target:
             return n
     return None
-
 
 
 def _tost_margin_for_power(
@@ -464,9 +427,7 @@ def _tost_margin_for_power(
         return None
     for _ in range(200):
         mid = (low + high) / 2.0
-        power = _tost_power(
-            0.0, 1.0, df_value, mid, alpha_value
-        )
+        power = _tost_power(0.0, 1.0, df_value, mid, alpha_value)
         if power is None:
             return None
         if power < target:
@@ -478,7 +439,6 @@ def _tost_margin_for_power(
     # 满足目标功效，代价只是至多一个 ulp 的保守性。
     margin = high * se_value
     return margin if math.isfinite(margin) else None
-
 
 
 def _attach_sd_uncertainty_note(
@@ -503,10 +463,7 @@ def _attach_sd_uncertainty_note(
     current_n = _current_seed_count(contrast)
     if current_n is None or current_n <= 1.0:
         return
-    contrast["seeds_to_detect_sd_relative_se"] = 1.0 / math.sqrt(
-        2.0 * (current_n - 1.0)
-    )
-
+    contrast["seeds_to_detect_sd_relative_se"] = 1.0 / math.sqrt(2.0 * (current_n - 1.0))
 
 
 def _hedges_g_correction(
@@ -533,7 +490,6 @@ def _hedges_g_correction(
     return correction
 
 
-
 def _paired_effect_size(
     delta: object,
     test: Dict[str, object],
@@ -555,11 +511,7 @@ def _paired_effect_size(
     if test.get("test") != "paired_t":
         return {}
     n_pairs = test.get("n_pairs")
-    if (
-        not isinstance(n_pairs, int)
-        or isinstance(n_pairs, bool)
-        or n_pairs < 2
-    ):
+    if not isinstance(n_pairs, int) or isinstance(n_pairs, bool) or n_pairs < 2:
         return {}
     se_value = _finite_float(test.get("se"))
     if se_value is None or se_value < 0.0:
@@ -591,9 +543,7 @@ def _paired_effect_size(
     # Hedges gz 的区间按同一宽度乘偏倚校正因子 J（g = J·d，
     # 区间端点同比例缩放）。
     z_critical = 1.959963984540054
-    variance_dz = (
-        1.0 / float(n_pairs) + dz * dz / (2.0 * float(n_pairs))
-    )
+    variance_dz = 1.0 / float(n_pairs) + dz * dz / (2.0 * float(n_pairs))
     if math.isfinite(variance_dz) and variance_dz >= 0.0:
         se_dz = math.sqrt(variance_dz)
         low = dz - z_critical * se_dz
@@ -605,23 +555,19 @@ def _paired_effect_size(
                 "se": se_dz,
                 "method": "normal_approximation",
                 "note": (
-                    "配对标准化差值的大样本近似区间；小 n 下"
-                    "宽度偏乐观，应与 MDE/脆弱性一起解读"
+                    "配对标准化差值的大样本近似区间；小 n 下宽度偏乐观，应与 MDE/脆弱性一起解读"
                 ),
             }
             if correction is not None:
                 gz_low = low * correction
                 gz_high = high * correction
-                if math.isfinite(gz_low) and math.isfinite(
-                    gz_high
-                ):
+                if math.isfinite(gz_low) and math.isfinite(gz_high):
                     result["hedges_gz_ci95"] = {
                         "low": gz_low,
                         "high": gz_high,
                         "method": "normal_approximation_scaled",
                     }
     return result
-
 
 
 def _observed_seed_sd(
@@ -654,15 +600,11 @@ def _observed_seed_sd(
         and not isinstance(n_variant, bool)
         and min(n_baseline, n_variant) >= _MIN_SEEDS_FOR_STATS
     ):
-        n_equivalent = (
-            2.0 * n_baseline * n_variant
-            / (n_baseline + n_variant)
-        )
+        n_equivalent = 2.0 * n_baseline * n_variant / (n_baseline + n_variant)
         # Welch se 已包含两臂合并后的 √(1/n_a+1/n_b)，
         # 不能把 n_eq 当作配对样本数直接开方。
         return se_value * math.sqrt(n_equivalent / 2.0)
     return None
-
 
 
 def _attach_family_power(
@@ -696,9 +638,7 @@ def _attach_family_power(
     """
     contrast["significance_family_size"] = int(family_size)
     size = int(family_size)
-    alpha_family = (
-        _SIGNIFICANCE_LEVEL / max(size, 1) if size > 1 else _SIGNIFICANCE_LEVEL
-    )
+    alpha_family = _SIGNIFICANCE_LEVEL / max(size, 1) if size > 1 else _SIGNIFICANCE_LEVEL
     contrast["alpha_bonferroni"] = alpha_family
 
     se = contrast.get("se")
@@ -716,9 +656,7 @@ def _attach_family_power(
     ):
         return
 
-    mde = _minimum_detectable_effect(
-        se_value, df_value, alpha=alpha_family
-    )
+    mde = _minimum_detectable_effect(se_value, df_value, alpha=alpha_family)
     if mde is not None:
         contrast["mde_80_bonferroni"] = mde
 
@@ -728,18 +666,12 @@ def _attach_family_power(
     except (TypeError, ValueError, OverflowError):
         delta_value = None
     if delta_value is not None and math.isfinite(delta_value):
-        power = _t_power(
-            delta_value, se_value, df_value, alpha_family
-        )
+        power = _t_power(delta_value, se_value, df_value, alpha_family)
         if power is not None:
             contrast["power_at_effect_bonferroni"] = power
         sd_observed = _observed_seed_sd(contrast, se_value)
         if sd_observed is not None and delta_value > 0.0:
-            design = (
-                "welch"
-                if contrast.get("test") == "welch_t"
-                else "paired"
-            )
+            design = "welch" if contrast.get("test") == "welch_t" else "paired"
             seeds_needed = _seeds_to_detect(
                 delta_value,
                 sd_observed,
@@ -764,18 +696,13 @@ def _attach_family_power(
         return
     contrast["equivalence_margin_needed_bonferroni"] = margin_needed
     baseline_abs = None
-    baseline_mean = _finite_float(
-        contrast.get("mean_baseline")
-    )
+    baseline_mean = _finite_float(contrast.get("mean_baseline"))
     if baseline_mean is not None and abs(baseline_mean) > 0.0:
         baseline_abs = abs(baseline_mean)
     if baseline_abs is not None:
         relative_needed = margin_needed / baseline_abs
         if math.isfinite(relative_needed):
-            contrast[
-                "equivalence_margin_needed_bonferroni_relative"
-            ] = relative_needed
-
+            contrast["equivalence_margin_needed_bonferroni_relative"] = relative_needed
 
 
 def _attach_power_equivalence(
@@ -816,9 +743,7 @@ def _attach_power_equivalence(
     except (TypeError, ValueError, OverflowError):
         return
 
-    baseline_mean = _finite_float(
-        contrast.get("mean_baseline")
-    )
+    baseline_mean = _finite_float(contrast.get("mean_baseline"))
     baseline_abs = None
     if baseline_mean is not None and abs(baseline_mean) > 0.0:
         baseline_abs = abs(baseline_mean)
@@ -841,11 +766,7 @@ def _attach_power_equivalence(
 
         sd_observed = _observed_seed_sd(contrast, se_value)
         if sd_observed is not None and not baseline_abs == 0.0:
-            design = (
-                "welch"
-                if contrast.get("test") == "welch_t"
-                else "paired"
-            )
+            design = "welch" if contrast.get("test") == "welch_t" else "paired"
             seeds_needed = _seeds_to_detect(
                 delta_value,
                 sd_observed,
@@ -862,10 +783,7 @@ def _attach_power_equivalence(
         margin_relative = float(equivalence_margin)
     except (TypeError, ValueError, OverflowError):
         return
-    if (
-        not math.isfinite(margin_relative)
-        or margin_relative <= 0.0
-    ):
+    if not math.isfinite(margin_relative) or margin_relative <= 0.0:
         return
     contrast["equivalence_margin"] = margin_relative
     if baseline_abs is None:
@@ -889,9 +807,7 @@ def _attach_power_equivalence(
     if not tost:
         return
     contrast.update(tost)
-    contrast["equivalent"] = bool(
-        float(tost["tost_p_value"]) <= _SIGNIFICANCE_LEVEL
-    )
+    contrast["equivalent"] = bool(float(tost["tost_p_value"]) <= _SIGNIFICANCE_LEVEL)
 
     # 主张「等价」所需的最小对称界：TOST 通过当且仅当
     # (1-2α) 置信区间整体落在 ±margin 内，因此
@@ -909,27 +825,19 @@ def _attach_power_equivalence(
         if not math.isfinite(margin_needed):
             # 所需界超出 float 上限：只能判定为精度不足，且不写
             # 入任何非有限数值（否则 JSON 报告无法严格解析）。
-            contrast["equivalence_blocker"] = (
-                "insufficient_precision"
-            )
+            contrast["equivalence_blocker"] = "insufficient_precision"
         else:
             contrast["equivalence_margin_needed"] = margin_needed
             if baseline_abs is not None:
                 relative_needed = margin_needed / baseline_abs
                 if math.isfinite(relative_needed):
-                    contrast[
-                        "equivalence_margin_needed_relative"
-                    ] = relative_needed
+                    contrast["equivalence_margin_needed_relative"] = relative_needed
             if abs(float(delta)) >= margin_abs:
                 # 点估计已经在界外：这不是功效问题，是效应本身
                 # 超出实际意义界。
-                contrast["equivalence_blocker"] = (
-                    "effect_exceeds_margin"
-                )
+                contrast["equivalence_blocker"] = "effect_exceeds_margin"
             elif margin_needed > margin_abs:
-                contrast["equivalence_blocker"] = (
-                    "insufficient_precision"
-                )
+                contrast["equivalence_blocker"] = "insufficient_precision"
                 # 在种子间标准差不变的近似下，se ∝ 1/√n，要把噪声
                 # 半宽从 (needed-|Δ|) 压到 (margin-|Δ|)，需要
                 # n_needed = n·((needed-|Δ|)/(margin-|Δ|))^2。
@@ -947,17 +855,14 @@ def _attach_power_equivalence(
                     # 对比报告。正常量级保留原公式以维持历史数值。
                     ratio = noise_half_width / denominator
                     try:
-                        required = current_n * ratio ** 2
+                        required = current_n * ratio**2
                     except OverflowError:
                         required = None
                     if required is not None and math.isfinite(required):
-                        contrast["equivalence_seeds_to_achieve"] = int(
-                            math.ceil(required)
-                        )
+                        contrast["equivalence_seeds_to_achieve"] = int(math.ceil(required))
                         _attach_sd_uncertainty_note(contrast)
             else:
                 contrast["equivalence_blocker"] = None
-
 
 
 def _finite_probability(value: object) -> Optional[float]:
@@ -966,7 +871,6 @@ def _finite_probability(value: object) -> Optional[float]:
     if numeric is None or not 0.0 <= numeric <= 1.0:
         return None
     return numeric
-
 
 
 def _ranked_probability_indices(
@@ -983,7 +887,6 @@ def _ranked_probability_indices(
         key=lambda index: float(numeric[index]),
     )
     return ranked
-
 
 
 def _holm_bonferroni(
@@ -1014,7 +917,6 @@ def _holm_bonferroni(
     return adjusted
 
 
-
 def _holm_rank_thresholds(
     p_values: List[Optional[float]],
     alpha: float = _SIGNIFICANCE_LEVEL,
@@ -1036,7 +938,6 @@ def _holm_rank_thresholds(
     for position, index in enumerate(ranked):
         thresholds[index] = float(alpha) / float(total - position)
     return thresholds
-
 
 
 def _benjamini_hochberg(
@@ -1069,7 +970,6 @@ def _benjamini_hochberg(
     return adjusted
 
 
-
 def _metric_samples(
     group_rows: List[Dict[str, object]],
     metric: str,
@@ -1081,13 +981,14 @@ def _metric_samples(
     for row in group_rows:
         value = _finite_float(row.get(metric))
         if value is not None:
-            samples.append({
-                "seed": row.get("seed"),
-                "run": row.get("run"),
-                "value": value,
-            })
+            samples.append(
+                {
+                    "seed": row.get("seed"),
+                    "run": row.get("run"),
+                    "value": value,
+                }
+            )
     return samples
-
 
 
 def _collapse_seed_samples(
@@ -1126,25 +1027,18 @@ def _collapse_seed_samples(
     collapsed: List[Dict[str, object]] = []
     for key in order:
         group = grouped[key]
-        values = [
-            float(_finite_float(sample.get("value")))
-            for sample in group
-        ]
-        collapsed.append({
-            "seed": group[0].get("seed"),
-            "run": ", ".join(
-                str(sample.get("run")) for sample in group
-            ),
-            "value": _mean(values),
-            "n_runs": len(group),
-            # 同一 seed 的复制运行若给出不同值，说明它们并非
-            # 逐位相同的确定性复制；均值折叠可以避免虚增 n，
-            # 但必须把这份差异显式记录，不能悄悄抹平。
-            "within_seed_sd": (
-                _sample_std(values)
-                if len(group) > 1
-                else None
-            ),
-        })
+        values = [float(_finite_float(sample.get("value"))) for sample in group]
+        collapsed.append(
+            {
+                "seed": group[0].get("seed"),
+                "run": ", ".join(str(sample.get("run")) for sample in group),
+                "value": _mean(values),
+                "n_runs": len(group),
+                # 同一 seed 的复制运行若给出不同值，说明它们并非
+                # 逐位相同的确定性复制；均值折叠可以避免虚增 n，
+                # 但必须把这份差异显式记录，不能悄悄抹平。
+                "within_seed_sd": (_sample_std(values) if len(group) > 1 else None),
+            }
+        )
     collapsed.extend(unseeded)
     return collapsed

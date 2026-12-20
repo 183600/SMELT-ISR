@@ -50,9 +50,7 @@ def bad_case_comparison_report(
     求和，不是全量混淆矩阵；报告必须保留该覆盖上限，避免把
     「top 对里常见」误读成「全量里常见」。
     """
-    available = [
-        row for row in rows if row.get("bad_case_available")
-    ]
+    available = [row for row in rows if row.get("bad_case_available")]
     if not available:
         return {
             "n_runs_with_bad_cases": 0,
@@ -62,9 +60,7 @@ def bad_case_comparison_report(
 
     category_names = list(_BAD_CASE_CATEGORIES)
     category_counts = {name: 0 for name in category_names}
-    category_share_by_run: Dict[str, List[float]] = {
-        name: [] for name in category_names
-    }
+    category_share_by_run: Dict[str, List[float]] = {name: [] for name in category_names}
     total_tokens = 0
     total_wrong = 0
     pair_totals: Dict[Tuple[int, int], int] = {}
@@ -75,20 +71,12 @@ def bad_case_comparison_report(
     runs = []
 
     for row in available:
-        tokens = _safe_count(
-            row.get("bad_case_tokens_evaluated")
-        )
-        wrong = _safe_count(
-            row.get("bad_case_wrong_tokens")
-        )
+        tokens = _safe_count(row.get("bad_case_tokens_evaluated"))
+        wrong = _safe_count(row.get("bad_case_wrong_tokens"))
         total_tokens += tokens
         total_wrong += wrong
-        counts = _as_dict(
-            row.get("bad_case_error_category_counts")
-        )
-        shares = _as_dict(
-            row.get("bad_case_error_category_shares")
-        )
+        counts = _as_dict(row.get("bad_case_error_category_counts"))
+        shares = _as_dict(row.get("bad_case_error_category_shares"))
         for name in category_names:
             count = _safe_count(counts.get(name))
             category_counts[name] += count
@@ -97,11 +85,7 @@ def bad_case_comparison_report(
                 category_share_by_run[name].append(share)
 
         raw_pairs = row.get("bad_case_top_confusions")
-        pairs = (
-            raw_pairs
-            if isinstance(raw_pairs, (list, tuple))
-            else []
-        )
+        pairs = raw_pairs if isinstance(raw_pairs, (list, tuple)) else []
         seen_pairs = set()
         valid_pairs = []
         for pair in list(pairs):
@@ -109,8 +93,7 @@ def bad_case_comparison_report(
                 continue
             target, predicted, count = pair[:3]
             if not all(
-                isinstance(value, int)
-                and not isinstance(value, bool)
+                isinstance(value, int) and not isinstance(value, bool)
                 for value in (target, predicted, count)
             ):
                 continue
@@ -131,11 +114,7 @@ def bad_case_comparison_report(
             ),
         ):
             raw_entries = row.get(field)
-            entries = (
-                raw_entries
-                if isinstance(raw_entries, (list, tuple))
-                else []
-            )
+            entries = raw_entries if isinstance(raw_entries, (list, tuple)) else []
             for entry in entries:
                 if not isinstance(entry, dict):
                     continue
@@ -149,29 +128,25 @@ def bad_case_comparison_report(
         if basis is not None:
             frequency_bases.add(str(basis))
 
-        runs.append({
-            "run": str(row.get("run")),
-            "mode": row.get("mode"),
-            "seed": row.get("seed"),
-            "tokens_evaluated": tokens,
-            "wrong_tokens": wrong,
-            "token_accuracy": _finite_float(
-                row.get("bad_case_token_accuracy")
-            ),
-            "error_category_counts": {
-                name: _safe_count(counts.get(name))
-                for name in category_names
-            },
-            # 旧/损坏记录的占比可能是 NaN/Inf/超范围整数；
-            # 不能把这些值原样写进报告。
-            "error_category_shares": {
-                name: _finite_float(shares.get(name))
-                for name in category_names
-            },
-            "top_confusion": (
-                valid_pairs[0] if valid_pairs else None
-            ),
-        })
+        runs.append(
+            {
+                "run": str(row.get("run")),
+                "mode": row.get("mode"),
+                "seed": row.get("seed"),
+                "tokens_evaluated": tokens,
+                "wrong_tokens": wrong,
+                "token_accuracy": _finite_float(row.get("bad_case_token_accuracy")),
+                "error_category_counts": {
+                    name: _safe_count(counts.get(name)) for name in category_names
+                },
+                # 旧/损坏记录的占比可能是 NaN/Inf/超范围整数；
+                # 不能把这些值原样写进报告。
+                "error_category_shares": {
+                    name: _finite_float(shares.get(name)) for name in category_names
+                },
+                "top_confusion": (valid_pairs[0] if valid_pairs else None),
+            }
+        )
 
     category_shares: Dict[str, Optional[float]] = {}
     for name, count in category_counts.items():
@@ -187,26 +162,21 @@ def bad_case_comparison_report(
                 share = round(ratio, 6)
         category_shares[name] = share
     n_runs = len(available)
-    min_pair_runs = (
-        1 if n_runs == 1 else max(2, (n_runs + 1) // 2)
-    )
+    min_pair_runs = 1 if n_runs == 1 else max(2, (n_runs + 1) // 2)
     persistent_pairs = [
         {
             "target": target,
             "predicted": predicted,
             # 同一运行只计一次，避免单个运行的重复计数
             # 把它伪装成跨运行稳定模式。
-            "runs_present": pair_run_counts.get(
-                (target, predicted), 0
-            ),
+            "runs_present": pair_run_counts.get((target, predicted), 0),
             "top_count_sum": count,
         }
         for (target, predicted), count in sorted(
             pair_totals.items(),
             key=lambda item: (-item[1], item[0]),
         )
-        if pair_run_counts.get((target, predicted), 0)
-        >= min_pair_runs
+        if pair_run_counts.get((target, predicted), 0) >= min_pair_runs
     ][:10]
 
     def _stratified_summary(
@@ -224,12 +194,14 @@ def bad_case_comparison_report(
                     ratio = None
                 if ratio is not None and math.isfinite(ratio):
                     error_rate = round(ratio, 6)
-            rows_out.append({
-                "name": name,
-                "tokens": tokens,
-                "wrong": wrong,
-                "error_rate": error_rate,
-            })
+            rows_out.append(
+                {
+                    "name": name,
+                    "tokens": tokens,
+                    "wrong": wrong,
+                    "error_rate": error_rate,
+                }
+            )
         return rows_out
 
     category_share_ranges = {}
@@ -256,13 +228,9 @@ def bad_case_comparison_report(
         "error_category_shares": category_shares,
         "persistent_confusions": persistent_pairs,
         "persistent_confusion_min_runs": min_pair_runs,
-        "error_rate_by_position": _stratified_summary(
-            position_totals
-        ),
+        "error_rate_by_position": _stratified_summary(position_totals),
         "error_rate_by_train_frequency": (
-            _stratified_summary(frequency_totals)
-            if len(frequency_bases) <= 1
-            else []
+            _stratified_summary(frequency_totals) if len(frequency_bases) <= 1 else []
         ),
         "category_share_ranges": category_share_ranges,
         "unstable_categories": unstable_categories,
@@ -277,7 +245,6 @@ def bad_case_comparison_report(
             "主要由种子/运行差异驱动，不能当作单一方法缺陷。"
         ),
     }
-
 
 
 def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
@@ -312,35 +279,22 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             failure_exists = False
         if failure_exists:
             try:
-                with open(
-                    failure_path, encoding="utf-8"
-                ) as handle:
+                with open(failure_path, encoding="utf-8") as handle:
                     loaded_failure = json.load(handle)
                 if isinstance(loaded_failure, dict):
                     sweep_failure = loaded_failure
                 else:
-                    sweep_failure = {
-                        "failure_reason": (
-                            "invalid_sweep_failure_record"
-                        )
-                    }
+                    sweep_failure = {"failure_reason": ("invalid_sweep_failure_record")}
             except (
                 OSError,
                 UnicodeDecodeError,
                 json.JSONDecodeError,
             ):
-                sweep_failure = {
-                    "failure_reason": (
-                        "invalid_sweep_failure_record"
-                    )
-                }
+                sweep_failure = {"failure_reason": ("invalid_sweep_failure_record")}
             row["execution_status"] = "failed"
-            row["execution_returncode"] = sweep_failure.get(
-                "returncode"
-            )
+            row["execution_returncode"] = sweep_failure.get("returncode")
             row["execution_failure_reason"] = (
-                sweep_failure.get("failure_reason")
-                or "sweep_failure_marker"
+                sweep_failure.get("failure_reason") or "sweep_failure_marker"
             )
             row["sweep_failure"] = sweep_failure
 
@@ -386,30 +340,20 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         # 确定性标记：ngram 统计基线换 seed 不会产生新的独立
         # 重复；聚合与检验必须据此折叠，而不是把复制运行当
         # 独立种子。
-        row["deterministic"] = bool(
-            config_payload.get("deterministic")
-        )
+        row["deterministic"] = bool(config_payload.get("deterministic"))
 
         run_config = config_payload.get("config") or {}
         if isinstance(run_config, dict):
             row["mode"] = run_config.get("mode")
-            row["ngram_tuning_metric"] = run_config.get(
-                "ngram_tuning_metric"
-            )
-            row["ngram_tuning"] = run_config.get(
-                "ngram_tuning"
-            )
+            row["ngram_tuning_metric"] = run_config.get("ngram_tuning_metric")
+            row["ngram_tuning"] = run_config.get("ngram_tuning")
             row["top_k"] = run_config.get("top_k")
             row["k1"] = run_config.get("k1")
             row["k2"] = run_config.get("k2")
             row["balance_coef"] = run_config.get("balance_coef")
-            row["dense_fnn_hidden"] = run_config.get(
-                "dense_fnn_hidden"
-            )
+            row["dense_fnn_hidden"] = run_config.get("dense_fnn_hidden")
             row["n_experts"] = run_config.get("n_experts")
-            row["expert_hidden"] = run_config.get(
-                "expert_hidden"
-            )
+            row["expert_hidden"] = run_config.get("expert_hidden")
 
         if sweep_failure:
             # 启动前失败没有 config.json；失败标记里冻结的计划
@@ -436,59 +380,39 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             if str(row.get("mode")) == "ngram":
                 row["selection_metric"] = None
             else:
-                row["selection_metric"] = (
-                    run_args.get("selection_metric") or "val_loss"
-                )
+                row["selection_metric"] = run_args.get("selection_metric") or "val_loss"
 
         # 假设纪律：对比分析要能展示每个运行登记的科学假设，
         # 并把缺失假设（旧运行或显式跳过）单独标记出来，避免
         # 把「排列组合超参数」当成假设驱动的实验。
         row["hypothesis"] = config_payload.get("hypothesis")
-        row["research_question"] = config_payload.get(
-            "research_question"
-        )
-        row["hypothesis_check_skipped"] = bool(
-            config_payload.get("hypothesis_check_skipped")
-        )
+        row["research_question"] = config_payload.get("research_question")
+        row["hypothesis_check_skipped"] = bool(config_payload.get("hypothesis_check_skipped"))
 
         # 预注册的假设参数（--primary-metric / 方向 / 最小效应）：
         # 对比阶段据此核对「观测结果是否与训练前的预期一致」
         # 与「分析指标是不是预注册的主指标」，避免事后挑指标、
         # 事后解释方向。旧运行没有该记录时保持 None。
-        preregistration = config_payload.get(
-            "hypothesis_preregistration"
-        )
+        preregistration = config_payload.get("hypothesis_preregistration")
         if not isinstance(preregistration, dict):
             preregistration = {}
-        row["primary_metric"] = preregistration.get(
-            "primary_metric"
-        )
-        row["hypothesis_direction"] = preregistration.get(
-            "direction"
-        )
-        row["hypothesis_min_effect"] = preregistration.get(
-            "min_effect"
-        )
+        row["primary_metric"] = preregistration.get("primary_metric")
+        row["hypothesis_direction"] = preregistration.get("direction")
+        row["hypothesis_min_effect"] = preregistration.get("min_effect")
         # 预注册的等价界（--equivalence-margin 在训练前写入）：
         # TOST 的等价界越宽越容易判等价，看到数据后再放宽就能
         # 「制造」等价结论，因此分析期必须能核对它没有被改动。
-        row["hypothesis_equivalence_margin"] = (
-            preregistration.get("equivalence_margin")
-        )
+        row["hypothesis_equivalence_margin"] = preregistration.get("equivalence_margin")
         # 预注册的对照基线（--hypothesis-baseline）：主指标/
         # 方向/最小效应都声明了，若对照臂可以事后挑，整个
         # 检验仍然可以被 baseline shopping 操纵。旧运行没有
         # 该字段时保持 None。
-        row["hypothesis_baseline"] = preregistration.get(
-            "baseline"
-        )
+        row["hypothesis_baseline"] = preregistration.get("baseline")
         # 完整预注册落盘记录（文件指纹/study_id/运行模式与种子）：
         # --compare-preregistration 用它核对分析集合是否确实由
         # 同一份冻结协议启动，而不只是看配置里的几个派生字段。
         record = config_payload.get("preregistration")
-        row["preregistration_record"] = (
-            record if isinstance(record, dict) else None
-        )
+        row["preregistration_record"] = record if isinstance(record, dict) else None
 
         # 实验规模守卫（tokens_seen / tokens per param / epochs）：
         # 原型级结果不能外推为规模结论。
@@ -498,17 +422,13 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         # 对比分析用它核对「所声明的基线是否真的强于无上下文
         # 预测器」，否则复杂模型战胜的只是稻草人。
         reference = config_payload.get("reference_baselines")
-        row["reference_baselines"] = (
-            reference if isinstance(reference, dict) else None
-        )
+        row["reference_baselines"] = reference if isinstance(reference, dict) else None
 
         # 基线调参来源（--baseline-tuning-from 写入）：对比分析
         # 用它核对「基线是否真的被充分调过参」，没有该记录且
         # 又没有强于调优好的 n-gram 时，战胜基线说明不了问题。
         tuning = config_payload.get("baseline_tuning")
-        row["baseline_tuning"] = (
-            tuning if isinstance(tuning, dict) else None
-        )
+        row["baseline_tuning"] = tuning if isinstance(tuning, dict) else None
 
         # RQ3/RQ4 路由诊断（config.json 的 routing_analysis）：
         # 汇总两轮专家重合度与专家负载/路由熵，供跨运行对比。
@@ -516,88 +436,45 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         # None，不虚报指标。
         routing = config_payload.get("routing_analysis")
         row["routing_available"] = isinstance(routing, dict)
-        interventions = config_payload.get(
-            "routing_interventions"
-        )
-        row["routing_interventions"] = (
-            interventions
-            if isinstance(interventions, dict)
-            else None
-        )
-        row["routing_interventions_available"] = isinstance(
-            interventions, dict
-        )
+        interventions = config_payload.get("routing_interventions")
+        row["routing_interventions"] = interventions if isinstance(interventions, dict) else None
+        row["routing_interventions_available"] = isinstance(interventions, dict)
         # 标签覆盖：训练集从未出现的字节类在评估 token 中的占比。
         # 它决定指标里有多少是**不可约的外推误差**（字节级 LM
         # 只能靠上下文降低已见标签的 NLL）。对比分析用它标注
         # 外推风险：覆盖率不同的两臂不能直接比指标。
-        row["label_coverage"] = _as_dict(
-            _as_dict(config_payload.get("data_audit")).get(
-                "label_coverage"
-            )
-        ) or None
+        row["label_coverage"] = (
+            _as_dict(_as_dict(config_payload.get("data_audit")).get("label_coverage")) or None
+        )
         for key in _ROUTING_ROW_FIELDS:
             row[key] = None
         if isinstance(routing, dict):
-            rq3 = _as_dict(
-                _as_dict(
-                    routing.get("rq3_expert_overlap")
-                ).get("summary")
-            )
-            rq4 = _as_dict(
-                _as_dict(
-                    routing.get("rq4_load_and_entropy")
-                ).get("summary")
-            )
-            divergence = _as_dict(
-                _as_dict(
-                    routing.get("branch_divergence")
-                ).get("summary")
-            )
-            row["routing_jaccard_branch"] = rq3.get(
-                "second_round_jaccard_mean"
-            )
-            row["routing_slot_reuse_branch"] = rq3.get(
-                "second_round_slot_reuse_mean"
-            )
-            row["routing_jaccard_token"] = rq3.get(
-                "token_second_round_jaccard_mean"
-            )
-            row["routing_branch_self_reuse"] = rq3.get(
-                "branch_self_reuse_share"
-            )
+            rq3 = _as_dict(_as_dict(routing.get("rq3_expert_overlap")).get("summary"))
+            rq4 = _as_dict(_as_dict(routing.get("rq4_load_and_entropy")).get("summary"))
+            divergence = _as_dict(_as_dict(routing.get("branch_divergence")).get("summary"))
+            row["routing_jaccard_branch"] = rq3.get("second_round_jaccard_mean")
+            row["routing_slot_reuse_branch"] = rq3.get("second_round_slot_reuse_mean")
+            row["routing_jaccard_token"] = rq3.get("token_second_round_jaccard_mean")
+            row["routing_branch_self_reuse"] = rq3.get("branch_self_reuse_share")
             round1 = _as_dict(rq4.get("round1"))
             round2 = _as_dict(rq4.get("round2"))
-            row["routing_r1_load_entropy"] = round1.get(
-                "load_entropy"
-            )
-            row["routing_r2_load_entropy"] = round2.get(
-                "load_entropy"
-            )
-            row["routing_r2_dead_experts"] = round2.get(
-                "dead_experts"
-            )
-            row["routing_r2_router_entropy"] = round2.get(
-                "router_entropy_mean"
-            )
-            row["routing_branch_cosine"] = divergence.get(
-                "branch_cosine_mean"
-            )
+            row["routing_r1_load_entropy"] = round1.get("load_entropy")
+            row["routing_r2_load_entropy"] = round2.get("load_entropy")
+            row["routing_r2_dead_experts"] = round2.get("dead_experts")
+            row["routing_r2_router_entropy"] = round2.get("router_entropy_mean")
+            row["routing_branch_cosine"] = divergence.get("branch_cosine_mean")
 
         # 受控变量协议：对比分析用它检查「除声明因子外，
         # 优化器 / 学习率 / 训练轮数 / 数据增强等设置是否一致」。
         from .part_022_comparison_protocol import experiment_protocol_from_payload
-        row["protocol"] = experiment_protocol_from_payload(
-            config_payload
-        )
+
+        row["protocol"] = experiment_protocol_from_payload(config_payload)
         # 记录原 config.json 中 comparison_protocol 实际写出的键：
         # 显式 null（如 cosine 调度下的 wsd_stable_steps、未启用
         # 文档 mask 时的 document_separator）是已记录的可比值，
         # 不能和旧运行缺少该键混为一谈。只有回退补齐的键才在
         # 值仍为 None 时标记为「未核对」。
-        recorded_protocol = config_payload.get(
-            "comparison_protocol"
-        )
+        recorded_protocol = config_payload.get("comparison_protocol")
         row["protocol_recorded_keys"] = (
             sorted(str(key) for key in recorded_protocol)
             if isinstance(recorded_protocol, dict)
@@ -608,17 +485,9 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         # 若两者不一致，结构/指标差异就不能全部归因于
         # 声明因子。旧运行没有这些记录时保持 None。
         initialization = config_payload.get("initialization")
-        row["init_fingerprints"] = (
-            initialization
-            if isinstance(initialization, dict)
-            else None
-        )
+        row["init_fingerprints"] = initialization if isinstance(initialization, dict) else None
         training_trace = config_payload.get("training_trace")
-        row["training_trace"] = (
-            training_trace
-            if isinstance(training_trace, dict)
-            else None
-        )
+        row["training_trace"] = training_trace if isinstance(training_trace, dict) else None
 
         # 可复现性来源：代码指纹与数值环境（来自各运行
         # config.json 的 run_metadata）。跨代码版本或跨
@@ -632,13 +501,8 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             *_REPRODUCIBILITY_INFO_KEYS,
             "pythonhashseed_at_start",
         )
-        row["provenance"] = {
-            key: metadata.get(key)
-            for key in provenance_keys
-        }
-        row["provenance_recorded_keys"] = sorted(
-            key for key in provenance_keys if key in metadata
-        )
+        row["provenance"] = {key: metadata.get(key) for key in provenance_keys}
+        row["provenance_recorded_keys"] = sorted(key for key in provenance_keys if key in metadata)
 
         # 执行顺序设计：套件父进程在训练前写入 design_plan.json，
         # 子进程把自己的分配（计划指纹/序号/区组位置）写入
@@ -648,66 +512,40 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             assignment = {}
         row["design_assignment"] = assignment or None
         row["design_plan_id"] = assignment.get("plan_id")
-        row["design_plan_file_sha256"] = assignment.get(
-            "plan_file_sha256"
-        )
-        row["design_order_scheme"] = assignment.get(
-            "order_scheme"
-        )
+        row["design_plan_file_sha256"] = assignment.get("plan_file_sha256")
+        row["design_order_scheme"] = assignment.get("order_scheme")
         row["design_order_seed"] = assignment.get("order_seed")
-        row["design_order_index"] = assignment.get(
-            "order_index"
-        )
+        row["design_order_index"] = assignment.get("order_index")
         row["design_block"] = assignment.get("block")
-        row["design_block_position"] = assignment.get(
-            "position_in_block"
-        )
-        original_metadata = config_payload.get(
-            "original_run_metadata"
-        )
+        row["design_block_position"] = assignment.get("position_in_block")
+        original_metadata = config_payload.get("original_run_metadata")
         if not isinstance(original_metadata, dict):
             original_metadata = metadata
-        row["run_started_utc"] = original_metadata.get(
-            "timestamp_utc"
-        )
+        row["run_started_utc"] = original_metadata.get("timestamp_utc")
 
         row["n_params"] = config_payload.get("n_params")
 
         efficiency = config_payload.get("efficiency") or {}
         if not isinstance(efficiency, dict):
             efficiency = {}
-        row["latency_ms_per_forward"] = efficiency.get(
-            "latency_ms_per_forward"
-        )
-        row["training_ms_per_step"] = efficiency.get(
-            "training_ms_per_step"
-        )
-        row["flops_per_forward"] = efficiency.get(
-            "flops_per_forward"
-        )
-        row["training_peak_memory_mb"] = efficiency.get(
-            "training_peak_memory_mb"
-        )
-        row["actual_training_peak_memory_mb"] = (
-            efficiency.get("actual_training_peak_memory_mb")
-        )
+        row["latency_ms_per_forward"] = efficiency.get("latency_ms_per_forward")
+        row["training_ms_per_step"] = efficiency.get("training_ms_per_step")
+        row["flops_per_forward"] = efficiency.get("flops_per_forward")
+        row["training_peak_memory_mb"] = efficiency.get("training_peak_memory_mb")
+        row["actual_training_peak_memory_mb"] = efficiency.get("actual_training_peak_memory_mb")
         # 优先用真实训练循环峰值（含优化器状态）；旧运行没有
         # 该字段时才退回合成前向+反向峰值，最后才用进程 RSS。
         row["peak_memory_mb"] = (
             row["actual_training_peak_memory_mb"]
-            if row["actual_training_peak_memory_mb"]
-            is not None
+            if row["actual_training_peak_memory_mb"] is not None
             else (
                 efficiency.get("training_peak_memory_mb")
-                if efficiency.get("training_peak_memory_mb")
-                is not None
+                if efficiency.get("training_peak_memory_mb") is not None
                 else efficiency.get("process_peak_rss_mb")
             )
         )
 
-        records = read_metrics_records(
-            run_dir / "metrics.jsonl"
-        )
+        records = read_metrics_records(run_dir / "metrics.jsonl")
         final_record = None
         curve_record = None
         bad_case_record = None
@@ -718,10 +556,7 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
                 final_record = record
             elif step == "curve_analysis":
                 curve_record = record
-            elif (
-                step == "bad_cases"
-                and record.get("split") == "val"
-            ):
+            elif step == "bad_cases" and record.get("split") == "val":
                 # 只取 val：test 坏案例同样受尘封协议保护，
                 # 不进入跨运行比较。
                 bad_case_record = record
@@ -732,15 +567,9 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         # 类平衡似然（macro NLL）：频率加权的 val_loss 之外，
         # 不平衡场景下必须有一份按类等权的似然口径。
         row["val_macro_nll"] = _final_metric(final_record, "val_macro_nll")
-        row["val_macro_nll_chance"] = _final_metric(
-            final_record, "val_macro_nll_chance"
-        )
-        row["val_macro_nll_classes"] = _final_metric(
-            final_record, "val_macro_nll_classes"
-        )
-        row["val_token_accuracy"] = _final_metric(
-            final_record, "val_token_accuracy"
-        )
+        row["val_macro_nll_chance"] = _final_metric(final_record, "val_macro_nll_chance")
+        row["val_macro_nll_classes"] = _final_metric(final_record, "val_macro_nll_classes")
+        row["val_token_accuracy"] = _final_metric(final_record, "val_token_accuracy")
         # micro F1 与 token accuracy 口径一致，但在 COMPARISON_
         # METRIC_KEYS 中被 --compare-metric 接受；缺这一行会让
         # val_micro_f1 的跨运行对比永远报「缺指标」。
@@ -749,40 +578,24 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         row["val_weighted_f1"] = _final_metric(final_record, "val_weighted_f1")
         # precision / recall（macro 与 weighted 口径）：假设以
         # 「召回率/精确率」判定时必须有对应指标可供对比。
-        row["val_precision_macro"] = _final_metric(
-            final_record, "val_precision_macro"
-        )
-        row["val_precision_weighted"] = _final_metric(
-            final_record, "val_precision_weighted"
-        )
+        row["val_precision_macro"] = _final_metric(final_record, "val_precision_macro")
+        row["val_precision_weighted"] = _final_metric(final_record, "val_precision_weighted")
         row["val_recall_macro"] = _final_metric(final_record, "val_recall_macro")
-        row["val_recall_weighted"] = _final_metric(
-            final_record, "val_recall_weighted"
-        )
+        row["val_recall_weighted"] = _final_metric(final_record, "val_recall_weighted")
         row["val_pr_auc_macro"] = _final_metric(final_record, "val_pr_auc_macro")
         # PR-AUC 随机水平（纳入类平均 prevalence）：不平衡下
         # PR-AUC 必须相对它解读，而不是当准确率看。
-        row["val_pr_auc_macro_chance"] = _final_metric(
-            final_record, "val_pr_auc_macro_chance"
-        )
+        row["val_pr_auc_macro_chance"] = _final_metric(final_record, "val_pr_auc_macro_chance")
         # PR-AUC lift = 绝对值 - 随机水平，是跨 prevalence
         # 可直接比较的一等口径；旧运行没有该字段时保持 None，
         # 不根据 chance 静默重算（最终指标可能来自旧评估）。
-        row["val_pr_auc_macro_lift"] = _final_metric(
-            final_record, "val_pr_auc_macro_lift"
-        )
-        row["val_roc_auc_macro"] = _final_metric(
-            final_record, "val_roc_auc_macro"
-        )
+        row["val_pr_auc_macro_lift"] = _final_metric(final_record, "val_pr_auc_macro_lift")
+        row["val_roc_auc_macro"] = _final_metric(final_record, "val_roc_auc_macro")
         # 多数类参考 accuracy（= 评估集中最高频类的 support 占比）：
         # 类别不平衡提示用，判断 accuracy/micro 口径是否被常数
         # 预测主导。
-        row["val_majority_accuracy"] = _final_metric(
-            final_record, "val_majority_accuracy"
-        )
-        row["val_classes_present"] = _final_metric(
-            final_record, "val_classes_present"
-        )
+        row["val_majority_accuracy"] = _final_metric(final_record, "val_majority_accuracy")
+        row["val_classes_present"] = _final_metric(final_record, "val_classes_present")
         row["curve_status"] = _final_metric(curve_record, "status")
         # 曲线诊断数值：只看 status 只能知道「是否过拟合」，
         # 看不到过拟合多严重、最优点多早、泛化 gap 多大。
@@ -792,9 +605,7 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         row["curve_available"] = curve_record is not None
         for curve_key in _CURVE_ROW_FIELDS:
             row[f"curve_{curve_key}"] = (
-                curve_record.get(curve_key)
-                if curve_record is not None
-                else None
+                curve_record.get(curve_key) if curve_record is not None else None
             )
 
         # 坏案例记录（val）：供跨运行汇总稳定错误模式。旧运行
@@ -802,9 +613,7 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         row["bad_case_available"] = bad_case_record is not None
         for bad_key in _BAD_CASE_ROW_FIELDS:
             row[f"bad_case_{bad_key}"] = (
-                bad_case_record.get(bad_key)
-                if bad_case_record is not None
-                else None
+                bad_case_record.get(bad_key) if bad_case_record is not None else None
             )
 
         # 数值完整性：失败的运行不能进入均值与显著性检验。
@@ -815,26 +624,14 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
                 return final_record.get(name)
             return None
 
-        row["numerical_stop"] = _record_value(
-            "numerical_stop"
-        )
-        row["numerical_polluted"] = _record_value(
-            "numerical_polluted"
-        )
-        row["prior_numerical_stop"] = _record_value(
-            "prior_numerical_stop"
-        )
+        row["numerical_stop"] = _record_value("numerical_stop")
+        row["numerical_polluted"] = _record_value("numerical_polluted")
+        row["prior_numerical_stop"] = _record_value("prior_numerical_stop")
         final_nonfinite = _record_value("nonfinite_events")
         curve_nonfinite = (
-            curve_record.get("n_nonfinite_events")
-            if curve_record is not None
-            else None
+            curve_record.get("n_nonfinite_events") if curve_record is not None else None
         )
-        nonfinite_events = (
-            final_nonfinite
-            if final_nonfinite is not None
-            else curve_nonfinite
-        )
+        nonfinite_events = final_nonfinite if final_nonfinite is not None else curve_nonfinite
         row["nonfinite_events"] = nonfinite_events
         integrity = _record_value("numerical_integrity_ok")
         if integrity is not None:
@@ -859,11 +656,7 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         row["numerical_integrity_ok"] = (
             False
             if row["numerical_status"] == "failed"
-            else (
-                True
-                if row["numerical_status"] == "ok"
-                else None
-            )
+            else (True if row["numerical_status"] == "ok" else None)
         )
         if sweep_failure:
             # 进程非零退出与数值失败在分析上同等处理：都不能
@@ -888,9 +681,7 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             if row["optimizer_steps"] is not None:
                 protocol["optimizer_steps"] = row["optimizer_steps"]
             if row["selected_model"] == "best_val":
-                protocol["model_selection"] = (
-                    "best_val_with_last_fallback"
-                )
+                protocol["model_selection"] = "best_val_with_last_fallback"
             elif row["selected_model"] == "last":
                 protocol["model_selection"] = "last_step"
 
@@ -901,7 +692,6 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         rows.append(_json_safe(row))
 
     return rows
-
 
 
 def print_comparison(rows: List[Dict[str, object]]) -> None:
@@ -954,11 +744,7 @@ def print_comparison(rows: List[Dict[str, object]]) -> None:
 
     for row in rows:
         flops = _finite_float(row.get("flops_per_forward"))
-        gflops = (
-            f"{flops / 1e9:.3f}"
-            if flops is not None
-            else "-"
-        )
+        gflops = f"{flops / 1e9:.3f}" if flops is not None else "-"
         print(
             f"{str(row.get('run')):<{run_width}} "
             f"{str(row.get('mode')):<{mode_width}} "
@@ -979,9 +765,7 @@ def print_comparison(rows: List[Dict[str, object]]) -> None:
     # RQ3/RQ4 路由诊断：跨越单次运行的结论必须能看到每个运行的
     # 路由指标，而不是只留在各自 config.json 的定性诊断里。
     # 旧运行或 dense 基线没有路由记录时明确注明，不虚报。
-    routing_rows = [
-        row for row in rows if row.get("routing_available")
-    ]
+    routing_rows = [row for row in rows if row.get("routing_available")]
     if routing_rows:
         print()
         print(
@@ -992,10 +776,7 @@ def print_comparison(rows: List[Dict[str, object]]) -> None:
         routing_run_width = max(
             20,
             max(
-                (
-                    len(str(row.get("run")))
-                    for row in routing_rows
-                ),
+                (len(str(row.get("run"))) for row in routing_rows),
                 default=3,
             ),
         )
@@ -1023,18 +804,12 @@ def print_comparison(rows: List[Dict[str, object]]) -> None:
                 f"{_rv(row.get('routing_r2_router_entropy')):>8} "
                 f"{_rv(row.get('routing_branch_cosine')):>8}"
             )
-        missing_routing = [
-            str(row.get("run"))
-            for row in rows
-            if not row.get("routing_available")
-        ]
+        missing_routing = [str(row.get("run")) for row in rows if not row.get("routing_available")]
         if missing_routing:
             print(
                 "  [note] 以下运行没有路由诊断记录（dense 基线"
-                "无 MoE 路由，或旧运行/--skip-routing-analysis）："
-                + "; ".join(missing_routing)
+                "无 MoE 路由，或旧运行/--skip-routing-analysis）：" + "; ".join(missing_routing)
             )
-
 
 
 # ============================================================

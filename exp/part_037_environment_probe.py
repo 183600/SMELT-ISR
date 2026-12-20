@@ -20,7 +20,6 @@ sanity_cfg = None
 sanity_metrics = None
 
 
-
 def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
     """
     在第一次反向后检查梯度是否健康。
@@ -54,15 +53,9 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
         "failures": [],
     }
 
-    missing_non_expert: List[str] = probe[
-        "missing_non_expert_params"
-    ]  # type: ignore[assignment]
-    nonfinite: List[str] = probe[
-        "nonfinite_params"
-    ]  # type: ignore[assignment]
-    zero_non_expert: List[str] = probe[
-        "zero_non_expert_params"
-    ]  # type: ignore[assignment]
+    missing_non_expert: List[str] = probe["missing_non_expert_params"]  # type: ignore[assignment]
+    nonfinite: List[str] = probe["nonfinite_params"]  # type: ignore[assignment]
+    zero_non_expert: List[str] = probe["zero_non_expert_params"]  # type: ignore[assignment]
 
     total_sq = 0.0
 
@@ -77,9 +70,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
         grad = parameter.grad
 
         if grad is None:
-            probe["n_missing_grad"] = (
-                int(probe["n_missing_grad"]) + 1
-            )
+            probe["n_missing_grad"] = int(probe["n_missing_grad"]) + 1
             if id(parameter) not in expert_ids:
                 missing_non_expert.append(name)
             continue
@@ -89,19 +80,21 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
         # 有限性掩码与平方和打包成 [finite, squared] 的对，
         # 与逐参数处理的分支顺序保持一致。第三项记录是否为
         # 专家参数，供后续区分「合法未路由」与「断链零梯度」。
-        pending.append((
-            name,
-            id(parameter) in expert_ids,
-            torch.stack([
-                torch.isfinite(grad).all().to(torch.float64),
-                grad.detach().double().pow(2).sum(),
-            ]),
-        ))
+        pending.append(
+            (
+                name,
+                id(parameter) in expert_ids,
+                torch.stack(
+                    [
+                        torch.isfinite(grad).all().to(torch.float64),
+                        grad.detach().double().pow(2).sum(),
+                    ]
+                ),
+            )
+        )
 
     if pending:
-        values = torch.stack(
-            [packed for _, _, packed in pending]
-        ).tolist()
+        values = torch.stack([packed for _, _, packed in pending]).tolist()
     else:
         values = []
 
@@ -110,9 +103,7 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
         squared = packed[1]
 
         if finite_value == 0.0:
-            probe["n_nonfinite_grad"] = (
-                int(probe["n_nonfinite_grad"]) + 1
-            )
+            probe["n_nonfinite_grad"] = int(probe["n_nonfinite_grad"]) + 1
             nonfinite.append(name)
             continue
 
@@ -139,7 +130,6 @@ def _probe_gradient_flow(model: nn.Module) -> Dict[str, object]:
     return probe
 
 
-
 def _probe_optimizer_coverage(
     model: nn.Module,
     optimizer: torch.optim.Optimizer,
@@ -154,18 +144,13 @@ def _probe_optimizer_coverage(
     并检查重复参数（同一参数被多个 param group 更新两次）。
     """
     trainable = [
-        (name, parameter)
-        for name, parameter in model.named_parameters()
-        if parameter.requires_grad
+        (name, parameter) for name, parameter in model.named_parameters() if parameter.requires_grad
     ]
     trainable_ids = {id(parameter) for _, parameter in trainable}
 
     optimizer_ids = set()
     duplicate_params: List[str] = []
-    id_to_name = {
-        id(parameter): name
-        for name, parameter in trainable
-    }
+    id_to_name = {id(parameter): name for name, parameter in trainable}
 
     for group in optimizer.param_groups:
         for parameter in group.get("params", []):
@@ -179,15 +164,9 @@ def _probe_optimizer_coverage(
                 )
             optimizer_ids.add(parameter_id)
 
-    missing_params = [
-        name
-        for name, parameter in trainable
-        if id(parameter) not in optimizer_ids
-    ]
+    missing_params = [name for name, parameter in trainable if id(parameter) not in optimizer_ids]
     foreign_param_count = sum(
-        1
-        for parameter_id in optimizer_ids
-        if parameter_id not in trainable_ids
+        1 for parameter_id in optimizer_ids if parameter_id not in trainable_ids
     )
 
     return {
@@ -203,7 +182,6 @@ def _probe_optimizer_coverage(
             and foreign_param_count == 0
         ),
     }
-
 
 
 def _non_expert_parameter_digest(
@@ -222,17 +200,18 @@ def _non_expert_parameter_digest(
     digest = hashlib.sha256()
 
     for name, parameter in model.named_parameters():
-        if (
-            not parameter.requires_grad
-            or id(parameter) in expert_ids
-        ):
+        if not parameter.requires_grad or id(parameter) in expert_ids:
             continue
 
         digest.update(name.encode("utf-8"))
-        raw = parameter.detach().to(
-            device="cpu",
-            dtype=parameter.dtype,
-        ).contiguous()
+        raw = (
+            parameter.detach()
+            .to(
+                device="cpu",
+                dtype=parameter.dtype,
+            )
+            .contiguous()
+        )
         digest.update(str(raw.dtype).encode("ascii"))
         digest.update(str(tuple(raw.shape)).encode("ascii"))
         raw_bytes = raw.reshape(-1).view(torch.uint8)
@@ -245,7 +224,6 @@ def _non_expert_parameter_digest(
     return digest.hexdigest()
 
 
-
 # 梯度探针失败原因到排查建议的映射。
 _GRADIENT_FAILURE_HINTS = {
     "loss_not_connected": (
@@ -253,16 +231,14 @@ _GRADIENT_FAILURE_HINTS = {
         "检查是否误用 torch.no_grad / detach / 原地操作改写 logits"
     ),
     "nonfinite_gradients": (
-        "梯度含 NaN/Inf：检查损失计算中的 log(0)/除零/softmax "
-        "溢出，再查混合精度与学习率/梯度爆炸"
+        "梯度含 NaN/Inf：检查损失计算中的 log(0)/除零/softmax 溢出，再查混合精度与学习率/梯度爆炸"
     ),
     "no_nonzero_gradient": (
         "没有任何参数收到非零梯度：检查损失是否用错了输出、"
         "参数是否被 detach，或优化器是否拿到的不是模型参数"
     ),
     "missing_non_expert_gradients": (
-        "非专家参数缺失梯度：计算图在这些模块处断链"
-        "（detach / no_grad / 条件分支未执行）"
+        "非专家参数缺失梯度：计算图在这些模块处断链（detach / no_grad / 条件分支未执行）"
     ),
     "zero_non_expert_gradients": (
         "非专家参数整个张量的梯度恒为零：该模块虽然执行了，"
@@ -270,7 +246,6 @@ _GRADIENT_FAILURE_HINTS = {
         "gate/掩码/分支合并处是否把有效路径清零"
     ),
 }
-
 
 
 def _batch_sha256(
@@ -299,7 +274,6 @@ def _batch_sha256(
             digest.update(bytes(raw.tolist()))
 
     return digest.hexdigest()
-
 
 
 def run_sanity_overfit(
@@ -364,9 +338,7 @@ def run_sanity_overfit(
         model.grad_checkpoint = grad_checkpoint
         model.train()
 
-        n_params = sum(
-            p.numel() for p in model.parameters()
-        )
+        n_params = sum(p.numel() for p in model.parameters())
 
         # 固定一个小批次：整个检查期间重复使用同一批数据。
         # 采样必须只消费显式 generator：若数据管线暗中使用
@@ -388,10 +360,7 @@ def run_sanity_overfit(
             global_rng_before_batch,
         )
         batch_sha256 = _batch_sha256(x, y)
-        print(
-            "[sanity] fixed batch sha256="
-            f"{batch_sha256[:12]}..."
-        )
+        print(f"[sanity] fixed batch sha256={batch_sha256[:12]}...")
         if not data_sampling_uses_explicit_generator:
             print(
                 "[sanity] [warn] 训练批采样消耗了 torch 全局 "
@@ -423,10 +392,7 @@ def run_sanity_overfit(
                 f"{optimizer_coverage['foreign_param_count']}"
             )
 
-        use_amp = (
-            amp_dtype is not None
-            and device.type == "cuda"
-        )
+        use_amp = amp_dtype is not None and device.type == "cuda"
         scaler = None
         if use_amp and amp_dtype == torch.float16:
             try:
@@ -473,10 +439,7 @@ def run_sanity_overfit(
                 # 损失必须连在计算图上；否则 backward 必然失败
                 # 或训练空转，直接停下。
                 loss_connected = True
-                if step == 1 and (
-                    not loss.requires_grad
-                    or loss.grad_fn is None
-                ):
+                if step == 1 and (not loss.requires_grad or loss.grad_fn is None):
                     loss_connected = False
                     grad_probe = {
                         "n_params": None,
@@ -499,24 +462,14 @@ def run_sanity_overfit(
                             # 手动反缩放后再检查梯度；随后
                             # scaler.step 不会重复反缩放。
                             scaler.unscale_(optimizer)
-                            grad_probe = _probe_gradient_flow(
-                                model
-                            )
-                            pre_step_parameter_digest = (
-                                _non_expert_parameter_digest(
-                                    model
-                                )
-                            )
+                            grad_probe = _probe_gradient_flow(model)
+                            pre_step_parameter_digest = _non_expert_parameter_digest(model)
 
                         scaler.step(optimizer)
                         scaler.update()
 
                         if step == 1:
-                            post_step_parameter_digest = (
-                                _non_expert_parameter_digest(
-                                    model
-                                )
-                            )
+                            post_step_parameter_digest = _non_expert_parameter_digest(model)
                     # 损失未连接时没有 scale/backward，GradScaler
                     # 没有 inf 检查记录，调用 step 会直接抛
                     # RuntimeError；此时跳过优化器步进，保留
@@ -526,21 +479,13 @@ def run_sanity_overfit(
                         loss.backward()
 
                         if step == 1:
-                            grad_probe = _probe_gradient_flow(
-                                model
-                            )
-                            pre_step_parameter_digest = (
-                                _non_expert_parameter_digest(
-                                    model
-                                )
-                            )
+                            grad_probe = _probe_gradient_flow(model)
+                            pre_step_parameter_digest = _non_expert_parameter_digest(model)
 
                     optimizer.step()
 
                     if step == 1 and loss_connected:
-                        post_step_parameter_digest = (
-                            _non_expert_parameter_digest(model)
-                        )
+                        post_step_parameter_digest = _non_expert_parameter_digest(model)
 
                 # fused AdamW 不推进参数版本号，显式使专家权重
                 # stack 缓存失效，确保下一步前向使用新参数。
@@ -548,18 +493,12 @@ def run_sanity_overfit(
 
                 # 仅在需要报告或收尾的步取回标量，取值来源
                 # 与时刻均与原实现一致。
-                if (
-                    step == 1
-                    or step % report_every == 0
-                    or step == steps
-                ):
+                if step == 1 or step % report_every == 0 or step == steps:
                     final_total_loss = float(loss.detach())
                     final_lm_loss = float(lm_loss.detach())
                     final_acc = float(
-                    # CIs computed by part_012_group_bootstrap (window-level bootstrap)
-                        (
-                            result["logits"].argmax(dim=-1) == y
-                        ).float().mean()
+                        # CIs computed by part_012_group_bootstrap (window-level bootstrap)
+                        (result["logits"].argmax(dim=-1) == y).float().mean()
                     )
 
                     print(
@@ -571,16 +510,11 @@ def run_sanity_overfit(
                     )
 
                 # 探针失败：立即停止训练并给出排查提示。
-                if step == 1 and (
-                    grad_probe is not None
-                    and grad_probe["failures"]
-                ):
+                if step == 1 and (grad_probe is not None and grad_probe["failures"]):
                     print(
                         "[sanity] 梯度检查失败: "
                         + "; ".join(
-                            _GRADIENT_FAILURE_HINTS.get(
-                                failure, failure
-                            )
+                            _GRADIENT_FAILURE_HINTS.get(failure, failure)
                             for failure in grad_probe["failures"]
                         )
                     )
@@ -595,25 +529,16 @@ def run_sanity_overfit(
             and initial_total_loss > 0.0
             and math.isfinite(final_total_loss)
         ):
-            loss_reduction = (
-                initial_total_loss - final_total_loss
-            ) / initial_total_loss
+            loss_reduction = (initial_total_loss - final_total_loss) / initial_total_loss
 
-        learned = bool(
-            loss_reduction is not None
-            and loss_reduction >= min_relative_improvement
-        )
+        learned = bool(loss_reduction is not None and loss_reduction >= min_relative_improvement)
 
-        metric_ok = (
-            final_total_loss <= loss_threshold
-            or final_acc >= acc_threshold
-        )
+        metric_ok = final_total_loss <= loss_threshold or final_acc >= acc_threshold
 
         parameter_update_ok = bool(
             pre_step_parameter_digest is not None
             and post_step_parameter_digest is not None
-            and pre_step_parameter_digest
-            != post_step_parameter_digest
+            and pre_step_parameter_digest != post_step_parameter_digest
         )
 
         passed = metric_ok and learned
@@ -656,8 +581,7 @@ def run_sanity_overfit(
                 f"nonfinite_grad="
                 f"{grad_probe['n_nonfinite_grad']}"
                 + (
-                    ", failures="
-                    + ",".join(grad_probe["failures"])
+                    ", failures=" + ",".join(grad_probe["failures"])
                     if grad_probe["failures"]
                     else ""
                 )
@@ -689,21 +613,15 @@ def run_sanity_overfit(
             "steps": steps,
             "batch_size": batch_size,
             "batch_sha256": batch_sha256,
-            "data_sampling_uses_explicit_generator": (
-                data_sampling_uses_explicit_generator
-            ),
+            "data_sampling_uses_explicit_generator": (data_sampling_uses_explicit_generator),
             "lr": lr,
             "seed": seed,
             "grad_checkpoint": grad_checkpoint,
             "strict_determinism": strict_determinism,
-            "amp_dtype": (
-                str(amp_dtype) if amp_dtype is not None else None
-            ),
+            "amp_dtype": (str(amp_dtype) if amp_dtype is not None else None),
             # lm_loss 仅用于报告；passed/loss_reduction/阈值都基于
             # 与全量训练相同的 total_loss 聚合路径。
-            "loss_source": (
-                "result['loss'] with balance_coef=0"
-            ),
+            "loss_source": ("result['loss'] with balance_coef=0"),
             "initial_lm_loss": initial_lm_loss,
             "final_lm_loss": final_lm_loss,
             "initial_total_loss": initial_total_loss,
@@ -714,19 +632,12 @@ def run_sanity_overfit(
             "learned": learned,
             "loss_threshold": loss_threshold,
             "acc_threshold": acc_threshold,
-            "gradient_flow_ok": (
-                grad_probe is not None
-                and not grad_probe["failures"]
-            ),
+            "gradient_flow_ok": (grad_probe is not None and not grad_probe["failures"]),
             "optimizer_coverage": optimizer_coverage,
             "optimizer_coverage_ok": optimizer_coverage["ok"],
             "parameter_update_ok": parameter_update_ok,
-            "pre_step_parameter_sha256": (
-                pre_step_parameter_digest
-            ),
-            "post_step_parameter_sha256": (
-                post_step_parameter_digest
-            ),
+            "pre_step_parameter_sha256": (pre_step_parameter_digest),
+            "post_step_parameter_sha256": (post_step_parameter_digest),
             "grad_probe": grad_probe,
         }
     finally:
@@ -735,7 +646,6 @@ def run_sanity_overfit(
 
         if device.type == "cuda" and torch.cuda.is_available():
             torch.cuda.empty_cache()
-
 
 
 _SANITY_REPEAT_KEYS: Tuple[str, ...] = (
@@ -753,7 +663,6 @@ _SANITY_REPEAT_KEYS: Tuple[str, ...] = (
     "optimizer_coverage_ok",
     "parameter_update_ok",
 )
-
 
 
 def sanity_repeat_report(
@@ -789,48 +698,39 @@ def sanity_repeat_report(
             first_value = first.get(key)
             repeat_value = report.get(key)
             if first_value != repeat_value:
-                mismatches.append({
-                    "repeat": repeat_index,
-                    "key": key,
-                    "first": first_value,
-                    "repeat_value": repeat_value,
-                })
+                mismatches.append(
+                    {
+                        "repeat": repeat_index,
+                        "key": key,
+                        "first": first_value,
+                        "repeat_value": repeat_value,
+                    }
+                )
 
         first_probe = first.get("grad_probe")
         repeat_probe = report.get("grad_probe")
-        first_norm = (
-            first_probe.get("grad_norm")
-            if isinstance(first_probe, dict)
-            else None
-        )
-        repeat_norm = (
-            repeat_probe.get("grad_norm")
-            if isinstance(repeat_probe, dict)
-            else None
-        )
+        first_norm = first_probe.get("grad_norm") if isinstance(first_probe, dict) else None
+        repeat_norm = repeat_probe.get("grad_norm") if isinstance(repeat_probe, dict) else None
         if first_norm != repeat_norm:
-            mismatches.append({
-                "repeat": repeat_index,
-                "key": "grad_probe.grad_norm",
-                "first": first_norm,
-                "repeat_value": repeat_norm,
-            })
+            mismatches.append(
+                {
+                    "repeat": repeat_index,
+                    "key": "grad_probe.grad_norm",
+                    "first": first_norm,
+                    "repeat_value": repeat_norm,
+                }
+            )
 
     return {
         "repeats": len(reports),
-        "identical": (
-            None if len(reports) < 2 else not mismatches
-        ),
+        "identical": (None if len(reports) < 2 else not mismatches),
         "mismatches": mismatches,
     }
-
 
 
 # ============================================================
 # Experiment tracking
 # ============================================================
-
-
 
 
 def _script_sha256() -> Optional[str]:
@@ -849,14 +749,12 @@ def _script_sha256() -> Optional[str]:
     return hashlib.sha256(source).hexdigest()
 
 
-
 _SOURCE_TREE_SCHEMA = "smelt-isr/source-tree/v1"
 
 # 参与运行时代码身份的源码范围：入口脚本 + 两个包内的全部
 # Python 文件。测试代码不进入身份（测试改动不会改变训练结果），
 # ``__pycache__`` 与编译产物也不进入（它们随解释器/平台变化）。
 _SOURCE_TREE_PACKAGES = ("exp", "selfcheck")
-
 
 
 def _source_tree_root() -> Optional[Path]:
@@ -873,13 +771,9 @@ def _source_tree_root() -> Optional[Path]:
     except (NameError, OSError):
         start = Path.cwd()
     for candidate in (start, *start.parents):
-        if (
-            (candidate / "experiment.py").is_file()
-            and (candidate / "exp").is_dir()
-        ):
+        if (candidate / "experiment.py").is_file() and (candidate / "exp").is_dir():
             return candidate
     return None
-
 
 
 def _source_tree_files(root: Path) -> List[Path]:
@@ -902,7 +796,6 @@ def _source_tree_files(root: Path) -> List[Path]:
         files,
         key=lambda path: path.relative_to(root).as_posix(),
     )
-
 
 
 def _source_tree_digest(
@@ -928,7 +821,6 @@ def _source_tree_digest(
         ],
     }
     return _canonical_json_sha256(canonical)
-
 
 
 def source_tree_fingerprint(
@@ -968,8 +860,7 @@ def source_tree_fingerprint(
         base = _source_tree_root()
     if base is None:
         record["error"] = (
-            "无法定位实验源码根目录（需要 experiment.py 与 exp/）："
-            "不能把缺失的源码身份当成已核对"
+            "无法定位实验源码根目录（需要 experiment.py 与 exp/）：不能把缺失的源码身份当成已核对"
         )
         return record
     record["root_name"] = base.name or str(base)
@@ -979,10 +870,7 @@ def source_tree_fingerprint(
 
     paths = _source_tree_files(base)
     if not paths:
-        record["error"] = (
-            f"源码根目录 {base} 下没有找到 experiment.py / "
-            "exp/*.py / selfcheck/*.py"
-        )
+        record["error"] = f"源码根目录 {base} 下没有找到 experiment.py / exp/*.py / selfcheck/*.py"
         return record
 
     files: List[Dict[str, object]] = []
@@ -1015,12 +903,10 @@ def source_tree_fingerprint(
     return record
 
 
-
 def _source_tree_sha256() -> Optional[str]:
     """当前进程源码树的 SHA-256；无法计算时返回 None。"""
     digest = source_tree_fingerprint().get("sha256")
     return digest if isinstance(digest, str) and digest else None
-
 
 
 def source_tree_differences(
@@ -1034,6 +920,7 @@ def source_tree_differences(
     摘要指纹时返回空列表，调用方仍可用 ``sha256`` 判定是否
     一致，不能把「无法列出差异」写成「没有差异」。
     """
+
     def _map(value: object) -> Dict[str, str]:
         if not isinstance(value, dict):
             return {}
@@ -1054,14 +941,11 @@ def source_tree_differences(
     after = _map(current)
     return {
         "changed": sorted(
-            path
-            for path in before.keys() & after.keys()
-            if before[path] != after[path]
+            path for path in before.keys() & after.keys() if before[path] != after[path]
         ),
         "added": sorted(after.keys() - before.keys()),
         "removed": sorted(before.keys() - after.keys()),
     }
-
 
 
 def _load_run_metadata_for_source_check(
@@ -1087,7 +971,6 @@ def _load_run_metadata_for_source_check(
         # 单独摘出的溯源记录）。
         metadata = payload
     return metadata, config_sha256
-
 
 
 def check_source_tree_against_run(
@@ -1120,26 +1003,20 @@ def check_source_tree_against_run(
         "error": None,
     }
     try:
-        metadata, config_sha256 = _load_run_metadata_for_source_check(
-            run_path
-        )
+        metadata, config_sha256 = _load_run_metadata_for_source_check(run_path)
     except (OSError, UnicodeDecodeError, ValueError) as error:
         report["error"] = f"无法读取运行记录: {error}"
         return report
     report["config_sha256"] = config_sha256
     recorded_tree = metadata.get("source_tree")
-    recorded_tree = (
-        recorded_tree if isinstance(recorded_tree, dict) else None
-    )
+    recorded_tree = recorded_tree if isinstance(recorded_tree, dict) else None
     recorded_digest = metadata.get("source_tree_sha256")
     if not isinstance(recorded_digest, str) and recorded_tree is not None:
         candidate = recorded_tree.get("sha256")
         if isinstance(candidate, str):
             recorded_digest = candidate
     report["recorded_source_tree"] = recorded_tree
-    report["recorded_sha256"] = (
-        recorded_digest if isinstance(recorded_digest, str) else None
-    )
+    report["recorded_sha256"] = recorded_digest if isinstance(recorded_digest, str) else None
     if not isinstance(recorded_digest, str) or not re.fullmatch(
         r"[0-9a-fA-F]{64}", recorded_digest
     ):
@@ -1154,37 +1031,25 @@ def check_source_tree_against_run(
     report["current_sha256"] = current_tree.get("sha256")
     report["current_file_count"] = current_tree.get("file_count")
     report["recorded_file_count"] = (
-        recorded_tree.get("file_count")
-        if recorded_tree is not None
-        else None
+        recorded_tree.get("file_count") if recorded_tree is not None else None
     )
     if not current_tree.get("available"):
-        report["error"] = str(
-            current_tree.get("error")
-            or "无法计算当前源码树指纹"
-        )
+        report["error"] = str(current_tree.get("error") or "无法计算当前源码树指纹")
         return report
-    differences = source_tree_differences(
-        recorded_tree, current_tree
-    )
+    differences = source_tree_differences(recorded_tree, current_tree)
     report.update(
         {
             "changed_files": differences["changed"],
             "added_files": differences["added"],
             "removed_files": differences["removed"],
-            "ok": (
-                str(recorded_digest).lower()
-                == str(current_tree["sha256"]).lower()
-            ),
+            "ok": (str(recorded_digest).lower() == str(current_tree["sha256"]).lower()),
         }
     )
     if not report["ok"]:
         report["error"] = (
-            "当前源码树与运行记录不一致：代码在运行后被修改，"
-            "不能把当前实现的重跑当作同一实验的复现"
+            "当前源码树与运行记录不一致：代码在运行后被修改，不能把当前实现的重跑当作同一实验的复现"
         )
     return report
-
 
 
 def print_source_check(report: Dict[str, object]) -> None:
@@ -1194,10 +1059,7 @@ def print_source_check(report: Dict[str, object]) -> None:
     recorded = str(report.get("recorded_sha256") or "?")[:12]
     current = str(report.get("current_sha256") or "?")[:12]
     status = "一致" if report.get("ok") else "不一致"
-    print(
-        f"[source] 源码树指纹{status}：记录 {recorded}... / "
-        f"当前 {current}..."
-    )
+    print(f"[source] 源码树指纹{status}：记录 {recorded}... / 当前 {current}...")
     for label, key in (
         ("修改", "changed_files"),
         ("新增", "added_files"),
@@ -1209,12 +1071,9 @@ def print_source_check(report: Dict[str, object]) -> None:
                 print(f"[source][diff] {label} {path}")
 
 
-
 def source_mode_error(args) -> Optional[str]:
     """校验 --print-source-fingerprint / --check-source 的互斥参数。"""
-    print_mode = bool(
-        getattr(args, "print_source_fingerprint", False)
-    )
+    print_mode = bool(getattr(args, "print_source_fingerprint", False))
     check_path = getattr(args, "check_source", None)
     if print_mode and check_path is not None:
         return (
@@ -1299,12 +1158,8 @@ def source_mode_error(args) -> Optional[str]:
         if active
     ]
     if conflicts:
-        return (
-            "源码树核对入口是只读模式，不能与以下训练/分析参数"
-            "同时使用: " + ", ".join(conflicts)
-        )
+        return "源码树核对入口是只读模式，不能与以下训练/分析参数同时使用: " + ", ".join(conflicts)
     return None
-
 
 
 def _cpu_model_name() -> Optional[str]:
@@ -1322,10 +1177,11 @@ def _cpu_model_name() -> Optional[str]:
                     if _sep:
                         return _value.strip()
     except (OSError, UnicodeDecodeError):
-        import logging as _logging; _logging.warning("Suppressed exception in part_037_environment_probe.py:1326")
+        import logging as _logging
+
+        _logging.warning("Suppressed exception in part_037_environment_probe.py:1326")
 
     return platform.processor() or platform.machine() or None
-
 
 
 # ============================================================
@@ -1363,7 +1219,6 @@ _ENVIRONMENT_CRITICAL_PREFIXES: Tuple[str, ...] = (
 )
 
 
-
 def _canonical_distribution_name(name: object) -> Optional[str]:
     """PEP 503 规范化的发行包名；非法输入返回 None。"""
     if not isinstance(name, str):
@@ -1372,14 +1227,11 @@ def _canonical_distribution_name(name: object) -> Optional[str]:
     return value or None
 
 
-
 def _is_critical_distribution(name: str) -> bool:
     return any(
-        name == prefix.rstrip("-")
-        or name.startswith(prefix)
+        name == prefix.rstrip("-") or name.startswith(prefix)
         for prefix in _ENVIRONMENT_CRITICAL_PREFIXES
     )
-
 
 
 def _installed_distributions() -> List[Dict[str, str]]:
@@ -1399,21 +1251,21 @@ def _installed_distributions() -> List[Dict[str, str]]:
         distributions = list(metadata.distributions())
     except Exception as e:
         import logging as _logging
+
         _logging.warning(f"Exception in _installed_distributions when listing distributions: {e}")
         return []
 
     versions: Dict[str, set] = {}
     for dist in distributions:
         try:
-            raw_name = (
-                dist.metadata.get("Name")
-                if dist.metadata is not None
-                else None
-            )
+            raw_name = dist.metadata.get("Name") if dist.metadata is not None else None
             raw_version = dist.version
         except Exception as e:
             import logging as _logging
-            _logging.warning(f"Exception in _installed_distributions while processing distribution: {e}")
+
+            _logging.warning(
+                f"Exception in _installed_distributions while processing distribution: {e}"
+            )
             continue
         name = _canonical_distribution_name(raw_name)
         if name is None or raw_version is None:
@@ -1432,7 +1284,6 @@ def _installed_distributions() -> List[Dict[str, str]]:
     ]
 
 
-
 def _cpu_flags_digest() -> Dict[str, object]:
     """记录 CPU 指令集指纹（影响 PyTorch 选用的内核）。"""
     flags = set()
@@ -1444,7 +1295,9 @@ def _cpu_flags_digest() -> Dict[str, object]:
                     flags.update(value.split())
                     break
     except (OSError, UnicodeDecodeError):
-        import logging as _logging; _logging.warning("Suppressed exception in part_037_environment_probe.py:1444")
+        import logging as _logging
+
+        _logging.warning("Suppressed exception in part_037_environment_probe.py:1444")
 
     if not flags:
         return {
@@ -1460,7 +1313,6 @@ def _cpu_flags_digest() -> Dict[str, object]:
     }
 
 
-
 def _torch_environment() -> Dict[str, object]:
     """PyTorch 版本、编译选项与数值后端。"""
     config_text = None
@@ -1468,33 +1320,26 @@ def _torch_environment() -> Dict[str, object]:
     try:
         config_text = str(torch.__config__.show())
     except Exception:
-        import logging as _logging; _logging.warning("Suppressed exception in part_037_environment_probe.py:1468")
+        import logging as _logging
+
+        _logging.warning("Suppressed exception in part_037_environment_probe.py:1468")
     try:
         parallel_info = str(torch.__config__.parallel_info())
     except Exception:
-        import logging as _logging; _logging.warning("Suppressed exception in part_037_environment_probe.py:1472")
+        import logging as _logging
+
+        _logging.warning("Suppressed exception in part_037_environment_probe.py:1472")
     return {
         "version": str(torch.__version__),
         "git_version": getattr(torch.version, "git_version", None),
         "cuda": getattr(torch.version, "cuda", None),
-        "cudnn": (
-            torch.backends.cudnn.version()
-            if torch.backends.cudnn.is_available()
-            else None
-        ),
+        "cudnn": (torch.backends.cudnn.version() if torch.backends.cudnn.is_available() else None),
         "mkldnn": bool(torch.backends.mkldnn.is_available()),
-        "config_sha256": (
-            _sha256_text(config_text)
-            if config_text is not None
-            else None
-        ),
+        "config_sha256": (_sha256_text(config_text) if config_text is not None else None),
         "parallel_info_sha256": (
-            _sha256_text(parallel_info)
-            if parallel_info is not None
-            else None
+            _sha256_text(parallel_info) if parallel_info is not None else None
         ),
     }
-
 
 
 def _environment_device_info(
@@ -1502,9 +1347,7 @@ def _environment_device_info(
 ) -> Dict[str, object]:
     """设备类型/型号/算力；不记录 UUID 等会随会话变化的标识。"""
     if device is None:
-        device = torch.device(
-            "cuda" if torch.cuda.is_available() else "cpu"
-        )
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     elif isinstance(device, str):
         try:
             device = torch.device(device)
@@ -1518,27 +1361,26 @@ def _environment_device_info(
     if device.type == "cuda" and torch.cuda.is_available():
         try:
             properties = torch.cuda.get_device_properties(device)
-            info.update({
-                "name": torch.cuda.get_device_name(device),
-                "capability": (
-                    f"{properties.major}.{properties.minor}"
-                ),
-                "total_memory_mb": round(
-                    float(properties.total_memory) / (1024 ** 2),
-                    1,
-                ),
-                "multi_processor_count": getattr(
-                    properties, "multi_processor_count", None
-                ),
-            })
+            info.update(
+                {
+                    "name": torch.cuda.get_device_name(device),
+                    "capability": (f"{properties.major}.{properties.minor}"),
+                    "total_memory_mb": round(
+                        float(properties.total_memory) / (1024**2),
+                        1,
+                    ),
+                    "multi_processor_count": getattr(properties, "multi_processor_count", None),
+                }
+            )
         except (AssertionError, RuntimeError, ValueError):
-            import logging as _logging; _logging.warning("Suppressed exception in part_037_environment_probe.py:1532")
+            import logging as _logging
+
+            _logging.warning("Suppressed exception in part_037_environment_probe.py:1532")
     elif device.type == "mps":
         info["name"] = "mps"
     else:
         info["name"] = _cpu_model_name()
     return info
-
 
 
 @functools.lru_cache(maxsize=1)
@@ -1574,21 +1416,16 @@ def _nvidia_driver_version() -> Optional[str]:
     return None
 
 
-
 def _determinism_environment() -> Dict[str, object]:
     """实际生效的确定性/线程开关。"""
     return {
-        "deterministic_algorithms": (
-            torch.are_deterministic_algorithms_enabled()
-        ),
+        "deterministic_algorithms": (torch.are_deterministic_algorithms_enabled()),
         "deterministic_algorithms_warn_only": (
             torch.is_deterministic_algorithms_warn_only_enabled()
         ),
         "cudnn_deterministic": torch.backends.cudnn.deterministic,
         "cudnn_benchmark": torch.backends.cudnn.benchmark,
-        "cublas_workspace_config": os.environ.get(
-            "CUBLAS_WORKSPACE_CONFIG"
-        ),
+        "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
         "allow_tf32_matmul": torch.backends.cuda.matmul.allow_tf32,
         "allow_tf32_cudnn": torch.backends.cudnn.allow_tf32,
         "allow_fp16_reduced_precision_reduction": getattr(
@@ -1609,7 +1446,6 @@ def _determinism_environment() -> Dict[str, object]:
     }
 
 
-
 def _canonical_json_sha256(value: object) -> str:
     return _sha256_text(
         json.dumps(
@@ -1619,7 +1455,6 @@ def _canonical_json_sha256(value: object) -> str:
             separators=(",", ":"),
         )
     )
-
 
 
 def _environment_identity_payload(
@@ -1635,9 +1470,7 @@ def _environment_identity_payload(
     python = snapshot.get("python")
     python = python if isinstance(python, dict) else {}
     platform_info = snapshot.get("platform")
-    platform_info = (
-        platform_info if isinstance(platform_info, dict) else {}
-    )
+    platform_info = platform_info if isinstance(platform_info, dict) else {}
     cpu = snapshot.get("cpu")
     cpu = cpu if isinstance(cpu, dict) else {}
     torch_info = snapshot.get("torch")
@@ -1645,9 +1478,7 @@ def _environment_identity_payload(
     device = snapshot.get("device")
     device = device if isinstance(device, dict) else {}
     determinism = snapshot.get("determinism")
-    determinism = (
-        determinism if isinstance(determinism, dict) else {}
-    )
+    determinism = determinism if isinstance(determinism, dict) else {}
     driver = snapshot.get("driver")
     driver = driver if isinstance(driver, dict) else {}
 
@@ -1683,10 +1514,7 @@ def _environment_identity_payload(
                 "libc",
             )
         },
-        "cpu": {
-            key: cpu.get(key)
-            for key in ("model", "flags_sha256")
-        },
+        "cpu": {key: cpu.get(key) for key in ("model", "flags_sha256")},
         "torch": {
             key: torch_info.get(key)
             for key in (
@@ -1699,10 +1527,7 @@ def _environment_identity_payload(
                 "parallel_info_sha256",
             )
         },
-        "device": {
-            key: device.get(key)
-            for key in ("type", "name", "capability")
-        },
+        "device": {key: device.get(key) for key in ("type", "name", "capability")},
         "driver": {
             "nvidia": driver.get("nvidia"),
         },
@@ -1712,12 +1537,11 @@ def _environment_identity_payload(
         # 多种子套件会被误报为“环境不同”。完整快照仍保留它，
         # 供逐运行核对随机化是否固定。
         "determinism": {
-            key: value
-            for key, value in determinism.items()
-            if key != "pythonhashseed_at_start"
+            key: value for key, value in determinism.items() if key != "pythonhashseed_at_start"
         },
         "packages": critical,
     }
+
     # 兼容只含少量字段的旧/手工快照：如果上面全是空值，退回
     # 对整份快照（去掉时间与身份字段）做指纹，避免所有无效
     # 快照共享同一个空对象哈希。注意不能直接
@@ -1726,18 +1550,11 @@ def _environment_identity_payload(
     # 回退分支永远不可达。
     def _has_identity_value(value: object) -> bool:
         if isinstance(value, dict):
-            return any(
-                _has_identity_value(item)
-                for item in value.values()
-            )
+            return any(_has_identity_value(item) for item in value.values())
         if isinstance(value, (list, tuple)):
-            return any(
-                _has_identity_value(item) for item in value
-            )
+            return any(_has_identity_value(item) for item in value)
         if isinstance(value, (set, frozenset)):
-            return any(
-                _has_identity_value(item) for item in value
-            )
+            return any(_has_identity_value(item) for item in value)
         return value is not None and value != ""
 
     if not _has_identity_value(identity):

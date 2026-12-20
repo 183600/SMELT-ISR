@@ -105,9 +105,7 @@ def _research_ledger_append(
         "schema": schema,
         "index": len(records),
         **body,
-        "prev_record_sha256": (
-            str(records[-1]["record_sha256"]) if records else ""
-        ),
+        "prev_record_sha256": (str(records[-1]["record_sha256"]) if records else ""),
     }
     record["record_sha256"] = _research_ledger_record_sha256(record)
     with open(ledger_path, "a", encoding="utf-8") as handle:
@@ -189,9 +187,7 @@ def design_history_append(
     对象。
     """
     if event not in _DESIGN_HISTORY_EVENTS:
-        raise ValueError(
-            f"未知的设计沿革事件 {event!r}；允许: {', '.join(_DESIGN_HISTORY_EVENTS)}"
-        )
+        raise ValueError(f"未知的设计沿革事件 {event!r}；允许: {', '.join(_DESIGN_HISTORY_EVENTS)}")
     ref_records: List[Dict[str, object]] = []
     for ref in refs or []:
         ref_path = Path(str(ref))
@@ -259,7 +255,6 @@ def _research_ledger_verify_report(
     }
 
 
-
 def design_history_verify(path: object, *, check_refs: bool = True) -> Dict[str, object]:
     """核对设计沿革账本：哈希链 + 引用文件指纹，返回报告。"""
     return _research_ledger_verify_report(
@@ -283,7 +278,8 @@ def print_design_history_verify(report: Dict[str, object]) -> List[str]:
     for issue in report.get("ref_issues") or []:
         lines.append(f"[design-history] [fail] {issue}")
     lines.append(
-        "[design-history] 结论: " + ("链条完整，冻结证据未被改写" if report.get("ok") else "核对未通过")
+        "[design-history] 结论: "
+        + ("链条完整，冻结证据未被改写" if report.get("ok") else "核对未通过")
     )
     return lines
 
@@ -326,10 +322,14 @@ def peek_ledger_looks(path: object) -> int:
     """从查看账本取实际查看次数 K；账本缺失/为空/断链即报错。"""
     verify = peek_ledger_verify(path)
     if not verify["ok"]:
-        raise ValueError(f"查看账本 {path} 未通过完整性核对: {verify['issues'][0] if verify['issues'] else '未知原因'}")
+        raise ValueError(
+            f"查看账本 {path} 未通过完整性核对: {verify['issues'][0] if verify['issues'] else '未知原因'}"
+        )
     looks = int(verify["records"])
     if looks <= 0:
-        raise ValueError(f"查看账本 {path} 为空：K=0 意味着从未查看过中间结果，不需要 --sequential-testing")
+        raise ValueError(
+            f"查看账本 {path} 为空：K=0 意味着从未查看过中间结果，不需要 --sequential-testing"
+        )
     return looks
 
 
@@ -341,9 +341,7 @@ def print_peek_ledger_verify(report: Dict[str, object]) -> List[str]:
     ]
     for issue in report.get("issues") or []:
         lines.append(f"[peek-ledger] [fail] {issue}")
-    lines.append(
-        "[peek-ledger] 结论: " + ("链条完整" if report.get("ok") else "核对未通过")
-    )
+    lines.append("[peek-ledger] 结论: " + ("链条完整" if report.get("ok") else "核对未通过"))
     return lines
 
 
@@ -401,8 +399,7 @@ def research_ledger_mode_error(args: object) -> Optional[str]:
         conflicts = [
             flag
             for flag, attribute in _RESEARCH_LEDGER_CONFLICT_FLAGS
-            if getattr(args, attribute, None) is not None
-            and getattr(args, attribute) is not False
+            if getattr(args, attribute, None) is not None and getattr(args, attribute) is not False
         ]
         if conflicts:
             return f"{active[0]} 不能与以下入口/训练参数同时使用: " + ", ".join(conflicts)
@@ -428,7 +425,9 @@ def research_ledger_mode_error(args: object) -> Optional[str]:
     record_peek = getattr(args, "record_peek", None)
     peek_note = getattr(args, "peek_note", None)
     if record_peek is not None and peek_note is None:
-        return "--record-peek 需要 --peek-note：查看记录不写明看了什么，账本就退化为无法解读的计数器"
+        return (
+            "--record-peek 需要 --peek-note：查看记录不写明看了什么，账本就退化为无法解读的计数器"
+        )
     if peek_note is not None and record_peek is None:
         return "--peek-note 需要 --record-peek：单独使用会让查看说明无处记录"
     peek_ledger = getattr(args, "peek_ledger", None)
@@ -493,11 +492,7 @@ def seed_set_check(
             for side in comparison:
                 if isinstance(side, str) and side:
                     planned_modes.add(side)
-    expected = {
-        (mode, seed)
-        for mode in planned_modes
-        for seed in prereg_seeds
-    }
+    expected = {(mode, seed) for mode in planned_modes for seed in prereg_seeds}
     observed: Dict[str, Dict[int, List[str]]] = {}
     unreadable: List[str] = []
     scanned = 0
@@ -509,11 +504,7 @@ def seed_set_check(
             unreadable.append(str(run_path))
             continue
         observed.setdefault(record["mode"], {}).setdefault(record["seed"], []).append(str(run_path))
-    observed_cells = {
-        (mode, seed)
-        for mode, seeds in observed.items()
-        for seed in seeds
-    }
+    observed_cells = {(mode, seed) for mode, seeds in observed.items() for seed in seeds}
     extra = [
         {"mode": mode, "seed": seed, "run_dirs": sorted(observed[mode][seed])}
         for mode, seed in sorted(observed_cells - expected, key=lambda item: (item[0], item[1]))

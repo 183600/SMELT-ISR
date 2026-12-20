@@ -29,7 +29,6 @@ _NONFINITE_CHECKLIST = [
 ]
 
 
-
 def _check_batch_integrity(
     x: torch.Tensor,
     y: torch.Tensor,
@@ -54,17 +53,11 @@ def _check_batch_integrity(
 
         if tensor.is_floating_point():
             finite_mask = torch.isfinite(tensor)
-            info["nonfinite_elements"] = int(
-                info["nonfinite_elements"]
-            ) + int((~finite_mask).sum())
+            info["nonfinite_elements"] = int(info["nonfinite_elements"]) + int((~finite_mask).sum())
             finite_values = tensor[finite_mask]
             if finite_values.numel() > 0:
-                info[f"{name}_min"] = float(
-                    finite_values.min()
-                )
-                info[f"{name}_max"] = float(
-                    finite_values.max()
-                )
+                info[f"{name}_min"] = float(finite_values.min())
+                info[f"{name}_max"] = float(finite_values.max())
             # NaN/Inf 已在上面单独计数；值域检查只看有限元素。
             comparison = finite_values.to(torch.int64)
         else:
@@ -73,18 +66,12 @@ def _check_batch_integrity(
             # 值域比较前统一提升到 int64。
             comparison = tensor.to(torch.int64)
 
-        info["out_of_range_elements"] = int(
-            info["out_of_range_elements"]
-        ) + int(
+        info["out_of_range_elements"] = int(info["out_of_range_elements"]) + int(
             ((comparison < 0) | (comparison >= vocab_size)).sum()
         )
 
-    info["ok"] = (
-        int(info["nonfinite_elements"]) == 0
-        and int(info["out_of_range_elements"]) == 0
-    )
+    info["ok"] = int(info["nonfinite_elements"]) == 0 and int(info["out_of_range_elements"]) == 0
     return info
-
 
 
 def diagnose_non_finite(
@@ -156,10 +143,7 @@ def diagnose_non_finite(
         try:
             with torch.no_grad():
                 model.eval()
-                probe_use_amp = (
-                    amp_dtype is not None
-                    and x.is_cuda
-                )
+                probe_use_amp = amp_dtype is not None and x.is_cuda
                 with torch.no_grad():
                     with torch.autocast(
                         device_type="cuda",
@@ -172,7 +156,9 @@ def diagnose_non_finite(
                 logits = probe_logits
                 probe_source = "diagnostic forward probe"
         except Exception:
-            import logging as _logging; _logging.warning("Suppressed exception in part_019_diagnostics.py:175")
+            import logging as _logging
+
+            _logging.warning("Suppressed exception in part_019_diagnostics.py:175")
         finally:
             model.train(was_training)
 
@@ -186,9 +172,7 @@ def diagnose_non_finite(
     if logits is not None and torch.is_tensor(logits):
         logits_dtype = str(logits.dtype)
         if logits.numel() > 0:
-            logits_absmax = float(
-                logits.detach().abs().max()
-            )
+            logits_absmax = float(logits.detach().abs().max())
 
     # 用同一份 logits 在 fp32 下重算逐 token LM 损失：这是
     # 区分「前向 logits 已坏」与「损失侧 log(0)/除零/低精度
@@ -209,21 +193,14 @@ def diagnose_non_finite(
         and logits.size(-1) > 0
     ):
         try:
-            flat_logits = logits.detach().reshape(
-                -1, int(logits.size(-1))
-            ).float()
+            flat_logits = logits.detach().reshape(-1, int(logits.size(-1))).float()
             flat_targets = y.reshape(-1).to(torch.int64)
             if flat_logits.size(0) == flat_targets.numel():
                 target_range_ok = bool(
-                    (
-                        (flat_targets >= 0)
-                        & (flat_targets < logits.size(-1))
-                    ).all()
+                    ((flat_targets >= 0) & (flat_targets < logits.size(-1))).all()
                 )
                 recomputed_loss["available"] = True
-                recomputed_loss["target_range_ok"] = (
-                    target_range_ok
-                )
+                recomputed_loss["target_range_ok"] = target_range_ok
                 if target_range_ok:
                     with torch.no_grad():
                         token_losses = F.cross_entropy(
@@ -231,25 +208,15 @@ def diagnose_non_finite(
                             flat_targets,
                             reduction="none",
                         )
-                    finite_tokens = torch.isfinite(
-                        token_losses
-                    )
-                    recomputed_loss["finite"] = bool(
-                        finite_tokens.all()
-                    )
-                    recomputed_loss["nonfinite_tokens"] = int(
-                        (~finite_tokens).sum().item()
-                    )
+                    finite_tokens = torch.isfinite(token_losses)
+                    recomputed_loss["finite"] = bool(finite_tokens.all())
+                    recomputed_loss["nonfinite_tokens"] = int((~finite_tokens).sum().item())
                     recomputed_loss["log_zero_probability_tokens"] = int(
                         torch.isinf(token_losses).sum().item()
                     )
-                    finite_values = token_losses[
-                        finite_tokens
-                    ]
+                    finite_values = token_losses[finite_tokens]
                     if finite_values.numel() > 0:
-                        recomputed_loss["lm_loss"] = float(
-                            finite_values.mean().item()
-                        )
+                        recomputed_loss["lm_loss"] = float(finite_values.mean().item())
         except Exception as exc:
             recomputed_loss["error"] = str(exc)[:200]
 
@@ -257,9 +224,7 @@ def diagnose_non_finite(
     if amp_dtype == torch.float16:
         overflow_limit = 65504.0
     elif amp_dtype == torch.bfloat16:
-        overflow_limit = float(
-            torch.finfo(torch.bfloat16).max
-        )
+        overflow_limit = float(torch.finfo(torch.bfloat16).max)
 
     checks["forward"] = {
         "logits_source": probe_source,
@@ -269,38 +234,27 @@ def diagnose_non_finite(
         "lm_loss_finite": _finite(lm_loss),
         "aux_loss_finite": _finite(aux_loss),
         "total_loss_finite": _finite(loss),
-        "amp_dtype": (
-            str(amp_dtype) if amp_dtype is not None else None
-        ),
+        "amp_dtype": (str(amp_dtype) if amp_dtype is not None else None),
         "low_precision_overflow_limit": overflow_limit,
         "recompute_loss_fp32": recomputed_loss,
     }
 
     if _finite(logits) is False:
-        findings.append(
-            "logits 已含 NaN/Inf：优先怀疑低精度 matmul/softmax "
-            "溢出或模型内部数值爆炸"
-        )
+        findings.append("logits 已含 NaN/Inf：优先怀疑低精度 matmul/softmax 溢出或模型内部数值爆炸")
     if recomputed_loss["available"]:
         if recomputed_loss["target_range_ok"] is False:
             findings.append(
                 "目标 token 越界：损失侧 gather/cross_entropy 会"
                 "产生非有限值或未定义行为，先修复数据/标签对齐"
             )
-        elif (
-            recomputed_loss["finite"] is False
-            and _finite(logits) is True
-        ):
+        elif recomputed_loss["finite"] is False and _finite(logits) is True:
             findings.append(
                 "logits 有限，但用同一 logits 在 fp32 重算仍有 "
                 f"{recomputed_loss['nonfinite_tokens']} 个 token "
                 "损失非有限：优先查目标概率下溢为 0（log(0)）"
                 "与低精度 logits 的动态范围，而不是梯度侧"
             )
-        if (
-            recomputed_loss["log_zero_probability_tokens"]
-            or 0
-        ) > 0:
+        if (recomputed_loss["log_zero_probability_tokens"] or 0) > 0:
             findings.append(
                 "重算发现 "
                 f"{recomputed_loss['log_zero_probability_tokens']}"
@@ -323,13 +277,9 @@ def diagnose_non_finite(
             f"{amp_dtype} 上限 {overflow_limit:.3e}，"
             "低精度溢出风险高"
         )
-    if (
-        _finite(logits) is True
-        and _finite(loss) is False
-    ):
+    if _finite(logits) is True and _finite(loss) is False:
         findings.append(
-            "logits 有限但总损失非有限：检查损失侧（目标越界、"
-            "log(0)、除零、混合精度下的归约）"
+            "logits 有限但总损失非有限：检查损失侧（目标越界、log(0)、除零、混合精度下的归约）"
         )
 
     # ---- 3) 逐参数梯度 ----
@@ -341,67 +291,49 @@ def diagnose_non_finite(
             continue
         gradient = parameter.grad.detach()
         if bool(torch.isfinite(gradient).all()):
-            gradient_absmax.append(
-                (float(gradient.abs().max()), name)
-            )
+            gradient_absmax.append((float(gradient.abs().max()), name))
         else:
             nonfinite_grad_params.append(name)
 
     gradient_absmax.sort(reverse=True)
 
     grad_norm_value = None
-    if torch.is_tensor(grad_norm) and bool(
-        torch.isfinite(grad_norm)
-    ):
+    if torch.is_tensor(grad_norm) and bool(torch.isfinite(grad_norm)):
         grad_norm_value = float(grad_norm)
 
     checks["gradients"] = {
         "grad_norm": grad_norm_value,
         "nonfinite_grad_params": nonfinite_grad_params[:5],
         "n_nonfinite_grad_params": len(nonfinite_grad_params),
-        "largest_grad_absmax": [
-            [round(value, 6), name]
-            for value, name in gradient_absmax[:5]
-        ],
+        "largest_grad_absmax": [[round(value, 6), name] for value, name in gradient_absmax[:5]],
     }
 
     if nonfinite_grad_params:
         findings.append(
-            f"{len(nonfinite_grad_params)} 个参数的梯度非有限"
-            "（梯度爆炸/损失侧 NaN 反传）"
+            f"{len(nonfinite_grad_params)} 个参数的梯度非有限（梯度爆炸/损失侧 NaN 反传）"
         )
     elif grad_norm_value is None and torch.is_tensor(grad_norm):
-        findings.append(
-            "梯度总体范数非有限但逐参数梯度均为有限："
-            "可能是裁剪/缩放链路上的数值问题"
-        )
+        findings.append("梯度总体范数非有限但逐参数梯度均为有限：可能是裁剪/缩放链路上的数值问题")
 
     # ---- 4) 参数与优化器状态污染 ----
     nonfinite_params = [
         name
         for name, parameter in model.named_parameters()
-        if not bool(
-            torch.isfinite(parameter.detach()).all()
-        )
+        if not bool(torch.isfinite(parameter.detach()).all())
     ]
     checks["parameters_nonfinite"] = nonfinite_params[:5]
     if nonfinite_params:
         findings.append(
-            f"{len(nonfinite_params)} 个参数已含 NaN/Inf："
-            "参数已被污染，应从污染前的检查点恢复"
+            f"{len(nonfinite_params)} 个参数已含 NaN/Inf：参数已被污染，应从污染前的检查点恢复"
         )
 
     nonfinite_state_keys = []
     for state in optimizer.state.values():
         for key, value in state.items():
-            if torch.is_tensor(value) and not bool(
-                torch.isfinite(value).all()
-            ):
+            if torch.is_tensor(value) and not bool(torch.isfinite(value).all()):
                 nonfinite_state_keys.append(key)
     nonfinite_state_keys = sorted(set(nonfinite_state_keys))
-    checks["optimizer_state_nonfinite_keys"] = (
-        nonfinite_state_keys[:5]
-    )
+    checks["optimizer_state_nonfinite_keys"] = nonfinite_state_keys[:5]
     if nonfinite_state_keys:
         findings.append(
             "优化器状态（"
@@ -422,9 +354,7 @@ def diagnose_non_finite(
         except Exception:
             scale_at_diagnosis = None
         checks["grad_scale"] = scale_at_diagnosis
-        amp_state["grad_scale_at_diagnosis"] = (
-            scale_at_diagnosis
-        )
+        amp_state["grad_scale_at_diagnosis"] = scale_at_diagnosis
         if (
             amp_scale_before_step is not None
             and math.isfinite(float(amp_scale_before_step))
@@ -441,9 +371,7 @@ def diagnose_non_finite(
                 # 立即回退 scale（默认 ×0.5）；失败步出现回退
                 # 是混合精度反传溢出的直接证据，比让用户
                 # 「去查 AMP」更可行动。
-                reduced = (
-                    scale_at_diagnosis < before * 0.999
-                )
+                reduced = scale_at_diagnosis < before * 0.999
                 amp_state["scale_reduced_on_failure"] = reduced
                 if reduced:
                     findings.append(
@@ -462,9 +390,7 @@ def diagnose_non_finite(
     # 避免把两类根因混在一起排查。
     gradient_trend: Dict[str, object] = {}
     history_values = [
-        float(value)
-        for _, value in (recent_grad_norms or [])
-        if math.isfinite(float(value))
+        float(value) for _, value in (recent_grad_norms or []) if math.isfinite(float(value))
     ]
     if history_values:
         ordered = sorted(history_values)
@@ -482,11 +408,7 @@ def diagnose_non_finite(
                 "符合梯度爆炸/学习率过大的特征，优先降低学习率、"
                 "收紧 --grad-clip 并从污染前的检查点恢复"
             )
-        elif (
-            median > 0.0
-            and grad_norm_value
-            >= median * _NAN_GRAD_EXPLOSION_RATIO
-        ):
+        elif median > 0.0 and grad_norm_value >= median * _NAN_GRAD_EXPLOSION_RATIO:
             findings.append(
                 f"失败步梯度范数 {grad_norm_value:.4g} 约为近期"
                 f"中位数 {median:.4g} 的 "
@@ -510,28 +432,23 @@ def diagnose_non_finite(
     return report
 
 
-
 def print_non_finite_report(report: Dict[str, object]) -> None:
     """打印非有限值的系统排查报告。"""
-    print(
-        f"[nan] step {report.get('step')} 检测到非有限损失/梯度，"
-        f"lr={report.get('lr')}"
-    )
+    print(f"[nan] step {report.get('step')} 检测到非有限损失/梯度，lr={report.get('lr')}")
     for finding in report.get("findings", []):
         print(f"[nan] 发现: {finding}")
     for line in report.get("next_steps", []):
         print(f"[nan] 排查: {line}")
 
 
-
 # ============================================================
 # Efficiency measurement
 # ============================================================
 
+
 def _unwrap_model(model: nn.Module) -> nn.Module:
     """取出 torch.compile 包装前的原始模型。"""
     return getattr(model, "_orig_mod", model)
-
 
 
 def _count_non_embedding_params(model: LanguageModel) -> int:
@@ -541,11 +458,8 @@ def _count_non_embedding_params(model: LanguageModel) -> int:
         id(model.position_embedding.weight),
     }
     return sum(
-        parameter.numel()
-        for parameter in model.parameters()
-        if id(parameter) not in excluded
+        parameter.numel() for parameter in model.parameters() if id(parameter) not in excluded
     )
-
 
 
 def _count_forward_flops(
@@ -568,9 +482,7 @@ def _count_forward_flops(
         "linear_flops": None,
         "attention_flops": None,
         "total_flops_per_forward": None,
-        "flops_note": (
-            "linear(mm/addmm) 测量 + attention(4·B·T²·D) 估计"
-        ),
+        "flops_note": ("linear(mm/addmm) 测量 + attention(4·B·T²·D) 估计"),
     }
 
     try:
@@ -597,9 +509,7 @@ def _count_forward_flops(
         ) -> torch.Tensor:
             if inputs.dim() == 3:
                 # numel = B·T·D，乘 4·T 即 4·B·T²·D。
-                attention_flops[0] += (
-                    4 * int(inputs.size(-2)) * int(inputs.numel())
-                )
+                attention_flops[0] += 4 * int(inputs.size(-2)) * int(inputs.numel())
             # scale 等区域参数必须原样透传，否则测量前向会走
             # 默认全局残差口径、与被测模型的实际计算图不一致。
             return _original(inputs, *args, **kwargs)
@@ -626,11 +536,8 @@ def _count_forward_flops(
 
     flops["linear_flops"] = linear_flops
     flops["attention_flops"] = int(attention_flops[0])
-    flops["total_flops_per_forward"] = (
-        linear_flops + int(attention_flops[0])
-    )
+    flops["total_flops_per_forward"] = linear_flops + int(attention_flops[0])
     return flops
-
 
 
 def _process_peak_rss_mb() -> Optional[float]:
@@ -647,20 +554,19 @@ def _process_peak_rss_mb() -> Optional[float]:
                         3,
                     )
     except (OSError, ValueError, IndexError):
-        import logging as _logging; _logging.warning("Suppressed exception in part_019_diagnostics.py:650")
+        import logging as _logging
+
+        _logging.warning("Suppressed exception in part_019_diagnostics.py:650")
 
     try:
         import resource
 
-        peak_kb = resource.getrusage(
-            resource.RUSAGE_SELF
-        ).ru_maxrss
+        peak_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         if sys.platform == "darwin":
             return round(peak_kb / (1024.0 * 1024.0), 3)
         return round(peak_kb / 1024.0, 3)
     except Exception:
         return None
-
 
 
 def _percentile(
@@ -683,11 +589,7 @@ def _percentile(
         upper_value = float(sorted_values[upper])
     except (IndexError, OverflowError, TypeError, ValueError):
         return None
-    return (
-        lower_value * (1.0 - weight)
-        + upper_value * weight
-    )
-
+    return lower_value * (1.0 - weight) + upper_value * weight
 
 
 def _safe_ratio(
@@ -717,11 +619,7 @@ def _safe_ratio(
             right = float(denominator)
         except (TypeError, ValueError, OverflowError):
             return None
-        if (
-            not math.isfinite(left)
-            or not math.isfinite(right)
-            or right == 0.0
-        ):
+        if not math.isfinite(left) or not math.isfinite(right) or right == 0.0:
             return None
         try:
             ratio = left / right
@@ -730,7 +628,6 @@ def _safe_ratio(
     if not math.isfinite(ratio):
         return None
     return round(ratio, 6)
-
 
 
 def _safe_cv(std: float, mean: float) -> Optional[float]:
@@ -744,7 +641,6 @@ def _safe_cv(std: float, mean: float) -> Optional[float]:
     if not math.isfinite(ratio):
         return None
     return round(ratio, 6)
-
 
 
 def _timing_summary(
@@ -827,7 +723,6 @@ def _timing_summary(
     }
 
 
-
 def measure_efficiency(
     model: nn.Module,
     dataset: ByteDataset,
@@ -858,10 +753,7 @@ def measure_efficiency(
         device,
     )
 
-    use_amp = (
-        amp_dtype is not None
-        and device.type == "cuda"
-    )
+    use_amp = amp_dtype is not None and device.type == "cuda"
     autocast = torch.autocast(
         device_type="cuda",
         dtype=amp_dtype,
@@ -930,25 +822,18 @@ def measure_efficiency(
                 output["loss"].backward()
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
-                training_timings.append(
-                    time.perf_counter() - start
-                )
+                training_timings.append(time.perf_counter() - start)
                 model.zero_grad(set_to_none=True)
 
             if device.type == "cuda":
                 training_peak_mb = round(
-                    torch.cuda.max_memory_allocated(device)
-                    / 1e6,
+                    torch.cuda.max_memory_allocated(device) / 1e6,
                     3,
                 )
 
         training_timings.sort()
-        training_step_seconds = float(
-            _percentile(training_timings, 0.5)
-        )
-        training_timing_summary = _timing_summary(
-            training_timings
-        )
+        training_step_seconds = float(_percentile(training_timings, 0.5))
+        training_timing_summary = _timing_summary(training_timings)
         del output
 
         if device.type == "cuda":
@@ -956,8 +841,7 @@ def measure_efficiency(
             with torch.inference_mode(), autocast:
                 model(x, y)
             inference_peak_mb = round(
-                torch.cuda.max_memory_allocated(device)
-                / 1e6,
+                torch.cuda.max_memory_allocated(device) / 1e6,
                 3,
             )
     finally:
@@ -966,53 +850,30 @@ def measure_efficiency(
     tokens = int(x.numel())
 
     result: Dict[str, object] = {
-        "n_params_total": int(
-            sum(
-                parameter.numel()
-                for parameter in raw_model.parameters()
-            )
-        ),
-        "n_params_non_embedding": int(
-            _count_non_embedding_params(raw_model)
-        ),
-        "flops_per_forward": flops[
-            "total_flops_per_forward"
-        ],
+        "n_params_total": int(sum(parameter.numel() for parameter in raw_model.parameters())),
+        "n_params_non_embedding": int(_count_non_embedding_params(raw_model)),
+        "flops_per_forward": flops["total_flops_per_forward"],
         "flops_linear": flops["linear_flops"],
         "flops_attention": flops["attention_flops"],
         "flops_note": flops["flops_note"],
         "latency_ms_per_forward": (
-            round(latency_seconds * 1e3, 4)
-            if latency_seconds is not None
-            else None
+            round(latency_seconds * 1e3, 4) if latency_seconds is not None else None
         ),
         "training_ms_per_step": (
-            round(training_step_seconds * 1e3, 4)
-            if training_step_seconds is not None
-            else None
+            round(training_step_seconds * 1e3, 4) if training_step_seconds is not None else None
         ),
-        "training_ms_note": (
-            "前向+反向的中位计时；不含优化器更新/梯度裁剪"
-        ),
+        "training_ms_note": ("前向+反向的中位计时；不含优化器更新/梯度裁剪"),
         # 完整计时分布（毫秒）：median 之外给 p95/p99、std 与
         # 变异系数，并保留逐次原始样本供复核。单次中位数无法
         # 区分「稳定快」与「偶发长尾」。
         "latency_ms": inference_timing_summary,
         "training_ms": training_timing_summary,
         "timing_samples_seconds": {
-            "inference": [
-                round(float(value), 9)
-                for value in timings
-            ],
-            "training": [
-                round(float(value), 9)
-                for value in training_timings
-            ],
+            "inference": [round(float(value), 9) for value in timings],
+            "training": [round(float(value), 9) for value in training_timings],
         },
         "throughput_tokens_per_sec": (
-            round(tokens / latency_seconds, 2)
-            if latency_seconds
-            else None
+            round(tokens / latency_seconds, 2) if latency_seconds else None
         ),
         "inference_peak_memory_mb": inference_peak_mb,
         # 该值只覆盖前向+反向的合成训练步，不含优化器状态
@@ -1032,28 +893,19 @@ def measure_efficiency(
         # 与 KV cache 三者共同匹配；这里把解析成本与容量一起
         # 落盘，供 --compare / --budget-match 复核。
         "cost_profile": mode_cost_profile(cfg),
-        "kv_cache_bytes_per_token": mode_cost_profile(cfg)[
-            "kv_cache_bytes_per_token"
-        ],
+        "kv_cache_bytes_per_token": mode_cost_profile(cfg)["kv_cache_bytes_per_token"],
         "measured_flops_per_token": (
             round(
-                float(flops["total_flops_per_forward"])
-                / max(1, tokens),
+                float(flops["total_flops_per_forward"]) / max(1, tokens),
                 3,
             )
             if flops["total_flops_per_forward"] is not None
             else None
         ),
-        "analytic_flops_per_token": mode_cost_profile(cfg)[
-            "analytic_flops_per_token"
-        ],
+        "analytic_flops_per_token": mode_cost_profile(cfg)["analytic_flops_per_token"],
         "measurement": {
             "device": str(device),
-            "amp_dtype": (
-                str(amp_dtype)
-                if amp_dtype is not None
-                else None
-            ),
+            "amp_dtype": (str(amp_dtype) if amp_dtype is not None else None),
             "warmup": int(warmup),
             "iters": int(iters),
             "mode": cfg.mode,
@@ -1063,9 +915,9 @@ def measure_efficiency(
     return result
 
 
-
 def print_efficiency(efficiency: Dict[str, object]) -> None:
     """打印效率测量摘要。"""
+
     def _format(value, unit="", spec=".3f"):
         if value is None:
             return "-"
@@ -1112,7 +964,6 @@ def print_efficiency(efficiency: Dict[str, object]) -> None:
         f"process_peak_rss="
         f"{_format(efficiency.get('process_peak_rss_mb'), 'MB')}"
     )
-
 
 
 # 等计算量对比：训练一步的 FLOPs 近似为 3×前向 FLOPs
@@ -1167,13 +1018,11 @@ _COMMON_STEP_OPTIONAL_BASE_METRICS: Tuple[str, ...] = (
 )
 
 _COMMON_STEP_BASE_METRICS: Tuple[str, ...] = (
-    _COMMON_STEP_CORE_BASE_METRICS
-    + _COMMON_STEP_OPTIONAL_BASE_METRICS
+    _COMMON_STEP_CORE_BASE_METRICS + _COMMON_STEP_OPTIONAL_BASE_METRICS
 )
 
 _COMMON_STEP_METRICS: Tuple[str, ...] = tuple(
-    base + _COMMON_STEP_METRIC_SUFFIX
-    for base in _COMMON_STEP_BASE_METRICS
+    base + _COMMON_STEP_METRIC_SUFFIX for base in _COMMON_STEP_BASE_METRICS
 )
 
 _COMMON_STEP_METRIC = "val_loss_at_common_step"
@@ -1203,10 +1052,7 @@ _CURVE_MEAN_METRIC = "val_loss_curve_mean_to_common_step"
 # 字面量注释）。
 _TIME_TO_QUALITY_METRIC = "steps_to_quality_target"
 
-_CURVE_DERIVED_METRICS: Tuple[str, ...] = (
-    _CURVE_MEAN_METRIC,
-)
-
+_CURVE_DERIVED_METRICS: Tuple[str, ...] = (_CURVE_MEAN_METRIC,)
 
 
 def _common_step_metric_name(base_metric: str) -> Optional[str]:
@@ -1214,7 +1060,6 @@ def _common_step_metric_name(base_metric: str) -> Optional[str]:
     if base_metric not in _COMMON_STEP_BASE_METRICS:
         return None
     return base_metric + _COMMON_STEP_METRIC_SUFFIX
-
 
 
 def _common_step_metric_base(metric: str) -> Optional[str]:
@@ -1230,10 +1075,7 @@ def _common_step_metric_base(metric: str) -> Optional[str]:
 # 宽度线性增长，直接沿用会让「立即合并」臂的均衡强度高于
 # 延迟合并臂。该常量记录本轮实现已把 local_base 第二轮的
 # aux loss 折算回单分支宽度 k2，供均衡强度审计区分新旧运行。
-_BALANCE_WIDTH_NORMALIZATION = (
-    "local_base_second_round_scaled_to_k2"
-)
-
+_BALANCE_WIDTH_NORMALIZATION = "local_base_second_round_scaled_to_k2"
 
 
 def _is_deterministic_run(row: Dict[str, object]) -> bool:
@@ -1258,11 +1100,9 @@ def _nonnegative_int(value: object) -> int:
     return max(0, int(value))
 
 
-
 def _as_dict(value: object) -> Dict[str, object]:
     """dict 原样返回；其余值（旧/损坏 config 字段）当空 dict。"""
     return value if isinstance(value, dict) else {}
-
 
 
 def _path_is_dir(value: object) -> bool:
@@ -1276,7 +1116,6 @@ def _path_is_dir(value: object) -> bool:
         return Path(value).is_dir()
     except (OSError, TypeError, ValueError):
         return False
-
 
 
 def _path_exists(value: object) -> bool:

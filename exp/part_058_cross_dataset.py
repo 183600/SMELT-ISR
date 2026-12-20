@@ -45,9 +45,7 @@ def run_cross_dataset_validation(
     # 名称默认值只在这里算一次：运行循环与分析循环必须用同一份
     # 名字（此前运行侧默认 "unknown"、分析侧默认 "dataset_i"，
     # 清单项缺 name 时两边对不上，每个数据集都报 No runs found）。
-    dataset_names = [
-        str(d.get("name", f"dataset_{i}")) for i, d in enumerate(datasets)
-    ]
+    dataset_names = [str(d.get("name", f"dataset_{i}")) for i, d in enumerate(datasets)]
     # 运行目录名 → 数据集名的映射：compare_runs 的行只带目录名，
     # 不带数据集标签；不做这个映射，逐数据集的单因子检查
     # （覆盖/受控变量/机制对照）会因为过滤结果恒为空而静默失效。
@@ -111,18 +109,27 @@ def run_ablation_on_dataset(
     for mode in arm_modes:
         for coefficient in (0.0, balance_coef):
             for seed in range(n_seeds):
-                run_label = f"crossds_{dataset_name}_{mode}_bal{format(coefficient, 'g')}_seed{seed}"
+                run_label = (
+                    f"crossds_{dataset_name}_{mode}_bal{format(coefficient, 'g')}_seed{seed}"
+                )
                 run_dir = Path(base_config["out"]) / run_label
                 run_dir.mkdir(parents=True, exist_ok=True)
 
                 cmd = [
-                    sys.executable, "experiment.py",
-                    "--data", dataset_path,
-                    "--mode", mode,
-                    "--balance-coef", str(coefficient),
-                    "--seed", str(seed),
-                    "--out", str(run_dir),
-                    "--steps", str(base_config.get("steps", 1000)),
+                    sys.executable,
+                    "experiment.py",
+                    "--data",
+                    dataset_path,
+                    "--mode",
+                    mode,
+                    "--balance-coef",
+                    str(coefficient),
+                    "--seed",
+                    str(seed),
+                    "--out",
+                    str(run_dir),
+                    "--steps",
+                    str(base_config.get("steps", 1000)),
                 ]
 
                 # Add other config。这份透传清单必须覆盖受控变量
@@ -130,15 +137,38 @@ def run_ablation_on_dataset(
                 # 等键时，子运行会静默回退到 CLI 默认值——各数据集
                 # 的「同一配置」臂实际上结构不同，跨数据集对比就
                 # 同时改变了数据集与结构两个因子。
-                for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                            "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
-                            "expert_hidden", "top_k", "k1", "k2", "residual_scale", "residual_scaling",
-                            "n_kv_heads", "init_scheme", "dense_fnn_hidden",
-                            "document_masks", "group_separator",
-                            "eval_interval", "eval_batches",
-                            "early_stop_patience", "early_stop_min_delta",
-                            "amp_dtype", "device", "allow_tf32",
-                            "grad_checkpoint", "compile"]:
+                for key in [
+                    "batch_size",
+                    "lr",
+                    "warmup_steps",
+                    "weight_decay",
+                    "grad_clip",
+                    "seq_len",
+                    "d_model",
+                    "n_heads",
+                    "n_layers",
+                    "n_experts",
+                    "expert_hidden",
+                    "top_k",
+                    "k1",
+                    "k2",
+                    "residual_scale",
+                    "residual_scaling",
+                    "n_kv_heads",
+                    "init_scheme",
+                    "dense_fnn_hidden",
+                    "document_masks",
+                    "group_separator",
+                    "eval_interval",
+                    "eval_batches",
+                    "early_stop_patience",
+                    "early_stop_min_delta",
+                    "amp_dtype",
+                    "device",
+                    "allow_tf32",
+                    "grad_checkpoint",
+                    "compile",
+                ]:
                     if key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -206,9 +236,7 @@ def analyze_cross_dataset_results(
             aggregates,
             ["mode", "balance_coef"],
             metric,
-            controlled_variables=check_controlled_variables(
-                ds_rows, ["mode", "balance_coef"]
-            ),
+            controlled_variables=check_controlled_variables(ds_rows, ["mode", "balance_coef"]),
             expected_modes=coverage.get("expected_delayed_modes"),
             rows=ds_rows,
         )
@@ -216,6 +244,7 @@ def analyze_cross_dataset_results(
         verdicts = None
         if factorial.get("applicable"):
             from .part_029_ablation import ablation_component_verdicts
+
             verdicts = ablation_component_verdicts(factorial, coverage, mechanism=mechanism)
 
         report["per_dataset"][dataset] = {
@@ -265,15 +294,9 @@ def run_meta_analysis(
             for c in verdicts.get("components", []):
                 if c.get("component") == comp:
                     entry = _primary_evidence_entry(c.get("primary"))
-                    mean_effect = (
-                        entry.get("mean_effect") if entry else None
-                    )
+                    mean_effect = entry.get("mean_effect") if entry else None
                     se = entry.get("se") if entry else None
-                    n = (
-                        entry.get("n_pairs", 0)
-                        if entry is not None
-                        else 0
-                    )
+                    n = entry.get("n_pairs", 0) if entry is not None else 0
                     se_value = (
                         float(se)
                         if isinstance(se, (int, float)) and math.isfinite(float(se))
@@ -285,18 +308,16 @@ def run_meta_analysis(
                         and math.isfinite(float(mean_effect))
                         else None
                     )
-                    if (
-                        effect_value is not None
-                        and se_value is not None
-                        and se_value > 0
-                    ):
-                        effects.append({
-                            "dataset": dataset,
-                            "effect": effect_value,
-                            "se": se_value,
-                            "n": n,
-                            "weight": 1.0 / (se_value ** 2),  # Inverse variance weight
-                        })
+                    if effect_value is not None and se_value is not None and se_value > 0:
+                        effects.append(
+                            {
+                                "dataset": dataset,
+                                "effect": effect_value,
+                                "se": se_value,
+                                "n": n,
+                                "weight": 1.0 / (se_value**2),  # Inverse variance weight
+                            }
+                        )
                     break
 
         if len(effects) < 2:
@@ -314,17 +335,29 @@ def run_meta_analysis(
         df = len(effects) - 1
         # Chi-square survival approximation (Wilson-Hilferty normal approx)
         if df > 0 and Q > 0:
-            z_wh = ((Q / df) ** (1.0 / 3.0) - (1.0 - 2.0 / (9.0 * df))) / math.sqrt(2.0 / (9.0 * df))
+            z_wh = ((Q / df) ** (1.0 / 3.0) - (1.0 - 2.0 / (9.0 * df))) / math.sqrt(
+                2.0 / (9.0 * df)
+            )
             p_het = 0.5 * math.erfc(z_wh / math.sqrt(2))
             p_het = max(0.0, min(1.0, p_het))
         else:
             p_het = 1.0
 
         # Random-effects (DerSimonian-Laird)
-        tau2 = max(0, (Q - df) / (total_weight - sum(e["weight"]**2 for e in effects) / total_weight)) if total_weight > 0 else 0
-        re_weights = [1.0 / (e["se"]**2 + tau2) for e in effects]
+        tau2 = (
+            max(
+                0, (Q - df) / (total_weight - sum(e["weight"] ** 2 for e in effects) / total_weight)
+            )
+            if total_weight > 0
+            else 0
+        )
+        re_weights = [1.0 / (e["se"] ** 2 + tau2) for e in effects]
         total_re_weight = sum(re_weights)
-        random_effect = sum(e["effect"] * w for e, w in zip(effects, re_weights)) / total_re_weight if total_re_weight > 0 else 0
+        random_effect = (
+            sum(e["effect"] * w for e, w in zip(effects, re_weights)) / total_re_weight
+            if total_re_weight > 0
+            else 0
+        )
         random_se = math.sqrt(1.0 / total_re_weight) if total_re_weight > 0 else 0
 
         # I² statistic
@@ -354,17 +387,23 @@ def run_meta_analysis(
             meta["components"][comp]["verdict"] = "not_significant"
 
     # Overall meta-analysis
-    sig_fixed = sum(1 for c in meta["components"].values() if c.get("verdict") == "significant_fixed")
-    sig_random = sum(1 for c in meta["components"].values() if c.get("verdict") == "significant_random")
+    sig_fixed = sum(
+        1 for c in meta["components"].values() if c.get("verdict") == "significant_fixed"
+    )
+    sig_random = sum(
+        1 for c in meta["components"].values() if c.get("verdict") == "significant_random"
+    )
 
     meta["overall"] = {
         "n_components": len(components),
         "significant_fixed": sig_fixed,
         "significant_random": sig_random,
         "verdict": (
-            "robust" if sig_fixed == len(components) else
-            "partially_robust" if sig_random > 0 else
-            "not_robust"
+            "robust"
+            if sig_fixed == len(components)
+            else "partially_robust"
+            if sig_random > 0
+            else "not_robust"
         ),
     }
 
@@ -394,12 +433,8 @@ def analyze_heterogeneity(
                 if c.get("component") == comp:
                     # 效应量在 primary.evidence 里（见 run_meta_analysis）
                     entry = _primary_evidence_entry(c.get("primary"))
-                    mean_effect = (
-                        entry.get("mean_effect") if entry else None
-                    )
-                    if isinstance(mean_effect, (int, float)) and math.isfinite(
-                        float(mean_effect)
-                    ):
+                    mean_effect = entry.get("mean_effect") if entry else None
+                    if isinstance(mean_effect, (int, float)) and math.isfinite(float(mean_effect)):
                         effects.append((dataset, float(mean_effect)))
                     break
 
@@ -414,7 +449,7 @@ def analyze_heterogeneity(
         sd_effect = math.sqrt(var_effect)
 
         # Coefficient of variation
-        cv = sd_effect / abs(mean_effect) if mean_effect != 0 else float('inf')
+        cv = sd_effect / abs(mean_effect) if mean_effect != 0 else float("inf")
 
         # Range
         effect_range = max(effect_vals) - min(effect_vals)
@@ -505,7 +540,9 @@ def analyze_generalization(
     # Overall
     comp_verdicts = [g.get("verdict") for g in generalization["components"].values()]
     generalization["overall"] = {
-        "verdict": "consistent" if all(v == "consistent" for v in comp_verdicts) else "inconsistent",
+        "verdict": "consistent"
+        if all(v == "consistent" for v in comp_verdicts)
+        else "inconsistent",
         "components_consistent": sum(1 for v in comp_verdicts if v == "consistent"),
         "components_total": len(comp_verdicts),
     }
@@ -536,39 +573,57 @@ def print_cross_dataset_report(report: Dict[str, object]) -> None:
     for comp, meta in report.get("meta_analysis", {}).get("components", {}).items():
         if meta.get("applicable", True):
             print(f"\n  {comp}:")
-            print(f"    Fixed effect: {meta.get('fixed_effect', 0):.6f} ± {meta.get('fixed_se', 0):.6f}")
-            print(f"    Random effect: {meta.get('random_effect', 0):.6f} ± {meta.get('random_se', 0):.6f}")
+            print(
+                f"    Fixed effect: {meta.get('fixed_effect', 0):.6f} ± {meta.get('fixed_se', 0):.6f}"
+            )
+            print(
+                f"    Random effect: {meta.get('random_effect', 0):.6f} ± {meta.get('random_se', 0):.6f}"
+            )
             print(f"    I²: {meta.get('I2', 0):.1f}%, τ²: {meta.get('tau2', 0):.6f}")
             print(f"    Verdict: {meta.get('verdict')}")
 
     # Heterogeneity
     print("\n--- Heterogeneity ---")
     for comp, het in report.get("heterogeneity", {}).get("components", {}).items():
-        print(f"  {comp}: CV={het.get('cv', 0):.2f}, range={het.get('range', 0):.6f}, "
-              f"heterogeneous={het.get('heterogeneous')}")
+        print(
+            f"  {comp}: CV={het.get('cv', 0):.2f}, range={het.get('range', 0):.6f}, "
+            f"heterogeneous={het.get('heterogeneous')}"
+        )
 
     # Generalization
     print("\n--- Generalization (Leave-One-Out) ---")
     for comp, gen in report.get("generalization", {}).get("components", {}).items():
-        print(f"  {comp}: consistency={gen.get('consistency_rate', 0):.1%}, "
-              f"verdict={gen.get('verdict')}")
+        print(
+            f"  {comp}: consistency={gen.get('consistency_rate', 0):.1%}, "
+            f"verdict={gen.get('verdict')}"
+        )
         for holdout, res in gen.get("leave_one_out", {}).items():
-            print(f"    Exclude {holdout}: train majority={res.get('train_majority')}, "
-                  f"holdout={res.get('holdout_status')}, consistent={res.get('consistent')}")
+            print(
+                f"    Exclude {holdout}: train majority={res.get('train_majority')}, "
+                f"holdout={res.get('holdout_status')}, consistent={res.get('consistent')}"
+            )
 
     # Overall
     meta_overall = report.get("meta_analysis", {}).get("overall", {})
     print(f"\n--- Overall Meta-Analysis Verdict: {meta_overall.get('verdict')} ---")
-    print(f"  Significant (fixed): {meta_overall.get('significant_fixed')}/{meta_overall.get('n_components')}")
-    print(f"  Significant (random): {meta_overall.get('significant_random')}/{meta_overall.get('n_components')}")
+    print(
+        f"  Significant (fixed): {meta_overall.get('significant_fixed')}/{meta_overall.get('n_components')}"
+    )
+    print(
+        f"  Significant (random): {meta_overall.get('significant_random')}/{meta_overall.get('n_components')}"
+    )
 
     het_overall = report.get("heterogeneity", {}).get("overall", {})
     print(f"\n--- Overall Heterogeneity Verdict: {het_overall.get('verdict')} ---")
-    print(f"  Heterogeneous components: {', '.join(het_overall.get('heterogeneous_components', [])) or 'none'}")
+    print(
+        f"  Heterogeneous components: {', '.join(het_overall.get('heterogeneous_components', [])) or 'none'}"
+    )
 
     gen_overall = report.get("generalization", {}).get("overall", {})
     print(f"\n--- Overall Generalization Verdict: {gen_overall.get('verdict')} ---")
-    print(f"  Consistent components: {gen_overall.get('components_consistent')}/{gen_overall.get('components_total')}")
+    print(
+        f"  Consistent components: {gen_overall.get('components_consistent')}/{gen_overall.get('components_total')}"
+    )
 
     # Advisories
     if report.get("advisories"):

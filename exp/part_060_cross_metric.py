@@ -64,7 +64,6 @@ METRIC_CATEGORIES: Dict[str, List[str]] = {
 }
 
 
-
 def run_cross_metric_validation(
     args: Any,
     base_config: Dict[str, Any],
@@ -111,19 +110,42 @@ def run_cross_metric_validation(
                 run_dir.mkdir(parents=True, exist_ok=True)
 
                 cmd = [
-                    sys.executable, "experiment.py",
-                    "--data", str(base_config["data"]),
-                    "--mode", mode,
-                    "--balance-coef", str(coefficient),
-                    "--seed", str(seed),
-                    "--out", str(run_dir),
-                    "--steps", str(base_config.get("steps", 1000)),
+                    sys.executable,
+                    "experiment.py",
+                    "--data",
+                    str(base_config["data"]),
+                    "--mode",
+                    mode,
+                    "--balance-coef",
+                    str(coefficient),
+                    "--seed",
+                    str(seed),
+                    "--out",
+                    str(run_dir),
+                    "--steps",
+                    str(base_config.get("steps", 1000)),
                 ]
 
-                for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                            "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
-                            "expert_hidden", "top_k", "k1", "k2", "residual_scale", "residual_scaling",
-                            "n_kv_heads", "init_scheme"]:
+                for key in [
+                    "batch_size",
+                    "lr",
+                    "warmup_steps",
+                    "weight_decay",
+                    "grad_clip",
+                    "seq_len",
+                    "d_model",
+                    "n_heads",
+                    "n_layers",
+                    "n_experts",
+                    "expert_hidden",
+                    "top_k",
+                    "k1",
+                    "k2",
+                    "residual_scale",
+                    "residual_scaling",
+                    "n_kv_heads",
+                    "init_scheme",
+                ]:
                     if key in base_config:
                         cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -182,9 +204,7 @@ def analyze_cross_metric_consistency(
             aggregates,
             ["mode", "balance_coef"],
             metric,
-            controlled_variables=check_controlled_variables(
-                rows, ["mode", "balance_coef"]
-            ),
+            controlled_variables=check_controlled_variables(rows, ["mode", "balance_coef"]),
             expected_modes=coverage.get("expected_delayed_modes"),
             rows=rows,
         )
@@ -192,6 +212,7 @@ def analyze_cross_metric_consistency(
         verdicts = None
         if factorial.get("applicable"):
             from .part_029_ablation import ablation_component_verdicts
+
             verdicts = ablation_component_verdicts(factorial, coverage, mechanism=mechanism)
 
         report["per_metric"][metric] = {
@@ -237,10 +258,7 @@ def _primary_evidence_entry(
     if not isinstance(evidence, list):
         return None
     for entry in evidence:
-        if (
-            isinstance(entry, dict)
-            and entry.get("mean_effect") is not None
-        ):
+        if isinstance(entry, dict) and entry.get("mean_effect") is not None:
             return entry
     return None
 
@@ -275,18 +293,10 @@ def analyze_metric_agreement(
             for c in verdicts.get("components", []):
                 if c.get("component") == comp:
                     metric_verdicts[metric] = c.get("status")
-                    entry = _primary_evidence_entry(
-                        c.get("primary")
-                    )
-                    metric_effects[metric] = (
-                        entry.get("mean_effect")
-                        if entry is not None
-                        else None
-                    )
+                    entry = _primary_evidence_entry(c.get("primary"))
+                    metric_effects[metric] = entry.get("mean_effect") if entry is not None else None
                     metric_significant[metric] = bool(
-                        entry.get("significant", False)
-                        if entry is not None
-                        else False
+                        entry.get("significant", False) if entry is not None else False
                     )
                     break
 
@@ -332,18 +342,25 @@ def analyze_metric_agreement(
 
     # Metric correlations (effect size correlations)
     for i, m1 in enumerate(metrics):
-        for m2 in metrics[i+1:]:
+        for m2 in metrics[i + 1 :]:
             # 某组件证据不足时 agreement["components"][c] 只有
             # {"applicable": False, "reason": ...}，没有
             # metric_effects 键：统一用 .get 兜底，不能让相关
             # 性计算在部分组件缺失时 KeyError。
-            e1 = {c: agreement["components"].get(c, {}).get("metric_effects", {}).get(m1)
-                  for c in components}
-            e2 = {c: agreement["components"].get(c, {}).get("metric_effects", {}).get(m2)
-                  for c in components}
+            e1 = {
+                c: agreement["components"].get(c, {}).get("metric_effects", {}).get(m1)
+                for c in components
+            }
+            e2 = {
+                c: agreement["components"].get(c, {}).get("metric_effects", {}).get(m2)
+                for c in components
+            }
 
-            pairs = [(e1[c], e2[c]) for c in components
-                     if e1.get(c) is not None and e2.get(c) is not None]
+            pairs = [
+                (e1[c], e2[c])
+                for c in components
+                if e1.get(c) is not None and e2.get(c) is not None
+            ]
 
             if len(pairs) >= 3:
                 x_vals = [p[0] for p in pairs]
@@ -360,23 +377,22 @@ def analyze_metric_agreement(
 
     # Overall agreement
     all_dir_consistent = all(
-        c.get("direction_consistent", False)
-        for c in agreement["components"].values()
+        c.get("direction_consistent", False) for c in agreement["components"].values()
     )
     all_sig_consistent = all(
-        c.get("significance_consistent", False)
-        for c in agreement["components"].values()
+        c.get("significance_consistent", False) for c in agreement["components"].values()
     )
     all_verdict_consistent = all(
-        c.get("verdict_consistent", False)
-        for c in agreement["components"].values()
+        c.get("verdict_consistent", False) for c in agreement["components"].values()
     )
 
     agreement["overall"] = {
         "direction_consistent": all_dir_consistent,
         "significance_consistent": all_sig_consistent,
         "verdict_consistent": all_verdict_consistent,
-        "verdict": "fully_consistent" if all_dir_consistent and all_sig_consistent and all_verdict_consistent else "inconsistent",
+        "verdict": "fully_consistent"
+        if all_dir_consistent and all_sig_consistent and all_verdict_consistent
+        else "inconsistent",
     }
 
     return agreement
@@ -397,8 +413,8 @@ def decision_theoretic_evaluation(
     """
     # Utility matrix (customizable)
     utility = {
-        "true_positive": 10,    # Correctly identify effective component
-        "true_negative": 5,     # Correctly identify ineffective component
+        "true_positive": 10,  # Correctly identify effective component
+        "true_negative": 5,  # Correctly identify ineffective component
         "false_positive": -20,  # Claim effective when not (wasted effort)
         "false_negative": -10,  # Miss effective component (lost opportunity)
     }
@@ -420,25 +436,13 @@ def decision_theoretic_evaluation(
             verdicts = data.get("verdicts") or {}
             for c in verdicts.get("components", []):
                 if c.get("component") == comp:
-                    entry = _primary_evidence_entry(
-                        c.get("primary")
-                    )
-                    mean_effect = (
-                        entry.get("mean_effect")
-                        if entry is not None
-                        else None
-                    )
+                    entry = _primary_evidence_entry(c.get("primary"))
+                    mean_effect = entry.get("mean_effect") if entry is not None else None
                     # 证据条目里的显著性 p 值是 Holm 校正后的
                     # p_value_holm（不存在裸 p_value 键）。
-                    p_val = (
-                        entry.get("p_value_holm")
-                        if entry is not None
-                        else None
-                    )
+                    p_val = entry.get("p_value_holm") if entry is not None else None
                     significant = bool(
-                        entry.get("significant", False)
-                        if entry is not None
-                        else False
+                        entry.get("significant", False) if entry is not None else False
                     )
                     if mean_effect is not None:
                         # 效应符号是原始指标单位：lower-is-better
@@ -447,17 +451,16 @@ def decision_theoretic_evaluation(
                         # 的 higher_is_better 口径折算，与
                         # ablation_component_verdicts 的 claim
                         # 一致。
-                        improves = (
-                            (mean_effect > 0)
-                            == metric_higher_is_better(metric)
+                        improves = (mean_effect > 0) == metric_higher_is_better(metric)
+                        evidence.append(
+                            {
+                                "metric": metric,
+                                "effect": mean_effect,
+                                "p": p_val,
+                                "significant": significant,
+                                "improves": improves,
+                            }
                         )
-                        evidence.append({
-                            "metric": metric,
-                            "effect": mean_effect,
-                            "p": p_val,
-                            "significant": significant,
-                            "improves": improves,
-                        })
                     break
 
         if not evidence:
@@ -496,15 +499,19 @@ def decision_theoretic_evaluation(
         post_ineffective /= total
 
         # Expected utility for each decision
-        eu_declare_effective = post_effective * utility["true_positive"] + post_ineffective * utility["false_positive"]
-        eu_declare_ineffective = post_effective * utility["false_negative"] + post_ineffective * utility["true_negative"]
+        eu_declare_effective = (
+            post_effective * utility["true_positive"] + post_ineffective * utility["false_positive"]
+        )
+        eu_declare_ineffective = (
+            post_effective * utility["false_negative"] + post_ineffective * utility["true_negative"]
+        )
         eu_inconclusive = 0  # No action utility
 
         optimal_decision = max(
             ("declare_effective", eu_declare_effective),
             ("declare_ineffective", eu_declare_ineffective),
             ("inconclusive", eu_inconclusive),
-            key=lambda x: x[1]
+            key=lambda x: x[1],
         )
 
         evaluation["components"][comp] = {
@@ -555,9 +562,9 @@ def run_metric_prioritization(
     return {
         "applicable": False,
         "reason": "Metric prioritization requires running experiments on candidate metrics first. "
-                  "Design: (1) run ablation on all candidate metrics, "
-                  "(2) compute discriminability/stability/sensitivity scores, "
-                  "(3) rank metrics, (4) select top-k for confirmatory studies.",
+        "Design: (1) run ablation on all candidate metrics, "
+        "(2) compute discriminability/stability/sensitivity scores, "
+        "(3) rank metrics, (4) select top-k for confirmatory studies.",
         "design": [
             "1. Define candidate metric set",
             "2. Run pilot ablation (3-5 seeds) on all metrics",
@@ -612,8 +619,12 @@ def print_cross_metric_report(report: Dict[str, object]) -> None:
         print(f"\n  {comp}:")
         print(f"    Posterior P(effective): {eval_data.get('posterior_effective', 0):.3f}")
         print(f"    Optimal decision: {eval_data.get('optimal_decision')}")
-        print(f"    EU(declare effective): {eval_data.get('expected_utility_declare_effective', 0):.2f}")
-        print(f"    EU(declare ineffective): {eval_data.get('expected_utility_declare_ineffective', 0):.2f}")
+        print(
+            f"    EU(declare effective): {eval_data.get('expected_utility_declare_effective', 0):.2f}"
+        )
+        print(
+            f"    EU(declare ineffective): {eval_data.get('expected_utility_declare_ineffective', 0):.2f}"
+        )
         print(f"    EU(inconclusive): {eval_data.get('expected_utility_inconclusive', 0):.2f}")
 
     # Overall

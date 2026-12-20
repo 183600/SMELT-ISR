@@ -9,7 +9,6 @@ import torch
 from .part_006_dataset import _expected_window_pairs
 
 
-
 def probe_data_pipeline(
     dataset: ByteDataset,
     device: torch.device,
@@ -50,10 +49,7 @@ def probe_data_pipeline(
         "train_checked": False,
         "val_fixed_checked": False,
         "test_fixed_checked": False,
-        "split_bounds": {
-            split: list(bounds)
-            for split, bounds in dataset.split_bounds.items()
-        },
+        "split_bounds": {split: list(bounds) for split, bounds in dataset.split_bounds.items()},
     }
 
     bounds = dataset.split_bounds
@@ -67,28 +63,22 @@ def probe_data_pipeline(
         and val_bounds[1] == test_bounds[0]
         and test_bounds[1] == dataset.num_bytes
     ):
-        failures.append(
-            "split 边界不连续（train/val/test 必须首尾相接且"
-            "覆盖全部字节）"
-        )
+        failures.append("split 边界不连续（train/val/test 必须首尾相接且覆盖全部字节）")
 
     split_lengths = (
-        train_bounds[1] - train_bounds[0]
+        train_bounds[1]
+        - train_bounds[0]
         + (val_bounds[1] - val_bounds[0])
         + (test_bounds[1] - test_bounds[0])
     )
     if split_lengths != dataset.num_bytes:
-        failures.append(
-            "split 长度之和与字节总数不一致"
-        )
+        failures.append("split 长度之和与字节总数不一致")
 
     if len(dataset.train) != train_bounds[1] - train_bounds[0]:
         failures.append("训练集长度与切分边界不一致")
     if len(dataset.val) != val_bounds[1] - val_bounds[0]:
         failures.append("验证集长度与切分边界不一致")
-    if dataset.has_test and (
-        len(dataset.test) != test_bounds[1] - test_bounds[0]
-    ):
+    if dataset.has_test and (len(dataset.test) != test_bounds[1] - test_bounds[0]):
         failures.append("测试集长度与切分边界不一致")
 
     max_train_start = len(dataset.train) - seq_len
@@ -107,9 +97,7 @@ def probe_data_pipeline(
             failures.append("训练批采样起点数量与 batch_size 不一致")
 
         if int(starts.min()) < 0 or int(starts.max()) > max_train_start - 1:
-            failures.append(
-                "训练批采样起点越界（窗口会跨越训练 split 边界）"
-            )
+            failures.append("训练批采样起点越界（窗口会跨越训练 split 边界）")
 
         expected_x, expected_y = _expected_window_pairs(
             dataset.train,
@@ -128,34 +116,23 @@ def probe_data_pipeline(
         report["train_checked"] = True
 
         if x.cpu().dtype != torch.int32:
-            failures.append(
-                f"训练批 x dtype 为 {x.dtype}，期望 int32"
-            )
+            failures.append(f"训练批 x dtype 为 {x.dtype}，期望 int32")
         if y.cpu().dtype != torch.uint8:
-            failures.append(
-                f"训练批 y dtype 为 {y.dtype}，期望 uint8"
-            )
+            failures.append(f"训练批 y dtype 为 {y.dtype}，期望 uint8")
 
         if tuple(x.shape) != tuple(expected_x.shape):
             failures.append(
-                f"训练批 x 形状 {tuple(x.shape)} 与期望 "
-                f"{tuple(expected_x.shape)} 不一致"
+                f"训练批 x 形状 {tuple(x.shape)} 与期望 {tuple(expected_x.shape)} 不一致"
             )
         elif not torch.equal(x.cpu(), expected_x):
-            failures.append(
-                "训练批 x 与原始字节切片不一致（输入窗口错位）"
-            )
+            failures.append("训练批 x 与原始字节切片不一致（输入窗口错位）")
 
         if tuple(y.shape) != tuple(expected_y.shape):
             failures.append(
-                f"训练批 y 形状 {tuple(y.shape)} 与期望 "
-                f"{tuple(expected_y.shape)} 不一致"
+                f"训练批 y 形状 {tuple(y.shape)} 与期望 {tuple(expected_y.shape)} 不一致"
             )
         elif not torch.equal(y.cpu(), expected_y):
-            failures.append(
-                "训练批 y 与原始字节切片不一致（下一 token "
-                "标签错位）"
-            )
+            failures.append("训练批 y 与原始字节切片不一致（下一 token 标签错位）")
 
         # 同一 seed 的第二次采样必须逐位一致：训练批采样
         # 不允许依赖生成器之外的任何隐式状态。
@@ -165,28 +142,14 @@ def probe_data_pipeline(
             torch.Generator().manual_seed(seed),
             device,
         )
-        if not (
-            torch.equal(x.cpu(), repeat_x.cpu())
-            and torch.equal(y.cpu(), repeat_y.cpu())
-        ):
-            failures.append(
-                "训练批采样不可复现（同一 seed 两次采样结果"
-                "不同）"
-            )
+        if not (torch.equal(x.cpu(), repeat_x.cpu()) and torch.equal(y.cpu(), repeat_y.cpu())):
+            failures.append("训练批采样不可复现（同一 seed 两次采样结果不同）")
 
-        if x.numel() > 0 and (
-            int(x.min()) < 0 or int(x.max()) >= 256
-        ):
-            failures.append(
-                "训练批输入 token 超出 [0, 256) 字节范围"
-            )
+        if x.numel() > 0 and (int(x.min()) < 0 or int(x.max()) >= 256):
+            failures.append("训练批输入 token 超出 [0, 256) 字节范围")
 
-        if y.numel() > 0 and (
-            int(y.min()) < 0 or int(y.max()) >= 256
-        ):
-            failures.append(
-                "训练批标签 token 超出 [0, 256) 字节范围"
-            )
+        if y.numel() > 0 and (int(y.min()) < 0 or int(y.max()) >= 256):
+            failures.append("训练批标签 token 超出 [0, 256) 字节范围")
     except (AssertionError, RuntimeError, ValueError) as error:
         failures.append(f"训练批检查抛出异常: {error}")
 
@@ -194,12 +157,16 @@ def probe_data_pipeline(
     num_starts = len(dataset.val) - seq_len
     try:
         total_batches = min(batches * batch_size, num_starts)
-        fixed_starts_all = torch.linspace(
-            0,
-            num_starts - 1,
-            steps=total_batches,
-            dtype=torch.float64,
-        ).round().long()
+        fixed_starts_all = (
+            torch.linspace(
+                0,
+                num_starts - 1,
+                steps=total_batches,
+                dtype=torch.float64,
+            )
+            .round()
+            .long()
+        )
         # batch_index=0 只返回前 batch_size 个固定起点。
         fixed_starts = fixed_starts_all[:batch_size]
 
@@ -221,47 +188,27 @@ def probe_data_pipeline(
         report["val_fixed_checked"] = True
 
         if x.cpu().dtype != torch.int32:
-            failures.append(
-                f"验证固定窗口 x dtype 为 {x.dtype}，期望 int32"
-            )
+            failures.append(f"验证固定窗口 x dtype 为 {x.dtype}，期望 int32")
         if y.cpu().dtype != torch.uint8:
-            failures.append(
-                f"验证固定窗口 y dtype 为 {y.dtype}，期望 uint8"
-            )
+            failures.append(f"验证固定窗口 y dtype 为 {y.dtype}，期望 uint8")
 
         if tuple(x.shape) != tuple(expected_x.shape):
             failures.append(
-                f"验证固定窗口 x 形状 {tuple(x.shape)} 与期望 "
-                f"{tuple(expected_x.shape)} 不一致"
+                f"验证固定窗口 x 形状 {tuple(x.shape)} 与期望 {tuple(expected_x.shape)} 不一致"
             )
         elif not torch.equal(x.cpu(), expected_x):
-            failures.append(
-                "验证固定窗口 x 与原始字节切片不一致（固定评估"
-                "窗口不可复现或输入错位）"
-            )
+            failures.append("验证固定窗口 x 与原始字节切片不一致（固定评估窗口不可复现或输入错位）")
         if tuple(y.shape) != tuple(expected_y.shape):
             failures.append(
-                f"验证固定窗口 y 形状 {tuple(y.shape)} 与期望 "
-                f"{tuple(expected_y.shape)} 不一致"
+                f"验证固定窗口 y 形状 {tuple(y.shape)} 与期望 {tuple(expected_y.shape)} 不一致"
             )
         elif not torch.equal(y.cpu(), expected_y):
-            failures.append(
-                "验证固定窗口 y 与原始字节切片不一致（评估标签"
-                "错位）"
-            )
+            failures.append("验证固定窗口 y 与原始字节切片不一致（评估标签错位）")
 
-        if x.numel() > 0 and (
-            int(x.min()) < 0 or int(x.max()) >= 256
-        ):
-            failures.append(
-                "验证固定窗口输入 token 超出 [0, 256) 字节范围"
-            )
-        if y.numel() > 0 and (
-            int(y.min()) < 0 or int(y.max()) >= 256
-        ):
-            failures.append(
-                "验证固定窗口标签 token 超出 [0, 256) 字节范围"
-            )
+        if x.numel() > 0 and (int(x.min()) < 0 or int(x.max()) >= 256):
+            failures.append("验证固定窗口输入 token 超出 [0, 256) 字节范围")
+        if y.numel() > 0 and (int(y.min()) < 0 or int(y.max()) >= 256):
+            failures.append("验证固定窗口标签 token 超出 [0, 256) 字节范围")
 
         # 清空结果后重建必须逐位一致：固定评估窗口跨进程/
         # 跨调用不依赖任何随机状态。
@@ -273,14 +220,8 @@ def probe_data_pipeline(
             batch_size,
             device,
         )
-        if not (
-            torch.equal(x.cpu(), repeat_x.cpu())
-            and torch.equal(y.cpu(), repeat_y.cpu())
-        ):
-            failures.append(
-                "验证固定窗口重复构建不可复现（结果依赖调用"
-                "顺序或随机状态）"
-            )
+        if not (torch.equal(x.cpu(), repeat_x.cpu()) and torch.equal(y.cpu(), repeat_y.cpu())):
+            failures.append("验证固定窗口重复构建不可复现（结果依赖调用顺序或随机状态）")
     except (AssertionError, RuntimeError, ValueError) as error:
         failures.append(f"验证固定窗口检查抛出异常: {error}")
 
@@ -292,12 +233,16 @@ def probe_data_pipeline(
                 batches * batch_size,
                 num_starts,
             )
-            fixed_starts_all = torch.linspace(
-                0,
-                num_starts - 1,
-                steps=total_batches,
-                dtype=torch.float64,
-            ).round().long()
+            fixed_starts_all = (
+                torch.linspace(
+                    0,
+                    num_starts - 1,
+                    steps=total_batches,
+                    dtype=torch.float64,
+                )
+                .round()
+                .long()
+            )
             fixed_starts = fixed_starts_all[:batch_size]
 
             expected_x, expected_y = _expected_window_pairs(
@@ -318,50 +263,24 @@ def probe_data_pipeline(
             report["test_fixed_checked"] = True
 
             if x.cpu().dtype != torch.int32:
-                failures.append(
-                    f"测试固定窗口 x dtype 为 {x.dtype}，"
-                    "期望 int32"
-                )
+                failures.append(f"测试固定窗口 x dtype 为 {x.dtype}，期望 int32")
             if y.cpu().dtype != torch.uint8:
-                failures.append(
-                    f"测试固定窗口 y dtype 为 {y.dtype}，"
-                    "期望 uint8"
-                )
+                failures.append(f"测试固定窗口 y dtype 为 {y.dtype}，期望 uint8")
 
             if tuple(x.shape) != tuple(expected_x.shape):
-                failures.append(
-                    "测试固定窗口 x 形状与期望不一致"
-                )
+                failures.append("测试固定窗口 x 形状与期望不一致")
             elif not torch.equal(x.cpu(), expected_x):
-                failures.append(
-                    "测试固定窗口 x 与原始测试字节不一致"
-                    "（测试输入错位或窗口越界）"
-                )
+                failures.append("测试固定窗口 x 与原始测试字节不一致（测试输入错位或窗口越界）")
 
             if tuple(y.shape) != tuple(expected_y.shape):
-                failures.append(
-                    "测试固定窗口 y 形状与期望不一致"
-                )
+                failures.append("测试固定窗口 y 形状与期望不一致")
             elif not torch.equal(y.cpu(), expected_y):
-                failures.append(
-                    "测试固定窗口 y 与原始测试字节不一致"
-                    "（测试标签错位）"
-                )
+                failures.append("测试固定窗口 y 与原始测试字节不一致（测试标签错位）")
 
-            if x.numel() > 0 and (
-                int(x.min()) < 0 or int(x.max()) >= 256
-            ):
-                failures.append(
-                    "测试固定窗口输入 token 超出 [0, 256) "
-                    "字节范围"
-                )
-            if y.numel() > 0 and (
-                int(y.min()) < 0 or int(y.max()) >= 256
-            ):
-                failures.append(
-                    "测试固定窗口标签 token 超出 [0, 256) "
-                    "字节范围"
-                )
+            if x.numel() > 0 and (int(x.min()) < 0 or int(x.max()) >= 256):
+                failures.append("测试固定窗口输入 token 超出 [0, 256) 字节范围")
+            if y.numel() > 0 and (int(y.min()) < 0 or int(y.max()) >= 256):
+                failures.append("测试固定窗口标签 token 超出 [0, 256) 字节范围")
 
             dataset.clear_eval_batch_cache()
             repeat_x, repeat_y = dataset.fixed_eval_batch(
@@ -371,17 +290,10 @@ def probe_data_pipeline(
                 batch_size,
                 device,
             )
-            if not (
-                torch.equal(x.cpu(), repeat_x.cpu())
-                and torch.equal(y.cpu(), repeat_y.cpu())
-            ):
-                failures.append(
-                    "测试固定窗口重复构建不可复现"
-                )
+            if not (torch.equal(x.cpu(), repeat_x.cpu()) and torch.equal(y.cpu(), repeat_y.cpu())):
+                failures.append("测试固定窗口重复构建不可复现")
         except (AssertionError, RuntimeError, ValueError) as error:
-            failures.append(
-                f"测试固定窗口检查抛出异常: {error}"
-            )
+            failures.append(f"测试固定窗口检查抛出异常: {error}")
 
     # ---- 群组边界：独立核对「任何群组不跨 split」----
     if dataset.group_separator is not None:
@@ -394,16 +306,9 @@ def probe_data_pipeline(
             # 分组分隔符。
             if begin <= 0 or end <= begin:
                 continue
-            prefix = bytes(
-                dataset._raw[
-                    begin - len(separator):begin
-                ]
-            )
+            prefix = bytes(dataset._raw[begin - len(separator) : begin])
             if prefix != separator:
-                failures.append(
-                    f"{split} split 起点不在群组分隔符之后"
-                    "（群组可能被拆到两侧）"
-                )
+                failures.append(f"{split} split 起点不在群组分隔符之后（群组可能被拆到两侧）")
 
         if dataset.groups_per_split is not None:
             recounted = dict(
@@ -417,46 +322,25 @@ def probe_data_pipeline(
                 )
             )
             if recounted != dataset.groups_per_split:
-                failures.append(
-                    "群组计数与构造记录不一致（群组划分"
-                    "可能被破坏）"
-                )
+                failures.append("群组计数与构造记录不一致（群组划分可能被破坏）")
 
     # ---- 训练集群组清洗：窗口不得触碰被剔除群组 ----
     if dataset.train_excluded_spans:
         report["train_cleaning_checked"] = True
-        merged = _merge_byte_intervals(
-            dataset.train_excluded_spans
-        )
+        merged = _merge_byte_intervals(dataset.train_excluded_spans)
 
         if merged != list(dataset.train_excluded_spans):
-            failures.append(
-                "训练集清洗区间无序或重叠"
-            )
+            failures.append("训练集清洗区间无序或重叠")
 
-        if any(
-            start < 0 or end > len(dataset.train)
-            for start, end in merged
-        ):
-            failures.append(
-                "训练集清洗区间越出 train split"
-            )
+        if any(start < 0 or end > len(dataset.train) for start, end in merged):
+            failures.append("训练集清洗区间越出 train split")
 
         cleaning = dataset.train_cleaning or {}
-        dropped_bytes = sum(
-            end - start for start, end in merged
-        )
+        dropped_bytes = sum(end - start for start, end in merged)
         if int(cleaning.get("dropped_bytes", -1)) != dropped_bytes:
-            failures.append(
-                "训练集清洗统计的 dropped_bytes 与"
-                "实际排除区间不一致"
-            )
-        if int(
-            cleaning.get("post_clean_train_bytes", -1)
-        ) != len(dataset.train) - dropped_bytes:
-            failures.append(
-                "训练集清洗统计的剩余字节数不一致"
-            )
+            failures.append("训练集清洗统计的 dropped_bytes 与实际排除区间不一致")
+        if int(cleaning.get("post_clean_train_bytes", -1)) != len(dataset.train) - dropped_bytes:
+            failures.append("训练集清洗统计的剩余字节数不一致")
 
         probe_starts = dataset._sample_train_starts(
             32,
@@ -464,25 +348,19 @@ def probe_data_pipeline(
         )
         for start in probe_starts.tolist():
             window_end = start + seq_len
-            if any(
-                low <= window_end and high > start
-                for low, high in merged
-            ):
-                failures.append(
-                    "训练批采样窗口触碰被清洗内容"
-                    "（清洗内容仍会进入训练）"
-                )
+            if any(low <= window_end and high > start for low, high in merged):
+                failures.append("训练批采样窗口触碰被清洗内容（清洗内容仍会进入训练）")
                 break
 
-        if _valid_window_start_intervals(
-            len(dataset.train) - seq_len,
-            seq_len,
-            merged,
-        ) is None:
-            failures.append(
-                "训练集存在清洗区间但没有生成合法"
-                "起点区间"
+        if (
+            _valid_window_start_intervals(
+                len(dataset.train) - seq_len,
+                seq_len,
+                merged,
             )
+            is None
+        ):
+            failures.append("训练集存在清洗区间但没有生成合法起点区间")
 
     processing = build_data_processing_record(dataset)
     protocol = processing.get("protocol")
@@ -493,28 +371,19 @@ def probe_data_pipeline(
         effective_train_bytes = int(dataset.effective_train_bytes)
         if int(protocol.get("raw_train_bytes", -1)) != raw_train_bytes:
             failures.append("数据处理协议的原始训练字节数不一致")
-        if (
-            int(protocol.get("effective_train_bytes", -1))
-            != effective_train_bytes
-        ):
+        if int(protocol.get("effective_train_bytes", -1)) != effective_train_bytes:
             failures.append("数据处理协议的有效训练字节数不一致")
         if not 0 <= effective_train_bytes <= raw_train_bytes:
             failures.append("有效训练字节数越出原始训练集范围")
         if protocol.get("statistical_fit_scope") != "train_only":
             failures.append("统计量拟合范围不是 train_only")
-        if protocol.get("effective_train_sha256") != (
-            dataset.effective_train_sha256
-        ):
+        if protocol.get("effective_train_sha256") != (dataset.effective_train_sha256):
             failures.append("数据处理协议的有效训练集指纹不一致")
-        if protocol.get("split_sha256") != dict(
-            dataset.split_sha256
-        ):
+        if protocol.get("split_sha256") != dict(dataset.split_sha256):
             failures.append("数据处理协议的逐 split 指纹不一致")
     report["data_processing"] = processing
     report["ok"] = not failures
     return report
-
-
 
 
 # 重复窗口扫描的采样上限：窗口数超过该值时按等间距抽样。
@@ -617,7 +486,6 @@ _AUDIT_CHUNK_GEAR_TABLE = tuple(
 _AUDIT_CHUNK_UINT64_MASK = (1 << 64) - 1
 
 
-
 # 训练集清洗的删除偏差审计：被删除内容与保留内容的字节/二元组
 # 分布差异过大时，说明清洗不是随机删除，训练分布已被选择性改变。
 # 这不是「清洗有 bug」，而是必须在报告里披露的干预效应：清洗后的
@@ -631,7 +499,6 @@ _AUDIT_DELETION_DROP_WARN = 0.20
 # 超过该阈值时告警。字节级 LM 无法通过上下文学习这些标签，
 # 它们构成不可约的外推误差，不能全部归因于模型能力。
 _AUDIT_UNSEEN_LABEL_WARN = 1e-4
-
 
 
 def _byte_bigram_counts(
@@ -660,8 +527,8 @@ def _byte_bigram_counts(
     for begin, end in intervals:
         if end - begin < 2:
             continue
-        left = tokens[begin:end - 1].to(torch.int64)
-        right = tokens[begin + 1:end].to(torch.int64)
+        left = tokens[begin : end - 1].to(torch.int64)
+        right = tokens[begin + 1 : end].to(torch.int64)
         pairs = left * vocab_size + right
         counts += torch.bincount(
             pairs,
@@ -669,7 +536,6 @@ def _byte_bigram_counts(
         )
 
     return counts
-
 
 
 def _effective_edge_histogram(
@@ -691,11 +557,7 @@ def _effective_edge_histogram(
     intervals = _subtract_byte_intervals(
         0,
         total,
-        (
-            dataset.train_excluded_spans
-            if split == "train"
-            else []
-        ),
+        (dataset.train_excluded_spans if split == "train" else []),
     )
     if not intervals:
         return None, 0
@@ -714,9 +576,9 @@ def _effective_edge_histogram(
             continue
 
         if from_start:
-            chunk = tokens[begin:begin + take]
+            chunk = tokens[begin : begin + take]
         else:
-            chunk = tokens[end - take:end]
+            chunk = tokens[end - take : end]
 
         counts += torch.bincount(
             chunk.to(torch.int64),
@@ -732,7 +594,6 @@ def _effective_edge_histogram(
     if total <= 0:
         return None, 0
     return counts / total, used
-
 
 
 def _temporal_boundary_shift_audit(
@@ -762,23 +623,15 @@ def _temporal_boundary_shift_audit(
         left_total = (
             int(dataset.effective_train_bytes)
             if left == "train"
-            else int(
-                dataset.split_bounds[left][1]
-                - dataset.split_bounds[left][0]
-            )
+            else int(dataset.split_bounds[left][1] - dataset.split_bounds[left][0])
         )
-        right_total = int(
-            dataset.split_bounds[right][1]
-            - dataset.split_bounds[right][0]
-        )
+        right_total = int(dataset.split_bounds[right][1] - dataset.split_bounds[right][0])
         smaller = min(left_total, right_total)
 
         if smaller < 2 * _AUDIT_BOUNDARY_MIN_BYTES:
             continue
 
-        block_bytes = int(
-            smaller * _AUDIT_BOUNDARY_BLOCK_FRACTION
-        )
+        block_bytes = int(smaller * _AUDIT_BOUNDARY_BLOCK_FRACTION)
         block_bytes = max(
             _AUDIT_BOUNDARY_MIN_BYTES,
             min(block_bytes, _AUDIT_BOUNDARY_MAX_BYTES),
@@ -796,12 +649,7 @@ def _temporal_boundary_shift_audit(
             block_bytes,
             from_start=True,
         )
-        if (
-            left_hist is None
-            or right_hist is None
-            or left_used <= 0
-            or right_used <= 0
-        ):
+        if left_hist is None or right_hist is None or left_used <= 0 or right_used <= 0:
             continue
 
         distance = _js_distance(left_hist, right_hist)
@@ -830,7 +678,6 @@ def _temporal_boundary_shift_audit(
     }
 
 
-
 def _js_distance(
     p: torch.Tensor,
     q: torch.Tensor,
@@ -844,13 +691,12 @@ def _js_distance(
     def _kl(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         mask = a > 0
         # log2 才能让 JS 散度上界为 1 bit、距离落在 [0, 1]
-        #（自然对数下上界是 ln 2，距离最大 sqrt(ln 2)≈0.83，
+        # （自然对数下上界是 ln 2，距离最大 sqrt(ln 2)≈0.83，
         # 与审计阈值按 [0, 1] 标定的口径不一致）。
         return (a[mask] * (a[mask] / b[mask]).log2()).sum()
 
     js = 0.5 * _kl(p, m) + 0.5 * _kl(q, m)
     return math.sqrt(max(0.0, float(js)))
-
 
 
 def _conditional_bigram_shift(
@@ -901,9 +747,7 @@ def _conditional_bigram_shift(
     seen_pairs = float(eval_ctx[supported].sum())
     seen_context_share = seen_pairs / total_eval_pairs if total_eval_pairs > 0 else 0.0
 
-    unseen_pairs = float(
-        (evaluation * (train == 0)).sum()
-    )
+    unseen_pairs = float((evaluation * (train == 0)).sum())
     unseen_transition_share = unseen_pairs / total_eval_pairs if total_eval_pairs > 0 else 0.0
 
     if seen_pairs <= 0.0:
@@ -925,9 +769,7 @@ def _conditional_bigram_shift(
             left: torch.Tensor,
             right: torch.Tensor,
         ) -> torch.Tensor:
-            return (
-                left * (left / right).log2()
-            ).sum(dim=1)
+            return (left * (left / right).log2()).sum(dim=1)
 
         js_rows = 0.5 * _kl_rows(
             train_probs,
@@ -938,9 +780,7 @@ def _conditional_bigram_shift(
         )
         distances = js_rows.clamp_min(0.0).sqrt()
         weights = eval_ctx[supported]
-        conditional_js = float(
-            (distances * weights).sum() / weights.sum()
-        )
+        conditional_js = float((distances * weights).sum() / weights.sum())
 
     return {
         "conditional_js": conditional_js,
@@ -948,7 +788,6 @@ def _conditional_bigram_shift(
         "unseen_transition_share": unseen_transition_share,
         "eval_pairs": total_eval_pairs,
     }
-
 
 
 def _subtract_byte_intervals(
@@ -962,15 +801,11 @@ def _subtract_byte_intervals(
     result: List[Tuple[int, int]] = []
     cursor = begin
 
-    for excluded_start, excluded_end in _merge_byte_intervals(
-        excluded_spans
-    ):
+    for excluded_start, excluded_end in _merge_byte_intervals(excluded_spans):
         if excluded_end <= begin or excluded_start >= end:
             continue
         if cursor < excluded_start:
-            result.append(
-                (cursor, min(excluded_start, end))
-            )
+            result.append((cursor, min(excluded_start, end)))
         cursor = max(cursor, excluded_end)
         if cursor >= end:
             break
@@ -978,12 +813,7 @@ def _subtract_byte_intervals(
     if cursor < end:
         result.append((cursor, end))
 
-    return [
-        (start, stop)
-        for start, stop in result
-        if stop > start
-    ]
-
+    return [(start, stop) for start, stop in result if stop > start]
 
 
 def _interval_byte_counts(
@@ -1011,9 +841,7 @@ def _interval_byte_counts(
             # 只读 memoryview（如 memoryview(bytes)）不能安全传给
             # torch.frombuffer：PyTorch 会警告它无法阻止写入。
             block = torch.frombuffer(
-                bytearray(block_view)
-                if block_view.readonly
-                else block_view,
+                bytearray(block_view) if block_view.readonly else block_view,
                 dtype=torch.uint8,
             )
             if block.numel() > 0:
@@ -1024,7 +852,6 @@ def _interval_byte_counts(
             position = stop
 
     return counts
-
 
 
 def _interval_bigram_counts(
@@ -1057,9 +884,7 @@ def _interval_bigram_counts(
             stop = min(position + step_bytes, span_end)
             block_view = raw[position:stop]
             block = torch.frombuffer(
-                bytearray(block_view)
-                if block_view.readonly
-                else block_view,
+                bytearray(block_view) if block_view.readonly else block_view,
                 dtype=torch.uint8,
             )
             left = block[:-1].to(torch.int64)
@@ -1076,16 +901,11 @@ def _interval_bigram_counts(
     return counts
 
 
-
 def _interval_length_summary(
     intervals: List[Tuple[int, int]],
 ) -> Dict[str, object]:
     """返回区间长度（span 数、总字节、均值与分位数）。"""
-    lengths = sorted(
-        end - start
-        for start, end in intervals
-        if end > start
-    )
+    lengths = sorted(end - start for start, end in intervals if end > start)
     if not lengths:
         return {
             "spans": 0,
@@ -1110,7 +930,6 @@ def _interval_length_summary(
     }
 
 
-
 def _top_byte_summary(
     counts: torch.Tensor,
     top_k: int = 5,
@@ -1125,7 +944,6 @@ def _top_byte_summary(
         [int(byte), round(float(value) / max(total, 1), 6)]
         for value, byte in zip(values.tolist(), indices.tolist())
     ]
-
 
 
 def _deletion_bias_record(
@@ -1153,9 +971,7 @@ def _deletion_bias_record(
         merged,
     )
     dropped_bytes = sum(end - start for start, end in merged)
-    kept_bytes = sum(
-        end - start for start, end in kept_intervals
-    )
+    kept_bytes = sum(end - start for start, end in kept_intervals)
 
     dropped_counts = _interval_byte_counts(raw, merged)
     kept_counts = _interval_byte_counts(raw, kept_intervals)
@@ -1183,10 +999,8 @@ def _deletion_bias_record(
     if dropped_bigram_total > 0 and kept_bigram_total > 0:
         bigram_js = round(
             _js_distance(
-                dropped_bigram.to(torch.float64)
-                / dropped_bigram_total,
-                kept_bigram.to(torch.float64)
-                / kept_bigram_total,
+                dropped_bigram.to(torch.float64) / dropped_bigram_total,
+                kept_bigram.to(torch.float64) / kept_bigram_total,
             ),
             6,
         )
@@ -1199,12 +1013,8 @@ def _deletion_bias_record(
         "train_bytes": int(train_end),
         "drop_fraction": round(dropped_bytes / train_bytes, 6),
         "kept_fraction": round(kept_bytes / train_bytes, 6),
-        "excluded_span_lengths": _interval_length_summary(
-            merged
-        ),
-        "kept_span_lengths": _interval_length_summary(
-            kept_intervals
-        ),
+        "excluded_span_lengths": _interval_length_summary(merged),
+        "kept_span_lengths": _interval_length_summary(kept_intervals),
         "dropped_top_bytes": _top_byte_summary(dropped_counts),
         "kept_top_bytes": _top_byte_summary(kept_counts),
         "byte_js": byte_js,
@@ -1219,7 +1029,6 @@ def _deletion_bias_record(
             "数据分布上的方法差异"
         ),
     }
-
 
 
 def _content_defined_chunk_scan(
@@ -1242,9 +1051,7 @@ def _content_defined_chunk_scan(
     longest = 0
 
     if min_chunk <= 0 or max_chunk < min_chunk:
-        raise ValueError(
-            "内容定义分块要求 0 < min_chunk <= max_chunk"
-        )
+        raise ValueError("内容定义分块要求 0 < min_chunk <= max_chunk")
 
     for begin, end in intervals:
         chunk_start = begin
@@ -1252,35 +1059,22 @@ def _content_defined_chunk_scan(
 
         for position in range(begin, end):
             rolling = (
-                (rolling << 1)
-                + _AUDIT_CHUNK_GEAR_TABLE[raw[position]]
+                (rolling << 1) + _AUDIT_CHUNK_GEAR_TABLE[raw[position]]
             ) & _AUDIT_CHUNK_UINT64_MASK
             length = position - chunk_start + 1
 
             if length < min_chunk:
                 continue
 
-            if (
-                length >= max_chunk
-                or (
-                    rolling
-                    & _AUDIT_CHUNK_BOUNDARY_MASK
-                ) == 0
-            ):
+            if length >= max_chunk or (rolling & _AUDIT_CHUNK_BOUNDARY_MASK) == 0:
                 digest = hashlib.blake2b(
-                    raw[chunk_start:position + 1],
+                    raw[chunk_start : position + 1],
                     digest_size=16,
                 ).digest()
-                chunks.setdefault(digest, []).append(
-                    (chunk_start, position + 1)
-                )
+                chunks.setdefault(digest, []).append((chunk_start, position + 1))
                 total_chunks += 1
                 total_bytes += length
-                shortest = (
-                    length
-                    if shortest is None
-                    else min(shortest, length)
-                )
+                shortest = length if shortest is None else min(shortest, length)
                 longest = max(longest, length)
                 chunk_start = position + 1
                 rolling = 0
@@ -1291,16 +1085,10 @@ def _content_defined_chunk_scan(
                 raw[chunk_start:end],
                 digest_size=16,
             ).digest()
-            chunks.setdefault(digest, []).append(
-                (chunk_start, end)
-            )
+            chunks.setdefault(digest, []).append((chunk_start, end))
             total_chunks += 1
             total_bytes += tail_length
-            shortest = (
-                tail_length
-                if shortest is None
-                else min(shortest, tail_length)
-            )
+            shortest = tail_length if shortest is None else min(shortest, tail_length)
             longest = max(longest, tail_length)
 
     return {
@@ -1377,9 +1165,7 @@ def verify_data_processing_reproducibility(
 
     warnings: List[str] = []
     if reproducible:
-        warnings.append(
-            "数据处理流程位级复现：两次协议指纹逐位一致"
-        )
+        warnings.append("数据处理流程位级复现：两次协议指纹逐位一致")
     else:
         warnings.append(
             "数据处理流程【非】位级复现：以下字段在两次构建中不一致："
@@ -1425,17 +1211,11 @@ def quantify_cleaning_statistical_impact(
         - ``extra_seeds_due_to_cleaning``：清洗导致的额外所需种子数。
         - ``warnings``：当 drop_fraction 较大或 MDE 膨胀显著时的提示。
     """
-    cleaning = (
-        dataset.train_cleaning
-        if isinstance(dataset.train_cleaning, dict)
-        else {}
-    )
+    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
     raw_train_bytes = int(len(dataset.train))
     effective_train_bytes = int(dataset.effective_train_bytes)
     dropped_bytes = max(raw_train_bytes - effective_train_bytes, 0)
-    drop_fraction = (
-        dropped_bytes / raw_train_bytes if raw_train_bytes > 0 else 0.0
-    )
+    drop_fraction = dropped_bytes / raw_train_bytes if raw_train_bytes > 0 else 0.0
     kept_fraction = 1.0 - drop_fraction
 
     if seed_sd_relative is None:
@@ -1445,9 +1225,7 @@ def quantify_cleaning_statistical_impact(
     # 直接按字节比计算（1 - drop_fraction 的两次舍入会让恰为整数
     # 倍数的比例带出 ceil 偏差，如 0.9 → 1-0.9 = 0.0999…98）。
     effective_sample_ratio = (
-        effective_train_bytes / raw_train_bytes
-        if raw_train_bytes > 0
-        else kept_fraction
+        effective_train_bytes / raw_train_bytes if raw_train_bytes > 0 else kept_fraction
     )
 
     # MDE 膨胀因子：样本量按比例缩减时，标准误按 1/sqrt(n) 变化，
@@ -1471,9 +1249,7 @@ def quantify_cleaning_statistical_impact(
     # 分子分母自我抵消，extra_seeds 结构性恒为 0。
     seeds_needed_uncleaned = 1
     if effective_sample_ratio > 0:
-        seeds_needed_cleaned = int(
-            math.ceil(seeds_needed_uncleaned / effective_sample_ratio)
-        )
+        seeds_needed_cleaned = int(math.ceil(seeds_needed_uncleaned / effective_sample_ratio))
     else:
         seeds_needed_cleaned = 0
     extra_seeds = max(0, seeds_needed_cleaned - seeds_needed_uncleaned)
@@ -1495,9 +1271,7 @@ def quantify_cleaning_statistical_impact(
             "若种子数不足，结论应标记统计功效不足"
         )
     if effective_sample_ratio <= 0:
-        warnings.append(
-            "有效训练字节数为 0，清洗过度，无法进行任何有意义训练"
-        )
+        warnings.append("有效训练字节数为 0，清洗过度，无法进行任何有意义训练")
 
     return {
         "schema": "smelt-isr/cleaning-statistical-impact/v1",
@@ -1510,9 +1284,7 @@ def quantify_cleaning_statistical_impact(
         },
         "effective_sample_ratio": round(effective_sample_ratio, 6),
         "mde_inflation_factor": (
-            round(mde_inflation_factor, 6)
-            if math.isfinite(mde_inflation_factor)
-            else None
+            round(mde_inflation_factor, 6) if math.isfinite(mde_inflation_factor) else None
         ),
         "mde_relative_uncleaned": round(mde_relative_uncleaned, 6),
         "mde_relative_cleaned": round(mde_relative_cleaned, 6),
@@ -1554,9 +1326,7 @@ def verify_split_first_then_process(
 
     # 1. 清洗区间不得越界到 val/test。
     excluded_spans = (
-        dataset.train_excluded_spans
-        if isinstance(dataset.train_excluded_spans, list)
-        else []
+        dataset.train_excluded_spans if isinstance(dataset.train_excluded_spans, list) else []
     )
     for start, end in excluded_spans:
         if start < train_begin or end > train_end:
@@ -1568,9 +1338,7 @@ def verify_split_first_then_process(
 
     # 2. eval_content_access 审计：test 内容不应参与清洗决策。
     eval_content_access = (
-        dataset.eval_content_access
-        if isinstance(dataset.eval_content_access, dict)
-        else {}
+        dataset.eval_content_access if isinstance(dataset.eval_content_access, dict) else {}
     )
     access_splits = list(eval_content_access.get("splits") or [])
     if "test" in access_splits and not allow_eval_content_for_cleaning:
@@ -1586,11 +1354,7 @@ def verify_split_first_then_process(
         )
 
     # 3. train_cleaning 记录中的 test_used_for_cleaning 与开关一致。
-    cleaning = (
-        dataset.train_cleaning
-        if isinstance(dataset.train_cleaning, dict)
-        else {}
-    )
+    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
     test_used = bool(cleaning.get("test_used_for_cleaning", False))
     if test_used and not allow_eval_content_for_cleaning:
         violations.append(
@@ -1623,13 +1387,9 @@ def verify_split_first_then_process(
     }
 
     if compliant:
-        warnings.append(
-            "先划分再处理原则通过：清洗区间未越界、test 未参与清洗决策"
-        )
+        warnings.append("先划分再处理原则通过：清洗区间未越界、test 未参与清洗决策")
     else:
-        warnings.append(
-            "先划分再处理原则【未】通过：存在上述违规，必须在训练前修复"
-        )
+        warnings.append("先划分再处理原则【未】通过：存在上述违规，必须在训练前修复")
 
     return {
         "schema": "smelt-isr/split-first-then-process/v1",

@@ -67,19 +67,11 @@ _SCOPE_DEPENDENT_KINDS = ("dedup", "shared_chunks", "near_dup")
 # 协议里的 near_duplicate_threshold 会「假性不同」，触发与
 # 处理无关的受控变量违规。
 _CLEANING_PARAM_DESTS: Tuple[str, ...] = tuple(
-    dict.fromkeys(
-        str(param)
-        for kind in CLEANING_ABLATION_KINDS
-        for param in kind["params"]
-    )
+    dict.fromkeys(str(param) for kind in CLEANING_ABLATION_KINDS for param in kind["params"])
 )
 
 _CLEANING_KIND_BOOL_DESTS: Tuple[str, ...] = tuple(
-    dict.fromkeys(
-        str(dest)
-        for kind in CLEANING_ABLATION_KINDS
-        for dest in kind["flags"]
-    )
+    dict.fromkeys(str(dest) for kind in CLEANING_ABLATION_KINDS for dest in kind["flags"])
 )
 
 # 全部清洗相关 CLI 标志（dest → --flag）。套件父进程把它们从
@@ -96,8 +88,7 @@ def _cleaning_flag(dest: str) -> str:
 
 
 _CLEANING_ABLATION_BOOL_FLAGS: Tuple[str, ...] = tuple(
-    _cleaning_flag(dest)
-    for dest in _CLEANING_ABLATION_BOOL_DESTS
+    _cleaning_flag(dest) for dest in _CLEANING_ABLATION_BOOL_DESTS
 )
 _CLEANING_ABLATION_VALUE_FLAGS: Tuple[str, ...] = tuple(
     _cleaning_flag(dest) for dest in _CLEANING_PARAM_DESTS
@@ -138,7 +129,8 @@ def cleaning_ablation_cli_error(args: argparse.Namespace) -> Optional[str]:
     kinds_arg = getattr(args, "cleaning_ablation_kinds", None)
     if kinds_arg:
         unknown = [
-            kind for kind in kinds_arg
+            kind
+            for kind in kinds_arg
             if kind not in {str(spec["kind"]) for spec in CLEANING_ABLATION_KINDS}
         ]
         if unknown:
@@ -150,9 +142,7 @@ def cleaning_ablation_cli_error(args: argparse.Namespace) -> Optional[str]:
                 + "）"
             )
         declared = set(kinds_arg)
-        missing = [
-            kind for kind in enabled if kind not in declared
-        ]
+        missing = [kind for kind in enabled if kind not in declared]
         if missing:
             return (
                 "--cleaning-ablation-kinds 未覆盖当前启用的清洗类型: "
@@ -187,16 +177,16 @@ def cleaning_ablation_arm_configs(
     """
     enabled = cleaning_ablation_enabled_kinds(args)
     declared = _cleaning_config_from_args(args)
-    arms: List[Dict[str, object]] = [
-        {"arm": "noclean", "cleaning": _cleaning_config_all_off(args)}
-    ]
+    arms: List[Dict[str, object]] = [{"arm": "noclean", "cleaning": _cleaning_config_all_off(args)}]
     arms.append({"arm": "full", "cleaning": dict(declared)})
     if len(enabled) > 1:
         for kind in enabled:
-            arms.append({
-                "arm": f"{kind}_only",
-                "cleaning": _cleaning_config_single_kind(args, kind),
-            })
+            arms.append(
+                {
+                    "arm": f"{kind}_only",
+                    "cleaning": _cleaning_config_single_kind(args, kind),
+                }
+            )
     return arms
 
 
@@ -206,14 +196,10 @@ def _cleaning_config_from_args(
     config: Dict[str, object] = {}
     for spec in CLEANING_ABLATION_KINDS:
         for dest in spec["flags"]:  # type: ignore[index]
-            config[str(dest)] = bool(
-                getattr(args, str(dest), False)
-            )
+            config[str(dest)] = bool(getattr(args, str(dest), False))
     for dest in _CLEANING_PARAM_DESTS:
         config[str(dest)] = getattr(args, str(dest))
-    config[_CLEANING_SCOPE_DEST] = bool(
-        getattr(args, _CLEANING_SCOPE_DEST, False)
-    )
+    config[_CLEANING_SCOPE_DEST] = bool(getattr(args, _CLEANING_SCOPE_DEST, False))
     return config
 
 
@@ -245,16 +231,12 @@ def _cleaning_config_single_kind(
         if str(spec["kind"]) != kind:
             continue
         for dest in spec["flags"]:  # type: ignore[index]
-            config[str(dest)] = bool(
-                getattr(args, str(dest), False)
-            )
+            config[str(dest)] = bool(getattr(args, str(dest), False))
     # 引用跨 split 内容的 kind 保留声明的读取范围；其余 kind
     # 不读取 val/test，范围修饰符保持关闭，避免「单因子臂隐式
     # 携带与该 kind 无关的读取范围」。
     if kind in _SCOPE_DEPENDENT_KINDS:
-        config[_CLEANING_SCOPE_DEST] = bool(
-            getattr(args, _CLEANING_SCOPE_DEST, False)
-        )
+        config[_CLEANING_SCOPE_DEST] = bool(getattr(args, _CLEANING_SCOPE_DEST, False))
     return config
 
 
@@ -277,13 +259,9 @@ def _cleaning_arm_extra_cli(
         if value is None:
             continue
         if isinstance(value, float):
-            tokens.extend(
-                (_cleaning_flag(str(dest)), repr(float(value)))
-            )
+            tokens.extend((_cleaning_flag(str(dest)), repr(float(value))))
         else:
-            tokens.extend(
-                (_cleaning_flag(str(dest)), str(int(value)))
-            )
+            tokens.extend((_cleaning_flag(str(dest)), str(int(value))))
     if bool(cleaning.get(_CLEANING_SCOPE_DEST, False)):
         tokens.append(_cleaning_flag(_CLEANING_SCOPE_DEST))
     return tokens
@@ -309,15 +287,17 @@ def build_cleaning_ablation_plan(
             dict(arm["cleaning"])  # type: ignore[arg-type]
         )
         for seed in seeds:
-            plan.append({
-                "label": f"{arm_tag}_seed{seed}",
-                "mode": args.mode,
-                "balance_coef": args.balance_coef,
-                "seed": seed,
-                "cleaning_arm": arm_tag,
-                "cleaning": dict(arm["cleaning"]),  # type: ignore[arg-type]
-                "extra_cli": list(extra_cli),
-            })
+            plan.append(
+                {
+                    "label": f"{arm_tag}_seed{seed}",
+                    "mode": args.mode,
+                    "balance_coef": args.balance_coef,
+                    "seed": seed,
+                    "cleaning_arm": arm_tag,
+                    "cleaning": dict(arm["cleaning"]),  # type: ignore[arg-type]
+                    "extra_cli": list(extra_cli),
+                }
+            )
     return plan
 
 
@@ -352,9 +332,7 @@ def cleaning_ablation_factor_keys(
 
 def _holm_adjust(p_values: List[float]) -> List[float]:
     """Holm 步降校正（家族 = 套件计划声明的全部对比）。"""
-    order = sorted(
-        range(len(p_values)), key=lambda index: p_values[index]
-    )
+    order = sorted(range(len(p_values)), key=lambda index: p_values[index])
     adjusted = [0.0] * len(p_values)
     running_max = 0.0
     family_size = max(len(p_values), 1)
@@ -408,9 +386,7 @@ def _arm_summary(
         }
     mean = math.fsum(ordered) / count
     if count > 1:
-        variance = math.fsum(
-            (value - mean) ** 2 for value in ordered
-        ) / (count - 1)
+        variance = math.fsum((value - mean) ** 2 for value in ordered) / (count - 1)
         std = math.sqrt(variance)
     else:
         std = None
@@ -438,9 +414,7 @@ def _cleaning_deletion_record(
     }
     final_record: Optional[Dict[str, object]] = None
     try:
-        for candidate in read_metrics_records(
-            Path(run_path) / "metrics.jsonl"
-        ):
+        for candidate in read_metrics_records(Path(run_path) / "metrics.jsonl"):
             if candidate.get("step") == "final":
                 final_record = candidate
     except (OSError, ValueError):
@@ -451,25 +425,16 @@ def _cleaning_deletion_record(
     if not isinstance(processing, dict):
         return record
     record["available"] = True
-    record["cleaning_kinds"] = list(
-        processing.get("cleaning_kinds") or []
-    )
-    record["dropped_train_bytes"] = processing.get(
-        "dropped_train_bytes"
-    )
-    record["effective_train_bytes"] = processing.get(
-        "effective_train_bytes"
-    )
-    record["retained_train_fraction"] = processing.get(
-        "retained_train_fraction"
-    )
+    record["cleaning_kinds"] = list(processing.get("cleaning_kinds") or [])
+    record["dropped_train_bytes"] = processing.get("dropped_train_bytes")
+    record["effective_train_bytes"] = processing.get("effective_train_bytes")
+    record["retained_train_fraction"] = processing.get("retained_train_fraction")
     reasons = processing.get("dropped_bytes_by_reason")
     if isinstance(reasons, dict):
         record["dropped_bytes_by_reason"] = {
             str(key): int(value)
             for key, value in reasons.items()
-            if isinstance(value, (int, float))
-            and not isinstance(value, bool)
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
         }
     return record
 
@@ -499,24 +464,16 @@ def analyze_cleaning_ablation(
         if arm not in arm_order:
             arm_order.append(arm)
     for row in rows:
-        row["cleaning_arm"] = arm_by_label.get(
-            str(row.get("run")), ""
-        )
+        row["cleaning_arm"] = arm_by_label.get(str(row.get("run")), "")
 
-    controlled = check_controlled_variables(
-        rows, cleaning_ablation_factor_keys(args)
-    )
+    controlled = check_controlled_variables(rows, cleaning_ablation_factor_keys(args))
 
     metric_by_arm = _arm_metric_by_seed(rows, metric)
     arms_report: Dict[str, object] = {}
     for arm in arm_order:
-        entry: Dict[str, object] = _arm_summary(
-            metric_by_arm.get(arm, {})
-        )
+        entry: Dict[str, object] = _arm_summary(metric_by_arm.get(arm, {}))
         entry["runs"] = sorted(
-            str(row.get("run"))
-            for row in rows
-            if row.get("cleaning_arm") == arm
+            str(row.get("run")) for row in rows if row.get("cleaning_arm") == arm
         )
         entry["cleaning"] = next(
             (
@@ -526,9 +483,7 @@ def analyze_cleaning_ablation(
             ),
             {},
         )
-        entry["deletion"] = _cleaning_deletion_records_for_arm(
-            rows, arm
-        )
+        entry["deletion"] = _cleaning_deletion_records_for_arm(rows, arm)
         arms_report[arm] = entry
 
     enabled = cleaning_ablation_enabled_kinds(args)
@@ -542,37 +497,44 @@ def analyze_cleaning_ablation(
             )
         ]
         for kind in enabled:
-            contrast_specs.append((
-                f"{kind}_only_vs_noclean",
-                f"{kind}_only",
-                "noclean",
-                f"单清洗种类 {kind} 的边际效应",
-            ))
+            contrast_specs.append(
+                (
+                    f"{kind}_only_vs_noclean",
+                    f"{kind}_only",
+                    "noclean",
+                    f"单清洗种类 {kind} 的边际效应",
+                )
+            )
     else:
         # 只启用一种 kind：full 臂兼任其单因子臂（见
         # cleaning_ablation_arm_configs 的去重规则），总效应与
         # 边际效应是同一次对比，不重复计入 Holm 家族。
-        contrast_specs = [(
-            f"{enabled[0]}_only_vs_noclean",
-            "full",
-            "noclean",
-            f"单清洗种类 {enabled[0]} 的边际效应（即清洗总效应）",
-        )]
+        contrast_specs = [
+            (
+                f"{enabled[0]}_only_vs_noclean",
+                "full",
+                "noclean",
+                f"单清洗种类 {enabled[0]} 的边际效应（即清洗总效应）",
+            )
+        ]
 
     raw_p_values: List[float] = []
     contrasts: List[Dict[str, object]] = []
     for name, treatment, reference, question in contrast_specs:
         contrast = _cleaning_contrast_entry(
-            name, treatment, reference, question,
-            metric_by_arm, metric,
+            name,
+            treatment,
+            reference,
+            question,
+            metric_by_arm,
+            metric,
         )
         p_value = contrast.get("paired_t", {}).get(  # type: ignore[union-attr]
             "p_value"
         )
         raw_p_values.append(
             float(p_value)
-            if isinstance(p_value, (int, float))
-            and math.isfinite(float(p_value))
+            if isinstance(p_value, (int, float)) and math.isfinite(float(p_value))
             else 1.0
         )
         contrasts.append(contrast)
@@ -598,9 +560,7 @@ def analyze_cleaning_ablation(
             "factors": list(cleaning_ablation_factor_keys(args)),
             "ok": bool(controlled.get("ok")),
             "violations": list(controlled.get("violations") or []),
-            "unchecked_keys": list(
-                controlled.get("unchecked_keys") or []
-            ),
+            "unchecked_keys": list(controlled.get("unchecked_keys") or []),
         },
         "note": (
             "清洗消融量化的是「该清洗管线在当前语料/训练预算下的"
@@ -634,9 +594,7 @@ def _cleaning_deletion_records_for_arm(
         "n_available": len(available),
     }
     if dropped:
-        payload["dropped_train_bytes_mean"] = (
-            math.fsum(dropped) / len(dropped)
-        )
+        payload["dropped_train_bytes_mean"] = math.fsum(dropped) / len(dropped)
         payload["dropped_train_bytes_min"] = min(dropped)
         payload["dropped_train_bytes_max"] = max(dropped)
     merged_reasons: Dict[str, int] = {}
@@ -644,9 +602,7 @@ def _cleaning_deletion_records_for_arm(
         reasons = record.get("dropped_bytes_by_reason") or {}
         if isinstance(reasons, dict):
             for key, value in reasons.items():
-                merged_reasons[str(key)] = max(
-                    merged_reasons.get(str(key), 0), int(value)
-                )
+                merged_reasons[str(key)] = max(merged_reasons.get(str(key), 0), int(value))
     if merged_reasons:
         payload["dropped_bytes_by_reason_max"] = merged_reasons
     return payload
@@ -662,13 +618,8 @@ def _cleaning_contrast_entry(
 ) -> Dict[str, object]:
     treatment_values = metric_by_arm.get(treatment, {})
     reference_values = metric_by_arm.get(reference, {})
-    common_seeds = sorted(
-        set(treatment_values) & set(reference_values)
-    )
-    differences = [
-        treatment_values[seed] - reference_values[seed]
-        for seed in common_seeds
-    ]
+    common_seeds = sorted(set(treatment_values) & set(reference_values))
+    differences = [treatment_values[seed] - reference_values[seed] for seed in common_seeds]
     entry: Dict[str, object] = {
         "name": name,
         "treatment_arm": treatment,
@@ -677,9 +628,7 @@ def _cleaning_contrast_entry(
         "metric": metric,
         "n_pairs": len(common_seeds),
         "paired_seeds": common_seeds,
-        "missing_seeds": sorted(
-            set(treatment_values) ^ set(reference_values)
-        ),
+        "missing_seeds": sorted(set(treatment_values) ^ set(reference_values)),
     }
     if not common_seeds:
         entry["paired_t"] = {"test": "insufficient_seeds"}
@@ -691,20 +640,14 @@ def _cleaning_contrast_entry(
     entry["wilcoxon"] = _wilcoxon_signed_rank_test(differences)
     mean_diff = math.fsum(differences) / len(differences)
     entry["mean_difference"] = mean_diff
-    reference_mean = math.fsum(
-        reference_values[seed] for seed in common_seeds
-    ) / len(common_seeds)
+    reference_mean = math.fsum(reference_values[seed] for seed in common_seeds) / len(common_seeds)
     entry["reference_mean"] = reference_mean
     entry["relative_difference"] = (
-        mean_diff / abs(reference_mean)
-        if reference_mean != 0.0
-        else None
+        mean_diff / abs(reference_mean) if reference_mean != 0.0 else None
     )
     entry["n_better"] = sum(1 for value in differences if value < 0.0)
     entry["n_worse"] = sum(1 for value in differences if value > 0.0)
-    entry["n_tie"] = sum(
-        1 for value in differences if value == 0.0
-    )
+    entry["n_tie"] = sum(1 for value in differences if value == 0.0)
     return entry
 
 
@@ -722,28 +665,17 @@ def print_cleaning_ablation_report(
         count = entry.get("n")  # type: ignore[union-attr]
         deletion = entry.get("deletion") or {}  # type: ignore[union-attr]
         dropped = deletion.get("dropped_train_bytes_mean")  # type: ignore[union-attr]
-        dropped_text = (
-            f"，平均剔除 {dropped:.0f}B"
-            if isinstance(dropped, (int, float))
-            else ""
-        )
+        dropped_text = f"，平均剔除 {dropped:.0f}B" if isinstance(dropped, (int, float)) else ""
         mean_text = f"{mean:.6f}" if isinstance(mean, (int, float)) else "NA"
         std_text = f"{std:.6f}" if isinstance(std, (int, float)) else "NA"
-        print(
-            f"  {arm:<24} n={count} {metric}={mean_text} ± {std_text}"
-            f"{dropped_text}"
-        )
+        print(f"  {arm:<24} n={count} {metric}={mean_text} ± {std_text}{dropped_text}")
     for contrast in report.get("contrasts") or []:  # type: ignore[union-attr]
         name = contrast.get("name")  # type: ignore[union-attr]
         mean_diff = contrast.get("mean_difference")  # type: ignore[union-attr]
         p_raw = (contrast.get("paired_t") or {}).get("p_value")  # type: ignore[union-attr]
         p_holm = contrast.get("p_value_holm")  # type: ignore[union-attr]
         pairs = contrast.get("n_pairs")  # type: ignore[union-attr]
-        diff_text = (
-            f"{float(mean_diff):+.6f}"
-            if isinstance(mean_diff, (int, float))
-            else "NA"
-        )
+        diff_text = f"{float(mean_diff):+.6f}" if isinstance(mean_diff, (int, float)) else "NA"
         print(
             f"  对比 {name}: Δ={diff_text}（n={pairs} 对，"
             f"p={p_raw if p_raw is not None else 'NA'}，"
@@ -751,10 +683,7 @@ def print_cleaning_ablation_report(
         )
     controlled = report.get("controlled_variables") or {}
     if not controlled.get("ok", False):
-        print(
-            "[cleaning-ablation][warn] 受控变量核对未通过："
-            "报告中的对比不能全部归因于清洗差异"
-        )
+        print("[cleaning-ablation][warn] 受控变量核对未通过：报告中的对比不能全部归因于清洗差异")
 
 
 def run_cleaning_ablation_suite(args: argparse.Namespace) -> None:
@@ -800,25 +729,19 @@ def run_cleaning_ablation_suite(args: argparse.Namespace) -> None:
 
     power_gate_error = design_power_gate_error(
         design,
-        allow_underpowered=bool(
-            getattr(args, "allow_underpowered", False)
-        ),
+        allow_underpowered=bool(getattr(args, "allow_underpowered", False)),
     )
     if power_gate_error is not None:
         raise SystemExit(f"[design] {power_gate_error}")
     budget_gate_error = design_budget_gate_error(
         design,
-        allow_over_budget=bool(
-            getattr(args, "allow_over_compute_budget", False)
-        ),
+        allow_over_budget=bool(getattr(args, "allow_over_compute_budget", False)),
     )
     if budget_gate_error is not None:
         raise SystemExit(f"[design] {budget_gate_error}")
     memory_gate_error = design_memory_gate_error(
         design,
-        allow_over_budget=bool(
-            getattr(args, "allow_over_memory_budget", False)
-        ),
+        allow_over_budget=bool(getattr(args, "allow_over_memory_budget", False)),
     )
     if memory_gate_error is not None:
         raise SystemExit(f"[design] {memory_gate_error}")
@@ -826,16 +749,10 @@ def run_cleaning_ablation_suite(args: argparse.Namespace) -> None:
     print_design_summary(design)
     print(
         "[cleaning-ablation] 臂（全部相对 noclean 参照）: "
-        + ", ".join(
-            dict.fromkeys(
-                str(item.get("cleaning_arm")) for item in ordered
-            )
-        )
+        + ", ".join(dict.fromkeys(str(item.get("cleaning_arm")) for item in ordered))
     )
 
-    execution = _execute_sweep_plan(
-        base_argv, ordered, out_root, design=design
-    )
+    execution = _execute_sweep_plan(base_argv, ordered, out_root, design=design)
     run_paths = execution["run_paths"]
 
     design_error = design_plan_consistency_error(
@@ -848,12 +765,8 @@ def run_cleaning_ablation_suite(args: argparse.Namespace) -> None:
     rows = compare_runs(run_paths)
     common_step = getattr(args, "common_step", None)
     if common_step is not None:
-        annotate_common_step_metrics(
-            rows, target_step=float(common_step)
-        )
-    report = analyze_cleaning_ablation(
-        rows, ordered, args, metric=str(args.compare_metric)
-    )
+        annotate_common_step_metrics(rows, target_step=float(common_step))
+    report = analyze_cleaning_ablation(rows, ordered, args, metric=str(args.compare_metric))
     report["seed_plan"] = _build_seed_plan(
         [int(seed) for seed in (args.seeds or [])],
         bool(getattr(args, "allow_underpowered", False)),

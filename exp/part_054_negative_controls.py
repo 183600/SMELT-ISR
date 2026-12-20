@@ -21,12 +21,12 @@ from .part_031_ablation_coverage import ablation_coverage
 
 # Types of negative controls
 NEGATIVE_CONTROL_TYPES = (
-    "label_permutation",      # Randomly permute labels - should destroy signal
-    "input_shuffling",        # Shuffle input tokens - should destroy temporal structure
+    "label_permutation",  # Randomly permute labels - should destroy signal
+    "input_shuffling",  # Shuffle input tokens - should destroy temporal structure
     "random_initialization",  # Compare different random inits of same architecture
-    "zero_weight",            # Zero out specific weight matrices
-    "ablation_known_null",    # Ablate component known to have no effect
-    "synthetic_null",         # Synthetic data with known null effect
+    "zero_weight",  # Zero out specific weight matrices
+    "ablation_known_null",  # Ablate component known to have no effect
+    "synthetic_null",  # Synthetic data with known null effect
 )
 
 
@@ -70,10 +70,7 @@ def run_label_permutation_control(
             ni, nj = len(condition_data[i]), len(condition_data[j])
             if ni == 0 or nj == 0:
                 continue
-            diff = abs(
-                sum(condition_data[i]) / ni -
-                sum(condition_data[j]) / nj
-            )
+            diff = abs(sum(condition_data[i]) / ni - sum(condition_data[j]) / nj)
             observed_stats.append(diff)
 
     observed_max = max(observed_stats) if observed_stats else 0
@@ -92,7 +89,7 @@ def run_label_permutation_control(
         idx = 0
         for vals in condition_data:
             n = len(vals)
-            permuted.append(all_values[idx:idx + n])
+            permuted.append(all_values[idx : idx + n])
             idx += n
 
         permuted_stats = []
@@ -100,8 +97,7 @@ def run_label_permutation_control(
             for j in range(i + 1, len(permuted)):
                 if permuted[i] and permuted[j]:
                     diff = abs(
-                        sum(permuted[i]) / len(permuted[i]) -
-                        sum(permuted[j]) / len(permuted[j])
+                        sum(permuted[i]) / len(permuted[i]) - sum(permuted[j]) / len(permuted[j])
                     )
                     permuted_stats.append(diff)
 
@@ -121,11 +117,20 @@ def run_label_permutation_control(
             "mean": sum(null_distribution) / len(null_distribution) if null_distribution else 0,
             "std": (
                 math.sqrt(
-                    sum((x - sum(null_distribution) / len(null_distribution)) ** 2
-                        for x in null_distribution) / max(len(null_distribution) - 1, 1)
-                ) if len(null_distribution) > 1 else 0.0
-            ) if null_distribution else 0,
-            "p95": sorted(null_distribution)[int(0.95 * len(null_distribution))] if null_distribution else 0,
+                    sum(
+                        (x - sum(null_distribution) / len(null_distribution)) ** 2
+                        for x in null_distribution
+                    )
+                    / max(len(null_distribution) - 1, 1)
+                )
+                if len(null_distribution) > 1
+                else 0.0
+            )
+            if null_distribution
+            else 0,
+            "p95": sorted(null_distribution)[int(0.95 * len(null_distribution))]
+            if null_distribution
+            else 0,
         },
         "p_value": p_value,
         "n_permutations": n_permutations,
@@ -219,30 +224,54 @@ def run_random_initialization_control(
         run_dir.mkdir(parents=True, exist_ok=True)
 
         cmd = [
-            sys.executable, "experiment.py",
-            "--data", str(base_config["data"]),
-            "--mode", base_config["mode"],
+            sys.executable,
+            "experiment.py",
+            "--data",
+            str(base_config["data"]),
+            "--mode",
+            base_config["mode"],
             # 种子同时改变初始化与数据顺序：这是「种子层面」的
             # 对照，不是「只改初始化」的单因子实验（见 docstring）。
-            "--seed", str(init_seed),
-            "--out", str(run_dir),
-            "--steps", str(base_config.get("steps", 1000)),
+            "--seed",
+            str(init_seed),
+            "--out",
+            str(run_dir),
+            "--steps",
+            str(base_config.get("steps", 1000)),
         ]
 
         # init_scheme 继承基线配置：硬编码 name_hash 会让对照臂
         # 与参照运行的初始化协议不同，测得的波动就不再是参照
         # 配置的噪声下限。未声明时省略该旗标，走 CLI 默认值。
         if base_config.get("init_scheme"):
-            cmd.extend([
-                "--init-scheme",
-                str(base_config["init_scheme"]),
-            ])
+            cmd.extend(
+                [
+                    "--init-scheme",
+                    str(base_config["init_scheme"]),
+                ]
+            )
 
-        for key in ["batch_size", "lr", "warmup_steps", "weight_decay", "grad_clip",
-                    "seq_len", "d_model", "n_heads", "n_layers", "n_experts",
-                    "expert_hidden", "top_k", "k1", "k2", "balance_coef",
-                    "residual_scale", "residual_scaling",
-                    "n_kv_heads", "dense_fnn_hidden"]:
+        for key in [
+            "batch_size",
+            "lr",
+            "warmup_steps",
+            "weight_decay",
+            "grad_clip",
+            "seq_len",
+            "d_model",
+            "n_heads",
+            "n_layers",
+            "n_experts",
+            "expert_hidden",
+            "top_k",
+            "k1",
+            "k2",
+            "balance_coef",
+            "residual_scale",
+            "residual_scaling",
+            "n_kv_heads",
+            "dense_fnn_hidden",
+        ]:
             if key in base_config:
                 cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
 
@@ -259,7 +288,7 @@ def run_random_initialization_control(
 
     mean_val = sum(results) / len(results)
     std_val = math.sqrt(sum((x - mean_val) ** 2 for x in results) / (len(results) - 1))
-    cv = std_val / abs(mean_val) if mean_val != 0 else float('inf')
+    cv = std_val / abs(mean_val) if mean_val != 0 else float("inf")
 
     return {
         "applicable": True,
@@ -309,9 +338,9 @@ def run_zero_weight_control(
     patterns = list(
         weight_patterns
         or [
-            "router2",      # 第二轮路由器
-            "expert_down2", # 第二轮专家下投影
-            "merge_weight", # 合并权重
+            "router2",  # 第二轮路由器
+            "expert_down2",  # 第二轮专家下投影
+            "merge_weight",  # 合并权重
             "branch_attn",  # 分支特定注意力（方案 B）
         ]
     )
@@ -335,9 +364,7 @@ def run_zero_weight_control(
                 "suggested_patterns": patterns,
             }
         try:
-            payload = torch.load(
-                checkpoint_path, map_location="cpu", weights_only=False
-            )
+            payload = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
         except (OSError, RuntimeError, KeyError, ValueError) as exc:
             return {
                 "applicable": False,
@@ -408,9 +435,7 @@ def run_zero_weight_control(
             {
                 "key": key,
                 "num_params": int(tensor.numel()),
-                "norm_before": (
-                    round(norm_before, 6) if norm_before is not None else None
-                ),
+                "norm_before": (round(norm_before, 6) if norm_before is not None else None),
             }
         )
 
@@ -470,8 +495,8 @@ def run_synthetic_null_control(
     return {
         "applicable": False,
         "reason": "Requires synthetic data generation pipeline. Generate data with known "
-                  "statistical properties (e.g., uniform random, Markov chain) and verify "
-                  "model cannot achieve better than chance performance.",
+        "statistical properties (e.g., uniform random, Markov chain) and verify "
+        "model cannot achieve better than chance performance.",
         "control_type": "synthetic_null",
         "null_type": null_type,
     }
@@ -556,8 +581,8 @@ def run_negative_control_suite(
                 report["overall_pass"] = False
 
         elif control_name == "random_initialization":
-            cv = result.get("cv", float('inf'))
-            range_val = result.get("range", float('inf'))
+            cv = result.get("cv", float("inf"))
+            range_val = result.get("range", float("inf"))
             if cv > 0.1 or range_val > 0.1:  # Threshold for "high" seed-level variance
                 report["advisories"].append(
                     f"{control_name}: high seed-level variance (CV={cv:.3f}, range={range_val:.3f}) - "
@@ -579,8 +604,14 @@ def placebo_test_report(
     If the experimental effect is not significantly larger than effects
     observed under known-null conditions, the result may be spurious.
     """
-    exp_values = [_finite_float(r.get(metric)) for r in experimental_rows if _finite_float(r.get(metric)) is not None]
-    null_values = [_finite_float(r.get(metric)) for r in null_rows if _finite_float(r.get(metric)) is not None]
+    exp_values = [
+        _finite_float(r.get(metric))
+        for r in experimental_rows
+        if _finite_float(r.get(metric)) is not None
+    ]
+    null_values = [
+        _finite_float(r.get(metric)) for r in null_rows if _finite_float(r.get(metric)) is not None
+    ]
 
     if len(exp_values) < 2 or len(null_values) < 2:
         return {"applicable": False, "reason": "Insufficient data for placebo test"}
@@ -627,8 +658,8 @@ def calibration_check(
     return {
         "applicable": False,
         "reason": "Calibration check requires synthetic data generation with injected effects. "
-                  "Run by: (1) take real data, (2) add known effect to one condition, "
-                  "(3) run analysis pipeline, (4) verify recovered effect matches injected.",
+        "Run by: (1) take real data, (2) add known effect to one condition, "
+        "(3) run analysis pipeline, (4) verify recovered effect matches injected.",
         "suggested_procedure": [
             "Take baseline experimental data",
             "Add constant C to metric values for treatment condition",

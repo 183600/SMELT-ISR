@@ -42,8 +42,16 @@ from exp.analysis.ablation_gap_report import (
 from exp.part_031_ablation_coverage import ablation_coverage
 
 
-def _make_row(run, mode, seed, val_loss, split_fp=None, balance=0.0,  # noqa: PLR0917
-              numerical_status="ok", structural=None):
+def _make_row(
+    run,
+    mode,
+    seed,
+    val_loss,
+    split_fp=None,
+    balance=0.0,
+    numerical_status="ok",
+    structural=None,
+):
     """构造一条 compare_runs 风格的行。"""
     row = {
         "run": run,
@@ -100,10 +108,9 @@ class PseudoreplicationDetectionTests(unittest.TestCase):
         self.assertEqual(report["effective_independent_repeats"], 2)
         self.assertEqual(report["inflation_factor"], 2.0)
         self.assertEqual(len(report["pseudoreplicated_clusters"]), 2)
-        self.assertTrue(any(
-            c["is_pseudoreplicated"] and c["n_runs"] == 2
-            for c in report["clusters"]
-        ))
+        self.assertTrue(
+            any(c["is_pseudoreplicated"] and c["n_runs"] == 2 for c in report["clusters"])
+        )
 
     def test_no_pseudoreplication_when_distinct_splits(self):
         rows = [
@@ -123,9 +130,7 @@ class PseudoreplicationDetectionTests(unittest.TestCase):
         report = detect_pseudoreplication(rows)
         self.assertEqual(report["n_unverifiable"], 1)
         self.assertEqual(report["effective_independent_repeats"], 1)
-        self.assertTrue(any(
-            "缺少数据切分指纹" in a for a in report["advisories"]
-        ))
+        self.assertTrue(any("缺少数据切分指纹" in a for a in report["advisories"]))
 
     def test_collapse_by_split_uses_split_not_seed(self):
         rows = [
@@ -211,21 +216,29 @@ class AblationGapReportTests(unittest.TestCase):
     def _ablation_rows(self):
         rows = []
         for mode, bal_offset in (
-            ("local_base", 0.0), ("A", -0.2), ("B", -0.1),
+            ("local_base", 0.0),
+            ("A", -0.2),
+            ("B", -0.1),
         ):
             for bal in (0.0, 0.01):
                 for seed in (41, 42, 43):
-                    rows.append(_make_row(
-                        f"{mode}_{bal}_{seed}", mode, seed,
-                        3.0 + bal_offset + bal * 5, _SPLIT_A,
-                        balance=bal,
-                    ))
+                    rows.append(
+                        _make_row(
+                            f"{mode}_{bal}_{seed}",
+                            mode,
+                            seed,
+                            3.0 + bal_offset + bal * 5,
+                            _SPLIT_A,
+                            balance=bal,
+                        )
+                    )
         return rows
 
     def test_build_gap_matrix_full_coverage(self):
         rows = self._ablation_rows()
         coverage = ablation_coverage(
-            rows=rows, factors=["mode", "balance_coef"],
+            rows=rows,
+            factors=["mode", "balance_coef"],
             ablation_modes=["A", "B"],
         )
         gap = build_gap_matrix(coverage)
@@ -237,7 +250,8 @@ class AblationGapReportTests(unittest.TestCase):
         # 移除 B/on 的所有运行，制造缺失单元格。
         rows = [r for r in rows if not (r["mode"] == "B" and r["balance_coef"] == 0.01)]
         coverage = ablation_coverage(
-            rows=rows, factors=["mode", "balance_coef"],
+            rows=rows,
+            factors=["mode", "balance_coef"],
             ablation_modes=["A", "B"],
         )
         gap = build_gap_matrix(coverage)
@@ -254,15 +268,15 @@ class AblationGapReportTests(unittest.TestCase):
         drift = structural_drift_matrix({}, rows)
         self.assertIn("k1", drift["drift"])
         inconsistent = drift["inconsistent_cells"]
-        self.assertTrue(any(
-            ic["cell"] == ("local_base", "off") and ic["key"] == "k1"
-            for ic in inconsistent
-        ))
+        self.assertTrue(
+            any(ic["cell"] == ("local_base", "off") and ic["key"] == "k1" for ic in inconsistent)
+        )
 
     def test_mechanism_gap_no_control(self):
         rows = self._ablation_rows()
         coverage = ablation_coverage(
-            rows=rows, factors=["mode", "balance_coef"],
+            rows=rows,
+            factors=["mode", "balance_coef"],
             ablation_modes=["A", "B"],
         )
         mech = mechanism_gap(coverage)
@@ -273,21 +287,24 @@ class AblationGapReportTests(unittest.TestCase):
         rows = self._ablation_rows()
         rows = [r for r in rows if not (r["mode"] == "B" and r["balance_coef"] == 0.01)]
         coverage = ablation_coverage(
-            rows=rows, factors=["mode", "balance_coef"],
+            rows=rows,
+            factors=["mode", "balance_coef"],
             ablation_modes=["A", "B"],
         )
         gap = build_gap_matrix(coverage)
         required = required_runs(gap, coverage)
-        self.assertTrue(any(
-            r["mode"] == "B" and r["balance"] == "on"
-            and r["status"] == "missing"
-            for r in required
-        ))
+        self.assertTrue(
+            any(
+                r["mode"] == "B" and r["balance"] == "on" and r["status"] == "missing"
+                for r in required
+            )
+        )
 
     def test_blocked_claims(self):
         rows = self._ablation_rows()
         coverage = ablation_coverage(
-            rows=rows, factors=["mode", "balance_coef"],
+            rows=rows,
+            factors=["mode", "balance_coef"],
             ablation_modes=["A", "B"],
         )
         gap = build_gap_matrix(coverage)
@@ -299,7 +316,8 @@ class AblationGapReportTests(unittest.TestCase):
     def test_ablation_gap_report_end_to_end(self):
         rows = self._ablation_rows()
         report = ablation_gap_report(
-            rows=rows, ablation_modes=["A", "B"],
+            rows=rows,
+            ablation_modes=["A", "B"],
         )
         self.assertIn("gap_matrix", report)
         self.assertIn("structural_drift", report)
@@ -312,7 +330,8 @@ class AblationGapReportTests(unittest.TestCase):
     def test_format_gap_matrix_text(self):
         rows = self._ablation_rows()
         coverage = ablation_coverage(
-            rows=rows, factors=["mode", "balance_coef"],
+            rows=rows,
+            factors=["mode", "balance_coef"],
             ablation_modes=["A", "B"],
         )
         gap = build_gap_matrix(coverage)

@@ -58,7 +58,6 @@ except ImportError:
     np = None
 
 
-
 # 分配器与 cuBLAS 确定性工作区配置必须在任何 CUDA 上下文创建
 # 之前生效。放在模块导入时设置，训练入口与自测入口都覆盖到。
 # 这些环境变量影响 GPU 内存碎片整理与浮点归约的确定性行为，
@@ -70,7 +69,7 @@ os.environ.setdefault(
 
 
 # use_deterministic_algorithms 下 cuBLAS 需要显式的工作区配置
-#（PyTorch 官方要求 :4096:8 或 :16:8），否则结果可能不可复现
+# （PyTorch 官方要求 :4096:8 或 :16:8），否则结果可能不可复现
 # 并触发告警。该配置必须在 PyTorch/CUDA 上下文创建前生效，
 # 因此置于模块导入级别而非 set_seed() 之中。
 os.environ.setdefault(
@@ -89,11 +88,7 @@ def _check_positive_int(name: str, value: object) -> None:
     异常:
         ValueError: 如果值为布尔值、非整数或 <= 0。
     """
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int)
-        or value <= 0
-    ):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ValueError(f"{name} 必须为正整数")
 
 
@@ -146,10 +141,10 @@ _MAX_LOOP_DEPTH = 16
 _LAST_SEED_MANIFEST: Optional[Dict[str, object]] = None
 
 
-
 # ============================================================
 # Configuration
 # ============================================================
+
 
 @dataclass
 class Config:
@@ -298,7 +293,6 @@ class Config:
             return self.residual_scale / float(self.loop_count)
         return self.residual_scale
 
-
     @property
     def effective_dense_fnn_hidden(self) -> int:
         if self.dense_fnn_hidden is not None:
@@ -331,10 +325,7 @@ class Config:
         # 字段改写，避免「名义 base、实际循环 3 次」的口径漂移。
         if self.mode == "smelt":
             if self.loop_depth > _MAX_LOOP_DEPTH:
-                raise ValueError(
-                    f"loop_depth 最大为 {_MAX_LOOP_DEPTH}，"
-                    f"收到 {self.loop_depth}"
-                )
+                raise ValueError(f"loop_depth 最大为 {_MAX_LOOP_DEPTH}，收到 {self.loop_depth}")
         elif self.loop_depth != 2:
             raise ValueError(
                 "loop_depth 仅适用于 smelt 模式（默认 2）；"
@@ -359,10 +350,7 @@ class Config:
         10. loop_depth applicability (smelt-only, 1..MAX_LOOP_DEPTH)
         11. Additional mode-specific checks
         """
-        if (
-            not isinstance(self.mode, str)
-            or self.mode not in self.ALL_MODES
-        ):
+        if not isinstance(self.mode, str) or self.mode not in self.ALL_MODES:
             raise ValueError(f"未知 mode: {self.mode}")
 
         _check_positive_int("vocab_size", self.vocab_size)
@@ -383,9 +371,7 @@ class Config:
         if self.d_model % self.n_heads != 0:
             raise ValueError("d_model 必须能被 n_heads 整除")
         if self.effective_n_kv_heads > self.n_heads:
-            raise ValueError(
-                "n_kv_heads 必须小于等于 n_heads"
-            )
+            raise ValueError("n_kv_heads 必须小于等于 n_heads")
         # GQA 不要求 n_heads 能被 n_kv_heads 整除：整除时按
         # n_heads // n_kv_heads 个连续 Q 头共享一个 KV 头
         # （repeat_interleave，与历史行为逐位一致）；不整除时
@@ -411,8 +397,7 @@ class Config:
             or self.residual_scaling not in self.RESIDUAL_SCALINGS
         ):
             raise ValueError(
-                "residual_scaling 必须是 "
-                + " / ".join(sorted(self.RESIDUAL_SCALINGS))
+                "residual_scaling 必须是 " + " / ".join(sorted(self.RESIDUAL_SCALINGS))
             )
         if not isinstance(self.document_masks, bool):
             raise ValueError("document_masks 必须是布尔值")
@@ -426,14 +411,10 @@ class Config:
                 self.document_separator,
                 (list, tuple),
             ) or any(
-                isinstance(byte, bool)
-                or not isinstance(byte, int)
-                or not 0 <= byte <= 255
+                isinstance(byte, bool) or not isinstance(byte, int) or not 0 <= byte <= 255
                 for byte in self.document_separator
             ):
-                raise ValueError(
-                    "document_separator 必须是 0..255 的字节列表"
-                )
+                raise ValueError("document_separator 必须是 0..255 的字节列表")
         elif self.document_separator is not None:
             raise ValueError(
                 "提供了 document_separator 但未启用 document_masks；"
@@ -444,24 +425,13 @@ class Config:
             or not isinstance(self.dense_fnn_hidden, int)
             or self.dense_fnn_hidden <= 0
         ):
-            raise ValueError(
-                "dense_fnn_hidden 必须是正整数或 None"
-            )
+            raise ValueError("dense_fnn_hidden 必须是正整数或 None")
         if self.mode == "dense":
             hidden = self.effective_dense_fnn_hidden
             if hidden <= 0:
-                raise ValueError(
-                    "dense 模式的 FFN 隐藏宽度必须为正整数"
-                    f"（当前解析为 {hidden}）"
-                )
-        if (
-            not isinstance(self.init_scheme, str)
-            or self.init_scheme not in self.INIT_SCHEMES
-        ):
-            raise ValueError(
-                "init_scheme 必须是 "
-                + " / ".join(sorted(self.INIT_SCHEMES))
-            )
+                raise ValueError(f"dense 模式的 FFN 隐藏宽度必须为正整数（当前解析为 {hidden}）")
+        if not isinstance(self.init_scheme, str) or self.init_scheme not in self.INIT_SCHEMES:
+            raise ValueError("init_scheme 必须是 " + " / ".join(sorted(self.INIT_SCHEMES)))
 
     @property
     def middle_start(self) -> int:
@@ -472,10 +442,10 @@ class Config:
         return 3 * self.n_layers // 4
 
 
-
 # ============================================================
 # Cost model / budget matching
 # ============================================================
+
 
 def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     """
@@ -519,9 +489,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     branch_factor = 1
     # smelt 的循环深度 r：base 是 r=1 的退化情形（middle 只执行
     # 一次），r>1 时 middle 区域每个 Block 执行 r 次。
-    loop_depth = (
-        int(cfg.loop_depth) if mode == "smelt" else 1
-    )
+    loop_depth = int(cfg.loop_depth) if mode == "smelt" else 1
     if mode == "dense":
         attention_executions = layers
         moe_passes = 0
@@ -535,9 +503,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
     elif mode == "smelt":
         attention_executions = pre + loop_depth * middle + post
         moe_passes = pre + loop_depth * middle + post
-        expert_assignments = top_k * (
-            pre + loop_depth * middle + post
-        )
+        expert_assignments = top_k * (pre + loop_depth * middle + post)
         router_calls = moe_passes
     elif mode == "B":
         branch_factor = k1
@@ -548,12 +514,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
         # 第一轮剩余 m-1 个 Block 的每个分支都独立路由 k1 个
         # 专家（分支内 top-k 合并），第二轮 m 个 Block 的每个
         # 分支各路由 k2 个专家。
-        expert_assignments = (
-            top_k * (pre + post)
-            + k1
-            + (middle - 1) * k1 * k1
-            + middle * k1 * k2
-        )
+        expert_assignments = top_k * (pre + post) + k1 + (middle - 1) * k1 * k1 + middle * k1 * k2
         router_calls = moe_passes
     elif mode == "B_early":
         # 与 B 完全相同的分支数、Attention/MoE 执行次数；只有
@@ -562,12 +523,7 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
         branch_exec = 1 + (middle - 1) * k1 + middle * k1
         attention_executions = pre + branch_exec + post
         moe_passes = pre + branch_exec + post
-        expert_assignments = (
-            top_k * (pre + post)
-            + k1
-            + (middle - 1) * k1 * k1
-            + middle * k1 * k2
-        )
+        expert_assignments = top_k * (pre + post) + k1 + (middle - 1) * k1 * k1 + middle * k1 * k2
         router_calls = moe_passes
     elif mode == "ngram":
         # ngram 统计基线：没有 MoE、没有优化器、没有训练循环。
@@ -584,37 +540,23 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
             # A 的第二轮在 k1 个分支上各自路由，因此每个中间
             # Block 的 Router/MoE 执行 1 + k1 次（local_base*
             # 第二轮已合并为单分支，仍是 2 次）。
-            moe_passes = (
-                pre + post + middle * (1 + k1)
-            )
+            moe_passes = pre + post + middle * (1 + k1)
             router_calls = moe_passes
         else:
             moe_passes = layers + middle
             router_calls = moe_passes
         if mode == "A":
-            expert_assignments = (
-                top_k * (pre + post) + middle * (k1 + k1 * k2)
-            )
+            expert_assignments = top_k * (pre + post) + middle * (k1 + k1 * k2)
         elif mode == "local_base_k2":
-            expert_assignments = (
-                top_k * (pre + post) + middle * (k1 + k2)
-            )
+            expert_assignments = top_k * (pre + post) + middle * (k1 + k2)
         else:
-            expert_assignments = (
-                top_k * (pre + post)
-                + middle * (k1 + min(experts, k1 * k2))
-            )
+            expert_assignments = top_k * (pre + post) + middle * (k1 + min(experts, k1 * k2))
 
     # 每 token 经过一次 Attention 子层的解析 FLOPs。
     # Q/K/V/out 投影：Q 为 D×D，K/V 为 D×kv_dim，out 为 D×D；
     # 乘加计 2 次。Attention 矩阵（因果）按 4·T·D 计，与
     # _count_forward_flops 的估计口径一致。
-    attention_flops = (
-        2 * dim * dim
-        + 2 * 2 * dim * kv_dim
-        + 2 * dim * dim
-        + 4 * seq_len * dim
-    )
+    attention_flops = 2 * dim * dim + 2 * 2 * dim * kv_dim + 2 * dim * dim + 4 * seq_len * dim
     # 每个 MoE/Router pass 的路由打分。
     router_flops = 2 * dim * experts
     # 每个专家 assignment：gate_up 为 D×(2·H)，down 为 H×D。
@@ -664,12 +606,8 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
             if mode in ("B", "B_early")
             else layers
         )
-        kv_bytes_physical = int(
-            kv_cache_layers * kv_bytes_per_layer
-        )
-        kv_bytes_per_visit = int(
-            attention_executions * kv_bytes_per_layer
-        )
+        kv_bytes_physical = int(kv_cache_layers * kv_bytes_per_layer)
+        kv_bytes_per_visit = int(attention_executions * kv_bytes_per_layer)
     return {
         "mode": mode,
         "n_layers": layers,
@@ -689,41 +627,21 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
         },
         "analytic_formula": {
             "expert_assignments": {
-                "smelt": (
-                    f"top_k * (pre + {loop_depth}*middle + post)"
-                ),
+                "smelt": (f"top_k * (pre + {loop_depth}*middle + post)"),
                 "A": "top_k*(pre+post) + middle*(k1 + k1*k2)",
-                "local_base": (
-                    "top_k*(pre+post) + middle*(k1 + "
-                    "min(n_experts, k1*k2))"
-                ),
-                "local_base_k2": (
-                    "top_k*(pre+post) + middle*(k1 + k2)"
-                ),
-                "B": (
-                    "top_k*(pre+post) + k1 + "
-                    "(middle-1)*k1*k1 + middle*k1*k2"
-                ),
-                "B_early": (
-                    "top_k*(pre+post) + k1 + "
-                    "(middle-1)*k1*k1 + middle*k1*k2 "
-                    "(与 B 相同)"
-                ),
+                "local_base": ("top_k*(pre+post) + middle*(k1 + min(n_experts, k1*k2))"),
+                "local_base_k2": ("top_k*(pre+post) + middle*(k1 + k2)"),
+                "B": ("top_k*(pre+post) + k1 + (middle-1)*k1*k1 + middle*k1*k2"),
+                "B_early": ("top_k*(pre+post) + k1 + (middle-1)*k1*k1 + middle*k1*k2 (与 B 相同)"),
                 "base": "top_k * n_layers",
                 "dense": "0（无 MoE）",
                 "ngram": "0（统计基线，无前向计算）",
             }.get(mode, "n/a"),
             "attention_executions": {
-                "smelt": (
-                    f"pre + {loop_depth}*middle + post"
-                ),
+                "smelt": (f"pre + {loop_depth}*middle + post"),
                 "A": "n_layers (Attention 跨分支共享)",
-                "B": (
-                    "pre + [1 + (middle-1)*k1 + middle*k1] + post"
-                ),
-                "B_early": (
-                    "pre + [1 + (middle-1)*k1 + middle*k1] + post"
-                ),
+                "B": ("pre + [1 + (middle-1)*k1 + middle*k1] + post"),
+                "B_early": ("pre + [1 + (middle-1)*k1 + middle*k1] + post"),
                 "base": "n_layers",
                 "dense": "n_layers",
                 "ngram": "0（统计基线，无 Attention）",
@@ -738,14 +656,11 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
                 else "0（无稠密 FFN）"
             ),
             "note": (
-                "只匹配 k1*k2≈2*top_k 会漏掉第一阶段成本；"
-                "请用 --budget-match 对完整计算图核对"
+                "只匹配 k1*k2≈2*top_k 会漏掉第一阶段成本；请用 --budget-match 对完整计算图核对"
             ),
         },
         "kv_cache_bytes_per_token": kv_bytes_physical,
-        "kv_cache_bytes_per_token_per_visit": (
-            kv_bytes_per_visit
-        ),
+        "kv_cache_bytes_per_token_per_visit": (kv_bytes_per_visit),
         "kv_cache_physical_layers": int(kv_cache_layers),
         "kv_cache_note": (
             "按物理层各缓存一份 K/V 的 fp16 估计；B/B_early "
@@ -758,7 +673,6 @@ def mode_cost_profile(cfg: Config) -> Dict[str, object]:
             + ("；ngram 为统计基线，无 KV cache / Attention / MoE" if mode == "ngram" else "")
         ),
     }
-
 
 
 def _budget_flops_ratio(
@@ -775,22 +689,15 @@ def _budget_flops_ratio(
         k1=cfg.k1 if k1 is None else int(k1),
         k2=cfg.k2 if k2 is None else int(k2),
         dense_fnn_hidden=(
-            cfg.dense_fnn_hidden
-            if dense_fnn_hidden is None
-            else int(dense_fnn_hidden)
+            cfg.dense_fnn_hidden if dense_fnn_hidden is None else int(dense_fnn_hidden)
         ),
     )
     baseline = replace(cfg, mode=baseline_mode)
-    baseline_flops = int(
-        mode_cost_profile(baseline)["analytic_flops_per_token"]
-    )
-    candidate_flops = int(
-        mode_cost_profile(candidate)["analytic_flops_per_token"]
-    )
+    baseline_flops = int(mode_cost_profile(baseline)["analytic_flops_per_token"])
+    candidate_flops = int(mode_cost_profile(candidate)["analytic_flops_per_token"])
     if baseline_flops <= 0:
         return float("inf")
     return candidate_flops / max(baseline_flops, 1e-8)
-
 
 
 def budget_match_report(
@@ -807,9 +714,7 @@ def budget_match_report(
     Search is advisory only and does not modify config.
     """
     profile = mode_cost_profile(cfg)
-    baseline_profile = mode_cost_profile(
-        replace(cfg, mode=baseline_mode)
-    )
+    baseline_profile = mode_cost_profile(replace(cfg, mode=baseline_mode))
     ratio = (
         float(profile["analytic_flops_per_token"])
         / float(baseline_profile["analytic_flops_per_token"])
@@ -819,12 +724,8 @@ def budget_match_report(
     report: Dict[str, object] = {
         "baseline_mode": baseline_mode,
         "candidate_mode": cfg.mode,
-        "candidate_flops_per_token": profile[
-            "analytic_flops_per_token"
-        ],
-        "baseline_flops_per_token": baseline_profile[
-            "analytic_flops_per_token"
-        ],
+        "candidate_flops_per_token": profile["analytic_flops_per_token"],
+        "baseline_flops_per_token": baseline_profile["analytic_flops_per_token"],
         "flops_ratio": ratio,
         "tolerance": tolerance,
         "matched": abs(ratio - 1.0) <= tolerance,
@@ -911,7 +812,6 @@ def budget_match_report(
     return report
 
 
-
 # ============================================================
 # 论文复现口径：arXiv:2609.01343v1
 # ============================================================
@@ -955,7 +855,6 @@ PAPER_UNDISCLOSED = (
 )
 
 
-
 @dataclass(frozen=True)
 class PaperCell:
     """论文附录 A 的一个网格单元（基线或 SMELT）。"""
@@ -972,7 +871,6 @@ class PaperCell:
     measured_sparsity: float
     flops_ratio: Optional[float] = None
     kv_ratio: Optional[float] = None
-
 
 
 # 附录 A：Baseline 表。字段含义见 table：
@@ -1043,13 +941,11 @@ for _row in _PAPER_SMELT_ROWS:
 del _row, _cell
 
 
-
 def _divisors(value: int) -> List[int]:
     """Return all positive divisors of ``value`` in ascending order."""
     if value <= 0:
         return []
     return [d for d in range(1, value + 1) if value % d == 0]
-
 
 
 def _normalize_scale(scale: str) -> str:
@@ -1060,11 +956,7 @@ def _normalize_scale(scale: str) -> str:
     for candidate in PAPER_SCALES:
         if candidate.lower() == text.lower():
             return candidate
-    raise ValueError(
-        f"Unknown paper scale {scale!r}; valid options: "
-        + ", ".join(PAPER_SCALES)
-    )
-
+    raise ValueError(f"Unknown paper scale {scale!r}; valid options: " + ", ".join(PAPER_SCALES))
 
 
 def _normalize_sparsity(sparsity: object) -> int:
@@ -1073,15 +965,10 @@ def _normalize_sparsity(sparsity: object) -> int:
     try:
         value = int(text)
     except ValueError as error:
-        raise ValueError(
-            f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97"
-        ) from error
+        raise ValueError(f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97") from error
     if value not in PAPER_SPARSITIES:
-        raise ValueError(
-            f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97"
-        )
+        raise ValueError(f"Unknown sparsity {sparsity!r}; valid options: 0, 85, 95, 97")
     return value
-
 
 
 def parse_paper_cell_label(label: str) -> Tuple[str, int]:
@@ -1096,12 +983,10 @@ def parse_paper_cell_label(label: str) -> Tuple[str, int]:
         match = re.fullmatch(r"([0-9.]+[MmBb])([0-9]{1,2})%?", text)
         if not match:
             raise ValueError(
-                "--paper-cell format should be scale:sparsity (e.g., 200M:95), "
-                f"got {label!r}"
+                f"--paper-cell format should be scale:sparsity (e.g., 200M:95), got {label!r}"
             )
         parts = [match.group(1), match.group(2)]
     return _normalize_scale(parts[0]), _normalize_sparsity(parts[1])
-
 
 
 def paper_cell(
@@ -1111,9 +996,7 @@ def paper_cell(
 ) -> PaperCell:
     arch_name = str(arch).strip().lower()
     if arch_name not in PAPER_ARCHS:
-        raise ValueError(
-            f"论文网格只有 {', '.join(PAPER_ARCHS)}，收到 {arch!r}"
-        )
+        raise ValueError(f"论文网格只有 {', '.join(PAPER_ARCHS)}，收到 {arch!r}")
     key = (
         arch_name,
         _normalize_scale(scale),
@@ -1122,7 +1005,6 @@ def paper_cell(
     if key not in PAPER_CELLS:
         raise ValueError(f"论文附录 A 中没有单元 {key}")
     return PAPER_CELLS[key]
-
 
 
 def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
@@ -1152,11 +1034,7 @@ def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
     hidden = int(cfg.expert_hidden)
 
     # Per-layer attention + norms (shared across all modes)
-    per_layer_attn_norm = (
-        2 * dim * dim
-        + 2 * dim * kv_dim
-        + 2 * dim
-    )
+    per_layer_attn_norm = 2 * dim * dim + 2 * dim * kv_dim + 2 * dim
 
     if cfg.mode == "dense":
         dense_hidden = int(cfg.effective_dense_fnn_hidden)
@@ -1167,12 +1045,8 @@ def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
     else:
         per_layer_fixed = per_layer_attn_norm + experts * dim
         expert_params = 3 * dim * hidden
-        total = layers * (
-            per_layer_fixed + experts * expert_params
-        ) + dim
-        active = layers * (
-            per_layer_fixed + top_k * expert_params
-        ) + dim
+        total = layers * (per_layer_fixed + experts * expert_params) + dim
+        active = layers * (per_layer_fixed + top_k * expert_params) + dim
 
     return {
         "total": int(total),
@@ -1181,7 +1055,6 @@ def _analytic_param_counts(cfg: Config) -> Dict[str, int]:
         "head_dim": int(head_dim),
         "expert_params": int(expert_params),
     }
-
 
 
 def _paper_base_head_geometry(hidden: int) -> Tuple[int, int, int]:
@@ -1203,14 +1076,11 @@ def _paper_base_head_geometry(hidden: int) -> Tuple[int, int, int]:
         if best is None or score < best[0]:
             best = (score, n_heads, head_dim)
     if best is None:
-        raise ValueError(
-            f"H={hidden}: no valid head geometry with 32≤head_dim≤128"
-        )
+        raise ValueError(f"H={hidden}: no valid head geometry with 32≤head_dim≤128")
     n_heads = best[1]
     head_dim = best[2]
     n_kv_heads = max(1, n_heads // 2)
     return n_heads, n_kv_heads, n_kv_heads * head_dim
-
 
 
 def _paper_smelt_head_geometry(
@@ -1240,11 +1110,8 @@ def _paper_smelt_head_geometry(
             if best is None or score < best[0]:
                 best = (score, n_heads, n_kv_heads, kv_dim)
     if best is None:
-        raise ValueError(
-            f"H={hidden}: no usable GQA head geometry found"
-        )
+        raise ValueError(f"H={hidden}: no usable GQA head geometry found")
     return best[1], best[2], best[3]
-
 
 
 def _paper_expert_hidden(
@@ -1263,23 +1130,15 @@ def _paper_expert_hidden(
     """
 
     dim = int(hidden)
-    per_layer_fixed = (
-        2 * dim * dim
-        + 2 * dim * int(kv_dim)
-        + 2 * dim
-        + int(experts) * dim
-    )
+    per_layer_fixed = 2 * dim * dim + 2 * dim * int(kv_dim) + 2 * dim + int(experts) * dim
     budget = float(total_params) * 1e9
     denominator = int(layers) * int(experts) * 3 * dim
     if denominator == 0:
         return 8
-    raw = (
-        budget - dim - int(layers) * per_layer_fixed
-    ) / denominator
+    raw = (budget - dim - int(layers) * per_layer_fixed) / denominator
     if not math.isfinite(raw) or raw <= 0:
         return 8
     return int(round(raw / 8.0)) * 8
-
 
 
 def _paper_config_kwargs(
@@ -1312,7 +1171,6 @@ def _paper_config_kwargs(
     }
 
 
-
 def paper_preset(
     scale: str,
     sparsity: object,
@@ -1329,9 +1187,7 @@ def paper_preset(
 
     cell = paper_cell(scale, sparsity, arch)
     base_cell = paper_cell(cell.scale, cell.sparsity, "base")
-    base_n_heads, base_n_kv, base_kv_dim = _paper_base_head_geometry(
-        base_cell.hidden
-    )
+    base_n_heads, base_n_kv, base_kv_dim = _paper_base_head_geometry(base_cell.hidden)
     if cell.arch == "base":
         n_heads, n_kv_heads, kv_dim = (
             base_n_heads,
@@ -1365,9 +1221,7 @@ def paper_preset(
     )
     cfg = Config(**config)
     counts = _analytic_param_counts(cfg)
-    flops = int(
-        mode_cost_profile(cfg)["analytic_flops_per_token"]
-    )
+    flops = int(mode_cost_profile(cfg)["analytic_flops_per_token"])
     return {
         "paper": PAPER_ID,
         "arch": cell.arch,
@@ -1403,7 +1257,6 @@ def paper_preset(
             "compute_equivalent_sparsity": cell.measured_sparsity,
         },
     }
-
 
 
 def paper_cell_for_config(cfg: Config) -> Optional[PaperCell]:

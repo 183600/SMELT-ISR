@@ -37,14 +37,8 @@ def _pareto_frontier(
 
     # 将性能和成本统一为“越小越好”方向
     # 如果是要最大化（如效应量），则取相反数
-    perf = [
-        (p if minimize_performance else -p) if p is not None else None
-        for p in performances
-    ]
-    cost = [
-        (c if minimize_cost else -c) if c is not None else None
-        for c in costs
-    ]
+    perf = [(p if minimize_performance else -p) if p is not None else None for p in performances]
+    cost = [(c if minimize_cost else -c) if c is not None else None for c in costs]
 
     # 找出帕累托前沿点：点 i 满足没有其他点 j 统治 i
     # 对于最小化问题：点 j 统治 i 的条件是
@@ -92,9 +86,7 @@ def _hypervolume(
 
     hv = 0.0
     # 按成本从小到大排序，避免重复计算区域
-    points = list(
-        zip(frontier_performances, frontier_costs)
-    )
+    points = list(zip(frontier_performances, frontier_costs))
     points.sort(key=lambda p: p[1])  # 按成本升序排序
 
     current_best_perf = ref_performance
@@ -196,11 +188,7 @@ def pareto_frontier_analysis(
         performances.append(perf)
         costs.append(cost)
 
-    valid_points = [
-        i
-        for i in range(n)
-        if performances[i] is not None and costs[i] is not None
-    ]
+    valid_points = [i for i in range(n) if performances[i] is not None and costs[i] is not None]
 
     # 确定参考点：最小化问题的参考点必须劣于全部前沿点（两维都
     # 不小于任何点），否则劣于参考点的点贡献为 0、min ≤ 0 时
@@ -211,8 +199,8 @@ def pareto_frontier_analysis(
         valid_perfs = [performances[i] for i in valid_points]
         if valid_perfs:
             worst_perf = max(valid_perfs)
-            reference_performance = worst_perf + 0.5 * abs(worst_perf) + 0.5 * (
-                worst_perf - min(valid_perfs)
+            reference_performance = (
+                worst_perf + 0.5 * abs(worst_perf) + 0.5 * (worst_perf - min(valid_perfs))
             )
         else:
             reference_performance = 1.0
@@ -266,19 +254,19 @@ def pareto_frontier_analysis(
                     writer.writerow(
                         [
                             entry["front_idx"],
-                            entry["performance"]
-                            if entry["performance"] is not None
-                            else "",
-                            entry["cost"]
-                            if entry["cost"] is not None
-                            else "",
+                            entry["performance"] if entry["performance"] is not None else "",
+                            entry["cost"] if entry["cost"] is not None else "",
                             entry["contrast_label"],
                         ]
                     )
         except OSError as _exc:
-            import logging as _logging; _logging.warning(
+            import logging as _logging
+
+            _logging.warning(
                 "Suppressed exception in part_053_pareto.py:240 "
-                "(CSV write failed; main flow continues): %s", _exc)
+                "(CSV write failed; main flow continues): %s",
+                _exc,
+            )
 
     return {
         "pareto_indices": frontier_indices,
