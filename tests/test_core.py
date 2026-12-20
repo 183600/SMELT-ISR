@@ -175,6 +175,13 @@ from _core_BcaBootstrapTests import (
     BcaPosthocScriptTests,
     BcaZeroCrossingVerdictTests,
 )
+from _core_RunInfluenceTests import (
+    RobustLocationEstimatorTests,
+    RunInfluenceContrastTests,
+    RunInfluencePosthocScriptTests,
+    RunInfluenceProfileTests,
+    RunInfluenceReportTests,
+)
 from _core_ReproPackageTests import ReproPackageTests
 from _core_ResearchLedgerTests import (
     DesignHistoryLedgerTests,
@@ -353,10 +360,15 @@ __all__ = [
     "ReproducibilityTests",
     "ResultVerdictTests",
     "ResultsAnalysisDiagnosticsTests",
+    "RobustLocationEstimatorTests",
     "RoutingSetBoolTests",
     "RoutingSpecializationFdrTests",
     "RoutingTests",
     "RunAuditTests",
+    "RunInfluenceContrastTests",
+    "RunInfluencePosthocScriptTests",
+    "RunInfluenceProfileTests",
+    "RunInfluenceReportTests",
     "RunOrderCorruptSeedTests",
     "SchemaCodeConsistencyTests",
     "SchemaStructureTests",

@@ -382,6 +382,7 @@ python experiment.py --compare runs/rq1/* \
 | `scripts/meta_sensitivity.py` | **REML 敏感性事后补算**：对全部可用对比重算 DL + Egger + REML（`reml_sensitivity` 块），核对 `--meta-analysis` 的 DL 矩估计 τ² 在小 k 时是否偏乐观；headline 口径仍是 DL。对比不足（<2 个非混杂、带效应量与标准误）时写出带原因的报告并以退出码 1 结束 | `--from-json`（必填）、`--out` |
 | `scripts/bca_sensitivity.py` | **BCa（偏差校正 + 加速）bootstrap 区间事后补算**：仓库全部 bootstrap/置换区间都是 percentile 口径，对偏态/有偏分布存在与 B 无关的系统偏差（`seed_stability` 口径声明记载的缺口）；本脚本对全部携带逐种子配对差值的对比重算 Efron (1987) BCa 区间，与主管线 95% CI 做 0 覆盖对照（`zero_crossing` 四类：两侧都含/都不含、仅一侧含 0），并报告偏差校正 z0、jackknife 加速 a 与退化回退原因。headline 判定不变（仍是配对 t + 符号翻转 + Holm），本报告只作为区间构造敏感性证据归档；`level≠0.95` 时不做对照。无可分析对比时仍写出带原因的报告并以退出码 0 结束 | `--from-json`（必填）、`--out`、`--n-resamples`（默认 10000）、`--level`（默认 0.95）、`--seed`（默认 0） |
 | `scripts/plot_compare.py` | **结果图渲染**（需 `pip install matplotlib`）：对比森林图（点估计 + 95% CI，按 family 着色，显著实心）、聚合图（单元均值 + CI 误差条）、择优零分布图（直方图 + 观测最优标线 + 赢家频率条形图）。标签用英文避免字体缺字 | `--contrasts`、`--aggregates`、`--selection`（至少一个）、`--out-dir`、`--metric`、`--format png\|pdf` |
+| `scripts/run_influence.py` | **逐运行影响归因与稳健位置敏感性**：headline 效应（配对均值差 + 配对 t + Holm）不回答「效应由哪些运行驱动」；本脚本对全部携带逐种子配对差值的对比计算 DFBETA 式逐运行影响（删除第 i 个运行后 Δ 的变化；截断点 \|DFBETAᵢ\| ≥ 2·SE₍−ᵢ₎ 用删除该运行后的标准误，避免主导运行自己抬高 SE 造成掩蔽；影响占比 ≥ 0.5 的运行单独标记）与稳健位置复核（Hodges–Lehmann / 截尾均值 / 中位数 / 配对秩双列相关 r_rb），判定结论的方向与量级是否依赖「用均值当位置估计量」这一选择（`direction_sensitive` / `magnitude_attenuated` / `influence_sensitive` / `robust`）。headline 判定不变，本报告只作为「结论由谁驱动」的证据归档；方法学与解读限制见 [run_influence.md](run_influence.md)。无可分析对比时仍写出带原因的报告并以退出码 0 结束 | `--from-json`（必填）、`--out`、`--dfbeta-cutoff`（默认 2.0）、`--trim-fraction`（默认 0.2） |
 
 示例：
 
@@ -397,6 +398,11 @@ python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json
 # 2b) BCa 区间敏感性（percentile 区间的偏差校正对照，见 docs/bca_bootstrap.md）
 python scripts/bca_sensitivity.py --from-json out/comparison_analysis.json \
   --out out/bca_sensitivity.json --n-resamples 20000
+
+# 2c) 逐运行影响归因与稳健位置敏感性（headline 效应由谁驱动，
+#     见 docs/run_influence.md）
+python scripts/run_influence.py --from-json out/comparison_analysis.json \
+  --out out/run_influence.json --dfbeta-cutoff 2.0
 
 # 3) 论文出图（森林图 + 聚合图 + 择优零分布）
 python scripts/plot_compare.py --contrasts out/contrasts.csv \

@@ -59,6 +59,26 @@
   - 计算**平均处理效应 (ATE)**：`E[error | do(context=common)] - E[error | context=original]`
   - 区分「模型能力不足」vs「数据分布偏移」vs「标签噪声」
 
+### 2.5 逐运行影响归因与稳健位置敏感性
+- **动机**：`fragility` 回答「删 k 个种子后失去显著性」，但不指认
+  **哪一个运行**在量级上驱动 headline 效应；Wilcoxon/符号翻转只给
+  检验结论，不给稳健位置估计的量级。一个被极端种子拉动的 Δ 与
+  一个稳定的 Δ 可以给出同样的 p 值。
+- **实现**（`exp/analysis/run_influence.py` +
+  `scripts/run_influence.py`，2026-12-20 落地）：
+  - DFBETA 式逐运行影响：删除第 i 个运行后 Δ 的变化；截断点用
+    **删除该运行后**的 SE₍−ᵢ₎（externally studentized 口径，防
+    主导运行自己抬高 SE 的离群点掩蔽），影响占比 ≥ 0.5 兜底；
+  - 稳健位置复核：Hodges–Lehmann（Wilsh 平均中位数）、对称截尾
+    均值、中位数与配对秩双列相关 r_rb；方向/量级一致性判定
+    （agree / direction_flip / attenuated）；
+  - 单对比 verdict 按严重度取最高：`direction_sensitive` >
+    `magnitude_attenuated` > `influence_sensitive` > `robust`。
+- **输出**：`--compare-report` 之后运行
+  `python scripts/run_influence.py --from-json out/comparison_analysis.json`；
+  headline 判定不变，报告作为「结论由谁驱动」的证据归档；
+  方法学与解读限制见 `docs/run_influence.md`。
+
 ---
 
 ## 3. 可复现性与证据链闭环

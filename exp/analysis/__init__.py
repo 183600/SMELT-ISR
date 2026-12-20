@@ -66,6 +66,12 @@ pytest + unittest + ``--self-test`` 的运行时门兜底），新增结果的
   train 内部重复计数（分块/群组/窗口三口径）转换成有效唯一占比、
   重复因子、MDE 膨胀倍数与同功效种子数补偿，回应「重复 token
   边际收益递减」下的数据规模与功效解读（只读纯函数）。
+- ``run_influence``：逐运行影响归因与稳健位置敏感性——对每个
+  携带逐种子配对差值的对比给出 DFBETA 式逐运行影响（哪个运行
+  在量级上驱动 headline 效应）与 Hodges–Lehmann / 截尾均值 /
+  秩双列相关的稳健位置复核（方向/量级是否依赖估计量选择），
+  补齐 fragility 只回答「删几个种子失去显著性」不指认运行、
+  Wilcoxon 只给 p 不给稳健量级的缺口（只读、无随机性）。
 """
 
 from .bayesian import (
@@ -136,6 +142,17 @@ from .restricted_permutation import (
     RESTRICTED_PERMUTATION_SCHEMA,
     format_paired_permutation_summary,
     paired_sign_flip_null,
+)
+from .run_influence import (
+    RUN_INFLUENCE_SCHEMA,
+    format_run_influence_summary,
+    hodges_lehmann_estimate,
+    rank_biserial_correlation,
+    run_contrast_influence_entry,
+    run_influence_profile,
+    run_run_influence_analysis,
+    trimmed_mean,
+    validate_run_influence_options,
 )
 from .sequential import (
     SEQUENTIAL_BOUNDARY_SCHEMA,
@@ -237,6 +254,7 @@ __all__ = [
     "REML_META_SCHEMA",
     "REML_MIN_STUDIES",
     "RESTRICTED_PERMUTATION_SCHEMA",
+    "RUN_INFLUENCE_SCHEMA",
     "SEED_STABILITY_SCHEMA",
     "SELECTION_INFLATION_SCHEMA",
     "SEQUENTIAL_BOUNDARY_SCHEMA",
@@ -275,6 +293,7 @@ __all__ = [
     "format_negative_controls_summary",
     "format_paired_permutation_summary",
     "format_pcurve_summary",
+    "format_run_influence_summary",
     "format_seed_stability_summary",
     "format_selection_inflation_summary",
     "format_sequential_summary",
@@ -282,6 +301,7 @@ __all__ = [
     "format_time_to_quality_summary",
     "format_trajectory_summary",
     "format_type_sm_summary",
+    "hodges_lehmann_estimate",
     "mechanism_evidence_verdict",
     "mechanism_factorial_designs",
     "mechanism_factorial_effects",
@@ -290,18 +310,22 @@ __all__ = [
     "obrien_fleming_spending",
     "paired_sign_flip_null",
     "pocock_spending",
+    "rank_biserial_correlation",
     "reml_tau_squared",
     "resolve_run_targets",
     "run_bayesian_analysis",
     "run_bca_contrast_sensitivity",
     "run_bootstrap_adequacy_analysis",
+    "run_contrast_influence_entry",
     "run_curve_phenotype_analysis",
     "run_effect_size_calibration",
     "run_hierarchical_meta_analysis",
+    "run_influence_profile",
     "run_meta_analysis",
     "run_multiverse_analysis",
     "run_negative_controls",
     "run_pcurve_analysis",
+    "run_run_influence_analysis",
     "run_seed_stability_analysis",
     "run_selection_inflation_analysis",
     "run_sequential_analysis",
@@ -312,6 +336,7 @@ __all__ = [
     "spending_function",
     "split_bounds_for_total",
     "time_to_quality_metric_is_lower_better",
+    "trimmed_mean",
     "unblind_and_record",
     "validate_bayesian_options",
     "validate_bca_bootstrap_options",
@@ -321,6 +346,7 @@ __all__ = [
     "validate_hierarchical_meta_options",
     "validate_multiverse_options",
     "validate_pcurve_options",
+    "validate_run_influence_options",
     "validate_seed_stability_options",
     "validate_selection_inflation_options",
     "validate_sobol_options",
