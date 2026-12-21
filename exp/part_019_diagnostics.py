@@ -9,6 +9,7 @@ import torch
 import torch.nn as nn
 
 from ._helpers import _finite_float, _format_finite
+from .part_004_model_data import LanguageModel
 
 
 _NONFINITE_CHECKLIST = [
