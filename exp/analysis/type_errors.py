@@ -125,9 +125,12 @@ def _normal_quantile(probability: float) -> float:
     for _ in range(2):
         error = _normal_cdf(value) - probability
         density = _normal_pdf(value)
-        if density == 0.0:
+        if density == 0.0 or not math.isfinite(density) or abs(density) < 1e-300:
             break
-        value -= error / density
+        step = error / density
+        if not math.isfinite(step):
+            break
+        value -= step
     return value
 
 
