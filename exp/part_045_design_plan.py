@@ -840,6 +840,35 @@ def verify_design_assignment(
     }
 
 
+def _check_balance_coef_consistency(
+    config_payloads: List[Dict[str, object]],
+) -> List[str]:
+    """检查运行间 balance_coef 一致性。
+
+    仅在 config_payload 中存在 design_assignment 时才检查。
+    返回问题描述列表（空表示无问题）。
+    """
+    balances: List[Optional[float]] = []
+    for payload in config_payloads:
+        assignment = payload.get("design_assignment")
+        if isinstance(assignment, dict):
+            balances.append(assignment.get("balance_coef"))
+        else:
+            balances.append(None)
+    # 只有当至少有一个有 balance_coef 时才报告
+    has_explicit = any(b is not None for b in balances)
+    if not has_explicit:
+        return []
+    issues: List[str] = []
+    non_null = [b for b in balances if b is not None]
+    if len(set(str(b) for b in non_null)) > 1:
+        issues.append(f"balance_coef 不一致: {', '.join(str(b) for b in non_null)}")
+    elif len(non_null) == 1 and len(balances) > 1:
+        # 有的有值有的没有，记为不完整而非不一致
+        issues.append("balance_coef 记录不完整")
+    return issues
+
+
 def design_plan_consistency_error(
     run_paths: List[str],
     plan_id: str,
@@ -847,6 +876,8 @@ def design_plan_consistency_error(
     """核对全部子运行记录的设计计划指纹是否与父进程一致。"""
     missing: List[str] = []
     mismatched: List[str] = []
+    balance_issues: List[str] = []
+    config_payloads: List[Dict[str, object]] = []
     for path in run_paths:
         config_path = Path(path) / "config.json"
         try:
@@ -855,6 +886,7 @@ def design_plan_consistency_error(
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             missing.append(Path(path).name)
             continue
+        config_payloads.append(config_payload)
         assignment = (
             config_payload.get("design_assignment") if isinstance(config_payload, dict) else None
         )
@@ -863,13 +895,19 @@ def design_plan_consistency_error(
             missing.append(Path(path).name)
         elif str(recorded) != str(plan_id):
             mismatched.append(Path(path).name)
-    if not missing and not mismatched:
+        # 仅当 design_assignment 存在时才检查 balance_coef 一致性
+        balance_list = _check_balance_coef_consistency(config_payloads)
+        balance_issues.extend(balance_list)
+    all_issues: List[str] = missing + mismatched + balance_issues
+    if not all_issues:
         return None
-    details = []
+    details: List[str] = []
     if missing:
         details.append("缺少设计计划记录: " + ", ".join(missing))
     if mismatched:
         details.append("设计计划指纹不一致: " + ", ".join(mismatched))
+    if balance_issues:
+        details.append("平衡系数问题: " + "; ".join(balance_issues))
     return (
         "子运行没有按同一份设计计划执行（" + "；".join(details) + "）：不能把这些运行合并成一项研究"
     )
