@@ -18,7 +18,8 @@
 | 字段 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
 | `mode` | `str` | `"B"` | 运行架构模式；未声明时回退 `B`，正式实验应在预注册中固定。可选值不含 `ngram`（n-gram 统计基线走 `--statistical-baseline`）。 |
-| `seed` | `int` | `42`（命令行） | 随机种子；Config 类本身不设默认，命令行 `--seed` 缺省为 `42`，同一套运行的不同 seed 应在预注册中声明。 |
+| `seed` | `int` | `42`（命令行） | 随机种子；Config 类本身不设默认，命令行 `--seed` 缺省为 `42`，同一套运行的不同 seed 应在预注册中声明。|
+| `init_scheme` | `str` | `"name_hash"` | 参数初始化方案。`name_hash` 按运行种子与参数名派生独立随机流，使同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异。`module_order` 仍作为历史行为选项保留，不建议用于方法比较。在预注册中固定 `init_scheme` 可确保跨运行初始权重一致。|
 
 ## 模型结构字段
 
@@ -44,10 +45,11 @@
 |---|---|---|
 | `balance_coef` | 0.01 | 负载均衡损失系数；关闭为 0。变更会影响训练动态。 |
 | `residual_scale` | 1.0 | 残差缩放因子；变更影响优化稳定性。 |
-| `residual_scaling` | `"paper"` | 残差缩放方式；`"paper"` 按 1/r 缩放，`"global"` 全局缩放。变更需在 `comparison_protocol` 中声明。 |
-| `document_masks` | `False` | 是否启用文档级 segment attention mask；启用需提供 `document_separator`。 |
-| `document_separator` | `None` | 文档分隔符字节序列；与命令行 `--group-separator`（字符串，支持 `\n`/`\xHH`/`\uXXXX` 转义）对应，启用文档级 mask 时必须提供。 |
-| `init_scheme` | `"name_hash"`（Config）/ `"name_hash"`（命令行） | 参数初始化方案。**两套默认值已统一**：`Config` 与命令行均默认 `name_hash`（按运行种子与参数名派生独立随机流，同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异）。`module_order` 仍作为历史行为选项保留，不建议用于方法比较。 |
+| `residual_scaling` | `"paper"` | 残差缩放方式。`"paper"`：循环区域子层残差按 1/r 缩放（SMELT paper §3.1）；`"global"`：全局作用于所有区域。变更需在 `comparison_protocol` 中声明，因为它会改变跨运行可比性的基准。|
+| `document_masks` | `False` | 是否启用文档级 segment attention mask；启用需提供 `document_separator`。|
+| `document_separator` | `None` | 文档分隔符字节序列；与命令行 `--group-separator`（字符串，支持 `\n`/`\xHH`/`\uXXXX` 转义）对应，启用文档级 mask 时必须提供。|
+| `init_scheme` | `"name_hash"`（Config）/ `"name_hash"`（命令行） | 参数初始化方案。**两套默认值已统一**：`Config` 与命令行均默认 `name_hash`（按运行种子与参数名派生独立随机流，同种子下不同 mode 的共享层拿到相同初始权重，配对对比不混入初始化差异）。`module_order` 仍作为历史行为选项保留，不建议用于方法比较。在预注册中固定 `init_scheme` 可确保跨运行初始权重一致。|
+| `comparison_protocol` | 自动生成的 summary | 训练完成后写入 `config.json` 的字段，记录本次运行的所有受控变量（optimizer、LR schedule、warmup、steps、weight decay、gradient clip、batch size、数据增强、整体数据指纹、逐 split 内容指纹、模型结构、评估协议与选型口径、有效训练长度与数值设置等）。`--compare` 会要求这些设置在声明因子之外逐项一致。确证实验请勿手动修改此字段，应始终由入口自动生成。|
 
 ## 不在 `Config` 内的训练超参
 
@@ -62,11 +64,18 @@
 
 - 调整 `seq_len`、`d_model`、`n_layers` 等时，务必更新 `data_manifest.json` 的切分指纹；
 - 调整 `top_k`、`k1`、`k2` 时，务必核对 `--budget-match` 结果；
+- 其他配置变更在探索性实验中被允许，但必须重新冻结配置并记录变更原因。
 
 ### 禁止的变更（确证实验）
 
 - 在 `--preregistration` 声明的运行中，**禁止**修改以上任意字段；
 - 变更后需生成新的 `data_manifest.json`，并在新一轮实验中重新冻结；
+- **禁止**在确证实验中事后选择性修改 `seed`、`mode`、`top_k`、`k1`、`k2` 或 `residual_scaling` 以获取期望结果；
+- **禁止**在不重新预注册的情况下变更 `power` 块中的 `expected_seed_sd_relative`、`target_power` 或 `alpha`；
+- **禁止**在不重新预注册的情况下新增或删除 `comparisons` 条目；
+- **禁止**在不重新预注册的情况下修改 `min_effect` 或 `equivalence_margin`，除非进行保守口径下的样本量重新规划。
+
+变更日志记录任何受控变更，确证实验透明度与可复现性。
 
 ## 变更日志
 
