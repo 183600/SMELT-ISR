@@ -292,11 +292,15 @@ def run_bayesian_analysis(
 
 def format_bayesian_summary(report: Mapping[str, Any]) -> list[str]:
     """把贝叶斯补充分析渲染成终端可打印的多行文本。"""
-    lines = [
-        "[bayesian] JZS 贝叶斯补充分析（Cauchy 先验 r="
-        f"{_finite_float(report.get('prior', {}).get('scale') if isinstance(report.get('prior'), Mapping) else report.get('prior_scale', _JZS_DEFAULT_PRIOR_SCALE))}，"
-        f"可评估 {report.get('n_evaluable')}/{report.get('n_contrasts')} 个对比）"
-    ]
+    prior_scale = (
+        report.get('prior', {}).get('scale')
+        if isinstance(report.get('prior'), Mapping)
+        else report.get('prior_scale', _JZS_DEFAULT_PRIOR_SCALE)
+    )
+    prior_scale_str = _finite_float(prior_scale)
+    def _format_prior_line():
+        return f"[bayesian] JZS 贝叶斯补充分析（Cauchy 先验 r={prior_scale_str}，可评估 {report.get('n_evaluable')}/{report.get('n_contrasts')} 个对比）"
+    lines = [_format_prior_line()]
     if not report.get("available"):
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
         return lines

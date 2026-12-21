@@ -24,6 +24,8 @@ _ApplyBlindLabels = Callable[[list[dict[str, Any]], Path], list[dict[str, Any]]]
 _UnblindAnalysis = Callable[..., dict[str, Any]]
 _LoadBlindMapping = Callable[[Path], dict[str, Any]]
 
+#: 运行不在盲分析映射中时的拒绝信息（见 `unblind_run` 中的 `ValueError` 抛出）
+_UNBLIN_MAP_ERROR = "运行不在盲分析映射中，拒绝部分盲分析: {run!r}"
 
 def _apply_blind_labels() -> _ApplyBlindLabels:
     return cast(
@@ -118,7 +120,7 @@ def apply_blind_analysis(
         entry = _match_entry(row, by_path, by_basename)
         if entry is None:
             # 映射之外的运行不允许「部分盲」：与模块文档一致，直接拒绝。
-            raise ValueError(f"运行不在盲分析映射中，拒绝部分盲分析: {row.get('run')!r}")
+            raise ValueError(_UNBLIN_MAP_ERROR.format(run=row.get('run')))
         prepared.append({**row, "run": str(entry.get("run"))})
     return _apply_blind_labels()(prepared, Path(mapping_path))
 

@@ -32,6 +32,16 @@ import numpy as np
 
 CONTAMINATION_SCHEMA = "smelt-isr/benchmark-contamination/v1"
 
+#: 验证错误信息（中文，见 `validate_contamination_params` 中的 `ValueError` 抛出）
+_INVALID_NGRAM_BYTES = "ngram_bytes 必须是整数"
+_NGRAM_BYTES_OUT_OF_RANGE = "ngram_bytes 必须落在 [{MIN_NGRAM_BYTES}, {MAX_NGRAM_BYTES}]（当前 {ngram_bytes}）"
+_INVALID_NUMERICAL = "{name} 必须是数值"
+_INVALID_FRACTION = "{name} 必须落在 [0, 1)（当前 {fraction}）"
+_SUM_FRACTIONS_TOO_LARGE = "val_fraction + test_fraction 必须小于 1"
+_INVALID_CHUNK_BYTES = "chunk_bytes 必须是整数"
+_CHUNK_TOO_SMALL = "chunk_bytes 至少 4096 字节"
+_INVALID_TOP_SPANS = "top_spans 必须是非负整数"
+
 # 默认 n-gram 长度（字节）。64B ≈ 归一化后 10~13 个英文单词，
 # 与 GPT-3 的 13-gram 词级碰撞检查同量级；更小会显著抬高自然
 # 短语的基线碰撞率，解读时需结合报告里的命中密度与片段清单。
@@ -70,27 +80,31 @@ def validate_contamination_options(
 ) -> None:
     """校验污染审计参数，非法时抛出 ValueError（中文说明）。"""
     if not isinstance(ngram_bytes, int) or isinstance(ngram_bytes, bool):
-        raise ValueError("ngram_bytes 必须是整数")
+        raise ValueError(_INVALID_NGRAM_BYTES)
     if not MIN_NGRAM_BYTES <= ngram_bytes <= MAX_NGRAM_BYTES:
         raise ValueError(
-            f"ngram_bytes 必须落在 [{MIN_NGRAM_BYTES}, {MAX_NGRAM_BYTES}]（当前 {ngram_bytes}）"
+            _NGRAM_BYTES_OUT_OF_RANGE.format(
+                ngram_bytes=ngram_bytes,
+                MIN_NGRAM_BYTES=MIN_NGRAM_BYTES,
+                MAX_NGRAM_BYTES=MAX_NGRAM_BYTES,
+            )
         )
     for name, fraction in (
         ("val_fraction", val_fraction),
         ("test_fraction", test_fraction),
     ):
         if isinstance(fraction, bool) or not isinstance(fraction, (int, float)):
-            raise ValueError(f"{name} 必须是数值")
+            raise ValueError(_INVALID_NUMERICAL.format(name=name))
         if not 0.0 <= float(fraction) < 1.0:
-            raise ValueError(f"{name} 必须落在 [0, 1)（当前 {fraction}）")
+            raise ValueError(_INVALID_FRACTION.format(name=name, fraction=fraction))
     if float(val_fraction) + float(test_fraction) >= 1.0:
-        raise ValueError("val_fraction + test_fraction 必须小于 1")
+        raise ValueError(_SUM_FRACTIONS_TOO_LARGE)
     if not isinstance(chunk_bytes, int) or isinstance(chunk_bytes, bool):
-        raise ValueError("chunk_bytes 必须是整数")
+        raise ValueError(_INVALID_CHUNK_BYTES)
     if chunk_bytes < 1 << 12:
-        raise ValueError("chunk_bytes 至少 4096 字节")
+        raise ValueError(_CHUNK_TOO_SMALL)
     if not isinstance(top_spans, int) or isinstance(top_spans, bool) or top_spans < 0:
-        raise ValueError("top_spans 必须是非负整数")
+        raise ValueError(_INVALID_TOP_SPANS)
     if min_span_bytes is not None and (
         not isinstance(min_span_bytes, int)
         or isinstance(min_span_bytes, bool)

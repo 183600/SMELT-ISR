@@ -491,10 +491,10 @@ def format_curve_phenotype_summary(report: Mapping[str, Any]) -> list[str]:
             if counts
             else ""
         )
-        lines.append(
-            f"  {cluster.get('label')}（{cluster.get('shape', {}).get('label') if isinstance(cluster.get('shape'), dict) else '?'}"
-            f"{share_text}{early_category_text}，n={cluster.get('n_runs')}）: {members}{composition}"
-        )
+        label = cluster.get('label')
+        shape_label = (cluster.get('shape', {}).get('label')
+                       if isinstance(cluster.get('shape'), dict) else '?')
+        lines.append(f"  {label}（{shape_label}{share_text}{early_category_text}，n={cluster.get('n_runs')}）: {members}{composition}")
     lines.extend(f"  [warn] {advisory}" for advisory in as_sequence(report.get("advisories")))
     lines.append(f"  说明：{report.get('note')}")
     return lines
