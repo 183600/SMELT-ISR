@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+from typing import Dict, List, Optional
+
+import torch
+
+from .part_013_evaluation import NgramBaseline
+
 # NOTE: Module-level seed setting removed to prevent silent RNG state
 # reset on import. The centralized seed is set once by the experiment
 # entry point (set_seed(args.seed)); all stochastic paths use local
