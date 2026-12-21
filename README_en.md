@@ -56,20 +56,20 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 
 ## 📖 Table of contents
 
-- [Power allocation application](#-power-allocation-application)
-- [Quick start](#-quick-start)
-- [Introduction](#-introduction)
-- [Key features](#-key-features)
-- [Paper reproduction (arXiv:2609.01343v1)](#-paper-reproduction-arxiv260901343v1)
+- [Power allocation application](#power-allocation-application)
+- [Quick start](#quick-start)
+- [Introduction](#introduction)
+- [Key features](#key-features)
+- [Paper reproduction (arXiv:2609.01343v1)](#paper-reproduction-arxiv260901343v1)
 - [Mechanism controls and the confirmatory workflow](#mechanism-controls-and-the-confirmatory-workflow)
-- [Requirements](#-requirements)
-- [Usage](#-usage)
-- [Experimental design and research questions](#-experimental-design-and-research-questions)
+- [Requirements](#requirements)
+- [Usage](#usage)
+- [Experimental design and research questions](#experimental-design-and-research-questions)
 - [Controlled-comparison conventions and reproducibility](#controlled-comparison-conventions-and-reproducibility)
 - [Multi-seed and ablation suite examples](#multi-seed-and-ablation-suite-examples)
-- [Output layout](#-output-layout)
-- [Notes and disclaimer](#-notes-and-disclaimer)
-- [Documentation and Examples](#-documentation-and-examples)
+- [Output layout](#output-layout)
+- [Notes and disclaimer](#notes-and-disclaimer)
+- [Documentation and examples](#documentation-and-examples)
 
 ## 📖 Introduction
 

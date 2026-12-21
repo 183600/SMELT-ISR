@@ -58,10 +58,11 @@ except ImportError:
     np = None
 
 
-# 分配器与 cuBLAS 确定性工作区配置必须在任何 CUDA 上下文创建
-# 之前生效。放在模块导入时设置，训练入口与自测入口都覆盖到。
-# 这些环境变量影响 GPU 内存碎片整理与浮点归约的确定性行为，
+# GPU 配置必须在任何 CUDA 上下文创建之前生效。
+# 这些环境变量影响 GPU 内存碎片整理与浮点归约的确定性行为。
 # 若在启动前未设置，跨运行复现可能因 cuBLAS 工作区配置差异而异。
+# 置于模块导入级别而非 set_seed() 是因为 set_seed 事后设置的环境变量
+# 只影响之后启动的子进程，而非当前进程的随机行为。
 os.environ.setdefault(
     "PYTORCH_CUDA_ALLOC_CONF",
     "expandable_segments:True",
@@ -148,11 +149,12 @@ _LAST_SEED_MANIFEST: Optional[Dict[str, object]] = None
 
 @dataclass
 class Config:
-    """SMELT-ISR 实验配置 dataclass。
+    """SMELT-ISR 实验配置 dataclass.
 
-    包含所有超参数、模式标志、数据管道设置与审计字段。
-    字段只增不改（向后兼容），所有字段的默认值与受控变量约定
-    见 pyproject.toml 与 docs/config_defaults.md。
+    Contains all hyperparameters, mode flags, data pipeline settings
+    and audit fields. Fields only increase (append-only, backward
+    compatible). All field defaults and controlled-variable conventions
+    are documented in pyproject.toml and docs/config_defaults.md.
     """
 
     vocab_size: int = 256
@@ -160,9 +162,10 @@ class Config:
 
     d_model: int = 128
     n_heads: int = 4
-    # GQA / KV 头数：None 等价于 n_heads（标准 MHA）。SMELT 论文
-    # 使用 grouped-query attention 以匹配 KV cache；n_kv_heads <
-    # n_heads 时每个 KV 头被 n_heads // n_kv_heads 个 Q 头共享。
+    # GQA / KV 头数：None 等价于 n_heads（标准 MHA）。
+    # SMELT 论文使用 grouped-query attention 以匹配 KV cache;
+    # n_kv_heads < n_heads 时每个 KV 头被
+    # n_heads // n_kv_heads 个 Q 头共享。
     n_kv_heads: Optional[int] = None
     n_layers: int = 8
 
@@ -172,35 +175,36 @@ class Config:
     # SMELT 每轮的 top-k
     top_k: int = 2
 
-    # 延迟合并模型
+    # Delayed-merge model
     k1: int = 2
     k2: int = 2
 
     # smelt 模式 middle 区域的循环次数 r（论文 3.1 节 r=2）。
-    # 它是循环深度的剂量-响应消融因子：r=1 时 smelt 与 base 的
-    # 未循环 MoE 基线数值等价（可在测试中逐位核对），r>2 检验
-    # 「循环更多次是否继续改善」。仅 smelt 模式可以偏离默认值；
-    # 其它模式的循环结构由机制本身决定（base/dense=1、A/B 家族
-    # =2），不允许用该字段改写。1/r 残差口径下循环区域残差按
-    # loop_residual_scale = residual_scale / r 缩放。
+    # It is a dose-response ablation factor: r=1 makes smelt numerically
+    # equivalent to the unlooped MoE baseline (verifiable bitwise in test).
+    # r>2 tests whether "more loops continue to improve". Only smelt mode
+    # can deviate from the default; other modes' loop structure is
+    # determined by the mechanism itself (base/dense=1, A/B families=2),
+    # and this field may not rewrite it. Under 1/r residual scaling,
+    # loop-region residuals are scaled by ``residual_scale / r``.
     loop_depth: int = 2
 
-    # smelt / local_base / A / B / dense / ngram。
-    # dense：无 MoE、无循环的纯稠密 Transformer 基线；
-    # ngram：仅用于统计基线运行的配置标记，LanguageModel
-    # 不支持该模式。
+    # smelt / local_base / A / B / dense / ngram.
+    # dense: no MoE, no loop, pure dense Transformer baseline;
+    # ngram: only a config marker for statistical baseline runs,
+    # LanguageModel does not support this mode.
     mode: str = "B"
 
     # dense 模式的 FFN 隐藏宽度。None 时默认取 top_k * expert_hidden，
-    # 即与 MoE 模式单次前向激活的专家参数量对齐（等计算口径）；
-    # 要做等参数量对比时可显式设为 n_experts * expert_hidden。
+    # 即与 MoE 模式单次前向激活的专家参数量对齐（等计算口径）。
+    # 显式设为 n_experts * expert_hidden 则给出等参数量对照。
     dense_fnn_hidden: Optional[int] = None
 
     balance_coef: float = 0.01
     residual_scale: float = 1.0
 
     # Residual scaling convention:
-    #   paper  -- Sublayer residual updates inside the looped span are
+    #   paper -- Sublayer residual updates inside the looped span are
     #             extra-divided by the loop count r (SMELT paper §3.1;
     #             here r=2, i.e., 1/2). Sublayers outside the looped span
     #             still use only residual_scale.
@@ -210,35 +214,26 @@ class Config:
     #   legacy and global runs remain distinguishable.
     residual_scaling: str = "paper"
 
-    # 论文 3.1 节：训练序列打包进 4096-token 的 packed context，
-    # 并用文档级 segment attention mask 限制注意力只在同一篇
-    # 文档内（跨文档的 key 被屏蔽）。document_separator 是文档
-    # 边界字节串（通常与 --group-separator 相同），以字节列表
-    # 形式存档，保证 config.json 可 JSON 序列化。
+    # Paper §3.1: training sequences packed into 4096-token packed context,
+    # and document-level segment attention mask restricts attention to
+    # the same document (cross-document keys are masked).
+    # document_separator is the document boundary byte string (usually the
+    # same as --group-separator), stored as a byte list to ensure
+    # config.json is JSON-serializable.
     document_masks: bool = False
     document_separator: Optional[List[int]] = None
 
-    # 初始化方案。name_hash（推荐）按参数名与运行种子派生独立随机流，
-    # 使共享参数在不同 mode 间逐位一致，避免把初始化差异混进
-    # A/B/local_base 的配对比较。module_order 是历史行为：按模块
-    # 构造顺序消耗全局 RNG，不同 mode 的模块数量/构造顺序不同，
-    # 同一种子下共享层会得到不同初始权重，不建议用于方法比较。
+    # Initialization scheme. name_hash (recommended) derives independent
+    # random streams from parameter names and run seed, making shared
+    # parameters bitwise identical across modes at the same seed, avoiding
+    # initialization differences being mixed into A/B/local_base comparisons.
+    # module_order is historical behavior: consumes global RGC in module
+    # construction order; different modes have different module counts/order,
+    # so shared layers get different initial weights at the same seed --
+    # not recommended for method comparison.
     init_scheme: str = "name_hash"
 
-    # LanguageModel 可以构建的模式；ngram 仅供统计基线运行写
-    # config.json 使用。
-    #   base           —— 论文的未循环 MoE 基线（middle 只执行一次）；
-    #   smelt          —— 论文方法（middle 循环两次，循环区域残差 1/r）；
-    #   local_base     —— 立即合并 + 第二轮宽度 min(E,k1*k2) 的等专家
-    #                     计算量对照（性能对照）；
-    #   local_base_k2  —— 立即合并 + 第二轮宽度 k2 的机制对照
-    #                     （只改变合并时机，不改变第二轮宽度）；
-    #   A              —— 局部延迟合并；
-    #   B              —— 全局延迟合并；
-    #   B_early        —— B 的等计算量机制对照：分支数与 Attention/MoE
-    #                     执行次数不变，只在第一轮结束后提前合并并
-    #                     重新展开为 k1 个分支（只改变合并位置）；
-    #   dense          —— 无 MoE、无循环的纯稠密 Transformer 基线。
+    # Model modes supported by Config validation.
     MODEL_MODES = {
         "base",
         "smelt",
@@ -255,15 +250,16 @@ class Config:
 
     @property
     def effective_n_kv_heads(self) -> int:
+        """Effective KV head count: None defaults to n_heads (MHA)."""
         return self.n_heads if self.n_kv_heads is None else self.n_kv_heads
 
     @property
     def loop_count(self) -> int:
-        """Number of times each middle-layer sublayer is executed in a full forward pass.
+        """Number of times each middle-layer sublayer is executed.
 
-        Returns 1 for `base` and `dense` modes (single pass), the
-        configured ``loop_depth`` for `smelt` (paper default 2), and 2
-        for the delayed-merge family (A, B, local_base*, B_early),
+        Returns 1 for `base` and `dense` modes (single pass),
+        the configured ``loop_depth`` for `smelt` (paper default 2),
+        and 2 for the delayed-merge family (A, B, local_base*, B_early),
         whose two rounds are part of the merge mechanism itself.
         """
         if self.mode == "smelt":
@@ -285,7 +281,7 @@ class Config:
           the historical behavior and is distinguishable via
           ``comparison_protocol``. Note that under `global` the total loop
           contribution grows linearly with ``loop_depth``, while `paper`
-          keeps it approximately constant — the two conventions therefore
+          keeps it approximately constant -- the two conventions therefore
           answer different loop-depth ablation questions and must never be
           compared across.
         """
@@ -295,64 +291,73 @@ class Config:
 
     @property
     def effective_dense_fnn_hidden(self) -> int:
+        """FFN hidden width for dense baseline.
+
+        If ``dense_fnn_hidden`` is explicitly set, return it.
+        Otherwise, default to ``top_k * expert_hidden``, which equals the
+        activated parameter count of a single MoE forward pass. This is the
+        equal-compute regime default for the dense baseline.
+        """
         if self.dense_fnn_hidden is not None:
             return self.dense_fnn_hidden
-        # Equal compute regime: the activated parameter count of top-k experts,
-        # aligned with a single MoE forward pass (used as the default FFN width
-        # for dense baseline when ``dense_fnn_hidden=None``).
         return self.top_k * self.expert_hidden
 
     def __post_init__(self) -> None:
-        """构造期校验 loop_depth 因子与关键依赖关系的合法性。
+        """Runtime validation of loop_depth and key dependencies.
 
-        loop_depth 是剂量-响应消融因子：非法值（非正整数、越界、
-        或在非 smelt 模式下偏离默认 2）会在构造时立即拒绝，避免
-        「名义 base、实际循环 3 次」的配置悄悄流入下游成本模型与
-        前向计算。其余字段的完整校验仍集中在 :meth:`validate`，
-        但关键的数学约束在此处提前捕获，防止 silently
-        invalid configurations  propagate to cost models & forward pass。
+        loop_depth is a dose-response ablation factor: invalid values
+        (non-integer, out-of-range, or deviating from default 2 in
+        non-smelt modes) are rejected at construction time, preventing
+        "nominal base, actual 3-loop" configurations from silently
+        propagating to cost models & the forward pass. Full field validation
+        is concentrated in :meth:`validate`, but critical mathematical
+        constraints are checked here first.
         """
         self._validate_loop_depth()
         for name in ("d_model", "n_heads"):
             if not isinstance(getattr(self, name), int):
-                raise ValueError(f"{name} 必须为整数")
+                raise ValueError(f"{name} must be an integer")
         if self.n_kv_heads is not None and not isinstance(self.n_kv_heads, int):
-            raise ValueError("n_kv_heads 必须为整数或 None")
+            raise ValueError("n_kv_heads must be an integer or None")
         if self.d_model % self.n_heads != 0:
-            raise ValueError("d_model 必须能被 n_heads 整除")
+            raise ValueError("d_model must be divisible by n_heads")
         if self.effective_n_kv_heads > self.n_heads:
-            raise ValueError("n_kv_heads 必须小于等于 n_heads")
+            raise ValueError("n_kv_heads must be <= n_heads")
 
     def _validate_loop_depth(self) -> None:
-        """校验 loop_depth：正整数、1..MAX_LOOP_DEPTH、仅 smelt 可偏离默认 2。
+        """Validate loop_depth: positive integer, 1..MAX_LOOP_DEPTH, only smelt
+        can deviate from default 2.
 
-        异常:
-            ValueError: 如果 loop_depth 为布尔值/非整数/非正值、
-                超过 smelt 模式上限，或其它模式试图改写默认值 2。
+        Raises ValueError if loop_depth is a boolean, non-integer, non-positive,
+        exceeds smelt mode limit, or if a non-smelt mode attempts to set it
+        to anything other than the default 2.
         """
         _check_positive_int("loop_depth", self.loop_depth)
-        # 循环深度只对 smelt 有意义：其它模式的循环结构由机制
-        # 决定（base/dense 执行一次、A/B 家族两轮），不接受该
-        # 字段改写，避免「名义 base、实际循环 3 次」的口径漂移。
+        # Loop depth only matters for smelt: other modes' loop structure
+        # is determined by the mechanism (base/dense execute once, A/B
+        # families execute two rounds). We do not accept rewriting this
+        # field, preventing "nominal base, actual 3-loop" scope drift.
         if self.mode == "smelt":
             if self.loop_depth > _MAX_LOOP_DEPTH:
-                raise ValueError(f"loop_depth 最大为 {_MAX_LOOP_DEPTH}，收到 {self.loop_depth}")
+                raise ValueError(
+                    f"loop_depth max is {_MAX_LOOP_DEPTH}, got {self.loop_depth}"
+                )
         elif self.loop_depth != 2:
             raise ValueError(
-                "loop_depth 仅适用于 smelt 模式（默认 2）；"
-                f"mode={self.mode} 的循环结构由机制决定，"
-                "不能通过 loop_depth 改写"
+                "loop_depth is only applicable to smelt mode (default 2);"
+                f" mode={self.mode}'s loop structure is determined by"
+                " the mechanism, cannot be rewritten via loop_depth"
             )
 
     @torch.no_grad()
     def validate(self) -> None:
         """Validate all Config fields.
 
-        Checks are performed in the following order:
+        Validation order:
         1. mode is a valid string in ALL_MODES
-        2. All positive-integer fields are > 0
-        3. d_model is divisible by n_heads
-        4. n_kv_heads (effective) <= n_heads
+        2. All positive-integer fields > 0
+        3. d_model divisible by n_heads
+        4. effective n_kv_heads <= n_heads
         5. n_layers >= 4
         6. top_k, k1, k2 in [1, n_experts]
         7. balance_coef and residual_scale are finite and non-negative
@@ -362,7 +367,7 @@ class Config:
         11. Additional mode-specific checks
         """
         if not isinstance(self.mode, str) or self.mode not in self.ALL_MODES:
-            raise ValueError(f"未知 mode: {self.mode}")
+            raise ValueError(f"Unknown mode: {self.mode}")
 
         _check_positive_int("vocab_size", self.vocab_size)
         _check_positive_int("seq_len", self.seq_len)
@@ -380,27 +385,29 @@ class Config:
             self.effective_n_kv_heads,
         )
         if self.d_model % self.n_heads != 0:
-            raise ValueError("d_model 必须能被 n_heads 整除")
+            raise ValueError("d_model must be divisible by n_heads")
         if self.effective_n_kv_heads > self.n_heads:
-            raise ValueError("n_kv_heads 必须小于等于 n_heads")
-        # GQA 不要求 n_heads 能被 n_kv_heads 整除：整除时按
-        # n_heads // n_kv_heads 个连续 Q 头共享一个 KV 头
-        # （repeat_interleave，与历史行为逐位一致）；不整除时
-        # 按 Q 头 i 使用 KV 头 floor(i * n_kv / n_heads) 做
-        # 均匀映射（见 CausalSelfAttention.core）。论文没有披露
-        # head 几何，预算匹配需要在任意 GQA 比例下精确控制
-        # KV cache，因此这里不能强制整除。
+            raise ValueError("n_kv_heads must be <= n_heads")
+        # GQA does not require n_heads divisible by n_kv_heads:
+        # when divisible, repeat_interleave groups n_heads // n_kv_heads
+        # consecutive Q heads to share one KV head (bitwise consistent
+        # with historical behavior); when not divisible, uniform mapping
+        # via floor(i * n_kv / n_heads) per Q head i (see
+        # CausalSelfAttention.core). The paper does not disclose head
+        # geometry, so we cannot enforce divisibility for budget matching
+        # across arbitrary GQA ratios.
         if self.n_layers < _MIN_LAYERS:
-            raise ValueError("n_layers 必须大于等于 4")
-        # 中间区域由 middle_start=n//4、middle_end=3n//4 定义，
-        # 对 L=10/12/20/30 等论文深度都能取到约 50% 的循环跨度；
-        # 不再强制 L 为 4 的倍数（论文的 L=10/20/30 就不是）。
+            raise ValueError("n_layers must be >= 4")
+        # middle region defined by middle_start=n//4, middle_end=3n//4,
+        # yielding ~50% loop span for paper depths L=10/12/20/30; we
+        # no longer require L to be a multiple of 4 (paper L=10/20/30 are
+        # not multiples of 4).
         if not 1 <= self.top_k <= self.n_experts:
-            raise ValueError("top_k 必须满足 1 <= top_k <= n_experts")
+            raise ValueError("top_k must satisfy 1 <= top_k <= n_experts")
         if not 1 <= self.k1 <= self.n_experts:
-            raise ValueError("k1 必须满足 1 <= k1 <= n_experts")
+            raise ValueError("k1 must satisfy 1 <= k1 <= n_experts")
         if not 1 <= self.k2 <= self.n_experts:
-            raise ValueError("k2 必须满足 1 <= k2 <= n_experts")
+            raise ValueError("k2 must satisfy 1 <= k2 <= n_experts")
         _check_finite_nonnegative("balance_coef", self.balance_coef)
         _check_finite_nonnegative("residual_scale", self.residual_scale)
         if (
@@ -408,15 +415,16 @@ class Config:
             or self.residual_scaling not in self.RESIDUAL_SCALINGS
         ):
             raise ValueError(
-                "residual_scaling 必须是 " + " / ".join(sorted(self.RESIDUAL_SCALINGS))
+                "residual_scaling must be " + " / ".join(sorted(self.RESIDUAL_SCALINGS))
             )
         if not isinstance(self.document_masks, bool):
-            raise ValueError("document_masks 必须是布尔值")
+            raise ValueError("document_masks must be a boolean")
         if self.document_masks:
             if not self.document_separator:
                 raise ValueError(
-                    "document_masks 需要非空的 document_separator"
-                    "（文档边界字节串），否则无法构造 segment mask"
+                    "document_masks requires a non-empty document_separator"
+                    " (document boundary byte string), otherwise segment mask"
+                    " cannot be constructed"
                 )
             if not isinstance(
                 self.document_separator,
@@ -425,24 +433,29 @@ class Config:
                 isinstance(byte, bool) or not isinstance(byte, int) or not 0 <= byte <= 255
                 for byte in self.document_separator
             ):
-                raise ValueError("document_separator 必须是 0..255 的字节列表")
+                raise ValueError("document_separator must be a list of 0..255 bytes")
         elif self.document_separator is not None:
             raise ValueError(
-                "提供了 document_separator 但未启用 document_masks；"
-                "请同时设置 document_masks=True 或清空分隔符"
+                "document_separator provided but document_masks not enabled;"
+                " set document_masks=True or clear the separator"
             )
         if self.dense_fnn_hidden is not None and (
             isinstance(self.dense_fnn_hidden, bool)
             or not isinstance(self.dense_fnn_hidden, int)
             or self.dense_fnn_hidden <= 0
         ):
-            raise ValueError("dense_fnn_hidden 必须是正整数或 None")
+            raise ValueError("dense_fnn_hidden must be a positive integer or None")
         if self.mode == "dense":
             hidden = self.effective_dense_fnn_hidden
             if hidden <= 0:
-                raise ValueError(f"dense 模式的 FFN 隐藏宽度必须为正整数（当前解析为 {hidden}）")
+                raise ValueError(
+                    f"dense mode's FFN hidden width must be a positive integer"
+                    f" (resolved to {hidden})"
+                )
         if not isinstance(self.init_scheme, str) or self.init_scheme not in self.INIT_SCHEMES:
-            raise ValueError("init_scheme 必须是 " + " / ".join(sorted(self.INIT_SCHEMES)))
+            raise ValueError(
+                "init_scheme must be " + " / ".join(sorted(self.INIT_SCHEMES))
+            )
 
     @property
     def middle_start(self) -> int:

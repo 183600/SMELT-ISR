@@ -24,13 +24,15 @@ from .part_022_comparison_protocol import (
 
 
 # ============================================================
-# 外部预注册文件（--preregistration）
+# External preregistration file (--preregistration)
 # ============================================================
 
-# 预注册不是训练后写进 config.json 的一段说明，而应是训练前
-# 独立固定、事后只能核对不能改写的协议。文件字段覆盖判定口径、
-# 共同步数、对照臂、种子集合与数据协议；入口只允许用文件
-# 补齐未显式给出的命令行参数，显式冲突直接拒绝启动。
+# Preregistration is not a post-hoc note added to config.json;
+# it should be fixed before training and can only be checked
+# afterwards, not modified. File-field coverage criteria,
+# common step, comparison arms, seed set and data protocol;
+# the entry point only fills missing fields from the command line,
+# and explicitly conflicting setups refuse to start.
 _PREREGISTRATION_REQUIRED_FIELDS = (
     "study_id",
     "frozen_commit",

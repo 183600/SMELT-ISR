@@ -17,12 +17,13 @@ def _paper_budget_audit(
     cfg: Config,
     cell: PaperCell,
 ) -> Dict[str, object]:
-    """把实测的 FLOPs / 总参数 / KV cache / S 与论文目标对照。
+    """Compare measured FLOPs/params/KV/cache with paper Appendix A targets.
 
-    论文附录 A 的参数化来自未公开的 Transformer family；本仓库
-    实现（SwiGLU 专家、RMSNorm、学习式位置编码）只能保证公开
-    披露量的结构一致，不能保证逐位相同的参数/FLOPs。该审计
-    如实报告偏差，不据此伪装成数值复现。
+    The paper's parameterization comes from a proprietary Transformer family.
+    This implementation (SwiGLU experts, RMSNorm, learned positional encoding)
+    can only guarantee structural consistency of disclosed quantities --
+    not bitwise-identical parameters or FLOPs. This audit honestly reports
+    deviations without pretending to numerical reproduction.
     """
 
     counts = _analytic_param_counts(cfg)

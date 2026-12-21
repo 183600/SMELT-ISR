@@ -4,29 +4,29 @@
 
 > **SMELT with Independent Second Round Routing (Delayed-Merge)**
 
-当前版本：0.1.0（与 `pyproject.toml`、`CITATION.cff`、`codemeta.json` 保持一致）。
+Current version: 0.1.0 (kept in sync with `pyproject.toml`, `CITATION.cff` and `codemeta.json`).
 
-## 📖 算力申请材料
+## 📖 Power Allocation Application
 
-本项目的算力申请材料见 `算力申请.md`。该文档列出实验所需的 GPU/CPU/显存/存储规格与时间预估，是申请审批的正式材料，与本仓库的代码实现、实验结果**互独立**。阅读时请遵循其中的资源规格与时间计划；运行实验前请确保所用资源不超过申请的限制。
+See `算力申请.md` for the power allocation application materials. This document lists the GPU/CPU/memory/storage specifications and time estimates for the experiment, and is a formal material for approval review. It is independent of the code implementation and experimental results in this repository. When reading, follow the resource specifications and time plan therein; before running experiments, ensure the resources used do not exceed the limits specified in the application.
 
-## 🚀 快速开始
+## 🚀 Quick Start
 
 ```bash
-# 1. 安装运行依赖（PyTorch CPU 版，足以跑原型实验）
+# 1. Install runtime dependencies (PyTorch CPU build, sufficient for prototype experiments)
 pip install "torch>=2.2"
-# 开发模式安装本仓库（自动安装 numpy/torch 运行依赖）
+# Install this repository in development mode (auto-installs numpy/torch runtime dependencies)
 pip install -e .
 
-# 2. 准备语料（UTF-8 纯文本）
-# 示例：使用维基百科转储或其他语料
-#   中文：wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
-#   English：wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
+# 2. Prepare corpus (UTF-8 plain text)
+# Example: using Wikipedia dump or other corpora
+#   Chinese: wget https://dumps.wikimedia.org/zhwiki/latest/zhwiki-latest-pages-articles.xml.bz2
+#   English: wget https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles.xml.bz2
 
-# 3. 运行结构自测（推荐首次运行前执行；核对梯度流、因果性、分支隔离与等价性）
+# 3. Run structural self-test (recommended before first run; verifies gradient flow, causality, branch isolation and equivalence)
 python experiment.py --self-test
 
-# 4. 训练 SMELT 基线
+# 4. Train SMELT baseline
 python experiment.py \
   --data corpus.txt \
   --mode smelt \
@@ -35,7 +35,7 @@ python experiment.py \
   --seed 42 \
   --out runs/smelt_seed42
 
-# 5. 训练全局延迟合并方案 B
+# 5. Train global delayed-merge scheme B
 python experiment.py \
   --data corpus.txt \
   --mode B \
@@ -46,30 +46,30 @@ python experiment.py \
   --seed 42 \
   --out runs/B_seed42
 
-# 6. 训练后对测试集做唯一一次评估（训练期间 test 保持尘封）
+# 6. Evaluate test set once after training (test remains sealed during training)
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test
 ```
 
-> 完整的 CLI 参数列表、默认值与受控变量约定，请参阅 [docs/cli_reference.md](docs/cli_reference.md)；也可直接运行 `python experiment.py --help` 查看本地安装版的选项。
+> For the full CLI parameter list, defaults, and controlled-comparison conventions, see [docs/cli_reference.md](docs/cli_reference.md); you can also run `python experiment.py --help` to view the options of the locally installed version.
 >
-> **接口稳定性**：既有 CLI 参数、`Config` 字段与产出 JSON 字段保持向后兼容（字段只增不改），同版本、同种子、同环境下的结果逐位可复现。
+> **Interface stability**: both CLI flags, `Config` fields and output JSON fields maintain backward compatibility (fields are append-only), and results are bit-for-bit reproducible for the same version, seed and environment.
 
-## 📖 目录
+## 📖 Table of Contents
 
-- [算力申请材料](#-算力申请材料)
-- [快速开始](#-快速开始)
-- [项目简介](#-项目简介)
-- [核心特性](#-核心特性)
-- [论文口径与复现边界](#论文口径与复现边界)
-- [机制对照与确证流程](#机制对照与确证流程)
-- [环境依赖](#-环境依赖)
-- [代码使用说明](#-代码使用说明)
-- [实验设计与研究问题](#-实验设计与研究问题)
-- [对照口径与可复现性](#对照口径与可复现性)
-- [多随机种子与消融套件示例](#多随机种子与消融套件示例)
-- [输出结构](#-输出结构)
-- [注意事项与免责声明](#-注意事项与免责声明)
-- [文档与示例](#-文档与示例)
+- [Power Allocation Application](#power-allocation-application)
+- [Quick Start](#quick-start)
+- [Introduction](#introduction)
+- [Key Features](#key-features)
+- [Paper Reproduction (arXiv:2609.01343v1)](#paper-reproduction-arxiv260901343v1)
+- [Mechanism Controls and the Confirmatory Workflow](#mechanism-controls-and-the-confirmatory-workflow)
+- [Requirements](#requirements)
+- [Usage](#usage)
+- [Experimental Design and Research Questions](#experimental-design-and-research-questions)
+- [Controlled-Comparison Conventions and Reproducibility](#controlled-comparison-conventions-and-reproducibility)
+- [Multi-Seed and Ablation Suite Examples](#multi-seed-and-ablation-suite-examples)
+- [Output Layout](#output-layout)
+- [Notes and Disclaimer](#notes-and-disclaimer)
+- [Documentation and Examples](#documentation-and-examples)
 
 ## 📖 项目简介
 
