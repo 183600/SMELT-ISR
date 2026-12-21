@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from ._helpers import _exact_sign_test, _finite_float, _mean
+from . import _helpers
+from ._helpers import _finite_float, _mean
 from .part_011_metrics import (
     _AUC_MIN_SUPPORT,
     _EVAL_BOOTSTRAP_CI_LEVEL,
@@ -160,7 +161,7 @@ def _group_cluster_paired_comparison(
     token_total = float(weight_tensor.sum().item())
     _sign_positive = sum(1 for v in loss_differences if v > 0.0)
     _sign_negative = sum(1 for v in loss_differences if v < 0.0)
-    _sign_p_value, _sign_resolution = _exact_sign_test(_sign_positive, _sign_negative)
+    _sign_p_value, _sign_resolution = _helpers._exact_sign_test(_sign_positive, _sign_negative)
     result: Dict[str, object] = {
         "available": True,
         "n_groups": len(common),
