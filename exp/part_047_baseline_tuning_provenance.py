@@ -711,6 +711,40 @@ def print_design_summary(design: Dict[str, object]) -> None:
         f"{design['order_seed']}）；计划指纹="
         f"{str(design['plan_id'])[:12]}..."
     )
+    # 先验功效与可检出效应
+    power = design.get("power")
+    if isinstance(power, dict):
+        adequate = power.get("adequate")
+        required_seeds = power.get("required_seeds")
+        required_seeds_with_attrition = power.get("required_seeds_with_attrition")
+        achieved_power = power.get("achieved_power_at_min_effect")
+        min_effect = power.get("min_effect_relative")
+        binding = power.get("binding_contrast_label")
+        adequate_str = "充足" if adequate is True else ("欠充足" if adequate is False else "未声明")
+        required_seeds_str = str(required_seeds) if required_seeds is not None and isinstance(required_seeds, int) else "NA"
+        # 安全转换 achieved_power：可能是 int/float/nan/inf；若不可格式化则显示 NA
+        if achieved_power is None:
+            achieved_power_str = "NA"
+        else:
+            try:
+                achieved_power_str = f"{float(achieved_power):.2f}"
+            except (OverflowError, ValueError, TypeError):
+                achieved_power_str = "NA"
+        # min_effect 可能是 float 也可能是很大的 int
+        if min_effect is None:
+            min_effect_str = "NA"
+        else:
+            try:
+                min_effect_str = f"{float(min_effect):g}"
+            except (OverflowError, ValueError, TypeError):
+                min_effect_str = "NA"
+        print(
+            f"[design][power] 先验功效：{adequate_str}；"
+            f"所需启动种子 ≥ {required_seeds_str}（含脱落折算 {required_seeds_with_attrition}）；"
+            f"在 {required_seeds} 个种子下于最小效应 {min_effect_str} 的 achieved_power = {achieved_power_str}" + (
+                f"（最吃种子的对比类型: {binding}）" if binding else ""
+            )
+        )
     budget = design.get("training_budget")
     if isinstance(budget, dict):
         print(
