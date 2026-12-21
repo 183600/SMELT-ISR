@@ -224,6 +224,7 @@ _POWER_KEYS = (
     "plan_equivalence",
     "underpowered_acknowledged",
     "justification",
+    "equivalence_margin",
 )
 
 
