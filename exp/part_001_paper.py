@@ -1121,7 +1121,7 @@ class SegmentAttentionMask:
     # CPU 路径直接报错；论文规模请在 CUDA 上运行。
     DENSE_LIMIT_BYTES = 1 << 30
 
-    def __init__(self, segment_ids: torch.Tensor):
+    def __init__(self, segment_ids: torch.Tensor, memory_limit_bytes: Optional[int] = None):
         if segment_ids.dim() != 2 or segment_ids.dtype not in (torch.int32, torch.int64):
             raise ValueError("segment_ids 必须是 [batch, time] 的整数张量")
         self.segment_ids = segment_ids
@@ -1129,6 +1129,10 @@ class SegmentAttentionMask:
         self.dense: Optional[torch.Tensor] = None
         self.block_mask = None
         self.path = "dense"
+        if memory_limit_bytes is not None:
+            self.dense_limit_bytes = memory_limit_bytes
+        else:
+            self.dense_limit_bytes = self.DENSE_LIMIT_BYTES
         if segment_ids.device.type == "cuda":
             if self._build_flex():
                 return
@@ -1164,16 +1168,12 @@ class SegmentAttentionMask:
 
     def _build_dense(self) -> None:
         needed = int(self.batch) * int(self.length) * int(self.length)
-        # 护栏按单份 [B,T,T] bool 计，但物化瞬间 same_doc
-        # [B,1,T,T] 与 & 结果同时存活（causal [T,T] 广播项可忽
-        # 略），峰值 ≈ 2 份多。按 2.5 倍峰值系数判定，否则边界
-        # 规模（needed 略低于 1 GiB）实际分配可到 ~2.2 GiB，与
-        # 报错文案「超过 1 GiB」不符。
-        if needed * 2.5 > self.DENSE_LIMIT_BYTES:
+        if needed * 2.5 > self.dense_limit_bytes:
+            limit_desc = f"{self.dense_limit_bytes} 字节限制" if self.dense_limit_bytes != self.DENSE_LIMIT_BYTES else "1 GiB 护栏"
             raise RuntimeError(
                 "文档级 segment mask 需要物化 "
                 f"{self.batch}x{self.length}x{self.length} 的布尔"
-                "掩码（物化峰值约 2.5 份，超过 1 GiB 护栏）；CPU "
+                f"掩码（峰值约 2.5 份，超过 {limit_desc}）；CPU "
                 "上无法运行该规模的论文协议。请在 CUDA 上运行"
                 "（走 flex_attention BlockMask 的稀疏路径），或"
                 "减小 --batch-size / --seq-len"
