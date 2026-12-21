@@ -3,6 +3,8 @@ from collections import deque
 
 import hashlib
 
+import torch
+import torch.nn as nn
 
 from .part_000_config import Config
 
