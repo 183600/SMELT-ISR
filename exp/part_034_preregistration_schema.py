@@ -251,13 +251,13 @@ def preregistration_schema_error(
         if plan_equivalence:
             declared_margin = payload.get(
                 "equivalence_margin",
-                _PREREGISTRATION_MISSING,
+                power.get("equivalence_margin", _PREREGISTRATION_MISSING),
             )
             if declared_margin is _PREREGISTRATION_MISSING:
                 return (
                     "power.plan_equivalence=true 时必须在预注册"
-                    "顶层声明 equivalence_margin：等价界越宽越"
-                    "容易主张「无实质差异」，不能用 "
+                    "顶层或 power 块声明 equivalence_margin：等价界越"
+                    "宽越容易主张「无实质差异’，不能用 "
                     "--equivalence-margin 的命令行默认值代替"
                     "训练前声明"
                 )
