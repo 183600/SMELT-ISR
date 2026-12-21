@@ -245,6 +245,8 @@ def _bootstrap_ci(
     n = len(values)
     if n < _MIN_SAMPLES or replicates <= 0:
         return None
+    if not isinstance(alpha, (int, float)) or isinstance(alpha, bool) or not 0.0 <= alpha <= 1.0:
+        return None
     rng = random.Random(0)
     stats = []
     for _ in range(replicates):
