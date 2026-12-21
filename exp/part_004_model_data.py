@@ -6,7 +6,11 @@ import hashlib
 import torch
 import torch.nn as nn
 
+from typing import Dict, List, Optional, Tuple
+
 from .part_000_config import Config
+from .part_002_layers import RMSNorm, TransformerBlock
+from .part_003_model import SparseMoE
 
 
 class LanguageModel(nn.Module):
