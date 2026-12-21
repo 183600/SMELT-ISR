@@ -862,7 +862,7 @@ def macro_auc_metrics(
                     )
 
     pr_auc_macro = (
-        sum(pr_aucs) / max(len(pr_aucs), 1) if pr_aucs else float("nan") if pr_aucs else None
+        sum(pr_aucs) / max(len(pr_aucs), 1) if pr_aucs else None
     )
     pr_auc_macro_chance = pr_prevalence_sum / max(len(pr_aucs), 1) if pr_aucs else None
     return {
@@ -878,11 +878,7 @@ def macro_auc_metrics(
             else None
         ),
         "roc_auc_macro": (
-            sum(roc_aucs) / max(len(roc_aucs), 1)
-            if roc_aucs
-            else float("nan")
-            if roc_aucs
-            else None
+            sum(roc_aucs) / max(len(roc_aucs), 1) if roc_aucs else None
         ),
         # 三类计数分开记录：单类语料等退化情形下 PR 与 ROC 的
         # 可计算集合不同（全正类的 ROC 无定义），单一
