@@ -13,7 +13,7 @@ from ._helpers import _finite_float
 from .part_000_config import Config
 from .part_003_model import SparseMoE
 from .part_011_metrics import _percentile_interval
-from .part_019_diagnostics import _as_dict, _format_finite
+from .part_019_diagnostics import _as_dict, _format_finite, _unwrap_model
 
 
 class RoutingProbe:
