@@ -1,4 +1,11 @@
 from __future__ import annotations
+
+import torch
+from typing import Dict, List, Optional
+
+from .part_004_model_data import LanguageModel
+from .part_006_dataset import ByteDataset
+
 # NOTE: Module-level seed setting removed to prevent silent RNG state
 # reset on import. The centralized seed is set once by the experiment
 # entry point (set_seed(args.seed)); all stochastic paths use local
