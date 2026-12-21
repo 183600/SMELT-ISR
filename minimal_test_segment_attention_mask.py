@@ -24,10 +24,11 @@ def test_memory_estimation_issue():
     # Create segment_ids tensor with shape [batch_size, seq_length]
     # Using random integers to simulate document IDs
     segment_ids = torch.randint(
-        low=0, high=1000,  # arbitrary document IDs
+        low=0,
+        high=1000,  # arbitrary document IDs
         size=(batch_size, seq_length),
         dtype=torch.int64,
-        device='cpu'
+        device="cpu",
     )
 
     try:
@@ -54,10 +55,7 @@ def test_memory_estimation_safe():
     seq_length = 1000  # needed = 1 * 1000 * 1000 = 1 million, needed * 2.5 = 2.5 million < 1 GiB
 
     segment_ids = torch.randint(
-        low=0, high=1000,
-        size=(batch_size, seq_length),
-        dtype=torch.int64,
-        device='cpu'
+        low=0, high=1000, size=(batch_size, seq_length), dtype=torch.int64, device="cpu"
     )
 
     try:

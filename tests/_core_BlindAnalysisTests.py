@@ -26,7 +26,8 @@ import unittest
 from pathlib import Path
 
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 from tests._core_support import _load_experiment
 
 experiment = _load_experiment()
