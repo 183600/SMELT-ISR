@@ -1256,7 +1256,7 @@ def paper_preset(
         "derived": {
             "n_heads": int(n_heads),
             "n_kv_heads": int(n_kv_heads),
-            "head_dim": int(cell.hidden) // int(n_heads),
+            "head_dim": int(round(int(cell.hidden) / int(n_heads))),
             "kv_dim": int(kv_dim),
             "base_kv_dim": int(base_kv_dim),
             "kv_target": kv_target,
