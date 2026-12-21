@@ -158,6 +158,9 @@ def _group_cluster_paired_comparison(
         torch.Generator().manual_seed(_randomization_seed(accuracy_differences)),
     )
     token_total = float(weight_tensor.sum().item())
+    _sign_positive = sum(1 for v in loss_differences if v > 0.0)
+    _sign_negative = sum(1 for v in loss_differences if v < 0.0)
+    _sign_p_value, _sign_resolution = _exact_sign_test(_sign_positive, _sign_negative)
     result: Dict[str, object] = {
         "available": True,
         "n_groups": len(common),
@@ -176,7 +179,7 @@ def _group_cluster_paired_comparison(
             "replicates": _EVAL_WINDOW_BOOTSTRAP_REPLICATES,
             "method": "group_cluster_percentile_bootstrap",
         },
-        "sign_test": _exact_sign_test(loss_differences),
+        "sign_test": {"p_value": _sign_p_value, "resolution": _sign_resolution, "test": "exact_binomial_sign"},
         "method": "document_group_cluster_bootstrap",
         "note": (
             "以文档/群组为单位的配对评估证据；差值按群组内 "
