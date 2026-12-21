@@ -572,6 +572,12 @@
         "justification": {
           "type": "string",
           "description": "功效不足时的理由说明。underpowered_acknowledged=true 时必须非空。"
+        },
+        "equivalence_margin": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "TOST 等价界，相对基线均值，(0, 1]。必须 <= min_effect，否则存在同时被判「有意义」与「可忽略」的效应区间。"
         }
       },
       "description": "先验功效分析：声明预期种子间波动与最小有意义效应，按家族校正后的 alpha 计算所需种子数。种子数不足时默认拒绝启动。"
