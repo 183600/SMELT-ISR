@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Dict, List, Optional, Tuple
 
 # NOTE: Module-level seed setting removed to prevent silent RNG state
