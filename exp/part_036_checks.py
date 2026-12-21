@@ -4,7 +4,7 @@ import datetime
 from typing import Dict, List
 
 from ._helpers import _finite_float, _mean, _write_json_atomically
-from exp.part_019_diagnostics import _CURVE_MEAN_METRIC
+from exp.part_019_diagnostics import _CURVE_MEAN_METRIC, _common_step_metric_base
 from exp.part_022_comparison_protocol import _DEFAULT_EQUIVALENCE_MARGIN
 from exp.part_025_statistics import _JZS_DEFAULT_PRIOR_SCALE
 from exp.part_031_ablation_coverage import (
