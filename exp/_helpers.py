@@ -329,6 +329,8 @@ def _mean_diff_t_tail(mean_diff: float, se: float, df: float) -> tuple[float, fl
     se 退化为 0 时给出确定性边界：方向由 mean_diff 符号决定
     （t → ±inf，p → 0/1）；否则走常规 t 检验尾部概率。
     """
+    if not math.isfinite(df) or df <= 0:
+        return (mean_diff, se, float("nan"), float("nan"))
     if se == 0:
         return (
             mean_diff,
