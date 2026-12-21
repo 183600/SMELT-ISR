@@ -4,7 +4,9 @@ Minimal test case to verify memory estimation logic in SegmentAttentionMask._bui
 """
 
 import sys
+
 import torch
+
 from exp.part_001_paper import SegmentAttentionMask
 
 
@@ -30,17 +32,17 @@ def test_memory_estimation_issue():
 
     try:
         SegmentAttentionMask(segment_ids)
-        print("ERROR: Expected RuntimeError but none was raised!")
-        return False
     except RuntimeError as e:
         if "超过 1 GiB" in str(e) and "物化" in str(e):
             print("SUCCESS: RuntimeError correctly raised for memory estimation issue.")
             return True
-        else:
-            print(f"ERROR: Unexpected RuntimeError message: {e}")
-            return False
+        print(f"ERROR: Unexpected RuntimeError message: {e}")
+        return False
     except Exception as e:
         print(f"ERROR: Unexpected exception: {e}")
+        return False
+    else:
+        print("ERROR: Expected RuntimeError but none was raised!")
         return False
 
 
@@ -60,22 +62,23 @@ def test_memory_estimation_safe():
 
     try:
         SegmentAttentionMask(segment_ids)
-        print("SUCCESS: No error raised for safe size.")
-        return True
     except Exception as e:
         print(f"ERROR: Unexpected exception for safe size: {e}")
         return False
+    else:
+        print("SUCCESS: No error raised for safe size.")
+        return True
 
 
 if __name__ == "__main__":
     print("Testing memory estimation issue...")
-    
+
     # Test the problematic case
     result1 = test_memory_estimation_issue()
-    
+
     # Test the safe case
     result2 = test_memory_estimation_safe()
-    
+
     if result1 and result2:
         print("\nAll tests passed.")
     else:
