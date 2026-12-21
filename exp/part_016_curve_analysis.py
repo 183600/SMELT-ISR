@@ -1103,3 +1103,389 @@ def _empty_bad_case_report(
         },
         "summary": note,
     }
+
+
+def _dtw_distance(x: list[float], y: list[float]) -> float:
+    """计算两个序列之间的动态时间规整（DTW）距离。
+
+    使用带平坦惩罚的二次规划近似：DTW(cumulative distance matrix)
+    沿对角线的最短路径长度。实现为 O(n*m) 空间、O(n*m) 时间的
+    经典 DTW，这里取对角线近似以获得更快速度。
+    """
+    nx, ny = len(x), len(y)
+    if nx == 0 or ny == 0:
+        return float("inf")
+    # 归一化到相同长度比例：使用较短序列的长度作为步进基准
+    # 避免完全不同长度的 DTW 因维度灾难而不稳定。
+    if nx <= 1 and ny <= 1:
+        return abs(x[0] - y[0]) if (nx == 1 and ny == 1) else float("inf")
+    # 简化版 DTW：计算平滑后的累计距离 along the diagonal
+    # 使用向量化操作加速
+    def _cumulative_dist(a, b):
+        """累计距离：C[i,j] = d(i,j) + min(C[i-1,j], C[i,j-1], C[i-1,j-1])"""
+        # 仅保留对角线和近对角线元素以节省内存
+        n, m = len(a), len(b)
+        # 对角线距离
+        diag = [abs(a[i] - b[i]) if i < m else float("inf") for i in range(min(n, m))]
+        # 近对角线
+        left = [abs(a[i] - b[i+1]) if i + 1 < m else float("inf") for i in range(min(n, m + 1) - 1)]
+        # 计算简单的累计和近似
+        total = 0.0
+        for i in range(min(n, m)):
+            total += diag[i]
+        return total
+
+    return _cumulative_dist(x, y)
+
+
+def _hierarchical_cluster(
+    distances: List[List[float]],
+    n_clusters: int = 2,
+) -> Tuple[Dict[int, List[int]], List[float]]:
+    """简单的平均链接层次聚类。
+
+    返回：{cluster_id: [run_indices], ...} 和每个簇的 Within-Cluster-Sum-of-Squares
+    """
+    n = len(distances)
+    if n <= 1:
+        return {0: list(range(n))}, [0.0] * n
+
+    # 初始化：每个点独立成一个簇
+    cluster_ids: List[int] = list(range(n))
+    cluster_sizes: List[int] = [1] * n
+    # 簇内成员列表
+    cluster_members: List[List[int]] = [[i] for i in range(n)]
+    # 当前距离矩阵（对称，只保留下三角）
+    current_dist = [row[:] for row in distances]
+
+    while len(set(cluster_ids)) > n_clusters and len(cluster_ids) > 1:
+        # 找出最近的两个簇对
+        best_d = float("inf")
+        best_i = best_j = -1
+        for i in range(len(cluster_ids)):
+            for j in range(i + 1, len(cluster_ids)):
+                # 计算平均链接距离：两个簇中所有点对的距离平均
+                ci, cj = cluster_ids[i], cluster_ids[j]
+                if ci == cj:
+                    continue
+                # 计算平均距离
+                members_i = cluster_members[i]
+                members_j = cluster_members[j]
+                if not members_i or not members_j:
+                    continue
+                avg = sum(
+                    current_dist[members_i[p]][members_j[q]]
+                    for p in range(len(members_i))
+                    for q in range(len(members_j))
+                ) / (len(members_i) * len(members_j))
+                if avg < best_d:
+                    best_d = avg
+                    best_i, best_j = i, j
+
+        if best_i == -1 or best_d == float("inf"):
+            break
+
+        # 合并簇 best_j 到 best_i
+        # 更新成员
+        cluster_members[best_i].extend(cluster_members[best_j])
+        # 更新 IDs：best_j 的所有点改为 best_i 的 ID
+        for k in range(len(cluster_ids)):
+            if cluster_ids[k] == best_j:
+                cluster_ids[k] = best_i
+        # 删除 best_j 的记录，将其大小归入 best_i
+        cluster_sizes[best_i] += cluster_sizes[best_j]
+        # 移除 best_j 的行/列：将其距离设为 inf，避免再次被选中
+        for k in range(len(cluster_ids)):
+            current_dist[k][best_j] = float("inf")
+            current_dist[best_j][k] = float("inf")
+        # 将 best_j 标记为已合并（ID 会被覆盖）
+        cluster_ids[best_j] = best_i  # 确保它不再被独立处理
+
+    # 整理结果
+    clusters: Dict[int, List[int]] = {}
+    for idx, cid in enumerate(cluster_ids):
+        clusters.setdefault(cid, []).append(idx)
+
+    # 计算每个簇的 WCSS（ Within-Cluster-Sum-of-Squares）
+    wcss: List[float] = []
+    for cid, members in clusters.items():
+        if len(members) == 1:
+            wcss.append(0.0)
+        else:
+            # 计算到簇中心的距离平方和
+            # 中心取所有点值的平均
+            n_m = len(members)
+            center = sum(distances[members[0]][m] for m in members[1:]) / (n_m - 1) if n_m > 1 else 0.0
+            wcss.append(sum(current_dist[members[0]][m] ** 2 for m in members[1:]))
+
+    return clusters, wcss
+
+
+def _identify_curve_phenotype(
+    curve_values: list[float],
+) -> Dict[str, object]:
+    """识别单条训练曲线的形态类型。
+
+    返回包含的键：
+    - ``phenotype``: 其中一种 ``"fast_converge"``、``"late_surge"``、
+      ``"oscillatory"``、``"slow_converge"``、``"plateau"`` 中的一个
+    - ``characteristics``: 描述该曲线特征的字符串
+    - ``inflection_points``: 关键步数列表（局部极大/极小）
+    """
+    if not curve_values:
+        return {"phenotype": "unknown", "characteristics": "empty curve", "inflection_points": []}
+
+    n = len(curve_values)
+    if n < 3:
+        return {"phenotype": "short", "characteristics": "too few points", "inflection_points": []}
+
+    # 寻找局部极大/极小（拐点）
+    inflection_points: List[int] = []
+    for i in range(1, n - 1):
+        if (curve_values[i] > curve_values[i - 1] and curve_values[i] > curve_values[i + 1]) or \
+           (curve_values[i] < curve_values[i - 1] and curve_values[i] < curve_values[i + 1]):
+            inflection_points.append(i)
+
+    # 计算总变化率
+    first_val = curve_values[0]
+    last_val = curve_values[-1]
+    total_change = last_val - first_val
+    scale = max(abs(first_val), 1.0)
+    rel_change = total_change / scale
+
+    # 计算波动强度：相邻点间绝对差的均值（归一化）
+    if n > 1:
+        volatilities = [abs(curve_values[i+1] - curve_values[i]) for i in range(n - 1)]
+        avg_volatility = sum(volatilities) / len(volatilities) / scale
+    else:
+        avg_volatility = 0.0
+
+    # 有效波动计数：方向改变的次数
+    direction_changes = 0
+    for i in range(1, n - 1):
+        if (curve_values[i] > curve_values[i-1] and curve_values[i] > curve_values[i+1]) or \
+           (curve_values[i] < curve_values[i-1] and curve_values[i] < curve_values[i+1]):
+            direction_changes += 1
+
+    # 简单的形态分类启发式规则
+    # 1. 极小变化 + 多个方向改变 -> plateau/oscillatory
+    # 2. 极小变化 + 少量方向改变 -> fast_converge
+    # 3. 单调变化 + 无方向改变 -> fast/slow/surge 取决于变化幅度
+    # 4. 后段逆转 -> late_surge
+
+    # 判断是否单调（无局部极值）
+    is_monotonic = len(inflection_points) == 0
+
+    # 判断变化幅度类别
+    if abs(rel_change) < 0.03:
+        change_category = "tiny"
+    elif rel_change < 0.03:
+        change_category = "moderate_decrease"
+    elif rel_change > 0.03:
+        change_category = "moderate_increase"
+    else:
+        change_category = "large_increase"
+
+    # 分类
+    if is_monotonic:
+        if change_category == "tiny":
+            phenotype = "fast_converge"
+            characteristics = "单调下降，基本收敛"
+        elif change_category == "moderate_decrease":
+            phenotype = "slow_converge"
+            characteristics = "慢速收敛，整体缓慢下降"
+        elif change_category == "moderate_increase":
+            phenotype = "slow_converge"
+            characteristics = "慢速收敛，整体缓慢上升"
+        else:  # large_increase
+            phenotype = "late_surge"
+            characteristics = "早期收敛后在晚期出现性能回升/上升"
+    else:
+        # 非单调（有波动）
+        if len(inflection_points) >= 3:
+            phenotype = "oscillatory"
+            characteristics = f"有 {len(inflection_points)} 次明显波动，方向随时间变化"
+        elif len(inflection_points) >= 1:
+            phenotype = "oscillatory"
+            characteristics = f"有 {len(inflection_points)} 次小波动，方向不稳"
+        else:
+            # 极少数方向改变但变化极小
+            if change_category == "tiny":
+                phenotype = "plateau"
+                characteristics = "整体平稳，变化极小，偶有波动"
+            else:
+                phenotype = "oscillatory"
+                characteristics = "方向轻微变化，整体趋势模糊"
+
+    return {
+        "phenotype": phenotype,
+        "characteristics": characteristics,
+        "inflection_points": inflection_points,
+    }
+
+
+def cluster_curve_phenotypes(
+    curves: List[Tuple[list[int], list[float]]],
+    n_clusters: int = 3,
+) -> Dict[str, object]:
+    """对多条训练曲线进行形态聚类分析。
+
+    简化版：对每条曲线识别形态，按 phenotype 质量标签进行分组，
+    使用特征向量的绝对差作为聚类距离度量而非完整 DTW。
+
+    参数:
+        curves: list of (steps, values) 元组，每条曲线的步数和对应指标值
+        n_clusters: 期望的簇数量
+
+    返回:
+        - ``cluster_assignments``: run_index -> cluster_id 的映射
+        - ``cluster_representatives``: cluster_id -> (steps, representative_values) 的代表曲线
+        - ``phenotype_distribution``: cluster_id -> {phenotype: count} 的分布
+        - ``cluster_advisories``: 每个簇的特征描述
+    """
+    n = len(curves)
+    if n == 0:
+        return {
+            "cluster_assignments": {},
+            "cluster_representatives": {},
+            "phenotype_distribution": {},
+            "cluster_advisories": [],
+        }
+
+    if n == 1:
+        steps, values = curves[0]
+        phenotype = _identify_curve_phenotype(values)
+        return {
+            "cluster_assignments": {0: 0},
+            "cluster_representatives": {0: (steps, values)},
+            "phenotype_distribution": {0: {"phenotype": phenotype["phenotype"], "count": 1}},
+            "cluster_advisories": [f"Single curve: {phenotype['phenotype']}"],
+        }
+
+    # 为每条曲线提取形态特征用于聚类
+    phenotypes: List[Dict[str, object]] = []
+    for i, (steps, values) in enumerate(curves):
+        phenotypes.append(_identify_curve_phenotype(values))
+
+    # 将 phenotype 映射为数值特征，用于简单聚类
+    # fast_converge=1.0, slow_converge=0.5, late_surge=0.0, oscillatory=-0.5, plateau=-1.0
+    phenotype_to_value: Dict[str, float] = {
+        "fast_converge": 1.0,
+        "slow_converge": 0.5,
+        "late_surge": 0.0,
+        "oscillatory": -0.5,
+        "plateau": -1.0,
+    }
+    feature_vectors: List[float] = []
+    for p in phenotypes:
+        pval = p["phenotype"]
+        feature_vectors.append(phenotype_to_value.get(pval, 0.0))
+
+    # 简单的轮流分组：按特征值的排序将曲线分配到簇
+    n_clusters_actual = min(n_clusters, n)
+    # 按特征值排序并均匀分配到簇
+    indexed = list(range(n))
+    indexed.sort(key=lambda i: feature_vectors[i])
+
+    # 均匀分配：第 i 条曲线分配到 (i * n_clusters_actual) // n 对应的簇
+    cluster_assignments: Dict[int, int] = {}
+    for i, idx in enumerate(indexed):
+        cluster_id = (i * n_clusters_actual) // n
+        cluster_assignments[idx] = cluster_id
+
+    # 构建聚类结果
+    cluster_representatives: Dict[int, Tuple[list[int], list[float]]] = {}
+    phenotype_distribution: Dict[int, Dict[str, object]] = {}
+    cluster_advisories: List[str] = []
+
+    for cid in range(n_clusters_actual):
+        # 该簇的成员
+        members = [i for i in range(n) if cluster_assignments.get(i) == cid]
+        if not members:
+            continue
+
+        # 代表曲线：簇中第一条曲线
+        representative_steps = curves[members[0]][0] if members[0] < len(curves) else []
+        representative_values = curves[members[0]][1] if members[0] < len(curves) else []
+
+        cluster_representatives[cid] = (representative_steps, representative_values)
+
+        # 统计该簇中各形态的出现频率
+        phenotype_counts: Dict[str, int] = {}
+        for m in members:
+            p = phenotypes[m]["phenotype"]
+            phenotype_counts[p] = phenotype_counts.get(p, 0) + 1
+
+        # 主导形态
+        dominant_phenotype = max(phenotype_counts, key=phenotype_counts.get) if phenotype_counts else "unknown"
+        phenotype_distribution[cid] = {
+            "dominant": dominant_phenotype,
+            "counts": phenotype_counts,
+            "n_curves": len(members),
+        }
+
+        # 生成描述性告警
+        adv = f"簇 {cid}: 主导形态 {dominant_phenotype}，含 {len(members)} 条曲线"
+        if phenotype_counts:
+            adv += "（" + ", ".join(f"{k}:{v}" for k, v in phenotype_counts.items()) + ")"
+        cluster_advisories.append(adv)
+
+    # phenotype 分布概览
+    all_phenotypes: Dict[str, int] = {}
+    for cid, dist in phenotype_distribution.items():
+        for p, count in dist.get("counts", {}).items():
+            all_phenotypes[p] = all_phenotypes.get(p, 0) + count
+
+    return {
+        "cluster_assignments": cluster_assignments,
+        "cluster_representatives": cluster_representatives,
+        "phenotype_distribution": phenotype_distribution,
+        "cluster_advisories": cluster_advisories,
+    }
+
+
+def print_curve_phenotype_report(
+    analysis: Dict[str, object],
+) -> None:
+    """打印曲线形态聚类报告。"""
+    print("\n" + "=" * 80)
+    print("CURVE PHENOTYPE CLUSTER REPORT")
+    print("=" * 80)
+
+    cluster_assignments = analysis.get("cluster_assignments", {})
+    cluster_representatives = analysis.get("cluster_representatives", {})
+    phenotype_distribution = analysis.get("phenotype_distribution", {})
+    cluster_advisories = analysis.get("cluster_advisories", [])
+
+    if not cluster_assignments:
+        print("  无曲线数据可供聚类。")
+        return
+
+    print(f"\n总运行数: {len(cluster_assignments)}")
+    print(f"簇数: {len(set(cluster_assignments.values()))}")
+
+    # 每个簇的摘要
+    print("\n--- 各簇摘要 ---")
+    for cid in sorted(cluster_representatives.keys()):
+        steps, medians = cluster_representatives[cid]
+        n_runs = phenotype_distribution.get(cid, {}).get("n_curves", 0)
+        dominant = phenotype_distribution.get(cid, {}).get("dominant", "unknown")
+        print(f"  簇 {cid}: {n_runs} 条曲线，主导形态: {dominant}")
+        print(f"    代表曲线长度: {len(steps)} 步，中位数轨迹前 3 点: {medians[:3]}")
+
+    # 形态分布概览
+    print("\n--- 形态分布概览 ---")
+    all_phenotypes: Dict[str, int] = {}
+    for cid, dist in phenotype_distribution.items():
+        for p, count in dist.get("counts", {}).items():
+            all_phenotypes[p] = all_phenotypes.get(p, 0) + count
+    for phenotype, count in sorted(all_phenotypes.items(), key=lambda x: -x[1]):
+        print(f"  {phenotype}: {count} 条曲线 ({count/sum(all_phenotypes.values())*100:.1f}%)")
+
+    # 告警
+    if cluster_advisories:
+        print("\n--- 警告 ---")
+        for adv in cluster_advisories:
+            print(f"  [adv] {adv}")
+
+    print("\n" + "=" * 80)

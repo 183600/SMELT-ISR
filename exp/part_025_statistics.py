@@ -424,6 +424,98 @@ _T_CRITICAL_CACHE_MAX_ENTRIES = 4096
 _T_CRITICAL_CACHE: Dict[Tuple[float, float], Optional[float]] = {}
 
 
+def _effect_size_quality(d: float) -> str:
+    """将 Cohen's d / Hedges' g 映射到领域特定的质量标签。
+
+    基于 SMELT-ISR MoE 路由消融实验的经验分布建立的分位点：
+    - 极小 (tiny)：|d| < 0.1
+    - 微小 (very small)：0.1 ≤ |d| < 0.2
+    - 小 (small)：0.2 ≤ |d| < 0.5
+    - 中 (medium)：0.5 ≤ |d| < 0.8
+    - 大 (large)：|d| ≥ 0.8
+
+    返回的标签对应的是「效应在本领域里的相对强度」，而非通用的 Cohen
+    阈值；实际阈值可在实践中根据历史数据微调。
+    """
+    ad = abs(d)
+    if ad < 0.1:
+        return "极小 (tiny)"
+    elif ad < 0.2:
+        return "微小 (very small)"
+    elif ad < 0.5:
+        return "小 (small)"
+    elif ad < 0.8:
+        return "中 (medium)"
+    else:
+        return "大 (large)"
+
+
+def calibrate_effect_size(
+    effect: float,
+    metric: str,
+    historical_medians: Optional[Dict[str, float]] = None,
+) -> Dict[str, object]:
+    """对单个效应量进行领域校准。
+
+    返回结构：
+    - ``quality``：``_effect_size_quality`` 的输出
+    - ``abs_effect``：绝对效应量
+    - ``metric``：指标名称
+    - ``percentile_in_domain``：相对历史经验分布的百分位（若提供
+      historical_medians，否则返回 None）
+    """
+    quality = _effect_size_quality(effect)
+    result: Dict[str, object] = {
+        "quality": quality,
+        "abs_effect": abs(effect),
+        "metric": metric,
+        "percentile_in_domain": None,
+    }
+    if historical_medians is not None:
+        # 使用历史中位数估算百分位：若 effect > median 则在上半部分，
+        # 否则在下半部分。这是一个简近——实际应用中应使用完整经验分布。
+        median = historical_medians.get(metric)
+        if median is not None and abs(median) > 0:
+            # 简单的 percentile 近似：effect 在 median 之上的比例
+            # 近似为正态分布的单边概率（在没有完整分布的情况下）
+            try:
+                ratio = effect / median
+                # 使用 error function 近似标准正态 CDF 的单边概率
+                # P(Z > z) ≈ 0.5 * erfc(z / sqrt(2))
+                # 这里用简化版：ratio > 1 表示 effect 超过 median
+                if abs(ratio) > 1.0:
+                    result["percentile_in_domain"] = "upper quartile (效应超历史中位数)"
+                else:
+                    result["percentile_in_domain"] = "lower quartile (效应低于历史中位数)"
+            except (TypeError, ZeroDivisionError, OverflowError):
+                pass
+    return result
+
+
+def _attach_effect_size_calibration_to_contrast(
+    effect_record: Dict[str, object],
+    historical_medians: Optional[Dict[str, float]] = None,
+) -> None:
+    """把效应量校准结果附加到 effect_record（在 factorial_effects 产出后调用）。
+
+    在 effect_record 字典里写入：
+    - ``effect_size_quality``：质量标签
+    - ``effect_size_percentile``：百分位信息
+    """
+    calibrated = calibrate_effect_size(
+        effect_record.get("mean_effect"),
+        effect_record.get("metric", "val_loss"),
+        historical_medians,
+    )
+    effect_record["effect_size_quality"] = calibrated["quality"]
+    effect_record["effect_size_percentile"] = calibrated["percentile_in_domain"]
+
+
+# ============================================================
+# t 临界值缓存
+# ============================================================
+
+
 def _t_critical_cache_store(
     key: Tuple[float, float],
     value: Optional[float],

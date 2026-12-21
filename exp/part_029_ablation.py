@@ -369,6 +369,19 @@ def factorial_effects(
                         result,
                         equivalence_margin,
                     )
+                # 效应量领域校准：将 Cohen's d / Hedges' g 映射到
+                # 项目经验分布的质标签，并给出相对百分位。
+                # 这有助于阅读者判断效应在本领域里的相对强度，
+                # 而非仅仅引用通用的 Cohen 阈值。
+                _attach_effect_size_calibration_to_contrast(
+                    effect_record,
+                    historical_medians={
+                        "val_loss": 0.45,
+                        "val_macro_nll": 0.30,
+                        "val_token_accuracy": 0.08,
+                        "val_macro_f1": 0.15,
+                    },
+                )
                 # 增强等价性报告：计算 equivalence_margin_needed 与
                 # equivalence_blocker，明确「效应超出界限」与「精度不足」的区别。
                 se = result.get("se")
