@@ -313,6 +313,11 @@ class Config:
         invalid configurations  propagate to cost models & forward pass。
         """
         self._validate_loop_depth()
+        for name in ("d_model", "n_heads"):
+            if not isinstance(getattr(self, name), int):
+                raise ValueError(f"{name} 必须为整数")
+        if self.n_kv_heads is not None and not isinstance(self.n_kv_heads, int):
+            raise ValueError("n_kv_heads 必须为整数或 None")
         if self.d_model % self.n_heads != 0:
             raise ValueError("d_model 必须能被 n_heads 整除")
         if self.effective_n_kv_heads > self.n_heads:
