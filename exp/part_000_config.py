@@ -303,14 +303,20 @@ class Config:
         return self.top_k * self.expert_hidden
 
     def __post_init__(self) -> None:
-        """构造期校验 loop_depth 因子的合法性。
+        """构造期校验 loop_depth 因子与关键依赖关系的合法性。
 
         loop_depth 是剂量-响应消融因子：非法值（非正整数、越界、
         或在非 smelt 模式下偏离默认 2）会在构造时立即拒绝，避免
         「名义 base、实际循环 3 次」的配置悄悄流入下游成本模型与
-        前向计算。其余字段的完整校验仍集中在 :meth:`validate`。
+        前向计算。其余字段的完整校验仍集中在 :meth:`validate`，
+        但关键的数学约束在此处提前捕获，防止 silently
+        invalid configurations  propagate to cost models & forward pass。
         """
         self._validate_loop_depth()
+        if self.d_model % self.n_heads != 0:
+            raise ValueError("d_model 必须能被 n_heads 整除")
+        if self.effective_n_kv_heads > self.n_heads:
+            raise ValueError("n_kv_heads 必须小于等于 n_heads")
 
     def _validate_loop_depth(self) -> None:
         """校验 loop_depth：正整数、1..MAX_LOOP_DEPTH、仅 smelt 可偏离默认 2。
