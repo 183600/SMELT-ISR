@@ -1645,10 +1645,14 @@ def _null_result_reason(contrast: Dict[str, object], alpha: float = 0.05) -> str
     if significant or equivalent:
         return ""
     power_at_effect = contrast.get("power_at_effect")
-    if isinstance(power_at_effect, (int, float)) and power_at_effect < 0.8:
+    if isinstance(power_at_effect, bool) or not isinstance(power_at_effect, (int, float)):
+        power_at_effect = None
+    if power_at_effect is not None and power_at_effect < 0.8:
         return "underpowered"
     tost_p_value = contrast.get("tost_p_value")
-    if isinstance(tost_p_value, (int, float)) and tost_p_value > alpha:
+    if isinstance(tost_p_value, bool) or not isinstance(tost_p_value, (int, float)):
+        tost_p_value = None
+    if tost_p_value is not None and tost_p_value > alpha:
         return "not_equivalent"
     return "not_significant"
 
