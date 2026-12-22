@@ -1007,17 +1007,34 @@ class ByteDataset:
         train_begin, train_end = self.split_bounds["train"]
         total_starts = len(self.train) - self.seq_len
         counts = [0] * corpus_groups
-        for index, (span_start, span_end) in enumerate(
+        # 与加权采样器同一归属口径（_build_doc_weight_sampler）：
+        # 起点归属 train 内每个非空群组「自己起点 → 下一群组起点」
+        # 的半开区间——群组间分隔符字节并入前一群组，前导分隔符经
+        # clamp 并入第一群组，末群组延伸到 total_starts。此前只数
+        # [span_start, span_end) 内容区间，分隔符起点被漏计，多字
+        # 节分隔符时每个群组边界系统性少 len(separator) 个起点，
+        # 解出的权重带有与声明配比同量级的偏差。清洗/缩放掩码的
+        # 影响仍由采样器置 0 并在 achieved 配比中披露（口径不变）。
+        global_spans = list(
             _iter_group_spans(
                 self._raw_buffer,
                 self.group_separator,
                 0,
                 self.num_bytes,
             )
-        ):
-            low = max(0, span_start - train_begin)
-            high = min(total_starts, span_end - train_begin)
-            counts[index] = max(0, high - low)
+        )
+        train_spans = [
+            (index, max(span_start, train_begin) - train_begin)
+            for index, (span_start, span_end) in enumerate(global_spans)
+            if span_end > train_begin and span_start < train_end
+        ]
+        for position, (index, rel_start) in enumerate(train_spans):
+            next_rel = (
+                train_spans[position + 1][1]
+                if position + 1 < len(train_spans)
+                else total_starts
+            )
+            counts[index] = max(0, next_rel - rel_start)
         solved = solve_mixture_weights(targets, domains, counts)
         if not solved.get("ok", False):
             raise ValueError(
