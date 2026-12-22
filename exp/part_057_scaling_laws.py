@@ -239,6 +239,19 @@ def run_scaling_experiment(
 
     # Analyze
     rows = compare_runs(all_runs)
+    # compare_runs 的行不携带 scale（scale 只在计划条目与运行目录
+    # 名上）：按 label -> scale 映射回填，否则每个 scale 的行集恒为
+    # 空，整套 scaling 分析静默输出空报告。
+    label_to_scale = {
+        f"scaling_{experiment_type}_{scale}_{mode}_seed{seed}": scale
+        for scale, scale_data in experiment_configs.items()
+        for mode in scale_data.get("modes", {})
+        for seed in range(n_seeds)
+    }
+    for row in rows:
+        mapped = label_to_scale.get(str(row.get("run")))
+        if mapped is not None:
+            row["scale"] = mapped
     analysis = analyze_scaling_results(rows, experiment_configs, metric, experiment_type)
 
     return analysis
@@ -264,6 +277,19 @@ def analyze_scaling_results(
         "compute_matched_comparison": {},
         "advisories": [],
     }
+
+    # 直接调用（未经 run_scaling_experiment 回填）的行没有 scale
+    # 键：按 label 前缀（scaling_{type}_{scale}_{mode}_seed*）匹配
+    # 已知的 scale/mode 组合回填，匹配不上的行保持无 scale。
+    for row in rows:
+        if row.get("scale") is not None:
+            continue
+        label = str(row.get("run"))
+        for scale, scale_data in experiment_configs.items():
+            for mode in scale_data.get("modes", {}):
+                if label.startswith(f"scaling_{experiment_type}_{scale}_{mode}_seed"):
+                    row["scale"] = scale
+                    break
 
     # Group by scale and mode
     for scale in experiment_configs:
@@ -338,7 +364,15 @@ def fit_scaling_laws(
             for agg in scale_data.get("aggregates", []):
                 if agg["keys"].get("mode") == mode:
                     mean_val = _finite_float(agg.get(f"{metric}_mean"))
-                    flops = _finite_float(agg.get("flops_per_forward"))
+                    # 成本字段聚合在 agg["costs"][field]["mean"]，不在
+                    # 顶层（flops_per_forward 属 _COST_FIELDS，不进
+                    # COMPARISON_METRIC_KEYS）。
+                    costs = agg.get("costs")
+                    flops = None
+                    if isinstance(costs, dict):
+                        flops_entry = costs.get("flops_per_forward")
+                        if isinstance(flops_entry, dict):
+                            flops = _finite_float(flops_entry.get("mean"))
                     if mean_val is not None and flops is not None and flops > 0:
                         points.append(
                             (
@@ -511,6 +545,19 @@ def run_isoflops_profiling(
 
     # Analyze: interpolate performance at each target FLOPs
     rows = compare_runs(all_runs)
+    # 行本身不携带 target_flops（运行配置里没有对应字段）：按
+    # label -> target 映射回填，否则聚合键恒为 None，IsoFLOPs 曲线
+    # 恒为空。
+    label_to_target = {
+        f"isoflops_{mode}_flops{target:.0e}_seed{seed}": target
+        for target in target_flops
+        for mode in modes
+        for seed in range(n_seeds)
+    }
+    for row in rows:
+        mapped = label_to_target.get(str(row.get("run")))
+        if mapped is not None:
+            row["target_flops"] = mapped
     return analyze_isoflops_results(rows, target_flops, metric)
 
 
