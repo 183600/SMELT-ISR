@@ -782,7 +782,7 @@ def print_comparison(rows: List[Dict[str, object]]) -> None:
         )
         routing_header = (
             f"{'run':<{routing_run_width}} {'jac(branch)':>11} "
-            f"{'slotReuse':>9} {'selfReuse':>9} "
+            f"{'jac(token)':>11} {'slotReuse':>9} {'selfReuse':>9} "
             f"{'r1LoadH':>8} {'r2LoadH':>8} {'dead':>5} "
             f"{'routerH':>8} {'cosine':>8}"
         )
@@ -796,6 +796,7 @@ def print_comparison(rows: List[Dict[str, object]]) -> None:
             print(
                 f"{str(row.get('run')):<{routing_run_width}} "
                 f"{_rv(row.get('routing_jaccard_branch')):>11} "
+                f"{_rv(row.get('routing_jaccard_token')):>11} "
                 f"{_rv(row.get('routing_slot_reuse_branch')):>9} "
                 f"{_rv(row.get('routing_branch_self_reuse')):>9} "
                 f"{_rv(row.get('routing_r1_load_entropy')):>8} "
