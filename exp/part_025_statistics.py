@@ -3639,12 +3639,14 @@ def _holm_bonferroni(p_values: List[float]) -> List[float]:
         return []
     sorted_p = sorted(enumerate(p_values), key=lambda x: x[1])
     adjusted = [0.0] * n
-    for rank, (orig_idx, p) in enumerate(sorted_p, 1):
-        corrected = p * (n - rank + 1)
-        adjusted[orig_idx] = min(corrected, 1.0)
-    # Step-down: ensure monotonicity
-    for i in range(n - 2, -1, -1):
-        adjusted[i] = min(adjusted[i], adjusted[i + 1])
+    # Holm step-down：单调化必须沿 p 值升序做 running max（第 i 小的
+    # 校正 p 不小于更小 p 的校正 p）。若沿原始索引序做 min，会把大 p
+    # 值错误压小（例如 p=[0.5, 0.01] 会把 0.5 校正成 0.02）。
+    running = 0.0
+    for rank0, (orig_idx, p) in enumerate(sorted_p):
+        candidate = min(p * (n - rank0), 1.0)
+        running = max(running, candidate)
+        adjusted[orig_idx] = running
     return adjusted
 
 
@@ -3747,40 +3749,40 @@ def _hierarchical_fwer(
     fdr_adjusted = [None] * n
 
     # 1. 主假设层：Holm 校正，α = alpha_main
-    main_p_values = [c.get("p_value") for _, c in main_contrasts if c.get("p_value") is not None]
-    if main_p_values:
-        holm_main = _holm_bonferroni(main_p_values)
-        for k, (idx, _) in enumerate(main_contrasts):
-            if k < len(holm_main):
-                holm_adjusted[main_contrasts[k][0]] = holm_main[k]
-                adjusted_p_values[main_contrasts[k][0]] = holm_main[k]
-                hierarchy_level[main_contrasts[k][0]] = "main"
-                hierarchy_alpha[main_contrasts[k][0]] = alpha_main
-                significant[main_contrasts[k][0]] = holm_main[k] <= alpha_main
+    # 过滤 p_value=None 的对比后必须同步按过滤后的下标回填；
+    # 否则校正 p 会错位（p=None 的对比拿到别的对比的校正 p，
+    # 甚至被误判显著）。
+    main_valid = [(idx, c) for idx, c in main_contrasts if c.get("p_value") is not None]
+    if main_valid:
+        holm_main = _holm_bonferroni([c["p_value"] for _, c in main_valid])
+        for k, (idx, c) in enumerate(main_valid):
+            holm_adjusted[idx] = holm_main[k]
+            adjusted_p_values[idx] = holm_main[k]
+            hierarchy_level[idx] = "main"
+            hierarchy_alpha[idx] = alpha_main
+            significant[idx] = holm_main[k] <= alpha_main
 
     # 2. 次要假设层：Holm 校正，α = alpha_secondary
-    secondary_p_values = [c.get("p_value") for _, c in secondary_contrasts if c.get("p_value") is not None]
-    if secondary_p_values:
-        holm_secondary = _holm_bonferroni(secondary_p_values)
-        for k, (idx, _) in enumerate(secondary_contrasts):
-            if k < len(holm_secondary):
-                holm_adjusted[secondary_contrasts[k][0]] = holm_secondary[k]
-                adjusted_p_values[secondary_contrasts[k][0]] = holm_secondary[k]
-                hierarchy_level[secondary_contrasts[k][0]] = "secondary"
-                hierarchy_alpha[secondary_contrasts[k][0]] = alpha_secondary
-                significant[secondary_contrasts[k][0]] = holm_secondary[k] <= alpha_secondary
+    secondary_valid = [(idx, c) for idx, c in secondary_contrasts if c.get("p_value") is not None]
+    if secondary_valid:
+        holm_secondary = _holm_bonferroni([c["p_value"] for _, c in secondary_valid])
+        for k, (idx, c) in enumerate(secondary_valid):
+            holm_adjusted[idx] = holm_secondary[k]
+            adjusted_p_values[idx] = holm_secondary[k]
+            hierarchy_level[idx] = "secondary"
+            hierarchy_alpha[idx] = alpha_secondary
+            significant[idx] = holm_secondary[k] <= alpha_secondary
 
     # 3. 探索层：BH-FDR 校正，α = alpha_exploratory
-    exploratory_p_values = [c.get("p_value") for _, c in exploratory_contrasts if c.get("p_value") is not None]
-    if exploratory_p_values:
-        fdr_qvalues, _ = _benjamini_hochberg_fdr(exploratory_p_values)
-        for k, (idx, _) in enumerate(exploratory_contrasts):
-            if k < len(fdr_qvalues):
-                fdr_adjusted[exploratory_contrasts[k][0]] = fdr_qvalues[k]
-                adjusted_p_values[exploratory_contrasts[k][0]] = fdr_qvalues[k]
-                hierarchy_level[exploratory_contrasts[k][0]] = "exploratory"
-                hierarchy_alpha[exploratory_contrasts[k][0]] = alpha_exploratory
-                significant[exploratory_contrasts[k][0]] = fdr_qvalues[k] <= alpha_exploratory
+    exploratory_valid = [(idx, c) for idx, c in exploratory_contrasts if c.get("p_value") is not None]
+    if exploratory_valid:
+        fdr_qvalues, _ = _benjamini_hochberg_fdr([c["p_value"] for _, c in exploratory_valid])
+        for k, (idx, c) in enumerate(exploratory_valid):
+            fdr_adjusted[idx] = fdr_qvalues[k]
+            adjusted_p_values[idx] = fdr_qvalues[k]
+            hierarchy_level[idx] = "exploratory"
+            hierarchy_alpha[idx] = alpha_exploratory
+            significant[idx] = fdr_qvalues[k] <= alpha_exploratory
 
     return {
         "available": True,
