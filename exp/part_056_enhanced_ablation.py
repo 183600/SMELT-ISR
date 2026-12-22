@@ -102,7 +102,16 @@ def build_extended_ablation_plan(
             base_val = base_config.get(factor)
             if base_val is not None and isinstance(base_val, (int, float)):
                 multipliers = NUMERIC_FACTOR_LEVELS[factor]
-                factor_values[factor] = [base_val * m for m in multipliers]
+                if factor in ("n_experts", "top_k"):
+                    # 整数因子：乘数会产出小数（如 8×0.5=4.0），而 CLI
+                    # 的 --n-experts/--top-k 是 type=int，小数字符串会
+                    # 让全部非 1.0× 臂在 argparse 处失败。取整并保持
+                    # ≥1（0 个专家/0 路由无定义）。
+                    factor_values[factor] = [
+                        max(1, int(round(base_val * m))) for m in multipliers
+                    ]
+                else:
+                    factor_values[factor] = [base_val * m for m in multipliers]
             else:
                 factor_values[factor] = []
         else:
@@ -187,8 +196,9 @@ def run_extended_ablation(
             print(result.stderr[:500])
         else:
             print(f"[extended-ablation] OK: {run_label}")
-
-        run_paths.append(str(run_dir))
+            # 失败运行不进分析集合：空目录/缺 config 的路径会以缺失
+            # 值进入 compare_runs，把「臂失败」伪装成「臂均值极差」。
+            run_paths.append(str(run_dir))
 
     # Analyze results
     rows = compare_runs(run_paths)
@@ -303,7 +313,12 @@ def analyze_extended_ablation(
     # Group by extended factor combination
     ext_combinations: Dict[Tuple, List[Dict[str, object]]] = defaultdict(list)
     for row in rows:
-        ext_key = tuple(_stable_factor_key(row.get(f)) for f in ext_factors)
+        # residual_scaling / init_scheme / residual_scale 只在受控变量
+        # 协议（row["protocol"]）里，不在行顶层；用 _row_factor_value
+        # 统一读取，否则全部折叠成 None 组合，与
+        # analyze_extended_factor_effects（走 aggregate_runs 的
+        # _row_factor_value）口径互相矛盾。
+        ext_key = tuple(_stable_factor_key(_row_factor_value(row, f)) for f in ext_factors)
         ext_combinations[ext_key].append(row)
 
     report["extended_factor_combinations"] = [
