@@ -5,6 +5,7 @@ from .part_007_data_pipeline import (
     quantify_cleaning_statistical_impact,
     verify_split_first_then_process,
 )
+from .part_079_data_quality_scorecard import build_data_quality_scorecard
 
 
 def audit_data_splits(
@@ -996,6 +997,36 @@ def audit_data_splits(
     )
     warnings.extend(_split_first.pop("warnings", []))
     methodology_sections["split_first_then_process"] = _split_first
+
+    # 数据质量评分卡（2026-12-15 批次，P0 项 G2，默认启用，只读）：
+    # 把泄露、标签噪声、分布偏移、清洗影响、重复、切分漂移、
+    # 时间边界漂移、退化值八个维度聚合为 0..100 的子分与总分。
+    _partial_report: Dict[str, object] = {
+        "splits": splits_report,
+        "distribution_shift": distribution_shift,
+        "distribution_shift_bigram": distribution_shift_bigram,
+        "distribution_shift_conditional": distribution_shift_conditional,
+        "temporal_boundary_shift": temporal_boundary_shift,
+        "unseen_transition_share": unseen_transition_share,
+        "duplicate_windows": duplicate_windows,
+        "leakage_scan_coverage": scan_coverage,
+        "content_chunks": content_chunks,
+        "near_duplicates": near_duplicates,
+        "evaluation_near_duplicates": evaluation_near_duplicates,
+        "degenerate_runs": degenerate_runs,
+        "val_label_noise": val_label_noise,
+        "groups": groups_report,
+        "warnings": warnings,
+        "violations": violations,
+        "leakage_violations": leakage_violations,
+        "evaluation_violations": evaluation_violations,
+    }
+    _scorecard = build_data_quality_scorecard(
+        _partial_report,
+        train_cleaning=dataset.train_cleaning,
+    )
+    warnings.extend(_scorecard.pop("warnings", []))
+    methodology_sections["data_quality_scorecard"] = _scorecard
 
     return {
         "max_windows": max_windows,

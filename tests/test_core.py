@@ -42,6 +42,10 @@ from _core_DataProcessingWiringTests import (
     ProgressiveCleaningWorkflowTests,
     ResplitSensitivityTests,
 )
+from _core_DataQualityScorecardTests import (
+    DataQualityScorecardIntegrationTests,
+    DataQualityScorecardUnitTests,
+)
 from _core_DocWeightingTests import DocWeightingTests, TestLedgerEnvironmentTests
 from _core_ProcessTests import ProcessTests
 from _core_PreregistrationTests import PreregistrationCoverageTests, PreregistrationTests
@@ -310,6 +314,8 @@ __all__ = [
     "DataMethodologyTests",
     "DataMethodologyWiringTests",
     "DataPlanTests",
+    "DataQualityScorecardIntegrationTests",
+    "DataQualityScorecardUnitTests",
     "DesignHistoryLedgerTests",
     "DesignPreflightTests",
     "DesignPreparationTests",

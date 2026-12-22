@@ -85,6 +85,7 @@ CORE_PARTS = [
     'part_076_comparison_family.py',
     'part_077_multi_metric_decision.py',
     'part_078_budget_design.py',
+    'part_079_data_quality_scorecard.py',
 ]
 ALIASED_PARTS = [
     'part_021_comparison',
