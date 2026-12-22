@@ -61,8 +61,5 @@ __all__ = [
     for name, value in vars(this_module).items()
     if not name.startswith("_")
     and not isinstance(value, _types.ModuleType)
-    and not (
-        isinstance(value, type)
-        and getattr(value, "__module__", None) not in (None, "exp")
-    )
+    and not (isinstance(value, type) and getattr(value, "__module__", None) not in (None, "exp"))
 ]
