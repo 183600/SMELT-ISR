@@ -744,13 +744,24 @@ def ablation_coverage(
     ]
     report["expected_cells"] = expected_cells
 
+    # 已覆盖单元格：从 merge_pair_cells（幸存运行的 mode × balance
+    # 计数）回填，按 expected_cells 顺序排列。此前恒为空列表，导致
+    # 分析流的「已覆盖组合」摘要永不打印、全因子完备性判定
+    # （len(present_cells) == len(expected_cells)）永远为 False、
+    # 补跑计划把已覆盖的模式全部误报为 missing_mode。
+    expected_pairs = [
+        (mode, level) for mode in ("local_base", *expected_delayed) for level in ("off", "on")
+    ]
+    report["present_cells"] = [
+        {"cell": f"{mode}/b={level}", "n_runs": merge_pair_cells[(mode, level)]}
+        for mode, level in expected_pairs
+        if (mode, level) in merge_pair_cells
+    ]
+
     # 每个消融单元的计划内失败率：过滤后的均值/配对检验只覆盖
     # 幸存运行。若某格失败更多，该格的均值条件在「没有崩掉」
     # 上，组件效应会混入幸存者偏差；失败率只在单元间不平衡时
     # 阻塞归因，完全平衡的失败仍单独披露。
-    expected_pairs = [
-        (mode, level) for mode in ("local_base", *expected_delayed) for level in ("off", "on")
-    ]
     attrition_entries: List[Dict[str, object]] = []
     for mode, level in expected_pairs:
         cell_key = (mode, level)
@@ -1361,6 +1372,11 @@ def ablation_gap_fill_plan(
     modes_present: List[str] = []
     present_cells = coverage_report.get("present_cells") or []
     for cell in present_cells:
+        # 条目既可能是 "mode/b=level" 字符串，也可能是
+        # {"cell": "mode/b=level", "n_runs": N} 结构（ablation_coverage
+        # 现行输出）。
+        if isinstance(cell, dict):
+            cell = cell.get("cell")
         if isinstance(cell, str) and "/" in cell:
             mode = cell.split("/", 1)[0]
             if mode not in modes_present:
