@@ -248,7 +248,9 @@ def meta_analyze_contrasts(contrasts):
     ci95_low_fixed = theta_fixed - _META_Z_975 * se_fixed
     ci95_high_fixed = theta_fixed + _META_Z_975 * se_fixed
 
-    t_critical = _meta_t_critical(k - 1, 0.05) if k > 1 else _META_Z_975
+    # 双侧 95% 区间需要 t_{0.975}（单侧尾部 0.025）；_meta_t_critical
+    # 的 alpha 是单侧上尾概率，传 0.05 会得到 t_{0.95}（实际 90% 区间）。
+    t_critical = _meta_t_critical_975(k - 1) if k > 1 else _META_Z_975
     ci95_low_random = theta_random - t_critical * se_random
     ci95_high_random = theta_random + t_critical * se_random
 

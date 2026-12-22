@@ -177,7 +177,9 @@ def meta_analyze_reml(
         / total_weight_random
     )
     se_random = math.sqrt(1.0 / total_weight_random)
-    t_critical = _meta_t_critical(df, 0.05)
+    # 双侧 95% 区间用 t_{0.975,k-1}（与 prediction_interval.method 声明
+    # 一致）；_meta_t_critical(df, 0.05) 是 t_{0.95}，实际只有 90% 覆盖。
+    t_critical = _meta_t_critical_975(df)
     t_random = theta_random / se_random if se_random > 0 else None
     pooled_p = (
         2.0 * _meta_student_t_sf(abs(t_random), df) if t_random is not None and df >= 1 else None
