@@ -411,13 +411,8 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     # 对 k=n，n - k = 0，Beta 分布第二参数为 0 无效，上界为 1.0
     if k == n:
         return 1.0
-    if st is not None:
-        return float(st.beta.ppf(1.0 - alpha, k + 1, n - k))
-    # Fallback: normal approximation to binomial (Wilson score interval upper bound)
-    # This is an approximation; exact Clopper-Pearson requires scipy.
-    # 契约是**单侧**上界（置信水平 1-alpha），因此用单侧分位数
-    # z_{1-alpha}（双侧区间的 z_{1-alpha/2} 会把界系统性放宽）。
-    p_hat = k / n
+    # 契约：仅支持三个预置置信水平，未知 alpha 显式返回 None（与 scipy 是否
+    # 可用无关，避免以错误置信水平伪造界）。
     if alpha == _DEFAULT_ALPHA:
         z = 1.645  # one-sided 95%
     elif alpha == _ALPHA_01:
@@ -425,9 +420,12 @@ def _binom_upper_bound(k: int, n: int, alpha: float) -> float | None:
     elif alpha == _ALPHA_10:
         z = 1.282  # one-sided 90%
     else:
-        # 未知 alpha 无法可靠回退，按契约显式返回 None（不静默
-        # 用默认 z 伪造一个名义置信水平的界）。
         return None
+    if st is not None:
+        return float(st.beta.ppf(1.0 - alpha, k + 1, n - k))
+    # Fallback: normal approximation to binomial (Wilson score interval upper bound)
+    # This is an approximation; exact Clopper-Pearson requires scipy.
+    p_hat = k / n
     denominator = 1 + z**2 / n
     centre = p_hat + z**2 / (2 * n)
     adjustment = z * math.sqrt(p_hat * (1 - p_hat) / n + z**2 / (4 * n**2))

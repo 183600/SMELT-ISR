@@ -48,7 +48,9 @@ def meta_analyze_contrasts(contrasts):
         if c.get("confounded", False):
             excluded.append({"index": i, "reason": "confounded_contrast"})
             continue
-        delta = c.get("delta") or c.get("mean_effect")
+        delta = c.get("delta")
+        if delta is None:
+            delta = c.get("mean_effect")
         var = c.get("variance") or (c.get("se") ** 2 if c.get("se") is not None else None)
         if delta is None or var is None:
             excluded.append({"index": i, "reason": "missing_effect"})
@@ -255,8 +257,14 @@ def egger_regression_test(effects, variances, labels=None):
     mean_prec = sum(precisions) / k
     mean_snd = sum(snlds) / k
 
-    slope = sum(w * (s - mean_snd) for w, s in zip(precisions, snlds)) / \
-            sum(w * (p - mean_prec) for w, p in zip(precisions, precisions))
+    slope_denominator = sum(w * (p - mean_prec) for w, p in zip(precisions, precisions))
+    # 全部精度相同时精度无方差，斜率无法估计，按 0 处理（与 se_intercept/t_stat
+    # 的退化保护口径一致，不因退化输入中断元分析）。
+    slope = (
+        sum(w * (s - mean_snd) for w, s in zip(precisions, snlds)) / slope_denominator
+        if slope_denominator > 0
+        else 0.0
+    )
 
     intercept = mean_snd - slope * mean_prec
 

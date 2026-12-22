@@ -87,7 +87,7 @@ def _reml_sensitivity_block(result: Mapping[str, Any]) -> dict[str, Any]:
     """从 DL 元分析结果构造 REML 敏感性块（不抛异常，失败给原因）。"""
     effects = as_sequence(result.get("effects"))
     variances = as_sequence(result.get("variances"))
-    labels = as_sequence(result.get("labels"))
+    labels = as_sequence(result.get("labels")) or None
     try:
         reml_result = reml_meta.meta_analyze_reml(effects, variances, labels)
     except ValueError as error:
