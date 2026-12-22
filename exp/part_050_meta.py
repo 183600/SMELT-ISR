@@ -1,23 +1,166 @@
 import math
-from scipy import stats
 
 _META_Z_975 = 1.96
 
+
+def _meta_lgamma(value):
+    if value <= 0.0:
+        raise ValueError("lgamma 参数必须为正")
+    return math.lgamma(value)
+
+
+def _meta_gamma_upper_regularized(shape, value):
+    """正则化上不完全 Gamma 函数 Q(shape, value)（NR 算法，无 SciPy 依赖）。"""
+    if shape <= 0.0 or value < 0.0:
+        raise ValueError("gamma 参数非法")
+    if value == 0.0:
+        return 1.0
+    if value < shape + 1.0:
+        # 级数计算 P，再取补。
+        total = 1.0 / shape
+        term = total
+        index = 1
+        while index <= 1000:
+            term *= value / (shape + index)
+            total += term
+            if abs(term) < abs(total) * 1e-15:
+                break
+            index += 1
+        p_value = total * math.exp(-value + shape * math.log(value) - _meta_lgamma(shape))
+        return max(0.0, min(1.0, 1.0 - p_value))
+    # 连分式计算 Q。
+    tiny = 1e-300
+    b_value = value + 1.0 - shape
+    c_value = 1.0 / tiny
+    d_value = 1.0 / b_value
+    h_value = d_value
+    for index in range(1, 1001):
+        an = -index * (index - shape)
+        b_value += 2.0
+        d_value = an * d_value + b_value
+        if abs(d_value) < tiny:
+            d_value = tiny
+        c_value = b_value + an / c_value
+        if abs(c_value) < tiny:
+            c_value = tiny
+        d_value = 1.0 / d_value
+        delta = d_value * c_value
+        h_value *= delta
+        if abs(delta - 1.0) < 1e-15:
+            break
+    q_value = math.exp(-value + shape * math.log(value) - _meta_lgamma(shape)) * h_value
+    return max(0.0, min(1.0, q_value))
+
+
+def _meta_betai(a_value, b_value, x_value):
+    """正则化不完全 Beta 函数 I_x(a, b)（NR 算法）。"""
+    if a_value <= 0.0 or b_value <= 0.0:
+        raise ValueError("beta 参数必须为正")
+    if x_value <= 0.0:
+        return 0.0
+    if x_value >= 1.0:
+        return 1.0
+    ln_beta = (
+        _meta_lgamma(a_value + b_value)
+        - _meta_lgamma(a_value)
+        - _meta_lgamma(b_value)
+    )
+    front = math.exp(
+        ln_beta + a_value * math.log(x_value) + b_value * math.log1p(-x_value)
+    )
+    if x_value < (a_value + 1.0) / (a_value + b_value + 2.0):
+        return front * _meta_beta_continued(a_value, b_value, x_value) / a_value
+    return 1.0 - front * _meta_beta_continued(b_value, a_value, 1.0 - x_value) / b_value
+
+
+def _meta_beta_continued(a_value, b_value, x_value):
+    """Lentz 连分式计算 betacf。"""
+    tiny = 1e-300
+    qab = a_value + b_value
+    qap = a_value + 1.0
+    qam = a_value - 1.0
+    c_value = 1.0
+    d_value = 1.0 - qab * x_value / qap
+    if abs(d_value) < tiny:
+        d_value = tiny
+    d_value = 1.0 / d_value
+    h_value = d_value
+    for index in range(1, 301):
+        m2 = 2 * index
+        aa = index * (b_value - index) * x_value / ((qam + m2) * (a_value + m2))
+        d_value = 1.0 + aa * d_value
+        if abs(d_value) < tiny:
+            d_value = tiny
+        c_value = 1.0 + aa / c_value
+        if abs(c_value) < tiny:
+            c_value = tiny
+        d_value = 1.0 / d_value
+        h_value *= d_value * c_value
+        aa = -(a_value + index) * (qab + index) * x_value / ((a_value + m2) * (qap + m2))
+        d_value = 1.0 + aa * d_value
+        if abs(d_value) < tiny:
+            d_value = tiny
+        c_value = 1.0 + aa / c_value
+        if abs(c_value) < tiny:
+            c_value = tiny
+        d_value = 1.0 / d_value
+        delta = d_value * c_value
+        h_value *= delta
+        if abs(delta - 1.0) < 1e-15:
+            break
+    return h_value
+
+
 def _meta_chi_square_sf(x, k):
     """Chi-square survival function: P(Chi-square_k > x)."""
-    return stats.chi2.sf(x, k)
+    if not math.isfinite(x):
+        return 0.0 if x > 0 else 1.0
+    if k < 1:
+        raise ValueError("卡方自由度必须 >= 1")
+    if x <= 0.0:
+        return 1.0
+    return max(0.0, min(1.0, _meta_gamma_upper_regularized(0.5 * k, 0.5 * x)))
+
 
 def _meta_student_t_sf(t, df):
     """Student's t survival function: P(T_df > |t|)."""
-    return stats.t.sf(abs(t), df)
+    if df < 1:
+        raise ValueError("t 分布自由度必须 >= 1")
+    x_value = df / (df + t * t)
+    tail = 0.5 * _meta_betai(0.5 * df, 0.5, x_value)
+    return max(0.0, min(1.0, tail))
+
 
 def _meta_t_critical(df, alpha):
     """t critical value: t such that P(T_df > t) = alpha."""
-    return stats.t.isf(alpha, df)
+    if df < 1:
+        raise ValueError("t 分布自由度必须 >= 1")
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha 必须在 (0, 1) 区间内")
+    if alpha == 0.5:
+        return 0.0
+    # P(T > |t|) 随 |t| 单调递减；alpha > 0.5 时临界值为负，
+    # 由对称性 P(T > -c) = 1 - P(T > c) 换算。
+    target = alpha if alpha < 0.5 else 1.0 - alpha
+    low = 0.0
+    high = 1.0
+    while _meta_student_t_sf(high, df) >= target:
+        high *= 2.0
+        if high > 1.0e300:
+            raise ValueError("t 临界值在上界内未收敛")
+    for _ in range(200):
+        middle = 0.5 * (low + high)
+        if _meta_student_t_sf(middle, df) > target:
+            low = middle
+        else:
+            high = middle
+    critical = 0.5 * (low + high)
+    return critical if alpha < 0.5 else -critical
+
 
 def _meta_t_critical_975(df):
     """t critical value for 95% confidence: P(T_df > t) = 0.025 (two-sided)."""
-    return stats.t.isf(0.025, df)
+    return _meta_t_critical(df, 0.025)
 
 _META_ANALYSIS_SCHEMA = "smelt-isr/meta-analysis/v1"
 _META_ELIGIBILITY_SCHEMA = "smelt-isr/meta-eligibility/v1"
@@ -276,7 +419,7 @@ def egger_regression_test(effects, variances, labels=None):
     t_stat = intercept / se_intercept if se_intercept > 0 else 0.0
     df = k - 2
 
-    p_value = stats.t.sf(abs(t_stat), df) * 2 if df > 0 else 1.0
+    p_value = _meta_student_t_sf(abs(t_stat), df) * 2 if df > 0 else 1.0
 
     return {
         "available": True,
