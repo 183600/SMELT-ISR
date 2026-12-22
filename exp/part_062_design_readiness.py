@@ -1219,9 +1219,13 @@ def _format_power_recommendations(
     # 键存在但值为 None（门未执行/计划未构造）时不能拿去比较：
     # `None < 3` 会 TypeError。
     n_seeds_raw = context.get("n_seeds")
-    n_seeds = n_seeds_raw if isinstance(n_seeds_raw, (int, float)) else 0
+    if isinstance(n_seeds_raw, bool) or not isinstance(n_seeds_raw, (int, float)):
+        n_seeds_raw = None
+    n_seeds = n_seeds_raw if n_seeds_raw is not None else 0
     planned_raw = context.get("planned_comparisons")
-    planned_comparisons = planned_raw if isinstance(planned_raw, (int, float)) else 0
+    if isinstance(planned_raw, bool) or not isinstance(planned_raw, (int, float)):
+        planned_raw = None
+    planned_comparisons = planned_raw if planned_raw is not None else 0
     binding_contrast = context.get("binding_contrast")
     power_adequate = context.get("power_adequate")
 
