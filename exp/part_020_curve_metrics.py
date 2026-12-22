@@ -1302,7 +1302,7 @@ def pareto_frontier_analysis(
                 # Let's use the standard definition: HV = area dominated by frontier
                 # reference = (ref_loss, ref_flops), want area where loss <= ref_loss AND flops <= ref_flops
                 # Pareto front gives us decreasing loss as flops increase
-                # HV = integral of (ref_loss - loss) d(flops) 
+                # HV = integral of (ref_loss - loss) d(flops)
                 # Using discrete approximation:
                 width = flops_b - flops_a
                 if width > 0:

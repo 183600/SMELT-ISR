@@ -182,7 +182,9 @@ def meta_analyze_reml(
     pooled_p = (
         2.0 * _meta_student_t_sf(abs(t_random), df) if t_random is not None and df >= 1 else None
     )
-    prediction_half_width = t_critical * math.sqrt(se_random**2 + tau_squared) if t_critical is not None else 0.0
+    prediction_half_width = (
+        t_critical * math.sqrt(se_random**2 + tau_squared) if t_critical is not None else 0.0
+    )
     return {
         "schema": REML_META_SCHEMA,
         "method": "REML random effects",
@@ -199,8 +201,10 @@ def meta_analyze_reml(
         "random_reml": {
             "estimate": theta_random,
             "se": se_random,
-            "ci95_low": theta_random - (t_critical if t_critical is not None else _META_Z_975) * se_random,
-            "ci95_high": theta_random + (t_critical if t_critical is not None else _META_Z_975) * se_random,
+            "ci95_low": theta_random
+            - (t_critical if t_critical is not None else _META_Z_975) * se_random,
+            "ci95_high": theta_random
+            + (t_critical if t_critical is not None else _META_Z_975) * se_random,
             "t": t_random,
             "p_value_two_sided": pooled_p,
             "tau_squared": tau_squared,
