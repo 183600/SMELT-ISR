@@ -339,7 +339,13 @@ def _build_benchmark_index(
         all_hashes = ngram_hashes_block(bench_data, ngram_bytes)
         window_start = np.arange(window_count, dtype=np.int64)
         start_file = np.searchsorted(boundary_array, window_start, side="right") - 1
-        end_file = np.searchsorted(boundary_array, window_start + ngram_bytes, side="right") - 1
+        # 窗口 [s, s+n) 完整落在文件 f 内 <=> 首字节 s 与末字节 s+n-1
+        # 同属 f。用排他端点 s+n 会把「恰好结束在文件边界」的窗口归给
+        # 下一文件而误删（丢掉每个文件的最后一个 n-gram，污染审计
+        # 假阴性）；末字节是 s+n-1。
+        end_file = np.searchsorted(
+            boundary_array, window_start + ngram_bytes - 1, side="right"
+        ) - 1
         valid = start_file == end_file
         hashes = all_hashes[valid]
         window_file = start_file[valid]
