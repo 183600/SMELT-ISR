@@ -128,6 +128,56 @@ def _sample_checkpoint_batches(
     return result
 
 
+def _drift_js_metrics(
+    source_dist: dict[str, torch.Tensor],
+    batch_list: list[tuple[torch.Tensor, torch.Tensor]],
+) -> tuple[float, float, float]:
+    """
+    聚合采样批次的字节/二元组/条件分布，与参照分布比较 JS 距离。
+
+    返回（byte_js, bigram_js, conditional_js），均为保留 6 位小数
+    的有限浮点。
+    """
+    agg_byte = torch.zeros(256, dtype=torch.int64)
+    agg_bigram = torch.zeros(256 * 256, dtype=torch.int64)
+    agg_cond_bigram = torch.zeros(256 * 256, dtype=torch.int64)
+    for x, y in batch_list:
+        x_counts, y_counts = _batch_byte_counts(x, y)
+        agg_byte += x_counts + y_counts
+        agg_bigram += _batch_bigram_counts_local(x, y)
+        agg_cond_bigram += _batch_bigram_counts_local(x, y)
+
+    ref_byte = source_dist["byte"]
+    ref_bigram = source_dist["bigram"]
+    ref_cond = source_dist["conditional"]
+    byte_js = round(
+        _js_distance(
+            ref_byte.to(torch.float64) / max(int(ref_byte.sum()), 1),
+            agg_byte.to(torch.float64) / max(int(agg_byte.sum()), 1),
+        ),
+        6,
+    )
+    bigram_js = round(
+        _js_distance(
+            ref_bigram.to(torch.float64) / max(int(ref_bigram.sum()), 1),
+            agg_bigram.to(torch.float64) / max(int(agg_bigram.sum()), 1),
+        ),
+        6,
+    )
+    # 条件分布 P(y\|x)：对二元组计数按行归一化，再比较。
+    agg_cond = agg_cond_bigram.view(256, 256).to(torch.float64)
+    agg_row_sums = agg_cond.sum(dim=1, keepdim=True).clamp_min(1)
+    agg_cond = (agg_cond / agg_row_sums).view(-1)
+    cond_js = round(
+        _js_distance(
+            ref_cond,
+            agg_cond,
+        ),
+        6,
+    )
+    return byte_js, bigram_js, cond_js
+
+
 def monitor_data_drift(
     dataset,
     device: torch.device,
@@ -202,49 +252,10 @@ def monitor_data_drift(
             warnings.append(f"{split} split 在步 {checkpoint_step} 的漂移采样失败：{error}")
             continue
 
-        # 聚合所有批次的计数。
-        agg_byte = torch.zeros(256, dtype=torch.int64)
-        agg_bigram = torch.zeros(256 * 256, dtype=torch.int64)
-        agg_cond_bigram = torch.zeros(256 * 256, dtype=torch.int64)
-        for x, y in batch_list:
-            x_counts, y_counts = _batch_byte_counts(x, y)
-            agg_byte += x_counts + y_counts
-            agg_bigram += _batch_bigram_counts_local(x, y)
-            agg_cond_bigram += _batch_bigram_counts_local(x, y)
-
-        # 比较口径：每个 split 的采样批次 vs 该 split 自己的全量分布
-        # （train 入口即训练批 vs 完整 train split；val/test 同理，检验
-        # 采样器是否持续代表完整 split）。参照分布 source_dist 已按
-        # split 构建；此前误把所有 split 都与 train 全量比较，val/test
-        # 条目实际报告的是 train/val 内容差异而非采样漂移。
-        ref_byte = source_dist["byte"]
-        ref_bigram = source_dist["bigram"]
-        ref_cond = source_dist["conditional"]
-        byte_js = round(
-            _js_distance(
-                ref_byte.to(torch.float64) / max(int(ref_byte.sum()), 1),
-                agg_byte.to(torch.float64) / max(int(agg_byte.sum()), 1),
-            ),
-            6,
-        )
-        bigram_js = round(
-            _js_distance(
-                ref_bigram.to(torch.float64) / max(int(ref_bigram.sum()), 1),
-                agg_bigram.to(torch.float64) / max(int(agg_bigram.sum()), 1),
-            ),
-            6,
-        )
-        # 条件分布 P(y\|x)：对二元组计数按行归一化，再比较。
-        agg_cond = agg_cond_bigram.view(256, 256).to(torch.float64)
-        agg_row_sums = agg_cond.sum(dim=1, keepdim=True).clamp_min(1)
-        agg_cond = (agg_cond / agg_row_sums).view(-1)
-        cond_js = round(
-            _js_distance(
-                ref_cond,
-                agg_cond,
-            ),
-            6,
-        )
+        # 聚合批次并与该 split 自己的参照分布比较（口径见
+        # _drift_js_metrics；此前误把所有 split 都与 train 全量比较，
+        # val/test 条目实际报告的是 train/val 内容差异而非采样漂移）。
+        byte_js, bigram_js, cond_js = _drift_js_metrics(source_dist, batch_list)
 
         entry: dict[str, object] = {
             "split": split,
