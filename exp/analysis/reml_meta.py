@@ -35,6 +35,7 @@ from exp.part_050_meta import (
     _meta_chi_square_sf,
     _meta_student_t_sf,
     _meta_t_critical_975,
+    _meta_t_critical,
 )
 
 REML_META_SCHEMA = "smelt-isr/meta-analysis-reml/v1"
@@ -176,12 +177,12 @@ def meta_analyze_reml(
         / total_weight_random
     )
     se_random = math.sqrt(1.0 / total_weight_random)
-    t_critical = _meta_t_critical_975(df)
+    t_critical = _meta_t_critical(df, 0.05)
     t_random = theta_random / se_random if se_random > 0 else None
     pooled_p = (
         2.0 * _meta_student_t_sf(abs(t_random), df) if t_random is not None and df >= 1 else None
     )
-    prediction_half_width = t_critical * math.sqrt(se_random**2 + tau_squared)
+    prediction_half_width = t_critical * math.sqrt(se_random**2 + tau_squared) if t_critical is not None else 0.0
     return {
         "schema": REML_META_SCHEMA,
         "method": "REML random effects",
@@ -198,8 +199,8 @@ def meta_analyze_reml(
         "random_reml": {
             "estimate": theta_random,
             "se": se_random,
-            "ci95_low": theta_random - t_critical * se_random,
-            "ci95_high": theta_random + t_critical * se_random,
+            "ci95_low": theta_random - (t_critical if t_critical is not None else _META_Z_975) * se_random,
+            "ci95_high": theta_random + (t_critical if t_critical is not None else _META_Z_975) * se_random,
             "t": t_random,
             "p_value_two_sided": pooled_p,
             "tau_squared": tau_squared,

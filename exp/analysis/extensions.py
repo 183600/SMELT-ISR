@@ -70,6 +70,10 @@ def run_meta_analysis(
         payload["reason"] = str(error)
         payload["n_contrasts"] = len(records)
         return payload
+    if not result.get("available", True):
+        payload["reason"] = result.get("reason") or "unknown"
+        payload["n_contrasts"] = len(records)
+        return payload
     result["reml_sensitivity"] = _reml_sensitivity_block(result)
     payload["available"] = True
     payload["result"] = result

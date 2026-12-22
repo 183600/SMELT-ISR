@@ -72,9 +72,17 @@ def meta_analyze_contrasts(contrasts: List[Dict[str, object]]) -> Dict[str, obje
             "prediction_interval": [0.0, 0.0],
         }
 
+    if k < 2:
+        raise ValueError("meta-analysis requires at least 2 studies")
+
     # Extract effect estimates and variances
-    effects = np.array([c.get("mean_effect", 0.0) for c in contrasts])
-    variances = np.array([c.get("variance", 0.0) for c in contrasts])
+    # Support both "mean_effect"/"variance" and "delta"/"se" field names
+    effects = np.array([
+        c.get("mean_effect", c.get("delta", 0.0)) for c in contrasts
+    ])
+    variances = np.array([
+        c.get("variance", c.get("se", 0.0) ** 2) for c in contrasts
+    ])
 
     within_var = variances.copy()
     k = len(contrasts)
@@ -126,6 +134,9 @@ def meta_analyze_contrasts(contrasts: List[Dict[str, object]]) -> Dict[str, obje
         "i2": float(i2),
         "cochran_q": float(Q) if df > 0 else 0.0,
         "prediction_interval": [float(pred_int_low), float(pred_int_high)],
+        "effects": effects.tolist(),
+        "variances": variances.tolist(),
+        "labels": [f"{c.get('baseline', 'unknown')}→{c.get('variant', 'unknown')}" for c in contrasts],
     }
 
 

@@ -537,6 +537,7 @@ def _effect_size_quality_label(
 def _attach_effect_size_calibration_to_contrast(
     effect_record: Dict[str, object],
     historical_medians: Optional[Dict[str, float]] = None,
+    historical_iqrs: Optional[Dict[str, float]] = None,
 ) -> None:
     """把效应量校准结果附加到 effect_record（在 factorial_effects 产出后调用）。
 
@@ -3647,28 +3648,7 @@ def _holm_bonferroni(p_values: List[float]) -> List[float]:
     return adjusted
 
 
-def _benjamini_hochberg_fdr(p_values: List[float]) -> List[float]:
-    """Benjamini-Hochberg FDR 校正。
 
-    参数:
-        p_values: p 值列表
-
-    返回:
-        校正后的 q 值列表
-    """
-    import math
-    n = len(p_values)
-    if n == 0:
-        return []
-    sorted_p = sorted(enumerate(p_values), key=lambda x: x[1])
-    q_values = [0.0] * n
-    for rank, (orig_idx, p) in enumerate(sorted_p, 1):
-        q = p * n / rank
-        q_values[orig_idx] = min(q, 1.0)
-    # Step-up: ensure monotonicity
-    for i in range(1, n):
-        q_values[i] = max(q_values[i], q_values[i - 1])
-    return q_values
 
 
 def _holm_rank_thresholds(
@@ -3793,7 +3773,7 @@ def _hierarchical_fwer(
     # 3. 探索层：BH-FDR 校正，α = alpha_exploratory
     exploratory_p_values = [c.get("p_value") for _, c in exploratory_contrasts if c.get("p_value") is not None]
     if exploratory_p_values:
-        fdr_qvalues = _benjamini_hochberg_fdr(exploratory_p_values)
+        fdr_qvalues, _ = _benjamini_hochberg_fdr(exploratory_p_values)
         for k, (idx, _) in enumerate(exploratory_contrasts):
             if k < len(fdr_qvalues):
                 fdr_adjusted[exploratory_contrasts[k][0]] = fdr_qvalues[k]
