@@ -660,7 +660,9 @@ class SparseMoE(nn.Module):
 
         # Scatter back to original (unsorted) assignment order: sort_perm[j]
         # is original position of sorted row j, so source[sort_perm[j]] = dest[j].
-        source = dest.new_empty(total)
+        # Allocate from dest_long (int64): scatter_ requires src.dtype ==
+        # self.dtype, and dest may be int32 on CUDA.
+        source = dest_long.new_empty(total)
         source.scatter_(0, sort_perm.to(torch.int64), dest_long)
         final = _GatherPaddedExpertOutputs.apply(
             out,
