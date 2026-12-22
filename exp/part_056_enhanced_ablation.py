@@ -525,7 +525,8 @@ def analyze_cross_extended_verdicts(
                     "extended_condition": ext_label,
                     "status": comp.get("status"),
                     "mean_effect": (entry.get("mean_effect") if entry else None),
-                    "confidence": comp.get("primary", {}).get("confidence"),
+                    # primary 汇总没有 confidence 字段（只有 status/
+                    # evidence），此前恒为 None 的死字段已删除。
                     "n_cells_tested": comp.get("n_cells_tested", 0),
                 }
             )
