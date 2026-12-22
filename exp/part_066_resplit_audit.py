@@ -418,6 +418,9 @@ def build_resplit_sensitivity(
     )
 
     resplit_records: List[Dict[str, object]] = []
+    # 冻结的清洗剔除区间（绝对字节坐标）：重切分的 train 侧按同一
+    # 协议扣除；val/test 无清洗，保持 raw 口径。
+    resplit_excluded_spans = list(getattr(dataset, "train_excluded_spans", []) or [])
     unigram_values: List[float] = []
     bigram_values: List[float] = []
     discarded = 0
@@ -442,11 +445,32 @@ def build_resplit_sensitivity(
             discarded += 1
             continue
         train_end, val_end, actual_val, actual_test = bounds
-        train_unigram, train_bigram = _resplit_region_histograms(
-            raw,
-            0,
-            train_end,
-        )
+        # 零假设切分的 train 侧必须与观测统计量同内容口径：清洗剔除
+        # 区间是冻结数据协议的一部分（按内容剔除，与切分点无关），
+        # 重切分后同样扣除。此前 null 用 raw 区域直方图而观测用清洗
+        # 后内容，清洗剔除的字节分布若与保留内容不同，observed_z 会
+        # 被系统性偏置（误报「切分点不典型」）。无清洗时两者等价。
+        if resplit_excluded_spans:
+            train_unigram = torch.zeros(256, dtype=torch.float64)
+            train_bigram = torch.zeros(256 * 256, dtype=torch.float64)
+            for span_begin, span_end in _subtract_byte_intervals(
+                0, train_end, resplit_excluded_spans
+            ):
+                if span_end - span_begin < 1:
+                    continue
+                span_unigram, span_bigram = _resplit_region_histograms(
+                    raw,
+                    span_begin,
+                    span_end,
+                )
+                train_unigram += span_unigram
+                train_bigram += span_bigram
+        else:
+            train_unigram, train_bigram = _resplit_region_histograms(
+                raw,
+                0,
+                train_end,
+            )
         val_unigram, val_bigram = _resplit_region_histograms(
             raw,
             train_end,
@@ -490,6 +514,11 @@ def build_resplit_sensitivity(
         "切分点吸附到最近的群组边界（无分隔符时为字节位置）；"
         "两侧不足 "
         f"{_RESPLIT_MIN_SPLIT_BYTES}B 的重切分被丢弃并计数"
+        + (
+            "；重切分 train 侧按冻结清洗协议扣除同一批剔除区间"
+            if resplit_excluded_spans
+            else ""
+        )
     )
     section["resplits"] = resplit_records
 
