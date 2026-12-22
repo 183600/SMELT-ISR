@@ -613,7 +613,7 @@ def format_meta_eligibility_summary(report):
         if undeclared:
             n_undeclared = len(undeclared)
             if n_undeclared == 1:
-                lines.append(f"  [meta-undeclared] 1/7 个运行未声明：{undeclared[0]}")
+                lines.append(f"  [meta-undeclared] 1/{n_runs} 个运行未声明：{undeclared[0]}")
             else:
                 lines.append(f"  [meta-undeclared] {n_undeclared}/{n_runs} 个运行未声明：等 {n_undeclared} 个")
         mismatches = report.get("model_mismatches", [])
