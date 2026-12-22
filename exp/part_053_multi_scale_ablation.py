@@ -579,6 +579,7 @@ def analyze_scaling_laws(
                 alpha = xy_cov / x_var
                 y_var_total = sum((y - y_mean) ** 2 for y in y_vals)
                 scaling_laws[mode] = {
+                    "available": True,
                     "metric": metric,
                     "scaling_exponent": alpha,
                     "r_squared": (
@@ -591,7 +592,7 @@ def analyze_scaling_laws(
                             / y_var_total
                         )
                         if y_var_total > 0
-                        else 0,
+                        else 0
                     ),
                     "n_scales": n,
                 }
