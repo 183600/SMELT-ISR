@@ -465,10 +465,14 @@ def run_design_simulation(
                     "Holm step-down 使模拟略乐观，解析值仍是判定"
                     "口径，不能按模拟值缩水种子数"
                 )
-        if null_power > fwer_bound:
+        # 家族错误率（FWER）是「任何成员被拒绝」的比例
+        # （null_any）；null_power 是单个成员的边际 I 类错误率
+        # （Holm 下 ≈ alpha/m），拿它对 fwer_bound 判定永远不会
+        # 触发，family_size > 1 时 FWER 门形同虚设。
+        if null_any > fwer_bound:
             consistent = False
             entry_warnings.append(
-                f"零假设经验 FWER {null_power:.3f} 超出 alpha="
+                f"零假设经验 FWER {null_any:.3f} 超出 alpha="
                 f"{alpha:g} 的 MC 上界 {fwer_bound:.3f}：设计与"
                 "实际分析流程的多重校正口径不一致，冻结前必须"
                 "先调查"
@@ -478,8 +482,9 @@ def run_design_simulation(
         contrast_simulation[contrast] = {
             "variance_factor": factor,
             "expected_seed_sd_relative": sd_contrast,
-            "null_fwer_empirical": null_power,
+            "null_fwer_empirical": null_any,
             "null_any_rejection_rate": null_any,
+            "null_member_rejection_rate": null_power,
             "fwer_bound_empirical": fwer_bound,
             "power_single_effect_empirical": single_power,
             "family_any_rejection_single_effect": None,
