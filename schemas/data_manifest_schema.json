@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://smelt-isr.dev/schemas/data_manifest_schema.json",
   "title": "SMELT-ISR Data Manifest",
   "description": "数据清单（smelt-isr/data-manifest/v1）：语料切分事实的机器可核对清单（逐 split 字节边界、内容指纹、窗口数、清洗规则、有效训练集指纹与剔除区间）。由 --write-data-manifest 生成，--data-manifest 核对；manifest_id 是除自身外全部内容的规范化 SHA-256，写入与核对共用同一函数。数据清单记录切分事实，数据计划（data_plan.json）冻结协议口径，两者互补。",
   "type": "object",

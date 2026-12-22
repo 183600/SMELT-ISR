@@ -26,7 +26,7 @@ except ImportError:  # pragma: no cover - 依赖缺失时给出清晰提示
     print("错误: 未安装 jsonschema，请先 `pip install jsonschema`", file=sys.stderr)
     sys.exit(2)
 
-REQUIRED_TOP_KEYS = ("$schema",)
+REQUIRED_TOP_KEYS = ("$schema", "$id", "title", "type")
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
 
 
