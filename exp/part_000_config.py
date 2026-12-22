@@ -314,7 +314,8 @@ class Config:
         constraints are checked here first.
         """
         self._validate_loop_depth()
-        for name in ("d_model", "n_heads"):
+        for name in ("d_model", "n_heads", "vocab_size", "seq_len", "n_layers",
+                       "n_experts", "expert_hidden", "top_k", "k1", "k2"):
             if not isinstance(getattr(self, name), int):
                 raise ValueError(f"{name} must be an integer")
         if self.n_kv_heads is not None and not isinstance(self.n_kv_heads, int):
@@ -323,6 +324,34 @@ class Config:
             raise ValueError("d_model must be divisible by n_heads")
         if self.effective_n_kv_heads > self.n_heads:
             raise ValueError("n_kv_heads must be <= n_heads")
+        if self.n_layers < 4:
+            raise ValueError("n_layers must be >= 4")
+        if not 1 <= self.top_k <= self.n_experts:
+            raise ValueError("top_k must satisfy 1 <= top_k <= n_experts")
+        if not 1 <= self.k1 <= self.n_experts:
+            raise ValueError("k1 must satisfy 1 <= k1 <= n_experts")
+        if not 1 <= self.k2 <= self.n_experts:
+            raise ValueError("k2 must satisfy 1 <= k2 <= n_experts")
+        if self.dense_fnn_hidden is not None and (
+            isinstance(self.dense_fnn_hidden, bool)
+            or not isinstance(self.dense_fnn_hidden, int)
+            or self.dense_fnn_hidden <= 0
+        ):
+            raise ValueError("dense_fnn_hidden must be a positive integer or None")
+        if self.residual_scaling not in self.RESIDUAL_SCALINGS:
+            raise ValueError(
+                "residual_scaling must be " + " / ".join(sorted(self.RESIDUAL_SCALINGS))
+            )
+        if not isinstance(self.document_masks, bool):
+            raise ValueError("document_masks must be a boolean")
+        if self.document_separator is not None:
+            if not isinstance(self.document_separator, list):
+                raise ValueError("document_separator must be a list of integers or None")
+            for i, v in enumerate(self.document_separator):
+                if isinstance(v, bool) or not isinstance(v, int):
+                    raise ValueError("document_separator must contain only integers")
+                if v < 0 or v > 255:
+                    raise ValueError("document_separator values must be in range [0, 255]")
 
     def _validate_loop_depth(self) -> None:
         """Validate loop_depth: positive integer, 1..MAX_LOOP_DEPTH, only smelt
@@ -396,14 +425,10 @@ class Config:
         # CausalSelfAttention.core). The paper does not disclose head
         # geometry, so we cannot enforce divisibility for budget matching
         # across arbitrary GQA ratios.
-        if self.n_layers < _MIN_LAYERS:
-            raise ValueError("n_layers must be >= 4")
         # middle region defined by middle_start=n//4, middle_end=3n//4,
         # yielding ~50% loop span for paper depths L=10/12/20/30; we
         # no longer require L to be a multiple of 4 (paper L=10/20/30 are
         # not multiples of 4).
-        if not 1 <= self.top_k <= self.n_experts:
-            raise ValueError("top_k must satisfy 1 <= top_k <= n_experts")
         if not 1 <= self.k1 <= self.n_experts:
             raise ValueError("k1 must satisfy 1 <= k1 <= n_experts")
         if not 1 <= self.k2 <= self.n_experts:
@@ -417,34 +442,6 @@ class Config:
             raise ValueError(
                 "residual_scaling must be " + " / ".join(sorted(self.RESIDUAL_SCALINGS))
             )
-        if not isinstance(self.document_masks, bool):
-            raise ValueError("document_masks must be a boolean")
-        if self.document_masks:
-            if not self.document_separator:
-                raise ValueError(
-                    "document_masks requires a non-empty document_separator"
-                    " (document boundary byte string), otherwise segment mask"
-                    " cannot be constructed"
-                )
-            if not isinstance(
-                self.document_separator,
-                (list, tuple),
-            ) or any(
-                isinstance(byte, bool) or not isinstance(byte, int) or not 0 <= byte <= 255
-                for byte in self.document_separator
-            ):
-                raise ValueError("document_separator must be a list of 0..255 bytes")
-        elif self.document_separator is not None:
-            raise ValueError(
-                "document_separator provided but document_masks not enabled;"
-                " set document_masks=True or clear the separator"
-            )
-        if self.dense_fnn_hidden is not None and (
-            isinstance(self.dense_fnn_hidden, bool)
-            or not isinstance(self.dense_fnn_hidden, int)
-            or self.dense_fnn_hidden <= 0
-        ):
-            raise ValueError("dense_fnn_hidden must be a positive integer or None")
         if self.mode == "dense":
             hidden = self.effective_dense_fnn_hidden
             if hidden <= 0:

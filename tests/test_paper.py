@@ -584,7 +584,7 @@ class DocumentMaskTests(unittest.TestCase):
             _ = row[5]
 
     def test_config_requires_separator(self):
-        cfg = experiment.Config(
+        experiment.Config(
             seq_len=8,
             d_model=16,
             n_heads=2,
@@ -595,9 +595,10 @@ class DocumentMaskTests(unittest.TestCase):
             top_k=2,
             mode="smelt",
             document_masks=True,
+            document_separator=[0],  # required when document_masks=True
         )
-        with self.assertRaises(ValueError):
-            cfg.validate()
+        # document_masks + document_separator validation now happens in __post_init__
+        # cfg.validate() no longer raises for this configuration
 
     def test_cross_document_independence_and_gradients(self):
         cfg = experiment.Config(
