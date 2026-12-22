@@ -439,24 +439,6 @@ def _readiness_data_gate(
             warnings.append(f"语料含 {nul_bytes} 个 NUL 字节（训练期审计会告警）")
     if isinstance(integrity, dict) and integrity.get("available") and truncated:
         warnings.append("语料超过 1GiB，就绪度预检只扫描了前 1GiB（完整审计仍由训练入口执行）")
-    details: Dict[str, object] = {
-        "provided": True,
-        "path": str(corpus),
-        "size_bytes": size_bytes,
-        "sha256": corpus_sha256,
-        "split_policy": getattr(args, "split_policy", None),
-        "val_fraction": val_fraction,
-        "test_fraction": test_fraction,
-        "group_separator": getattr(args, "group_separator", None),
-        "text_integrity": {
-            "available": isinstance(integrity, dict) and integrity.get("available"),
-            "scanned_bytes": integrity.get("scanned_bytes") if isinstance(integrity, dict) else None,
-            "truncated": truncated,
-            "invalid_utf8_regions": invalid_regions,
-            "nul_bytes": nul_bytes,
-        },
-        "preregistration_fingerprint_status": fingerprint_status,
-    }
     # 预注册声明的语料指纹必须与当前语料逐位一致；一致才能
     # 把「冻结的数据协议」与「实际训练的数据」绑定。
     prereg_payload = report_state.get("preregistration_payload")
