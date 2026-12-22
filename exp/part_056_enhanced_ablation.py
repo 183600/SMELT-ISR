@@ -346,12 +346,32 @@ def analyze_extended_ablation(
 
             verdicts = ablation_component_verdicts(factorial, coverage, mechanism=mechanism)
 
+        # Extract equivalence summary from factorial effects for main report
+        eq_summary = None
+        if factorial.get("applicable") and equivalence_margin is not None:
+            eligible = [
+                effect for effect in factorial.get("effects", [])
+                if effect.get("equivalence_margin_needed") is not None
+            ]
+            if eligible:
+                need_descriptions = []
+                for eff in eligible:
+                    mag = eff.get("equivalence_margin_needed")
+                    blk = eff.get("equivalence_blocker")
+                    dir_label = eff.get("direction", "unknown")
+                    need_descriptions.append(
+                        f"{eff.get('design', '?')}: margin_needed={mag:.4f}, "
+                        f"blocker={blk or 'none'}, direction={dir_label}"
+                    )
+                eq_summary = "; ".join(need_descriptions)
+
         report["main_ablation"][ext_label] = {
             "coverage": coverage,
             "factorial": factorial,
             "mechanism": mechanism,
             "verdicts": verdicts,
             "n_runs": len(ext_rows),
+            "equivalence_summary": eq_summary,
         }
 
     # Analyze extended factor effects (marginalized over mode x balance)
@@ -575,6 +595,9 @@ def print_extended_ablation_report(analysis: Dict[str, object]) -> None:
         verdicts = data.get("verdicts", {})
         for comp in verdicts.get("components", []):
             print(f"    {comp.get('label')}: {comp.get('status')}")
+        eq_summary = data.get("equivalence_summary")
+        if eq_summary:
+            print(f"    [eq] {eq_summary}")
 
     # Extended factor effects
     print("\n--- Extended Factor Effects ---")
