@@ -1,6 +1,7 @@
 from __future__ import annotations
 import sys
 
+from .part_027_aggregation import metric_higher_is_better
 from .part_041_run_records import read_metrics_records
 
 _CLEANING_ABLATION_SCHEMA = "smelt-isr/cleaning-ablation/v1"
@@ -645,8 +646,16 @@ def _cleaning_contrast_entry(
     entry["relative_difference"] = (
         mean_diff / abs(reference_mean) if reference_mean != 0.0 else None
     )
-    entry["n_better"] = sum(1 for value in differences if value < 0.0)
-    entry["n_worse"] = sum(1 for value in differences if value > 0.0)
+    # better/worse 必须按指标方向判定：loss 类下降（差值为负）是
+    # 改善，accuracy/F1 类上升才是改善；硬编码 lower-is-better 会让
+    # accuracy 家族指标的正负号语义反转。
+    higher_is_better = metric_higher_is_better(metric)
+    entry["n_better"] = sum(
+        1 for value in differences if (value > 0.0 if higher_is_better else value < 0.0)
+    )
+    entry["n_worse"] = sum(
+        1 for value in differences if (value < 0.0 if higher_is_better else value > 0.0)
+    )
     entry["n_tie"] = sum(1 for value in differences if value == 0.0)
     return entry
 
