@@ -404,29 +404,6 @@ def _readiness_data_gate(
                 "或关闭相应的清洗/切分开关",
             ],
         )
-    corpus_sha256 = _readiness_sha256_file(corpus)
-    size_bytes: Optional[int] = None
-    try:
-        size_bytes = corpus.stat().st_size
-    except OSError:
-        pass  # noqa
-    integrity = _readiness_scan_text_integrity(corpus)
-    if isinstance(integrity, dict) and integrity.get("available"):
-        if integrity.get("invalid_utf8_regions"):
-            warnings.append(
-                f"语料含 {integrity.get('invalid_utf8_regions')} 处"
-                "无法按 UTF-8 解码的字节段（训练期审计会作为标签"
-                "噪声告警；--strict-data-audit 会拒绝训练）"
-            )
-            actions.append(
-                "先清洗或确认损坏字节的领域依据（"
-                "--drop-train-corrupt-groups 等需配 "
-                "--domain-justification），再冻结数据协议"
-            )
-        if integrity.get("nul_bytes"):
-            warnings.append(f"语料含 {integrity.get('nul_bytes')} 个 NUL 字节（训练期审计会告警）")
-    if isinstance(integrity, dict) and integrity.get("available") and integrity.get("truncated"):
-        warnings.append("语料超过 1GiB，就绪度预检只扫描了前 1GiB（完整审计仍由训练入口执行）")
     val_fraction = getattr(args, "val_fraction", None)
     test_fraction = getattr(args, "test_fraction", None)
     fractions_ok = (
@@ -436,21 +413,50 @@ def _readiness_data_gate(
         and 0.0 <= float(test_fraction) < 1.0
         and float(val_fraction) + float(test_fraction) < 1.0
     )
-    if not fractions_ok:
-        return _readiness_gate(
-            "data",
-            "数据准备",
-            _READINESS_FAIL,
-            "切分比例无效：val 须在 (0,1)、test 可为 0 但须 <1，且两者之和 <1",
-            details={
-                "path": str(corpus),
-                "val_fraction": val_fraction,
-                "test_fraction": test_fraction,
-            },
-            actions=[
-                "用 --val-fraction/--test-fraction 给出合法切分比例",
-            ],
-        )
+    corpus_sha256 = _readiness_sha256_file(corpus)
+    size_bytes: Optional[int] = None
+    try:
+        size_bytes = corpus.stat().st_size
+    except OSError:
+        pass  # noqa
+    integrity = _readiness_scan_text_integrity(corpus)
+    invalid_regions = integrity.get("invalid_utf8_regions") if isinstance(integrity, dict) else None
+    nul_bytes = integrity.get("nul_bytes") if isinstance(integrity, dict) else None
+    truncated = integrity.get("truncated") if isinstance(integrity, dict) else False
+    if isinstance(integrity, dict) and integrity.get("available"):
+        if invalid_regions is not None and invalid_regions > 0:
+            warnings.append(
+                f"语料含 {invalid_regions} 处"
+                "无法按 UTF-8 解码的字节段（训练期审计会作为标签"
+                "噪声告警；--strict-data-audit 会拒绝训练）"
+            )
+            actions.append(
+                "先清洗或确认损坏字节的领域依据（"
+                "--drop-train-corrupt-groups 等需配 "
+                "--domain-justification），再冻结数据协议"
+            )
+        if nul_bytes is not None and nul_bytes > 0:
+            warnings.append(f"语料含 {nul_bytes} 个 NUL 字节（训练期审计会告警）")
+    if isinstance(integrity, dict) and integrity.get("available") and truncated:
+        warnings.append("语料超过 1GiB，就绪度预检只扫描了前 1GiB（完整审计仍由训练入口执行）")
+    details: Dict[str, object] = {
+        "provided": True,
+        "path": str(corpus),
+        "size_bytes": size_bytes,
+        "sha256": corpus_sha256,
+        "split_policy": getattr(args, "split_policy", None),
+        "val_fraction": val_fraction,
+        "test_fraction": test_fraction,
+        "group_separator": getattr(args, "group_separator", None),
+        "text_integrity": {
+            "available": isinstance(integrity, dict) and integrity.get("available"),
+            "scanned_bytes": integrity.get("scanned_bytes") if isinstance(integrity, dict) else None,
+            "truncated": truncated,
+            "invalid_utf8_regions": invalid_regions,
+            "nul_bytes": nul_bytes,
+        },
+        "preregistration_fingerprint_status": fingerprint_status,
+    }
     # 预注册声明的语料指纹必须与当前语料逐位一致；一致才能
     # 把「冻结的数据协议」与「实际训练的数据」绑定。
     prereg_payload = report_state.get("preregistration_payload")
