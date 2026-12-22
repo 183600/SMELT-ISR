@@ -344,7 +344,13 @@ def meta_analyze(effects, variances, metric="val_loss"):
     if result.get("available"):
         result["metric"] = metric
         result["method"] = "derSimonian-Laird random effects"
-        egger = egger_regression_test(effects, variances)
+        # egger_regression_test 只接受标量序列；effects/variances 可能是
+        # dict 形式（见上方归一化逻辑），需用归一化后的数值（delta 或
+        # mean_effect 键）。
+        egger = egger_regression_test(
+            [c.get("delta", c.get("mean_effect")) for c in contrasts],
+            [c["variance"] for c in contrasts],
+        )
         if egger.get("available"):
             result["egger"] = egger
     return result
