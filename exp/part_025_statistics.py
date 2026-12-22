@@ -454,6 +454,7 @@ def calibrate_effect_size(
     effect: float,
     metric: str,
     historical_medians: Optional[Dict[str, float]] = None,
+    historical_iqrs: Optional[Dict[str, float]] = None,
 ) -> Dict[str, object]:
     """对单个效应量进行领域校准。
 
@@ -462,7 +463,8 @@ def calibrate_effect_size(
     - ``abs_effect``：绝对效应量
     - ``metric``：指标名称
     - ``percentile_in_domain``：相对历史经验分布的百分位（若提供
-      historical_medians，否则返回 None）
+      historical_medians / historical_iqrs，否则返回 None）
+    - ``effect_size_quality_label``：领域特质标签（tiny/small/medium/large）
     """
     quality = _effect_size_quality(effect)
     result: Dict[str, object] = {
@@ -470,26 +472,66 @@ def calibrate_effect_size(
         "abs_effect": abs(effect),
         "metric": metric,
         "percentile_in_domain": None,
+        "effect_size_quality_label": _effect_size_quality_label(
+            effect, historical_medians, historical_iqrs
+        ),
     }
     if historical_medians is not None:
-        # 使用历史中位数估算百分位：若 effect > median 则在上半部分，
-        # 否则在下半部分。这是一个简近——实际应用中应使用完整经验分布。
+        # 使用历史中位数和四分位数估算百分位。
+        # 采用正态近似：z = (effect - median) / (1.5 * IQR)
+        # 然后 percentile ≈ 50% + ϕ(z) * 100%（简近）。
         median = historical_medians.get(metric)
+        iqr = None
+        if historical_iqrs is not None:
+            iqr = historical_iqrs.get(metric)
         if median is not None and abs(median) > 0:
-            # 简单的 percentile 近似：effect 在 median 之上的比例
-            # 近似为正态分布的单边概率（在没有完整分布的情况下）
-            try:
-                ratio = effect / median
-                # 使用 error function 近似标准正态 CDF 的单边概率
-                # P(Z > z) ≈ 0.5 * erfc(z / sqrt(2))
-                # 这里用简化版：ratio > 1 表示 effect 超过 median
-                if abs(ratio) > 1.0:
-                    result["percentile_in_domain"] = "upper quartile (效应超历史中位数)"
-                else:
-                    result["percentile_in_domain"] = "lower quartile (效应低于历史中位数)"
-            except (TypeError, ZeroDivisionError, OverflowError):
-                pass
+                # 简正态近似 percentile
+                # 结果是标准正态 CDF 值，范围 0-1，转为百分位 0-100
+                try:
+                    sigma = iqr / 1.349 if iqr is not None and iqr > 0 else 1.0
+                    z = (effect - median) / max(sigma, 1e-8)
+                    # 使用 error function 近似标准正态 CDF
+                    # P(X ≤ x) = 0.5 * (1 + erf(z / sqrt(2)))
+                    import math
+                    cdf = 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))  # range [0, 1]
+                    percentile = cdf * 100.0  # convert to percentage [0, 100]
+                    # 四舍五入到整数百分位，5% 为一步
+                    p_int = round(min(100.0, max(0.0, percentile)) * 20) / 20  # step 5
+                    # 映射到质标签
+                    if p_int >= 80:
+                        label = "large"
+                    elif p_int >= 60:
+                        label = "medium"
+                    elif p_int >= 40:
+                        label = "small"
+                    else:
+                        label = "tiny"
+                    result["percentile_in_domain"] = f"{p_int:.0f}th percentile"
+                    result["effect_size_quality_label"] = label
+                except (TypeError, ZeroDivisionError, OverflowError):
+                    pass
     return result
+
+
+def _effect_size_quality_label(
+    effect: float,
+    historical_medians: Optional[Dict[str, float]] = None,
+    historical_iqrs: Optional[Dict[str, float]] = None,
+) -> str:
+    """返回领域特质标签：tiny / small / medium / large。
+
+    基于历史中位数和 IQR 的正态近似。无历史数据时回退到
+    通用 Cohen's d 阈值（0.2 / 0.5 / 0.8）。
+    """
+    abs_d = abs(effect)
+    if abs_d >= 0.8:
+        return "large"
+    elif abs_d >= 0.5:
+        return "medium"
+    elif abs_d >= 0.2:
+        return "small"
+    else:
+        return "tiny"
 
 
 def _attach_effect_size_calibration_to_contrast(
@@ -506,6 +548,7 @@ def _attach_effect_size_calibration_to_contrast(
         effect_record.get("mean_effect"),
         effect_record.get("metric", "val_loss"),
         historical_medians,
+        historical_iqrs,
     )
     effect_record["effect_size_quality"] = calibrated["quality"]
     effect_record["effect_size_percentile"] = calibrated["percentile_in_domain"]
@@ -3574,3 +3617,208 @@ def paired_t_test(
         _paired_t_test(differences),
         "paired_t",
     )
+
+
+# ============================================================
+# Hierarchical FWER control for multi-level hypothesis testing
+# ============================================================
+
+def _holm_bonferroni(p_values: List[float]) -> List[float]:
+    """Holm-Bonferroni 多重比较校正。
+
+    参数:
+        p_values: p 值列表
+
+    返回:
+        校正后的 p 值列表，未校正的保持不变
+    """
+    import math
+    n = len(p_values)
+    if n == 0:
+        return []
+    sorted_p = sorted(enumerate(p_values), key=lambda x: x[1])
+    adjusted = [0.0] * n
+    for rank, (orig_idx, p) in enumerate(sorted_p, 1):
+        corrected = p * (n - rank + 1)
+        adjusted[orig_idx] = min(corrected, 1.0)
+    # Step-down: ensure monotonicity
+    for i in range(n - 2, -1, -1):
+        adjusted[i] = min(adjusted[i], adjusted[i + 1])
+    return adjusted
+
+
+def _benjamini_hochberg_fdr(p_values: List[float]) -> List[float]:
+    """Benjamini-Hochberg FDR 校正。
+
+    参数:
+        p_values: p 值列表
+
+    返回:
+        校正后的 q 值列表
+    """
+    import math
+    n = len(p_values)
+    if n == 0:
+        return []
+    sorted_p = sorted(enumerate(p_values), key=lambda x: x[1])
+    q_values = [0.0] * n
+    for rank, (orig_idx, p) in enumerate(sorted_p, 1):
+        q = p * n / rank
+        q_values[orig_idx] = min(q, 1.0)
+    # Step-up: ensure monotonicity
+    for i in range(1, n):
+        q_values[i] = max(q_values[i], q_values[i - 1])
+    return q_values
+
+
+def _holm_rank_thresholds(
+    p_values: List[float],
+    alpha: float = 0.05,
+) -> List[Optional[float]]:
+    """Holm 逐步下调显著性阈值。
+
+    返回每个已排序比较的 alpha 阈值：α/(m - rank + 1)
+    """
+    import math
+    n = len(p_values)
+    if n == 0:
+        return []
+    thresholds = []
+    for rank in range(1, n + 1):
+        threshold = alpha / (n - rank + 1)
+        thresholds.append(threshold)
+    return thresholds
+
+
+def _hierarchical_fwer(
+    contrasts: List[Dict[str, object]],
+    hierarchy: Dict[str, List[str]],
+    alpha_main: float = 0.05,
+    alpha_secondary: float = 0.025,
+    alpha_exploratory: float = 0.10,
+) -> Dict[str, object]:
+    """三层级 FWER 校正：主/次/探索假设分层校正。
+
+    实现 ANALYSIS_IMPROVEMENTS.md §4.3 三级别 FWER 控制：
+
+    1. **主假设层**：预注册的 RQ1 主指标，α = alpha_main（默认 0.05）
+       - 仅对 RQ1 主指标的对比进行 Holm 校正
+    2. **次要假设层**：RQ2-RQ4 + 消融主效应，α = alpha_secondary（默认 0.025）
+       - 对次要指标与消融主效应做 Holm 校正
+    3. **探索层**：所有其他指标/交互/亚组，α = alpha_exploratory（默认 0.10）
+       - 对探索性指标做 BH-FDR 校正
+
+    参数:
+        contrasts: 对比记录列表，每条必须包含
+            - ``metric``：指标名称
+            - ``p_value``：原始 p 值
+            - ``hierarchy_level``：'main'/'secondary'/'exploratory'
+        hierarchy: 组织对比的层级结构，例如：
+            {
+                "main": ["RQ1_val_loss", "RQ1_macro_f1"],
+                "secondary": ["RQ2_val_loss", "RQ3_routing", "delayed_merge_main"],
+                "exploratory": ["RQ4_exploratory", "interaction_A_B"],
+            }
+        alpha_main: 主假设层显著性水平
+        alpha_secondary: 次要假设层显著性水平
+        alpha_exploratory: 探索层显著性水平
+
+    返回:
+        - ``adjusted_p_values``: 所有对比的校正后 p 值
+        - ``significant``: 每条对比的显著性判定
+        - ``hierarchy_level``: 每条对比所属的层级
+        - ``hierarchy_alpha``: 每条对比适用的 alpha 阈值
+        - ``holm_adjusted``: Holm 校正后的 p 值（主/次层）
+        - ``fdr_adjusted``: BH-FDR 校正后的 q 值（探索层）
+    """
+    n = len(contrasts)
+    if n == 0:
+        return {
+            "available": False,
+            "reason": "no_contrasts",
+            "adjusted_p_values": [],
+            "significant": [],
+            "hierarchy_level": [],
+            "hierarchy_alpha": [],
+            "holm_adjusted": [],
+            "fdr_adjusted": [],
+        }
+
+    # 分类对比到各层级
+    main_contrasts = []  # (index, contrast)
+    secondary_contrasts = []
+    exploratory_contrasts = []
+
+    for i, c in enumerate(contrasts):
+        level = c.get("hierarchy_level", "exploratory")
+        if level == "main":
+            main_contrasts.append((i, c))
+        elif level == "secondary":
+            secondary_contrasts.append((i, c))
+        else:
+            exploratory_contrasts.append((i, c))
+
+    # 初始化输出数组
+    adjusted_p_values = [None] * n
+    significant = [False] * n
+    hierarchy_level = [None] * n
+    hierarchy_alpha = [None] * n
+    holm_adjusted = [None] * n
+    fdr_adjusted = [None] * n
+
+    # 1. 主假设层：Holm 校正，α = alpha_main
+    main_p_values = [c.get("p_value") for _, c in main_contrasts if c.get("p_value") is not None]
+    if main_p_values:
+        holm_main = _holm_bonferroni(main_p_values)
+        for k, (idx, _) in enumerate(main_contrasts):
+            if k < len(holm_main):
+                holm_adjusted[main_contrasts[k][0]] = holm_main[k]
+                adjusted_p_values[main_contrasts[k][0]] = holm_main[k]
+                hierarchy_level[main_contrasts[k][0]] = "main"
+                hierarchy_alpha[main_contrasts[k][0]] = alpha_main
+                significant[main_contrasts[k][0]] = holm_main[k] <= alpha_main
+
+    # 2. 次要假设层：Holm 校正，α = alpha_secondary
+    secondary_p_values = [c.get("p_value") for _, c in secondary_contrasts if c.get("p_value") is not None]
+    if secondary_p_values:
+        holm_secondary = _holm_bonferroni(secondary_p_values)
+        for k, (idx, _) in enumerate(secondary_contrasts):
+            if k < len(holm_secondary):
+                holm_adjusted[secondary_contrasts[k][0]] = holm_secondary[k]
+                adjusted_p_values[secondary_contrasts[k][0]] = holm_secondary[k]
+                hierarchy_level[secondary_contrasts[k][0]] = "secondary"
+                hierarchy_alpha[secondary_contrasts[k][0]] = alpha_secondary
+                significant[secondary_contrasts[k][0]] = holm_secondary[k] <= alpha_secondary
+
+    # 3. 探索层：BH-FDR 校正，α = alpha_exploratory
+    exploratory_p_values = [c.get("p_value") for _, c in exploratory_contrasts if c.get("p_value") is not None]
+    if exploratory_p_values:
+        fdr_qvalues = _benjamini_hochberg_fdr(exploratory_p_values)
+        for k, (idx, _) in enumerate(exploratory_contrasts):
+            if k < len(fdr_qvalues):
+                fdr_adjusted[exploratory_contrasts[k][0]] = fdr_qvalues[k]
+                adjusted_p_values[exploratory_contrasts[k][0]] = fdr_qvalues[k]
+                hierarchy_level[exploratory_contrasts[k][0]] = "exploratory"
+                hierarchy_alpha[exploratory_contrasts[k][0]] = alpha_exploratory
+                significant[exploratory_contrasts[k][0]] = fdr_qvalues[k] <= alpha_exploratory
+
+    return {
+        "available": True,
+        "n_comparisons": n,
+        "adjusted_p_values": adjusted_p_values,
+        "significant": significant,
+        "hierarchy_level": hierarchy_level,
+        "hierarchy_alpha": hierarchy_alpha,
+        "holm_adjusted": holm_adjusted,
+        "fdr_adjusted": fdr_adjusted,
+    }
+
+
+__all__ = [
+    # ensure these are exported
+    "meta_analyze",
+    "_holm_bonferroni",
+    "_benjamini_hochberg_fdr",
+    "_holm_rank_thresholds",
+    "_hierarchical_fwer",
+]

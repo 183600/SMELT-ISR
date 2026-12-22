@@ -369,6 +369,15 @@ def factorial_effects(
                         result,
                         equivalence_margin,
                     )
+                # 贝叶斯补充分析：贝叶斯因子与 95% HDI，作
+                # 证据强度的频率派补充；无 scipy 时静默退化。
+                se = _finite_float(result.get("se"))
+                if se is not None and se > 0:
+                    _attach_bayesian_contrast_to_record(
+                        effect_record,
+                        effect_value,
+                        se,
+                    )
                 # 效应量领域校准：将 Cohen's d / Hedges' g 映射到
                 # 项目经验分布的质标签，并给出相对百分位。
                 # 这有助于阅读者判断效应在本领域里的相对强度，

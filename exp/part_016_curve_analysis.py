@@ -1225,6 +1225,37 @@ def _hierarchical_cluster(
     return clusters, wcss
 
 
+def _dtw_distance(
+    a: List[float],
+    b: List[float],
+) -> float:
+    """Compute DTW (Dynamic Time Warping) distance between two sequences.
+
+    Uses a simple O(n*m) DTW algorithm without Sakoe-Chiba band.
+    For production use, consider soft-DTW or fastdtw for performance.
+
+    Returns the minimum cumulative distance path.
+    """
+    n, m = len(a), len(b)
+    if n == 0 or m == 0:
+        return float("inf")
+
+    # Initialize cost matrix
+    # Use 2 rows to save memory (rolling buffer)
+    prev = [float("inf")] * (m + 1)
+    curr = [float("inf")] * (m + 1)
+    prev[0] = 0.0
+
+    for i in range(1, n + 1):
+        curr[0] = float("inf")
+        for j in range(1, m + 1):
+            cost = (a[i - 1] - b[j - 1]) ** 2  # squared Euclidean cost
+            curr[j] = cost + min(prev[j], curr[j - 1], prev[j - 1])
+        prev, curr = curr, prev
+
+    return math.sqrt(prev[m])
+
+
 def _identify_curve_phenotype(
     curve_values: list[float],
 ) -> Dict[str, object]:
