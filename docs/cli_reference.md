@@ -4,10 +4,10 @@
 
 所有参数均保持向后兼容，新增参数默认关闭，旧命令行行为完全保持。
 
-## 1. 核心运行参数
+## 1. Core Running Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--data` | 路径 | 必填 | UTF-8 纯文本语料文件（如 `corpus.txt`） |
 | `--mode` | `base\|smelt\|A\|B\|local_base\|local_base_k2\|B_early\|dense` | `B` | 实验模式。`A`/`B` 为延迟合并；`local_base_k2` 只改合并时机（机制对照）；`local_base` 等专家计算量（性能对照）；`B_early` B 的等计算量合并位置对照；`dense` 稠密基线。`ngram` 不是可选模式：字节级 n-gram 统计基线由 `--statistical-baseline` 单独产出 |
 | `--top-k` | int | 2 | 基线路由宽度（MoE 单次前向 Top-k） |
@@ -32,16 +32,16 @@
 | `--note` | 字符串 | 空 | 本轮实验备注，随 `config.json` 一起存档 |
 | `--allow-overwrite-out` | 标志 | 否 | 显式允许全新训练复用非空 `--out` 目录：默认拒绝，因为训练会截断 `metrics.jsonl` 并覆盖 `config.json`，使上一轮实验的训练曲线与最终结果不可追溯 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --mode B --top-k 2 --k1 2 --k2 2 \
   --steps 2000 --seed 42 --out runs/B_seed42
 ```
 
-## 2. 训练协议参数
+## 2. Training Protocol Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--balance-coef` | float | 0.01 | 负载均衡辅助损失系数；跨 `k1/k2/top-k` 比较时应按 `balance_coef × 有效路由宽度` 不变折算 |
 | `--residual-scaling` | `paper\|global` | `paper` | `paper`：循环区域子层残差按 1/r 缩放；`global`：全局作用于所有区域 |
 | `--residual-scale` | float | 1.0 | 残差缩放系数（与 `--residual-scaling` 口径配合使用） |
@@ -70,16 +70,16 @@ python experiment.py --data corpus.txt --mode B --top-k 2 --k1 2 --k2 2 \
 
 > **AMP 精度（受控变量）**：混合精度 dtype 没有独立 CLI 开关，由硬件能力自动选择（支持 bf16 时用 `bfloat16`，否则 `float16`）；实际取值记录在 `comparison_protocol` 的 `amp_dtype`，跨设备比较时应固定。
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --mode smelt --top-k 2 --steps 2000 \
   --seed 42 --balance-coef 0.01 --residual-scaling paper --out runs/smelt_seed42
 ```
 
-## 3. 数据管线参数
+## 3. Data Pipeline Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--split-policy` | `contiguous\|chronological` | `contiguous` | `contiguous`：按文件顺序连续前缀切分，**不声称时间切分**；`chronological`：必须配合 `--time-order-manifest` |
 | `--val-fraction` | float | 0.05 | 验证集比例 |
 | `--test-fraction` | float | 0.05 | 测试集比例 |
@@ -119,16 +119,16 @@ python experiment.py --data corpus.txt --mode smelt --top-k 2 --steps 2000 \
 | `--allow-data-leakage` | 标志 | 否 | 审计发现跨 split 重复时放行，豁免写入 `config.json`，不能当无泄露证据 |
 | `--allow-corrupt-test-labels` | 标志 | 否 | test 存在越界 token/非法 UTF-8/NUL 时放行解封，豁免写入配置 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --mode B --group-separator '\n\n' \
   --val-fraction 0.05 --test-fraction 0.05 --out runs/B_grouped
 ```
 
-## 4. 评估参数
+## 4. Evaluation Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--evaluate-test` | 标志 | 否 | 训练结束后唯一一次测试集评估；重复传参被拒绝，避免测试集变隐式验证集 |
 | `--eval-interval` | int | 200 | 周期验证间隔（步数） |
 | `--eval-batches` | int | 20 | 每次周期验证使用的评估批数 |
@@ -140,16 +140,16 @@ python experiment.py --data corpus.txt --mode B --group-separator '\n\n' \
 | `--skip-efficiency` | 标志 | 否 | 跳过训练结束后的效率测量（参数量/FLOPs/延迟/显存） |
 | `--common-step` | int | 无 | 训练前固定共同步数，派生 `*_at_common_step` 选型无关派生口径；未指定时取各运行最后验证步最小值（数据依赖，非无偏） |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-test \
   --common-step 2000 --eval-bootstrap 500
 ```
 
-## 5. 统计与对比参数（`--compare`）
+## 5. Statistical and Comparison Parameters (`--compare`)
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--compare` | 运行目录列表 | 无 | 受控变量检查 + Mean ± Std 显著性检验 + 等价性检验 (TOST) + 脆弱性分析 (属性/脱落界) + 收敛速度对比。默认要求声明因子 (`mode,k1,k2,balance_coef,seed,dense_fnn_hidden`) 之外的设置逐项一致；任何优化器、学习率、步数、AMP/设备、final 指标口径或数据协议的差异都会被明确列出，避免把调参收益误当成方法本身的收益。声明因子之外的差异会在报告中标记 `[violation]` 并中止统计判定。
 | `--compare-baseline` | 模式名 | 无 | 指定基线模式（需先用 `--suite-baseline-tuning` 调强并记录来源，通过 `config.json` 的 `baseline_tuning` 字段证明已调参）。若基线未调强，对比报告会标记 `[straw-man]`：战胜未调参的弱基线不能证明复杂模型的收益。基线主指标必须强于无上下文 unigram 参考；不劣于调优好的字节级 n-gram 统计基线；种子数 ≥3；且带有调参证据。未通过时不再打印无条件的 OK，而是显式警告「不能证明基线在该指标上被调强」。
 | `--compare-metric` | 指标名 | `val_loss` | 对比判定指标（默认 `val_loss`；它来自验证集选中的 checkpoint，跨运行比较有选型偏差，建议改用 `val_loss_at_common_step` 等不经过选型的口径） |
@@ -165,7 +165,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --evaluate-t
 | `--skip-hypothesis-check` | 标志 | 否 | 显式豁免假设检查，记录为 `hypothesis_check_skipped=true` |
 | `--conclusion-cards` | 目录（可选，默认 `conclusions`） | 无 | 把每个单因子/基线对比的既有判定（Holm 显著性、TOST 等价性、脆弱性、功效、效率权衡、可选贝叶斯因子）合成机器可读的结论卡片，写 `<DIR>/<rq>_<baseline>__to__<variant>.json` 与同名 `.md`，外加 `index.json` 汇总裁决分布；只重组已算好的字段，不替代人工审阅 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
   runs/rq1/B_seed42 --compare-baseline smelt \
@@ -173,10 +173,10 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
   --compare-report analysis/comparison_analysis.json
 ```
 
-## 6. 套件与设计参数
+## 6. Suite and Design Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--suite-modes` | 模式列表 | 无 | 严格控变量的跨模式对比（如 `smelt local_base A B`），套件结束后汇总 `comparison_analysis.json` |
 | `--budget-match` | 模式名 | 无 | 按完整计算图（Attention 执行次数 + MoE 专家 assignment + 路由）核对与参考模式的每 token FLOPs 是否匹配，不匹配时拒绝启动并给出建议 k2（如 `--mode A --budget-match smelt`）。注意仅令 k1·k2≈2·top_k 会漏掉第一阶段成本，不是充分的预算匹配 |
 | `--budget-tolerance` | float | 0.1 | `--budget-match` 的允许相对误差（默认 10%）；仍会报告实测比例 |
@@ -209,7 +209,7 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
 | `--check-seed-set` | 运行目录列表 | 无 | 不训练：把运行目录里实际出现的 (mode, seed) 与 `--preregistration` 的种子集合逐单元核对；预注册之外新出现的种子单元即失败（「加种子必须换新预注册」的机械执行），同时报告未跑单元、伪重复与无法解析的目录 |
 | `--allow-seed-addition` | 标志 | 否 | 配合 `--check-seed-set`：显式承认存在预注册之外的种子单元，仍输出报告并把豁免写进报告（探索性分析用；确证结论必须换新预注册重新冻结） |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --out runs/rq1 --seeds 42 43 44 45 46 47 \
   --suite-modes base smelt local_base local_base_k2 A B B_early \
@@ -217,17 +217,17 @@ python experiment.py --data corpus.txt --out runs/rq1 --seeds 42 43 44 45 46 47 
   --hypothesis "延迟合并在完整计算图匹配下改善验证损失" --rq RQ1
 ```
 
-## 7. 预注册参数
+## 7. Preregistration Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--preregistration` | 路径 | 无 | 预注册 JSON 文件（结构校验、冻结提交核对、脏工作区拒绝、数据指纹核对） |
 | `--gen-preregistration` | 路径 | 无 | 不训练：从当前 git HEAD 与 `--data` 语料自动生成预注册 JSON 模板，填入 `frozen_commit`、`data.sha256` 与 `source_tree_sha256`；其余字段给出可辩护默认值，研究者需按实际研究替换占位符后再冻结。全零占位符会被 schema 拒绝，生成后必须把 `frozen_commit` 替换为实际提交、`data.sha256` 替换为实际语料指纹。需配合 `--data` |
 | `--hypothesis-baseline` | 模式名 | 无 | 预注册的对照基线（训练前声明本轮与哪个臂比较）：对比阶段若 `--compare-baseline` 指定了别的模式会提示 baseline shopping；缺少它时事后换一个更弱的臂当基线，结论可被操纵 |
 | `--hypothesis-direction` | `decrease\|increase` | 无 | 预注册的预期方向：实验臂相对对照臂，主指标应当下降还是上升；必须与 `--primary-metric` 一起使用，对比阶段核对观测方向是否与预注册一致 |
 | `--hypothesis-min-effect` | float | 无 | 预注册的最小有意义相对效应（如 0.02 = 2%，相对对照臂均值）；必须与 `--primary-metric` 和 `--hypothesis-direction` 一起使用 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --out runs/confirm \
   --preregistration preregistration.json \
@@ -235,23 +235,23 @@ python experiment.py --data corpus.txt --out runs/confirm \
   --hypothesis "延迟合并在完整计算图匹配下改善验证损失" --rq RQ1
 ```
 
-## 8. 路由分析参数（RQ3/RQ4）
+## 8. Routing Analysis Parameters (RQ3/RQ4)
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--routing-interventions` | 标志 | 否 | 路由打乱与逐专家屏蔽干预，验证专家专门化（功能干预证据，非仅利用率）；两类干预固定同时运行 |
 | `--routing-intervention-batches` | int | `min(--eval-batches, 5)` | 干预实验使用的验证窗口批数；设为 0 表示与 `--eval-batches` 相同 |
 | `--skip-routing-analysis` | 标志 | 否 | 跳过训练结束后的 RQ3/RQ4 路由诊断（第二轮与第一轮的专家重合度 / Jaccard、专家负载分布与路由熵、A/B 分支表示相似度） |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --routing-interventions
 ```
 
-## 9. 论文复现参数（arXiv:2609.01343v1）
+## 9. Paper Reproduction Parameters (arXiv:2609.01343v1)
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--paper-cell` | `SCALE:SPARSITY` | 无 | 附录 A 网格单元预设（如 `200M:95`），取 H/L/专家总数/top-8 |
 | `--paper-protocol` | 标志 | 否 | 套用 3.1 节协议（WSD 调度、全局 batch 256、稳定期 196075 步、4096 packed context 文档级 segment attention mask、六个分支点） |
 | `--paper-arch` | `smelt\|base` | 未指定（沿用 `--mode`；`--mode` 非 base/smelt 时为 `smelt`） | 论文架构 |
@@ -261,17 +261,17 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --routing-in
 | `--wsd-final-lr-ratio` | float | 0.1 | WSD 衰减终点相对峰值学习率的比例（与历史 cosine 调度的 10% 终点一致；论文未披露衰减终点，属于 undisclosed 量） |
 | `--save-at-steps` | 步数列表 | 无 | 在这些绝对步数额外保存 `step_<STEP>.pt` 检查点，供 WSD 的余弦衰减分支从同一条稳定期轨迹分叉；`--paper-protocol` 默认使用论文的 10k/20k/50k/100k/150k/196075 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
   --paper-cell 200M:95 --paper-arch smelt --paper-protocol \
   --group-separator '\n\n' --hypothesis "论文 SMELT 200M S≈95%" --rq RQ1
 ```
 
-## 10. 环境与复现性参数
+## 10. Environment and Reproducibility Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--check-environment` | 路径 | 无 | 与归档环境快照比较当前环境，`environment_id` 不一致则非零退出 |
 | `--check-environment-strict` | 标志 | 否 | 还要求完整包清单逐项一致 |
 | `--write-manifest` | 路径 | 无 | 为运行目录原子写入 `artifact_manifest.json`（逐文件 SHA-256、大小、链接目标） |
@@ -292,7 +292,7 @@ python experiment.py --data corpus.txt --out runs/paper_smelt_200m_s95 \
 | `--strict-determinism` | 标志 | 否 | 遇到没有确定性实现的 PyTorch 算子时直接报错（默认仅告警并继续）；正式复现实验建议开启 |
 | `--require-pythonhashseed` | 标志 | 否 | 要求进程启动前显式设置 `PYTHONHASHSEED`（`set_seed` 的 setdefault 无法追溯地固定当前解释器的哈希随机化）；未设置时直接报错退出，用于严格逐位复现的正式运行 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --write-manifest runs/final/A
 python experiment.py --verify-manifest runs/final/A --verify-manifest-strict \
@@ -303,29 +303,30 @@ python experiment.py --audit-run runs/final/A --audit-strict \
   --audit-report archive/runs/final/A/reproducibility_audit.json
 ```
 
-## 11. 盲分析参数
+## 11. Blind Analysis Parameters
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--blind-analysis` | 路径 | 无 | 分析期匿名化映射文件，与 `--compare` 互斥使用（要求 `--compare`） |
 | `--unblind-with` | 路径 | 无 | 解盲留痕，记录解析分析师与结论，追加写入盲分析映射文件的 `unblindings` 列表（只追加、不覆盖，映射完整性摘要不受影响） |
 | `--unblind-analyst` | 字符串 | 无 | 解盲分析师姓名 |
 | `--unblind-conclusion` | 字符串 | 无 | 解盲结论描述 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --compare runs/rq1/* --blind-analysis blinding/mapping.json
 python experiment.py --unblind-with blinding/mapping.json \
   --unblind-analyst alice --unblind-conclusion "RQ1 定稿"
 ```
 
-## 12. 分析扩展参数（元分析 / 序贯检验 / 负对照 / 多重宇宙 / 其它扩展）
+## 12. Analysis Extension Parameters (Meta-analysis / Sequential Testing / Negative Controls / Multiverse / Other Extensions)
 
-以下扩展全部只读复用 `--compare` 已算出的证据（描述性稳健性展示），
-不进入 Holm 家族、不改变任何显著性/等价性判定。
+All the following extensions only reuse evidence already computed by `--compare`
+(descriptive robustness displays), do not enter the Holm family, and do not
+change any significance/equivalence judgments.
 
-| 参数 | 类型 | 默认 | 说明 |
-|------|------|------|------|
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
 | `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析：headline 为 DerSimonian-Laird（预注册唯一可声明的估计器），输出 τ²/I²/Cochran's Q、预测区间与 Egger 漏斗不对称检验（k≥3）。**REML 敏感性块不在本 CLI 输出内**：用 `scripts/meta_sensitivity.py` 对已落盘的 `comparison_analysis.json` 事后补算（DL + Egger + `reml_sensitivity`），或直接调用库入口 `exp.analysis.extensions.run_meta_analysis` |
 | `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出**精确群体序贯边界**（递归数值积分标定，FWER 恰好 = α，比 union bound 更紧）与机器可读裁决 |
 | `--sequential-looks` | int | 对比中出现过的不同种子数 | 配合 `--sequential-testing`：最终分析前查看过中间结果的次数 K（K 越大校正越严） |
@@ -362,7 +363,7 @@ python experiment.py --unblind-with blinding/mapping.json \
 | `--curve-phenotype-threshold` | float (0, 1] | 0.5 | 配合 `--curve-phenotype`：层次聚类切割高度占最大合并高度的比例；调大得到更少更大的簇，调小得到更细的划分 |
 | `--curve-phenotype-band` | float (0, 0.5] | 0.1 | 配合 `--curve-phenotype`：DTW 的 Sakoe-Chiba 带宽占网格比例，防止过早在噪声上强行对齐 |
 
-**示例：**
+**Example:**
 ```bash
 python experiment.py --compare runs/rq1/* \
   --meta-analysis --sequential-testing --negative-controls \
@@ -370,33 +371,37 @@ python experiment.py --compare runs/rq1/* \
   --compare-report out/comparison_analysis.json --compare-csv out/contrasts.csv
 ```
 
-### 12.1 事后分析工具（只读脚本，不训练、不改判定）
+### 12.1 Post-hoc Analysis Tools (Read-only Scripts, No Training, No Judgment Changes)
 
-以下脚本操作 `--compare --compare-report` 已落盘的
-`comparison_analysis.json` / CSV 产物，全部只读：不重新训练、
-不修改任何已有统计量，结果写到独立文件。
+The following scripts operate on the `comparison_analysis.json` / CSV artifacts
+already produced by `--compare --compare-report`. They are all read-only:
+no retraining, no modification of existing statistics, results written to
+separate files.
 
-| 脚本 | 作用 | 关键参数 |
-|------|------|----------|
+| Script | Purpose | Key Parameters |
+|--------|---------|----------------|
 | `scripts/analyze_selection.py` | **跨臂择优选择膨胀审计**：「跑 K 个变体挑最好的报告」会把效应系统性抬高（selection-induced winner's curse）；本脚本用 Westfall–Young maxT 整行符号翻转（种子区组内，与 `--negative-controls` 的受限置换同一假设家族）给出选择校正 p（`p_select`，回答「最优臂是否超出纯择优能制造的范围」）、膨胀因子（观测最优 / 纯择优期望）与赢家稳定性（种子 bootstrap 下最优臂频率）。按基线分组，需要 ≥2 个变体共享同一基线、每臂 ≥2 个共同种子。产出可注入分析副本（`--augmented-analysis`）供 `analysis_plan_coverage` 的 `selection_inflation` 维度复核 | `--from-json`（必填）、`--out`、`--metric`、`--higher-is-better auto\|true\|false`、`--alpha`、`--n-permutations`、`--n-bootstrap`、`--seed` |
 | `scripts/meta_sensitivity.py` | **REML 敏感性事后补算**：对全部可用对比重算 DL + Egger + REML（`reml_sensitivity` 块），核对 `--meta-analysis` 的 DL 矩估计 τ² 在小 k 时是否偏乐观；headline 口径仍是 DL。对比不足（<2 个非混杂、带效应量与标准误）时写出带原因的报告并以退出码 1 结束 | `--from-json`（必填）、`--out` |
 | `scripts/bca_sensitivity.py` | **BCa（偏差校正 + 加速）bootstrap 区间事后补算**：仓库全部 bootstrap/置换区间都是 percentile 口径，对偏态/有偏分布存在与 B 无关的系统偏差（`seed_stability` 口径声明记载的缺口）；本脚本对全部携带逐种子配对差值的对比重算 Efron (1987) BCa 区间，与主管线 95% CI 做 0 覆盖对照（`zero_crossing` 四类：两侧都含/都不含、仅一侧含 0），并报告偏差校正 z0、jackknife 加速 a 与退化回退原因。headline 判定不变（仍是配对 t + 符号翻转 + Holm），本报告只作为区间构造敏感性证据归档；`level≠0.95` 时不做对照。无可分析对比时仍写出带原因的报告并以退出码 0 结束 | `--from-json`（必填）、`--out`、`--n-resamples`（默认 10000）、`--level`（默认 0.95）、`--seed`（默认 0） |
 | `scripts/plot_compare.py` | **结果图渲染**（需 `pip install matplotlib`）：对比森林图（点估计 + 95% CI，按 family 着色，显著实心）、聚合图（单元均值 + CI 误差条）、择优零分布图（直方图 + 观测最优标线 + 赢家频率条形图）。标签用英文避免字体缺字 | `--contrasts`、`--aggregates`、`--selection`（至少一个）、`--out-dir`、`--metric`、`--format png\|pdf` |
 | `scripts/run_influence.py` | **逐运行影响归因与稳健位置敏感性**：headline 效应（配对均值差 + 配对 t + Holm）不回答「效应由哪些运行驱动」；本脚本对全部携带逐种子配对差值的对比计算 DFBETA 式逐运行影响（删除第 i 个运行后 Δ 的变化；截断点 \|DFBETAᵢ\| ≥ 2·SE₍−ᵢ₎ 用删除该运行后的标准误，避免主导运行自己抬高 SE 造成掩蔽；影响占比 ≥ 0.5 的运行单独标记）与稳健位置复核（Hodges–Lehmann / 截尾均值 / 中位数 / 配对秩双列相关 r_rb），判定结论的方向与量级是否依赖「用均值当位置估计量」这一选择（`direction_sensitive` / `magnitude_attenuated` / `influence_sensitive` / `robust`）。headline 判定不变，本报告只作为「结论由谁驱动」的证据归档；方法学与解读限制见 [run_influence.md](run_influence.md)。无可分析对比时仍写出带原因的报告并以退出码 0 结束 | `--from-json`（必填）、`--out`、`--dfbeta-cutoff`（默认 2.0）、`--trim-fraction`（默认 0.2） |
 
-示例：
+Examples:
 
 ```bash
-# 1) 择优膨胀审计（多个变体共享同一基线时必做），
-#    并产出注入 selection_inflation 块的分析副本供覆盖审计复核
+# 1) Selection inflation audit (mandatory when multiple variants share a baseline),
+#    also produces an augmented analysis copy with the selection_inflation block
+#    for coverage audit verification
 python scripts/analyze_selection.py --from-json out/comparison_analysis.json \
   --out out/selection_inflation.json --augmented-analysis out/comparison_selection_augmented.json
 
-# 2) REML 敏感性（--meta-analysis 之外的第二估计器）
+# 2) REML sensitivity (second estimator beyond --meta-analysis)
 python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json
 
-# 2b) BCa 区间敏感性（percentile 区间的偏差校正对照，见 docs/bca_bootstrap.md）
+# 2b) BCa interval sensitivity (bias-correction check for percentile intervals,
+#     see docs/bca_bootstrap.md)
 python scripts/bca_sensitivity.py --from-json out/comparison_analysis.json \
+```
   --out out/bca_sensitivity.json --n-resamples 20000
 
 # 2c) 逐运行影响归因与稳健位置敏感性（headline 效应由谁驱动，
@@ -416,7 +421,7 @@ python scripts/plot_compare.py --contrasts out/contrasts.csv \
 以下脚本作用于**设计-准备阶段**的产物（`design_plan.json`、
 已冻结的 `preregistration.json`），全部只读：不训练、不修改输入
 文件，产出独立 JSON 随设计材料归档。差距分析与后续路线见
-[design_improvements.md](design_improvements.md)。
+[design_preparation.md](design_preparation.md)。
 
 | 脚本 | 作用 | 关键参数 |
 |------|------|----------|

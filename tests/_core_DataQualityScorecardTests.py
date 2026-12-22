@@ -111,9 +111,7 @@ class DataQualityScorecardUnitTests(unittest.TestCase):
 
     def test_leakage_violation_zeroes_dimension(self):
         report = _clean_report()
-        report["leakage_violations"] = [
-            "train_val: 检测到 5 个重复窗口内容（跨 split 泄露风险）"
-        ]
+        report["leakage_violations"] = ["train_val: 检测到 5 个重复窗口内容（跨 split 泄露风险）"]
         report["violations"] = list(report["leakage_violations"])
         card = experiment.build_data_quality_scorecard(report)
         leakage = next(d for d in card["dimensions"] if d["name"] == "leakage")
@@ -198,8 +196,22 @@ class DataQualityScorecardUnitTests(unittest.TestCase):
         """缺失段按「无证据」降级为 100 分，不虚假扣分。"""
         report = {
             "splits": {
-                "train": {"fraction": 0.8, "nominal_fraction": 0.8, "invalid_tokens": 0, "utf8_replacements": 0, "nul_bytes": 0, "top_bytes": [[0, 0.05]]},
-                "val": {"fraction": 0.2, "nominal_fraction": 0.2, "invalid_tokens": 0, "utf8_replacements": 0, "nul_bytes": 0, "top_bytes": [[0, 0.05]]},
+                "train": {
+                    "fraction": 0.8,
+                    "nominal_fraction": 0.8,
+                    "invalid_tokens": 0,
+                    "utf8_replacements": 0,
+                    "nul_bytes": 0,
+                    "top_bytes": [[0, 0.05]],
+                },
+                "val": {
+                    "fraction": 0.2,
+                    "nominal_fraction": 0.2,
+                    "invalid_tokens": 0,
+                    "utf8_replacements": 0,
+                    "nul_bytes": 0,
+                    "top_bytes": [[0, 0.05]],
+                },
             },
             "warnings": [],
             "violations": [],
@@ -211,28 +223,37 @@ class DataQualityScorecardUnitTests(unittest.TestCase):
         self.assertTrue(card["overall_passed"])
 
     def test_scorecard_verdict_pass(self):
-        card = {"overall_score": 85.0, "dimensions": [
-            {"name": "leakage", "passed": True},
-            {"name": "label_noise", "passed": True},
-        ]}
+        card = {
+            "overall_score": 85.0,
+            "dimensions": [
+                {"name": "leakage", "passed": True},
+                {"name": "label_noise", "passed": True},
+            ],
+        }
         passed, text = experiment.scorecard_verdict(card)
         self.assertTrue(passed)
         self.assertIn("通过", text)
 
     def test_scorecard_verdict_fail_leakage(self):
-        card = {"overall_score": 95.0, "dimensions": [
-            {"name": "leakage", "passed": False},
-            {"name": "label_noise", "passed": True},
-        ]}
+        card = {
+            "overall_score": 95.0,
+            "dimensions": [
+                {"name": "leakage", "passed": False},
+                {"name": "label_noise", "passed": True},
+            ],
+        }
         passed, text = experiment.scorecard_verdict(card)
         self.assertFalse(passed)
         self.assertIn("泄露", text)
 
     def test_scorecard_verdict_fail_low_score(self):
-        card = {"overall_score": 50.0, "dimensions": [
-            {"name": "leakage", "passed": True},
-            {"name": "label_noise", "passed": True},
-        ]}
+        card = {
+            "overall_score": 50.0,
+            "dimensions": [
+                {"name": "leakage", "passed": True},
+                {"name": "label_noise", "passed": True},
+            ],
+        }
         passed, text = experiment.scorecard_verdict(card, min_score=70.0)
         self.assertFalse(passed)
         self.assertIn("50.0", text)

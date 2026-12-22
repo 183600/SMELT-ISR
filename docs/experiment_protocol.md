@@ -1,51 +1,57 @@
-# 确证实验协议（冻结 → 预注册 → 运行 → 统一解封 → 归档）
+# Confirmatory Experiment Protocol (Freeze → Preregister → Run → Unseal → Archive)
 
-本协议把「探索性运行」与「确证性结论」分开。**确证实验一旦开始，
-代码、数据切分与主检验不得再改**；任何改动都意味着新研究阶段，
-必须重新冻结并重新预注册。
+This protocol separates "exploratory runs" from "confirmatory conclusions".
+**Once a confirmatory experiment starts, code, data splits, and the primary
+test must not change**; any modification means a new research phase requiring
+a new freeze and preregistration.
 
-## 相关文档
+## Related Documents
 
-- [实验设计与准备](design_preparation.md) —— 先验功效、随机化区组、设计计划
-- [对比实验与消融指南](comparative_ablation_guide.md) —— 受控变量、全因子消融、统计可靠性
-- [复制阶梯](replication_ladder.md) —— 试点 → 确证 → 复制的升级判据与冻结前核对工具
-- [论文复现口径](paper_reproduction.md) —— arXiv:2609.01343v1 复现边界与预设
+- [Experimental Design and Preparation](design_preparation.md) — prior power, randomized blocks, design plans
+- [Comparative Experiments and Ablation Guide](comparative_ablation_guide.md) — controlled variables, full-factorial ablation, statistical reliability
+- [Replication Ladder](replication_ladder.md) — pilot → confirmatory → replication upgrade criteria and pre-freeze checks
+- [Paper Reproduction](paper_reproduction.md) — arXiv:2609.01343v1 reproduction boundaries and presets
 
-## 1. 冻结
+## 1. Freeze
 
-1. 在仓库根目录创建 `EXPERIMENT_FREEZE`（或把仓库变量 `EXPERIMENT_FREEZE` 设为 `true`）。持续集成循环会跳过 agent 阶段，不再修改代码或产生新提交。
+1. Create `EXPERIMENT_FREEZE` in the repository root (or set the repository
+   variable `EXPERIMENT_FREEZE` to `true`). The CI loop will skip the agent
+   stage and no longer modify code or produce new commits.
 
-2. 记录冻结信息：
+2. Record freeze information:
 
-   ```bash
-   git rev-parse HEAD
-   sha256sum experiment.py           # 入口脚本指纹（frozen_script_sha256）
-   python experiment.py --print-source-fingerprint \
-     > source_tree_fingerprint.json     # 完整源码树指纹（含 exp/、selfcheck/）
-   git archive --format=tar HEAD | sha256sum   # 完整源码包指纹
-   git status --porcelain               # 必须为空
-   ```
+    ```bash
+    git rev-parse HEAD
+    sha256sum experiment.py           # entry script fingerprint (frozen_script_sha256)
+    python experiment.py --print-source-fingerprint \
+      > source_tree_fingerprint.json     # full source tree fingerprint (incl. exp/, selfcheck/)
+    git archive --format=tar HEAD | sha256sum   # full source archive fingerprint
+    git status --porcelain               # must be empty
+    ```
 
-   `source_tree_fingerprint.json` 里的 `sha256` 就是
-   `frozen_source_tree_sha256`；它只由相对路径、字节数与文件 SHA-256 决定，
-   不依赖仓库目录名、mtime 或 git，因此同一份源码换目录/解压到别的主机后
-   指纹不变。预注册前把该文件与源码包、数据清单一起归档。
+    The `sha256` in `source_tree_fingerprint.json` is
+    `frozen_source_tree_sha256`; it is determined solely by relative paths,
+    byte counts, and file SHA-256 hashes — not by repo directory name, mtime,
+    or git. Thus the fingerprint is invariant across directories/hosts.
+    Archive this file with the source archive and data manifest before
+    preregistration.
 
-3. 把 `git archive HEAD`、`requirements-ci.txt`、数据清单（SHA-256、
-   切分边界、`split_sha256`）与预注册文件放到同一个只读目录；
-   正式实验结束后上传到 Zenodo/OSF 等不可变存储并记录 DOI。
+3. Place `git archive HEAD`, `requirements-ci.txt`, the data manifest
+   (SHA-256, split boundaries, `split_sha256`), and the preregistration
+   file in a single read-only directory; upload to Zenodo/OSF or similar
+   immutable storage after the experiment and record the DOI.
 
-## 2. 预注册
+## 2. Preregistration
 
-在训练前写入 `preregistration.json`，并**先提交该文件**（预注册
-入口会拒绝脏工作区）：
+Write `preregistration.json` **before training** and **commit it first**
+(the preregistration entry rejects dirty workspaces):
 
 ```json
 {
   "study_id": "smelt-isr-confirm-001",
   "frozen_commit": "<git sha>",
-  "frozen_script_sha256": "<可选：入口 experiment.py 的 SHA-256>",
-  "frozen_source_tree_sha256": "<可选：--print-source-fingerprint 输出的 sha256>",
+  "frozen_script_sha256": "<optional: experiment.py SHA-256>",
+  "frozen_source_tree_sha256": "<optional: --print-source-fingerprint sha256>",
   "primary_metric": "val_loss_at_common_step",
   "common_step": 20000,
   "steps": 20000,
@@ -89,15 +95,16 @@
 }
 ```
 
-字段要求：
+Field requirements:
 
-- `frozen_commit` 必须是 7~64 位十六进制 git commit。当前
-  `HEAD` 可以与它相同，也可以是它的后代（通常是在记录
-  `frozen_commit` 之后又提交了预注册文件本身）；但
+- `frozen_commit` must be a 7–64 character hex git commit. Current
+  `HEAD` may match it or be its descendant (typically after committing
+  the preregistration file itself); but
   `git diff frozen_commit..HEAD -- experiment.py exp selfcheck`
-  必须为空——冻结后改任何运行时代码都必须开始新研究阶段。
-  工作区有未提交修改、`frozen_script_sha256` 与入口脚本内容
-  不同，或 `frozen_source_tree_sha256` 与当前完整源码树指纹
+  must be empty — any runtime code change after freeze starts a new
+  research phase. Uncommitted changes, `frozen_script_sha256` mismatch
+  with the entry script, or `frozen_source_tree_sha256` mismatch with
+  the current full source tree fingerprint
   （`experiment.py + exp/ + selfcheck/`）不同，同样拒绝启动。
   没有 git 时必须提供 `frozen_script_sha256`；建议同时提供
   `frozen_source_tree_sha256`，否则只修改 `exp/` 的后继提交

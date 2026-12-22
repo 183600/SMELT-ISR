@@ -784,8 +784,7 @@ false，并报告已覆盖的有序对与完整平衡所需的区组倍数；不
   每个中期观察点的报告都要写明「中期观察」与所用校正，
   不能把未校正的中期 p 值当作最终结论。
 - `boundary_shape`（可选，`obrien_fleming` 或 `pocock`）：冻结
-  `--sequential-testing` 的边界形状（docs/design_improvements.md
-  G5 已落地）。O'Brien–Fleming 早期查看保守、末期宽松；Pocock
+  `--sequential-testing` 的边界形状。O'Brien–Fleming 早期查看保守、末期宽松；Pocock
   各次查看同宽。两种形状在同样 K 次查看下都控制 FWER = α，
   但对同一份数据可能给出不同的中期/最终判定——声明它是
   分析协议的一部分，看到结果后再挑更容易通过的形状，等价

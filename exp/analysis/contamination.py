@@ -34,7 +34,9 @@ CONTAMINATION_SCHEMA = "smelt-isr/benchmark-contamination/v1"
 
 #: 验证错误信息（中文，见 `validate_contamination_params` 中的 `ValueError` 抛出）
 _INVALID_NGRAM_BYTES = "ngram_bytes 必须是整数"
-_NGRAM_BYTES_OUT_OF_RANGE = "ngram_bytes 必须落在 [{MIN_NGRAM_BYTES}, {MAX_NGRAM_BYTES}]（当前 {ngram_bytes}）"
+_NGRAM_BYTES_OUT_OF_RANGE = (
+    "ngram_bytes 必须落在 [{MIN_NGRAM_BYTES}, {MAX_NGRAM_BYTES}]（当前 {ngram_bytes}）"
+)
 _INVALID_NUMERICAL = "{name} 必须是数值"
 _INVALID_FRACTION = "{name} 必须落在 [0, 1)（当前 {fraction}）"
 _SUM_FRACTIONS_TOO_LARGE = "val_fraction + test_fraction 必须小于 1"

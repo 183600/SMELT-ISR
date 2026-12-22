@@ -17,7 +17,7 @@
 
 ## 相关文档
 
-- [实验协议](experiment_protocol.md) — 冻结 → 预注册 → 运行 → 解盲 → 归档 的完整确证 workflow
+- [实验协议](../experiment_protocol.md) — 冻结 → 预注册 → 运行 → 解盲 → 归档 的完整确证 workflow
 - [配置默认值](../config_defaults.md) — 常用 `Config` 字段默认值与修改策略
 - [设计决策树](../experiment_decision_tree.md) — 选哪种实验设计的决策树
 - [论文复现口径](../paper_reproduction.md) — arXiv:2609.01343v1 网格单元预设、推导规则与复现边界
