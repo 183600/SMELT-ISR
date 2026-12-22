@@ -735,7 +735,10 @@ def budget_match_report(
     Search is advisory only and does not modify config.
     """
     profile = mode_cost_profile(cfg)
-    baseline_profile = mode_cost_profile(replace(cfg, mode=baseline_mode))
+    baseline_loop_depth = cfg.loop_depth if baseline_mode == "smelt" else 2
+    baseline_profile = mode_cost_profile(
+        replace(cfg, mode=baseline_mode, loop_depth=baseline_loop_depth)
+    )
     ratio = (
         float(profile["analytic_flops_per_token"])
         / float(baseline_profile["analytic_flops_per_token"])
