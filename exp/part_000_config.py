@@ -713,7 +713,10 @@ def _budget_flops_ratio(
             cfg.dense_fnn_hidden if dense_fnn_hidden is None else int(dense_fnn_hidden)
         ),
     )
-    baseline = replace(cfg, mode=baseline_mode)
+    # 基线模式的 loop 结构由机制决定（非 smelt 必须是 2），在 replace
+    # 时就设定 loop_depth，避免继承候选的非默认值导致构造失败。
+    baseline_loop_depth = cfg.loop_depth if baseline_mode == "smelt" else 2
+    baseline = replace(cfg, mode=baseline_mode, loop_depth=baseline_loop_depth)
     baseline_flops = int(mode_cost_profile(baseline)["analytic_flops_per_token"])
     candidate_flops = int(mode_cost_profile(candidate)["analytic_flops_per_token"])
     if baseline_flops <= 0:
