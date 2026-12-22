@@ -865,6 +865,43 @@ def _attach_power_equivalence(
                 contrast["equivalence_blocker"] = None
 
 
+def _attach_bayesian_contrast_to_record(
+    contrast: Dict[str, object],
+    delta: Optional[float],
+    se: Optional[float],
+) -> None:
+    """把贝叶斯补充分析（贝叶斯因子与 95% HDI）挂到对比记录上（原地更新）。
+
+    在 contrast 字典里写入：
+    - ``bayes_factor``：原始证据对备择假设的支持倍数（点原点前验下的
+      Savage–Dickey 正态近似，BF_10 ≈ exp(z²/2)，z = |Δ|/se；越大越支持
+      备择）；
+    - ``bayes_factor_hdi95`` / ``bayes_factor_ci95``：95% 最高密度区间
+      （正态近似 delta ± 1.96·se）。
+
+    se 缺失、非正或非有限时全部字段保持缺失，静默退化；不依赖 scipy，
+    仅用 math，可在无 scipy 环境下稳定运行。
+    """
+    if delta is None or se is None:
+        return
+    try:
+        delta_value = float(delta)
+        se_value = float(se)
+    except (TypeError, ValueError, OverflowError):
+        return
+    if not math.isfinite(delta_value) or not math.isfinite(se_value) or se_value <= 0.0:
+        return
+    z = abs(delta_value) / se_value
+    z2 = z * z
+    bayes_factor = math.exp(0.5 * z2) if z2 < 700.0 else float("inf")
+    hdi_half = 1.96 * se_value
+    hdi_low = delta_value - hdi_half
+    hdi_high = delta_value + hdi_half
+    contrast["bayes_factor"] = bayes_factor
+    contrast["bayes_factor_hdi95"] = [hdi_low, hdi_high]
+    contrast["bayes_factor_ci95"] = [hdi_low, hdi_high]
+
+
 def _finite_probability(value: object) -> Optional[float]:
     """有限且位于 [0, 1] 的 p 值；损坏记录返回 None。"""
     numeric = _finite_float(value)
