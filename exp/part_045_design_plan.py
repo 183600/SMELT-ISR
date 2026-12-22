@@ -895,9 +895,9 @@ def design_plan_consistency_error(
             missing.append(Path(path).name)
         elif str(recorded) != str(plan_id):
             mismatched.append(Path(path).name)
-        # 仅当 design_assignment 存在时才检查 balance_coef 一致性
-        balance_list = _check_balance_coef_consistency(config_payloads)
-        balance_issues.extend(balance_list)
+    # balance_coef 一致性针对全部 config 整体判定，只能在收集完后
+    # 调用一次；放在循环内会随迭代重复追加同一问题 N-1 次。
+    balance_issues.extend(_check_balance_coef_consistency(config_payloads))
     all_issues: List[str] = missing + mismatched + balance_issues
     if not all_issues:
         return None
