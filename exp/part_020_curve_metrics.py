@@ -1258,16 +1258,16 @@ def pareto_frontier_analysis(
     # Sort by loss ascending, then FLOPs ascending
     points.sort(key=lambda p: (p[0], p[1]))
 
-    # Compute Parefront: keep track of minimum FLOPs seen so far (from the best loss side)
-    # Since we want to minimize both loss and FLOPs, we iterate from best loss to worst
-    # and keep points whose FLOPs are strictly better than all seen so far going the other way.
+    # Pareto 前沿（双目标最小化）：沿 loss 升序扫描，点成为前沿点
+    # 当且仅当它的 FLOPs 严格小于所有 loss 更优（或同 loss 更早）
+    # 点的最小 FLOPs。支配关系由「更优 loss」一侧决定，因此必须
+    # 正向扫描；此前反向（worst loss 先行）扫描会把更差 loss 点的
+    # FLOPs 累积进 min_flops_seen，产生假阴性（漏掉真前沿点）与
+    # 假阳性（把被支配点误入前沿）。
     pareto_indices_set = set()
     min_flops_seen = float("inf")
 
-    # Iterate in reverse (worst loss first) to find non-dominated points
-    # A point is Pareto-optimal if its FLOPs is less than the minimum FLOPs
-    # of all better (lower loss) points.
-    for loss, flops, idx in reversed(points):
+    for loss, flops, idx in points:
         if flops < min_flops_seen:
             pareto_indices_set.add(idx)
             min_flops_seen = flops
