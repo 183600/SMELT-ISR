@@ -142,9 +142,11 @@ def monitor_data_drift(
     """
     在指定训练步数处监控数据漂移（只读）。
 
-    采样固定批次，将其字节/二元组/条件分布与完整 train split（及
-    可选 val/test）做 JS 距离比较。距离过大表明训练批分布已漂离
-    预期，训练指标可能不再反映完整语料的泛化能力。
+    对每个纳入的 split 采样固定批次，将其字节/二元组/条件分布与
+    该 split 自己的全量分布做 JS 距离比较（train 入口即训练批 vs
+    完整 train split；val/test 检验各自的采样是否持续代表完整
+    split）。距离过大表明采样批次分布已漂离预期，训练/评估指标
+    可能不再反映完整语料的泛化能力。
 
     返回 schema ``smelt-isr/data-drift/v1`` 的记录，可并入
     metrics.jsonl 或 data_audit.data_drift。
@@ -210,16 +212,24 @@ def monitor_data_drift(
             agg_bigram += _batch_bigram_counts_local(x, y)
             agg_cond_bigram += _batch_bigram_counts_local(x, y)
 
+        # 比较口径：每个 split 的采样批次 vs 该 split 自己的全量分布
+        # （train 入口即训练批 vs 完整 train split；val/test 同理，检验
+        # 采样器是否持续代表完整 split）。参照分布 source_dist 已按
+        # split 构建；此前误把所有 split 都与 train 全量比较，val/test
+        # 条目实际报告的是 train/val 内容差异而非采样漂移。
+        ref_byte = source_dist["byte"]
+        ref_bigram = source_dist["bigram"]
+        ref_cond = source_dist["conditional"]
         byte_js = round(
             _js_distance(
-                train_byte.to(torch.float64) / max(train_total, 1),
+                ref_byte.to(torch.float64) / max(int(ref_byte.sum()), 1),
                 agg_byte.to(torch.float64) / max(int(agg_byte.sum()), 1),
             ),
             6,
         )
         bigram_js = round(
             _js_distance(
-                train_bigram.to(torch.float64) / max(int(train_bigram.sum()), 1),
+                ref_bigram.to(torch.float64) / max(int(ref_bigram.sum()), 1),
                 agg_bigram.to(torch.float64) / max(int(agg_bigram.sum()), 1),
             ),
             6,
@@ -230,7 +240,7 @@ def monitor_data_drift(
         agg_cond = (agg_cond / agg_row_sums).view(-1)
         cond_js = round(
             _js_distance(
-                train_cond,
+                ref_cond,
                 agg_cond,
             ),
             6,
@@ -254,17 +264,17 @@ def monitor_data_drift(
         if byte_js > _DRIFT_SHIFT_WARN:
             warnings.append(
                 f"{split} 字节分布漂移（步 {checkpoint_step}，JS={byte_js}）："
-                "训练批字节分布已偏离完整 train split"
+                f"采样批次字节分布已偏离完整 {split} split"
             )
         if bigram_js > _DRIFT_SHIFT_WARN:
             warnings.append(
                 f"{split} 二元组分布漂移（步 {checkpoint_step}，JS={bigram_js}）："
-                "训练批上下文分布已偏离完整 train split"
+                f"采样批次上下文分布已偏离完整 {split} split"
             )
         if cond_js > _DRIFT_CONDITIONAL_SHIFT_WARN:
             warnings.append(
                 f"{split} 条件分布漂移（步 {checkpoint_step}，JS={cond_js}）："
-                "训练批监督信号 P(y|x) 已偏离完整 train split"
+                f"采样批次监督信号 P(y|x) 已偏离完整 {split} split"
             )
 
     # ---- 整体漂移摘要 ----
