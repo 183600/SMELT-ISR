@@ -3303,10 +3303,7 @@ def _MAIN_part_002():
             residual_scaling=args.residual_scaling,
             init_scheme=args.init_scheme,
             document_masks=bool(getattr(args, "document_masks", False)),
-            document_separator=list(parse_group_separator(args.group_separator))
-            if getattr(args, "document_masks", False) and args.group_separator is not None
-            else None,
-        )
+)
 
 
 def _MAIN_part_003():
