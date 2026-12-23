@@ -1863,12 +1863,16 @@ def _PA_part_002():
         print(curve_header)
         print("-" * len(curve_header))
 
-        def _curve_value(value, spec=".2f"):
-            return _format_finite(value, spec, 100.0)
+        def _curve_value(value, spec=".2f", scale=100.0):
+            # 前三列（regr% / gap% / recentVal%）是比例，乘 100 显示为
+            # 百分数；gradSpike（近期最大梯度范数 / 之前中位数）与
+            # lr/peak（末态学习率 / 峰值）是比值，表头没有 %，必须按
+            # 原值显示——此前六列统一乘 100，这两列被放大了 100 倍。
+            return _format_finite(value, spec, scale)
 
         for entry in curve_diagnostics["runs"]:
             print(
-                f"""{str(entry["run"]):<{curve_run_width}} {str(entry.get("status"))[:13]:<14} {str(entry.get("best_val_step") or "-"):>7} {_curve_value(entry.get("val_regression_from_best")):>7} {_curve_value(entry.get("generalization_gap_ratio_last")):>7} {_curve_value(entry.get("recent_val_drop")):>10} {_curve_value(entry.get("grad_norm_spike_ratio")):>9} {_curve_value(entry.get("last_lr_over_peak")):>8}"""
+                f"""{str(entry["run"]):<{curve_run_width}} {str(entry.get("status"))[:13]:<14} {str(entry.get("best_val_step") or "-"):>7} {_curve_value(entry.get("val_regression_from_best")):>7} {_curve_value(entry.get("generalization_gap_ratio_last")):>7} {_curve_value(entry.get("recent_val_drop")):>10} {_curve_value(entry.get("grad_norm_spike_ratio"), scale=1.0):>9} {_curve_value(entry.get("last_lr_over_peak"), scale=1.0):>8}"""
             )
         if curve_diagnostics["overfitting_runs"]:
             print(

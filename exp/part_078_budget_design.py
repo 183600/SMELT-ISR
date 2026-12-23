@@ -184,14 +184,20 @@ def plan_budget_design(
             binding_required = str(name)
     equivalence = power.get("equivalence")
     eq_required_blocks: Optional[int] = None
+    # 预注册声明了等价性主张，但该主张在有限种子数内不可达
+    # （required_seeds_with_attrition 为空）：任何预算都支撑不了它。
+    equivalence_unreachable = False
     if plan_equivalence and isinstance(equivalence, dict):
         eq_value = equivalence.get("required_seeds_with_attrition")
         if isinstance(eq_value, int) and not isinstance(eq_value, bool):
             eq_required_blocks = int(eq_value)
         else:
-            # 等价性需求不可达时同样按不可行处理，但不覆盖
-            # 显著性需求（两类主张分开报告）。
+            # 等价性需求不可达：按不可行处理。此前只把它记成
+            # None，而下方「预算区组数 >= 等价性需求」的判定只在
+            # 需求非空时执行，不可达的主张反而永远不会让设计
+            # 不可行（功效记录同一设计的 adequate=False）。
             eq_required_blocks = None
+            equivalence_unreachable = True
 
     # 可行设计侧：在 affordable_seed_blocks 下重算各对比类型
     # 的 MDE（与等价性精度），判断能否支撑预注册主张。
@@ -254,6 +260,8 @@ def plan_budget_design(
     feasible = required_blocks is not None and affordable_blocks >= required_blocks
     if required_blocks is None:
         feasible = False
+    if equivalence_unreachable:
+        feasible = False
     if plan_equivalence and eq_required_blocks is not None:
         feasible = feasible and (affordable_blocks >= eq_required_blocks)
     supports_min_effect: Optional[bool] = None
@@ -276,8 +284,19 @@ def plan_budget_design(
         binding_for_budget = eq_required_blocks
     if binding_for_budget is not None and binding_for_budget > 0:
         required_budget_hours = float(binding_for_budget) * hours_per_seed_block * overhead
+    if equivalence_unreachable:
+        # 声明的设计包含等价性主张：它不可达时不存在「按预注册完成
+        # 本设计」所需的有限预算，不能只按显著性需求报一个小造小时数。
+        required_budget_hours = None
 
     actions: List[str] = []
+    if equivalence_unreachable:
+        actions.append(
+            "预注册的等价性主张在有限种子数内不可达"
+            "（equivalence.required_seeds_with_attrition 为空）："
+            "任何预算都支撑不了该主张，需放宽等价界或 min_effect，"
+            "或撤回 plan_equivalence，并作为新预注册重新冻结"
+        )
     if not feasible:
         actions.extend(
             [
@@ -321,6 +340,7 @@ def plan_budget_design(
             "required_seed_blocks": required_blocks,
             "required_binding_contrast": binding_required,
             "equivalence_required_seed_blocks": eq_required_blocks,
+            "equivalence_requirement_unreachable": equivalence_unreachable,
             "feasible_within_budget": feasible,
             "mde_at_affordable_seeds_relative": (mde_by_contrast if mde_by_contrast else None),
             "binding_mde_at_affordable_seeds_relative": binding_mde,
@@ -380,7 +400,11 @@ def print_budget_design_summary(block: object) -> None:
         + (
             f"（等价性需求 {block.get('equivalence_required_seed_blocks')} 个）"
             if block.get("equivalence_required_seed_blocks") is not None
-            else ""
+            else (
+                "（等价性需求在有限种子数内不可达）"
+                if block.get("equivalence_requirement_unreachable")
+                else ""
+            )
         )
         + "；按预注册功效完成本设计约需 "
         + (f"{required_hours:.2f} 小时" if required_hours is not None else "NA")

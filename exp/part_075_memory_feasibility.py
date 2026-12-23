@@ -162,10 +162,23 @@ def analytic_training_memory_bytes(
 
     act_element_bytes = 2 if (device_type == "cuda" and amp) else 4
 
+    # 嵌入输出 + final norm（激活 dtype）与 logits/交叉熵（恒按 fp32
+    # 计）：两者都在 checkpoint 的块之外计算（LanguageModel 的
+    # embedding、lm_head 与 F.cross_entropy 不被重算），开关
+    # ``--grad-checkpoint`` 不会省掉它们。
+    embedding_bytes = 2 * tokens * dim * act_element_bytes
+    logit_bytes = 2 * tokens * vocab * 4
+
     if grad_checkpoint:
         # 块边界保存：每个 Block 一个 B·T·D 激活；反向重算时
-        # 单块峰值 ≈ 一次 Attention + 一次 MoE/dense-FFN 访问。
-        per_block = tokens * (6 * dim + 2 * kv_dim)
+        # 单块峰值 ≈ 单块的 Attention 访问 + 一次 MoE/dense-FFN 访问。
+        # 单块的 Attention 访问数取「每 token 的总访问数 / 层数」
+        # （循环/分支类 mode 每块有多次访问），而不是固定按 1 次：
+        # 此前只计一次，分支越多的 mode 低估越严重。logits 与
+        # embedding 两项此前整个漏掉（非 checkpoint 分支有计），
+        # 使开启 checkpoint 时的峰值被系统性低估。
+        visits_per_block = max(1, math.ceil(attention_visits / max(1, int(cfg.n_layers))))
+        per_block = visits_per_block * tokens * (6 * dim + 2 * kv_dim)
         if moe_passes > 0:
             per_moe = tokens * (
                 3 * dim + int(cfg.n_experts)
@@ -174,7 +187,7 @@ def analytic_training_memory_bytes(
             per_moe = tokens * (3 * dim + 2 * int(cfg.effective_dense_fnn_hidden))
         activation_bytes = (
             int(cfg.n_layers) * tokens * dim + per_block + per_moe
-        ) * act_element_bytes
+        ) * act_element_bytes + embedding_bytes + logit_bytes
     else:
         # 每次 Attention 访问保存：输入 x、qkv 投影输出、SDPA
         # 输出与 contiguous 副本、out 投影输出、norm/残差中间量。
@@ -193,10 +206,6 @@ def analytic_training_memory_bytes(
             moe_bytes = (
                 int(cfg.n_layers) * tokens * (3 * dim + 2 * dense_hidden) * act_element_bytes
             )
-        # 嵌入输出 + final norm（激活 dtype）与 logits/交叉熵
-        # （恒按 fp32 计）。
-        embedding_bytes = 2 * tokens * dim * act_element_bytes
-        logit_bytes = 2 * tokens * vocab * 4
         activation_bytes = int(attention_bytes + moe_bytes + embedding_bytes + logit_bytes)
 
     param_bytes = params_total * 4

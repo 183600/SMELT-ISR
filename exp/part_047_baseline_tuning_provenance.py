@@ -739,12 +739,23 @@ def print_design_summary(design: Dict[str, object]) -> None:
                 min_effect_str = f"{float(min_effect):g}"
             except (OverflowError, ValueError, TypeError):
                 min_effect_str = "NA"
+        # achieved_power_at_min_effect 是在「计划可用种子数」下算出的
+        # 功效（见 preregistration_power_plan），不是在所需种子数下：
+        # 所需种子数下功效必然不低于目标。此前写成「在 {required_seeds}
+        # 个种子下 … achieved_power = 0.71」，把计划种子数的欠充足
+        # 归到了所需种子数上，与下一行「计划可用种子下」自相矛盾。
+        planned_usable_seeds = power.get("planned_usable_seeds")
+        planned_usable_text = (
+            str(planned_usable_seeds)
+            if isinstance(planned_usable_seeds, int) and not isinstance(planned_usable_seeds, bool)
+            else "NA"
+        )
         print(
             f"[design][power] 先验功效：{adequate_str}；"
             f"所需启动种子 ≥ {required_seeds_str}（含脱落折算 {required_seeds_with_attrition}）；"
-            f"在 {required_seeds} 个种子下于最小效应 {min_effect_str} 的 achieved_power = {achieved_power_str}" + (
-                f"（最吃种子的对比类型: {binding}）" if binding else ""
-            )
+            f"在计划可用的 {planned_usable_text} 个种子下于最小效应 {min_effect_str} 的 "
+            f"achieved_power = {achieved_power_str}"
+            + (f"（最吃种子的对比类型: {binding}）" if binding else "")
         )
     budget = design.get("training_budget")
     if isinstance(budget, dict):

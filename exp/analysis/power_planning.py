@@ -285,14 +285,17 @@ def preregistration_power_audit(
 
     if min_effect is not None and seed_sd is not None and seed_sd > 0.0:
         if abs(min_effect) > 0.0:
-            if actual_seeds >= 2:
-                required_seeds = paired_seeds_required(
-                    effect=min_effect,
-                    seed_sd=seed_sd,
-                    target_power=target_power,
-                    alpha=effective_alpha or _SIGNIFICANCE_LEVEL,
-                    max_seeds=128,
-                )
+            # 所需种子数只取决于声明的 min_effect / seed_sd / 目标功效，
+            # 与实际跑了多少个种子无关。此前只在实际种子数 >= 2 时
+            # 才计算，0 或 1 个种子时反而返回「未知」（promise_kept
+            # 与 reason 均为空）——而这正是功效承诺必然未兑现的情形。
+            required_seeds = paired_seeds_required(
+                effect=min_effect,
+                seed_sd=seed_sd,
+                target_power=target_power,
+                alpha=effective_alpha or _SIGNIFICANCE_LEVEL,
+                max_seeds=128,
+            )
             if required_seeds is not None:
                 seeds_gap = required_seeds - actual_seeds
                 if actual_seeds >= required_seeds:
