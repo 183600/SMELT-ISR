@@ -842,6 +842,71 @@ class ReviewFixStatsTests(unittest.TestCase):
         )
         self.assertEqual(experiment._effect_coverage_confounds(None, "A"), [])
 
+    # ------------------------------------------------------------------
+    # 10. p-curve：换 z 后的同一个二项检验不是独立佐证
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _pcurve_contrasts(p_values):
+        return [
+            {"baseline": "local_base", "variant": f"mode=A{index}", "p_value": p}
+            for index, p in enumerate(p_values)
+        ]
+
+    def test_pcurve_does_not_report_a_z_curve_corroboration(self):
+        from exp.analysis.pcurve import format_pcurve_summary
+        from exp.analysis.pcurve import run_pcurve_analysis
+
+        report = run_pcurve_analysis(
+            self._pcurve_contrasts([0.001, 0.002, 0.003, 0.01, 0.03, 0.041]),
+            metric="val_loss",
+        )
+        self.assertTrue(report["available"])
+        # 输出键保留，但不再有「z-curve 右偏检验」这条与 p-curve
+        # 右偏检验逐位相同的重复结论。
+        self.assertIn("z_curve_tests", report)
+        self.assertIsNone(report["z_curve_tests"])
+        self.assertEqual(report["verdict"], report["pcurve_tests"]["verdict"])
+        self.assertNotIn("z-curve", " ".join(report["reasons"]))
+        rendered = "\n".join(format_pcurve_summary(report))
+        self.assertNotIn("z-curve", rendered)
+        self.assertIn("裁决：", rendered)
+
+    def test_pcurve_verdicts_follow_right_skew_and_flatness(self):
+        from exp.analysis.pcurve import run_pcurve_analysis
+
+        # 6 个全部 < 0.025：二项检验 p = 0.5^6 = 0.016 ≤ 0.05。
+        strong = run_pcurve_analysis(
+            self._pcurve_contrasts([0.001, 0.002, 0.003, 0.005, 0.0012, 0.0033])
+        )["pcurve_tests"]
+        self.assertEqual(strong["verdict"], "strong_evidential_value")
+        self.assertTrue(strong["right_skew_test"]["significant"])
+
+        flat = run_pcurve_analysis(
+            self._pcurve_contrasts([0.026, 0.03, 0.04, 0.049, 0.035, 0.045, 0.049, 0.033])
+        )["pcurve_tests"]
+        self.assertEqual(flat["right_skew_test"]["n_below_0.025"], 0)
+        self.assertTrue(flat["flatness_test"]["significant"])
+        self.assertEqual(flat["verdict"], "flat_or_p_hacked")
+
+        # 3/8 落在 [0, 0.025)：右偏与平坦检验都不显著 → 无证据价值。
+        none = run_pcurve_analysis(
+            self._pcurve_contrasts([0.01, 0.01, 0.03, 0.04, 0.045, 0.02, 0.035, 0.04])
+        )["pcurve_tests"]
+        self.assertEqual(none["right_skew_test"]["n_below_0.025"], 3)
+        self.assertFalse(none["right_skew_test"]["significant"])
+        self.assertFalse(none["flatness_test"]["significant"])
+        self.assertEqual(none["verdict"], "no_evidential_value")
+
+    def test_pcurve_is_not_evaluable_below_four_significant_results(self):
+        from exp.analysis.pcurve import format_pcurve_summary
+        from exp.analysis.pcurve import run_pcurve_analysis
+
+        report = run_pcurve_analysis(self._pcurve_contrasts([0.01, 0.02, 0.03, 0.2]))
+        self.assertFalse(report["available"])
+        self.assertEqual(report["verdict"], "not_evaluable")
+        self.assertIn("不足", report["reason"])
+        self.assertTrue(any("不可用" in line for line in format_pcurve_summary(report)))
+
 
 if __name__ == "__main__":
     unittest.main()

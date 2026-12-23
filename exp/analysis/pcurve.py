@@ -17,8 +17,14 @@ p-curve（Simonsohn, Nelson & Simmons, 2014）检视所有**统计显著**（p <
 3. **30% 检验**：显著 p 值中 p < 0.025 的比例应 ≥ 30%（有证据价值的下限）。
 4. **90% 检验**：显著 p 值中 p < 0.025 的比例应 ≥ 90%（强证据价值）。
 
-输出还包括 z-值版本的 p-curve（将 p 值换为 z 统计量，更稳健），
-以及按 Holm 校正后的家族内显著 p 值子集（若可用）。
+``--pcurve-holm`` 时改用 Holm 校正后的家族内 p 值子集。
+
+早先的「z-curve」步骤已移除：它只是把 p 换成 |z| 后再做一次同样的
+二项检验。|z| = Φ⁻¹(1 − p/2) 是 p 的单调变换，p<0.025 与 z>2.24、
+p<0.05 与 z>1.96 一一对应，计数与 p 值和右偏/平坦检验**逐位相同**，
+不构成独立佐证；由此派生的 ``weak_evidential_value`` /
+``mixed_evidence`` 裁决在逻辑上不可能出现。输出保留
+``z_curve_tests`` 键（恒为 ``None``）以兼容既有读法。
 
 口径声明：
 
@@ -92,30 +98,6 @@ def _binomial_lower_tail_probability(k: int, n: int, p: float) -> float:
         if not math.isfinite(total):
             return 1.0
     return min(1.0, total)
-
-
-def _z_from_p(p_value: float) -> float | None:
-    """双侧 p 值换为标准正态 z 统计量（|z| = Φ^{-1}(1 - p/2)）。"""
-    p = as_finite_float(p_value)
-    if p is None or not 0.0 < p < 1.0:
-        return None
-    # 两侧 p：P(|Z| > z) = p → z = Φ^{-1}(1 - p/2)
-    tail = p / 2.0
-    # 用反 erFC 近似正态分位数（Acklam 等价，自给自足）。
-    if tail <= 0.0:
-        return None
-    if tail >= 1.0:
-        return None
-    # 简化：对 p∈(0,1) 用二分法对标准正态生存函数求逆。
-    low, high = 0.0, 40.0
-    for _ in range(80):
-        mid = (low + high) / 2.0
-        sf = 0.5 * math.erfc(mid / math.sqrt(2.0))
-        if sf > tail:
-            low = mid
-        else:
-            high = mid
-    return (low + high) / 2.0
 
 
 def _pcurve_tests(
@@ -229,47 +211,6 @@ def _pcurve_tests(
     return payload
 
 
-def _z_curve_tests(
-    p_values: Sequence[float],
-) -> dict[str, Any] | None:
-    """基于 z 统计量的 p-curve（右偏/平坦），对极小 p 值更稳健。"""
-    z_values: list[float] = []
-    for p in p_values:
-        z = _z_from_p(p)
-        if z is not None:
-            z_values.append(z)
-    n = len(z_values)
-    if n < _MIN_PCURVE_N:
-        return None
-    # z > 1.96 对应 p < 0.05（双侧）；z 曲线右偏即 z 分布向大值偏。
-    z_below_edge = _z_from_p(_PCURVE_BIN_EDGE)  # ≈ 1.96
-    if z_below_edge is None:
-        return None
-    # 这里的 z>1.96 与 p<0.05 对应；把 [0,0.025) 的 p 换成 z>1.96？不对：
-    # p∈[0,0.025) ↔ z>2.24，p∈[0.025,0.05) ↔ z∈(1.96,2.24]。改用 z 阈值 2.24。
-    z_0_025 = _z_from_p(_PCURVE_BIN_EDGE)
-    z_0_05 = _z_from_p(_PCURVE_UPPER)
-    if z_0_025 is None or z_0_05 is None:
-        return None
-    n_beyond_0_025 = sum(1 for z in z_values if z > z_0_025)
-    n_between = n - n_beyond_0_025
-    p_right_skew_z = _binomial_tail_probability(n_beyond_0_025, n, _BINOMIAL_NULL_P)
-    p_flatness_z = _binomial_lower_tail_probability(n_beyond_0_025, n, _BINOMIAL_NULL_P)
-    share = n_beyond_0_025 / n
-    return {
-        "n_significant": n,
-        "z_0.025": round(z_0_025, 4),
-        "z_0.05": round(z_0_05, 4),
-        "n_z_above_0.025_threshold": n_beyond_0_025,
-        "n_z_between_0.025_and_0.05": n_between,
-        "share_z_above_0.025": round(share, 4),
-        "right_skew_test_p_value": p_right_skew_z,
-        "flatness_test_p_value": p_flatness_z,
-        "right_skew_significant": p_right_skew_z <= _ALPHA,
-        "flatness_significant": p_flatness_z <= _ALPHA,
-    }
-
-
 def validate_pcurve_options(
     *,
     alpha: float = _ALPHA,
@@ -300,9 +241,9 @@ def run_pcurve_analysis(
       用名义 p 值，这与大多数 p-curve 实践一致；开启后可评估多重比较
       校正后的证据价值）。
 
-    返回结构含 ``pcurve_tests``、``z_curve_tests``、``verdict``、
-    ``reasons``、``skipped``、``n_contrasts``、``n_significant``、
-    ``available``。
+    返回结构含 ``pcurve_tests``、``z_curve_tests``（恒为 ``None``，
+    见模块说明）、``verdict``、``reasons``、``skipped``、
+    ``n_contrasts``、``n_significant``、``available``。
     """
     payload: dict[str, Any] = {
         "schema": PCURVE_SCHEMA,
@@ -317,6 +258,7 @@ def run_pcurve_analysis(
         "entries": [],
         "skipped": [],
         "pcurve_tests": None,
+        # 键保留以兼容既有读法；不再有独立的 z 曲线佐证（见模块说明）。
         "z_curve_tests": None,
         "verdict": "not_evaluable",
         "reasons": [],
@@ -370,23 +312,10 @@ def run_pcurve_analysis(
     payload["n_skipped"] = len(skipped)
     pcurve = _pcurve_tests(significant_p_values)
     payload["pcurve_tests"] = pcurve
-    z_curve = _z_curve_tests(significant_p_values)
-    payload["z_curve_tests"] = z_curve
-    # 综合裁决：优先 p-curve，z-curve 作佐证。
-    verdict = pcurve.get("verdict", "not_evaluable")
-    if z_curve is not None:
-        if verdict == "evidential_value" and not z_curve["right_skew_significant"]:
-            verdict = "weak_evidential_value"
-        elif verdict == "no_evidential_value" and z_curve["right_skew_significant"]:
-            verdict = "mixed_evidence"
-    payload["verdict"] = verdict
-    reasons = list(pcurve.get("reasons", []))
-    if z_curve is not None:
-        reasons.append(
-            f"z-curve 右偏检验 p={z_curve['right_skew_test_p_value']:.4g}"
-            + ("（通过）" if z_curve["right_skew_significant"] else "（未通过）")
-        )
-    payload["reasons"] = reasons
+    # 裁决就是 p-curve 自身的裁决：右偏/平坦/30%/90% 四条诊断之外
+    # 没有第二条独立证据链，不能再拿同一批 p 值的另一个计数当佐证。
+    payload["verdict"] = pcurve.get("verdict", "not_evaluable")
+    payload["reasons"] = list(pcurve.get("reasons", []))
     payload["available"] = pcurve["n_significant"] >= _MIN_PCURVE_N
     if not payload["available"]:
         payload["reason"] = (
@@ -407,9 +336,7 @@ def format_pcurve_summary(report: Mapping[str, Any]) -> list[str]:
         lines.append(f"  不可用：{report.get('reason') or '未知原因'}")
         return lines
     pcurve = report.get("pcurve_tests") or {}
-    # 综合裁决取顶层 verdict（含 z-curve 佐证的降/升级），不是
-    # p-curve 子报告自身的 verdict。
-    lines.append(f"  综合裁决：{report.get('verdict')}")
+    lines.append(f"  裁决：{report.get('verdict')}")
     rs = pcurve.get("right_skew_test") or {}
     lines.append(
         f"  右偏检验：p={_format_number(rs.get('p_value'))}，"
@@ -440,12 +367,6 @@ def format_pcurve_summary(report: Mapping[str, Any]) -> list[str]:
             else f"（<{_format_number(p90.get('threshold'), '.0%', 1.0)}，非强证据）"
         )
     )
-    zc = report.get("z_curve_tests")
-    if zc:
-        lines.append(
-            f"  z-curve 右偏：p={_format_number(zc.get('right_skew_test_p_value'))}，"
-            + ("通过" if zc.get("right_skew_significant") else "未通过")
-        )
     lines.extend(f"  {reason}" for reason in report.get("reasons", []))
     lines.append(f"  说明：{report.get('note')}")
     return lines
