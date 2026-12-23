@@ -611,6 +611,76 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertEqual(not_evaluable["verdict"], "not_evaluable")
         self.assertFalse(not_evaluable["fragile_by_deletion"])
 
+    # ------------------------------------------------------------------
+    # 7. 综合秩效应量的 IQR 必须是真实四分位差
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _profile_with_family_medians(medians):
+        """每个指标族一个指标，族级 Cliff's δ 中位数取给定值。"""
+        metrics = []
+        families = []
+        for index, (family, median) in enumerate(zip(("f1", "f2", "f3", "f4", "f5"), medians, strict=False)):
+            metrics.append(
+                {
+                    "metric": f"m{index}",
+                    "family": family,
+                    "improvement_direction": "improves",
+                    "significant": False,
+                }
+            )
+            families.append(
+                {
+                    "family": family,
+                    "improvement_direction": "improves",
+                    "median_improvement_cliffs_delta": median,
+                    "n_significant": 0,
+                }
+            )
+        return {"metrics": metrics, "families": families}
+
+    def test_composite_cliffs_iqr_is_nonzero_for_odd_family_count(self):
+        medians = [-0.5, 0.0, 1.0]
+        report = experiment._cross_metric_consistency_report(
+            self._profile_with_family_medians(medians)
+        )
+        self.assertEqual(report["composite_n_families"], 3)
+        self.assertAlmostEqual(report["composite_cliffs_delta"], 0.0)
+        expected = np.percentile(medians, 75) - np.percentile(medians, 25)
+        self.assertAlmostEqual(expected, 0.75)
+        self.assertAlmostEqual(report["composite_cliffs_delta_iqr"], expected)
+
+    def test_composite_cliffs_iqr_matches_numpy_for_even_family_count(self):
+        medians = [0.1, 0.2, 0.3, 0.4]
+        report = experiment._cross_metric_consistency_report(
+            self._profile_with_family_medians(medians)
+        )
+        expected = np.percentile(medians, 75) - np.percentile(medians, 25)
+        self.assertAlmostEqual(expected, 0.15)
+        # 旧实现取中间两个序统计量的间隙（0.1），不是 IQR。
+        self.assertAlmostEqual(report["composite_cliffs_delta_iqr"], expected)
+
+    def test_composite_cliffs_iqr_end_to_end_two_families(self):
+        cells = [
+            _multi_metric_cell("mode=local_base", "local_base", self._NOISY_BASELINE),
+            _multi_metric_cell("mode=A", "A", self._NOISY_VARIANT),
+        ]
+        contrast = experiment.factor_contrasts(cells, ["mode"], "val_loss")[0]
+        medians = [
+            family["median_improvement_cliffs_delta"]
+            for family in contrast["cross_metric"]["families"]
+        ]
+        self.assertEqual(len(medians), 2)
+        self.assertAlmostEqual(
+            contrast["cross_metric_summary"]["composite_cliffs_delta_iqr"],
+            np.percentile(medians, 75) - np.percentile(medians, 25),
+        )
+
+    def test_composite_cliffs_iqr_undefined_for_single_family(self):
+        report = experiment._cross_metric_consistency_report(
+            self._profile_with_family_medians([0.3])
+        )
+        self.assertIsNone(report["composite_cliffs_delta_iqr"])
+
 
 if __name__ == "__main__":
     unittest.main()

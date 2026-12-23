@@ -3192,14 +3192,15 @@ def _cross_metric_consistency_report(
     iqr = None
     if len(family_cliffs) >= 2:
         ordered = sorted(family_cliffs)
-        middle = len(ordered) // 2
-        if len(ordered) % 2 == 1:
-            low = ordered[middle]
-            high = ordered[middle]
-        else:
-            low = ordered[middle - 1]
-            high = ordered[middle]
-        iqr = high - low
+        # 族级 Cliff's δ 中位数的真实四分位差（Q3−Q1，线性插值，
+        # numpy 默认口径，纯 Python 实现）。旧实现在奇数个族时取
+        # low=high=中间序统计量，IQR 恒为 0；偶数个族时取的是中间
+        # 两个的中点间隙，也不是 IQR。
+        lower = _percentile(ordered, 0.25)
+        upper = _percentile(ordered, 0.75)
+        if lower is not None and upper is not None:
+            spread = upper - lower
+            iqr = spread if math.isfinite(spread) else None
 
     return {
         "available": bool(entries),
