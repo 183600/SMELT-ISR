@@ -1149,3 +1149,45 @@ class ReviewFixCompareTests(unittest.TestCase):
         ):
             self.assertEqual(exp_package._seed_optional_accelerators(7), ["mps"])
         self.assertEqual(working_mps.seeds, [7])
+
+    def test_readiness_data_gate_fails_on_invalid_split_fractions(self):
+        # 训练入口会拒绝的切分比例，就绪度预检不能给 pass。
+        import argparse
+
+        import exp as exp_package
+
+        def namespace(**overrides):
+            values = {"data": None, "val_fraction": 0.1, "test_fraction": 0.1}
+            values.update(overrides)
+            return argparse.Namespace(**values)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "corpus.txt"
+            corpus.write_bytes(b"abcdef" * 500)
+            cases = (
+                ("val=0", {"val_fraction": 0.0}),
+                ("val=1", {"val_fraction": 1.0}),
+                ("test<0", {"test_fraction": -0.1}),
+                ("test=1", {"test_fraction": 1.0}),
+                ("sum>=1", {"val_fraction": 0.7, "test_fraction": 0.4}),
+                ("nan", {"val_fraction": float("nan")}),
+            )
+            with mock.patch.object(
+                exp_package, "data_protocol_cli_setup", return_value=(None, None)
+            ):
+                for label, overrides in cases:
+                    with self.subTest(case=label):
+                        args = namespace(data=str(corpus), **overrides)
+                        gate = exp_package._readiness_data_gate(args, {})
+                        self.assertEqual(gate["status"], "fail")
+                        self.assertIn("--val-fraction", gate["summary"])
+                valid = exp_package._readiness_data_gate(
+                    namespace(data=str(corpus), val_fraction=0.7, test_fraction=0.2),
+                    {},
+                )
+                zero_test = exp_package._readiness_data_gate(
+                    namespace(data=str(corpus), val_fraction=0.1, test_fraction=0.0),
+                    {},
+                )
+            self.assertEqual(valid["status"], "pass")
+            self.assertEqual(zero_test["status"], "pass")
