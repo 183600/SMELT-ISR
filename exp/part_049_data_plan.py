@@ -942,7 +942,29 @@ def data_plan_differences(
     expected_methodology = expected.get("methodology_extensions")
     if not isinstance(expected_methodology, dict):
         expected_methodology = {}
+
+    def _expected_count(key: str) -> int:
+        # 生效次数（置换次数/重切分次数）；损坏值没有 int() 可用时
+        # 与本函数其它数值字段一样按 0（特性关闭）处理。
+        try:
+            return int(expected_methodology.get(key) or 0)
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
     for key in sorted(set(declared_methodology) | set(expected_methodology)):
+        # 特性未启用时不核对的键（训练入口的同一组条件）：种子/margin
+        # 只在对应特性启用时才参与比较，否则关着特性、只是种子取值
+        # 不同的合法运行会被报成「方法论审计设计参数不一致」。特性
+        # 是否启用按数据计划的生效取值（expected_methodology）判定。
+        if key == "shift_null_seed" and _expected_count("shift_null_permutations") <= 0:
+            continue
+        if key == "near_dup_sensitivity_margin" and not (
+            expected_methodology.get("near_dup_threshold_sensitivity")
+            or expected_methodology.get("near_dup_containment_audit")
+        ):
+            continue
+        if key == "resplit_seed" and _expected_count("resplit_count") < 2:
+            continue
         if key == "time_order_manifest_used":
             if (
                 key in declared_methodology

@@ -1443,10 +1443,11 @@ def preregistration_analysis_coverage(
             # 方法论审计扩展的冻结口径：与训练入口
             # preregistration_methodology_extensions_error 同一口径
             # （canonical 键未声明按默认核对；种子只在置换标定
-            # 启用时核对，margin 只在近重复扩展启用时核对；
-            # time_order_manifest_used 是派生键，只在预注册声明
-            # 时核对），否则旧版本训练入口漏核对的运行会在
-            # 分析期被静默放行。
+            # 启用时核对，margin 只在近重复扩展启用时核对，
+            # resplit_seed 只在重切分启用时核对——特性是否启用按
+            # 运行 protocol 的生效取值判定；time_order_manifest_used
+            # 是派生键，只在预注册声明时核对），否则旧版本训练
+            # 入口漏核对的运行会在分析期被静默放行。
             declared_methodology = data.get("methodology_extensions")
             if declared_methodology is None:
                 declared_methodology = {}
@@ -1486,6 +1487,11 @@ def preregistration_analysis_coverage(
                     protocol.get("near_dup_threshold_sensitivity")
                     or protocol.get("near_dup_containment_audit")
                 ):
+                    continue
+                resplit_count = _coverage_seed(protocol.get("resplit_count")) or 0
+                if key == "resplit_seed" and resplit_count < 2:
+                    # 重切分未启用（次数 < 2）时 resplit_seed 不参与任何
+                    # 计算；损坏的 resplit_count 同样宽松折叠为 0。
                     continue
                 expected = declared_methodology.get(key, default)
                 actual = protocol.get(key, default)

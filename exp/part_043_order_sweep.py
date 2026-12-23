@@ -2,7 +2,7 @@ from __future__ import annotations
 import numpy as np
 
 from .part_021_comparison import _REPRODUCIBILITY_HARD_KEYS
-from .part_022_comparison_protocol import _MIN_SEEDS_FOR_STATS
+from .part_022_comparison_protocol import _MIN_SEEDS_FOR_STATS, _SELECTION_METRIC_KEYS
 
 
 def _carryover_balance_report(
@@ -1178,6 +1178,16 @@ def _pilot_expected_comparability_protocol(
             # 直接调用方传入 0/1/None 时也要用同一口径，否则
             # 合法运行会被误报为协议不一致。
             expected[key] = bool(value) if key in bool_protocol_attrs else value
+    # 选型/早停指标：训练入口要到恢复检查点、解析完预注册之后，才把
+    # argparse 默认的 None 解析成「主指标（可周期计算时）否则
+    # val_loss」并写入 comparison_protocol；--plan-design /
+    # --design-readiness 在那之前就已返回，args.selection_metric 仍是
+    # None。期望协议若照抄 None，每一个真实完成的试点运行（其
+    # protocol 记录的是生效值）都会因「evaluation.selection_metric
+    # 期望 None」被判为不可比。这里按训练入口同一条规则解析：metric
+    # 就是调用方传入的生效主指标。
+    if expected.get("selection_metric", missing) is None:
+        expected["selection_metric"] = metric if metric in _SELECTION_METRIC_KEYS else "val_loss"
     # comparison_protocol 把 --lr-schedule 的历史取值 cosine 归一化
     # 成描述性的 linear_warmup_cosine_to_10pct；试点核对必须用同一
     # 口径，否则默认 cosine 运行会被误判为与正式计划不可比。

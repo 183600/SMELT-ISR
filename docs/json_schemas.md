@@ -221,7 +221,7 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `comparisons` | 列表 | 是 | 声明的对照臂，覆盖实际展开的全部模式，无重复/自比较 |
 | `seeds` | int 列表 | 是 | ≥3 个不重复种子；3~5 个只能做 t 检验，稳健主张至少 6 个 |
 | `budget_match` | 字符串\|null | 否 | 模式名或 null，非 null 时完整计算图硬门 |
-| `equivalence_margin` | float | 否 | `power.plan_equivalence=true` 时必填，且 ≤ `min_effect` |
+| `equivalence_margin` | float | 否 | `power.plan_equivalence=true` 时必填（也可改在 `power` 块内声明，两处都有时顶层优先），且 ≤ `min_effect` |
 | `power` | 对象 | 否 | 先验功效块（见 design_plan `power` 字段）；一旦声明，`expected_seed_sd_relative`/`target_power`/`alpha` 三项**必填** |
 | `power.plan_equivalence` | 布尔 | 否 | 是否主张等价性，为 true 时 TOST 功效也须达标（该字段在 `power` 块内，不是顶层字段） |
 | `power.planned_contrasts` | 列表 | 否 | 对比类型数组，默认 `["pairwise"]`；消融应含 `interaction` |
@@ -244,7 +244,7 @@ JSON Lines 格式，每行一条记录。常见字段：
 Python 校验器（`exp.preregistration_schema_error`，训练入口实际执行的那把）
 对同一份文件的判定必须相同。`make preregistration-consistency`
 （`scripts/check_preregistration_consistency.py`）逐项核对字段集合、显式
-null 口径与条件约束（`plan_equivalence` → 顶层 `equivalence_margin`；
+null 口径与条件约束（`plan_equivalence` → 顶层或 `power` 块的 `equivalence_margin`；
 `underpowered_acknowledged` → 非空 `justification`），任一漂移都失败；
 `tests/_core_SchemaTests.py` 把同一检查固化为回归测试。
 | `stopping_rules` | 对象 | 否 | `max_total_runs`（必填）、`interim_look_steps`、`boundary_shape`（`obrien_fleming`/`pocock`，冻结 `--sequential-boundary`）、`extension_requires_new_preregistration` |

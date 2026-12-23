@@ -183,7 +183,11 @@ def _environment_id_from_config(config: Optional[dict]) -> Optional[str]:
         value = environment.get("environment_id")
         if isinstance(value, str) and value:
             return value
-    metadata = config.get("run_metadata")
+    # 与运行审计（part_040）同一口径：resume 会重写 run_metadata，
+    # 环境身份必须取最初一次运行的快照。
+    metadata = config.get("original_run_metadata")
+    if not isinstance(metadata, dict):
+        metadata = config.get("run_metadata")
     if isinstance(metadata, dict):
         env = metadata.get("environment")
         if isinstance(env, dict):
@@ -209,7 +213,13 @@ def _collect_run_evidence(run_dir: Path) -> dict:
         data = config.get("data")
         if not isinstance(data, dict):
             data = {}
-        metadata = config.get("run_metadata")
+        # 溯源字段（起始时间/命令/代码指纹/提交）取最初一次运行的
+        # 快照，与运行审计（part_040）同一口径：resume 会重写
+        # run_metadata，直接读它会让复现包把最后一次续跑当作该
+        # 运行的来源。
+        metadata = config.get("original_run_metadata")
+        if not isinstance(metadata, dict):
+            metadata = config.get("run_metadata")
         if not isinstance(metadata, dict):
             metadata = {}
         environment = config.get("environment")

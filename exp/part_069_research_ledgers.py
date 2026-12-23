@@ -69,7 +69,15 @@ def _research_ledger_read(path: object, schema: str) -> List[Dict[str, object]]:
     except OSError as error:
         raise ValueError(f"无法读取账本 {ledger_path}: {error}") from error
     records: List[Dict[str, object]] = []
-    for line_number, line in enumerate(text.splitlines(), start=1):
+    # 只按 "\n" 分行，与写入端对称：账本以 ensure_ascii=False 落盘，
+    # 备注里的 U+2028/U+2029/U+0085 会原样写入一行 JSON 字符串；
+    # str.splitlines() 也把它们当作行尾，会把一条合法记录拆成两段
+    # 「非法 JSON」，此后每次核对与追加都失败。末尾换行产生的空
+    # 片段先去掉，行号与 splitlines 口径保持一致。
+    raw_lines = text.split("\n")
+    if raw_lines and raw_lines[-1] == "":
+        raw_lines.pop()
+    for line_number, line in enumerate(raw_lines, start=1):
         stripped = line.strip()
         if not stripped:
             continue
@@ -164,7 +172,10 @@ def _research_ledger_verify_records(
         if isinstance(event, str):
             events.append(event)
         prev_hash = recorded_hash
-    head = str(records[-1]["record_sha256"]) if records else ""
+    # 末条记录可能缺少 record_sha256：上面的循环已把它记为「内容被
+    # 篡改」；这里再用下标取值会让核对函数先于报告抛 KeyError，
+    # 调用方反而拿不到 issues 列表。
+    head = str(records[-1].get("record_sha256", "")) if records else ""
     return {
         "ok": not issues and not ref_issues,
         "records": len(records),

@@ -14,7 +14,13 @@
   ``target_power`` / ``alpha``，JSON Schema 侧却没有 ``required``；
 - 可选块显式写 ``null``：Python 侧视为「未声明」，JSON Schema 侧直接
   拒绝（``group_separator`` / ``cleaning`` / ``methodology_extensions`` /
-  ``evaluation_design``）。
+  ``evaluation_design``）；
+- 可选子键显式写 ``null``（``stopping_rules.*`` / ``exclusion_criteria.*`` /
+  ``meta_analysis.*`` / ``analysis_degrees_of_freedom.*`` /
+  ``power.justification`` 等）：同样是 Python 侧「未声明」、JSON Schema
+  侧拒绝；
+- 等价界只声明在 ``power.equivalence_margin``：Python 侧接受，JSON Schema
+  侧仍要求顶层 ``equivalence_margin``。
 
 本模块把「两侧必须一致」写成可执行检查，并给出机器可读的漂移说明：
 
@@ -22,8 +28,8 @@
    ``data.evaluation_design`` / ``power`` 的必填项与可选项，与
    ``exp/part_033_preregistration_core.py``、
    ``exp/part_074_evaluation_design.py`` 的常量逐项对齐；
-2. null 口径一致：Python 侧允许显式 ``null`` 的可选块，Schema 侧也必须
-   允许；
+2. null 口径一致：Python 侧允许显式 ``null`` 的可选块与可选子键，
+   Schema 侧也必须允许；
 3. 行为一致：同一批构造样例（缺必填、缺条件字段、显式 null、合法可选
    块、未知字段）送进两侧，**判定结果必须相同**；
 4. 示例文件一致：``preregistration.example.json`` 在两侧都必须通过。
@@ -43,6 +49,36 @@ __all__ = [
     "preregistration_schema_consistency_errors",
     "preregistration_schema_field_sets",
 ]
+
+# Python 校验器把显式 null 当作「未声明」的可选子键（块, 键）：schema
+# 侧必须同样放行，否则同一份文件会在两侧得到相反判定。只登记
+# preregistration_schema_error 对 None 跳过核对的键。
+_NULLABLE_SUB_KEYS: tuple[tuple[str, str], ...] = (
+    ("stopping_rules", "interim_look_steps"),
+    ("stopping_rules", "boundary_shape"),
+    ("stopping_rules", "extension_requires_new_preregistration"),
+    ("exclusion_criteria", "exclusion_rules"),
+    ("exclusion_criteria", "note"),
+    ("meta_analysis", "alpha"),
+    ("meta_analysis", "note"),
+    ("analysis_degrees_of_freedom", "declared_metrics"),
+    ("analysis_degrees_of_freedom", "declared_comparisons"),
+    ("analysis_degrees_of_freedom", "window_policy"),
+    ("analysis_degrees_of_freedom", "exclusion_policy"),
+    ("analysis_degrees_of_freedom", "subgroup_analysis"),
+    ("analysis_degrees_of_freedom", "subgroup_definitions"),
+    ("time_to_quality", "note"),
+    ("power", "justification"),
+    ("power", "equivalence_margin"),
+)
+_NULLABLE_DATA_KEYS: tuple[str, ...] = (
+    "group_separator",
+    "cleaning",
+    "methodology_extensions",
+    "evaluation_design",
+    "entity_manifest_sha256",
+    "time_order_manifest_sha256",
+)
 
 
 def _exp_module() -> Any:
@@ -194,7 +230,8 @@ def preregistration_schema_field_sets(
     boundary_node = _mapping_child(stopping, "boundary_shape")
     enum_declared = boundary_node.get("enum")
     enum_values = (
-        {str(item) for item in enum_declared}
+        # 显式 null 由 type 表达，不属于 Python 侧的边界形状集合。
+        {str(item) for item in enum_declared if item is not None}
         if isinstance(enum_declared, Sequence) and not isinstance(enum_declared, (str, bytes))
         else set()
     )
@@ -205,20 +242,70 @@ def preregistration_schema_field_sets(
             f"Python={sorted(exp._STOPPING_RULES_BOUNDARY_SHAPES)}"
         )
 
-    for key in (
-        "group_separator",
-        "cleaning",
-        "methodology_extensions",
-        "evaluation_design",
-    ):
+    properties = _mapping_child(schema, "properties")
+    for key in _NULLABLE_DATA_KEYS:
         node = _mapping_child(_mapping_child(data, "properties"), key)
-        if node and not _type_allows_null(node):
-            messages.append(
-                f"data.{key}：Python 侧允许显式 null，schema 侧未声明"
-                " null 类型（同一份文件会在两侧得到相反判定）"
-            )
+        _append_null_drift(node, f"data.{key}", messages)
+
+    for block, key in _NULLABLE_SUB_KEYS:
+        node = _mapping_child(_mapping_child(_mapping_child(properties, block), "properties"), key)
+        _append_null_drift(node, f"{block}.{key}", messages)
 
     return messages
+
+
+def _append_null_drift(
+    node: Mapping[str, Any],
+    label: str,
+    messages: list[str],
+) -> None:
+    """核对一个 schema 节点是否真的接受显式 null，不一致时追加说明。
+
+    ``type`` 必须包含 ``null``；节点若带 ``enum``，``enum`` 也必须包含
+    ``null``（``enum`` 对所有实例生效，只放宽 ``type`` 仍会拒绝 null）。
+    """
+    if not node:
+        return
+    if not _type_allows_null(node):
+        messages.append(
+            f"{label}：Python 侧允许显式 null，schema 侧未声明"
+            " null 类型（同一份文件会在两侧得到相反判定）"
+        )
+        return
+    enum_declared = node.get("enum")
+    is_enum = isinstance(enum_declared, Sequence) and not isinstance(enum_declared, (str, bytes))
+    if is_enum and not any(item is None for item in enum_declared):
+        messages.append(
+            f"{label}：schema 的 type 允许 null 但 enum 未包含 null"
+            "（enum 对所有实例生效，显式 null 仍会被拒绝）"
+        )
+
+
+def _power_block_margin_sample(base: Mapping[str, Any]) -> dict[str, Any]:
+    """等价界只声明在 power 块：与顶层声明同一效力，两侧都必须接受。
+
+    取值沿用示例的顶层等价界（缺省时取 min_effect），不超过
+    min_effect，避免触碰 Python 侧的跨字段约束。
+    """
+    sample = copy.deepcopy(dict(base))
+    power = dict(sample.get("power") or {})
+    power["equivalence_margin"] = sample.get("equivalence_margin", sample.get("min_effect"))
+    sample["power"] = power
+    sample.pop("equivalence_margin", None)
+    return sample
+
+
+def _null_sub_keys_sample(base: Mapping[str, Any]) -> dict[str, Any]:
+    """可选子键全部显式写 null：Python 侧按「未声明」处理，schema 侧必须同样接受。"""
+    sample = copy.deepcopy(dict(base))
+    for block, key in _NULLABLE_SUB_KEYS:
+        if isinstance(sample.get(block), dict):
+            sample[block] = {**sample[block], key: None}
+    data = dict(sample.get("data") or {})
+    data["entity_manifest_sha256"] = None
+    data["time_order_manifest_sha256"] = None
+    sample["data"] = data
+    return sample
 
 
 def _sample_payloads(
@@ -311,9 +398,14 @@ def _sample_payloads(
         ),
         ("subgroup_analysis=true 但 subgroup_definitions 为空", subgroup_missing, False),
         (
-            "power.plan_equivalence=true 但顶层缺 equivalence_margin",
+            "power.plan_equivalence=true 但顶层与 power 块都没有 equivalence_margin",
             equivalence_without_margin,
             False,
+        ),
+        (
+            "等价界只声明在 power 块",
+            _power_block_margin_sample(base),
+            True,
         ),
         (
             "power.underpowered_acknowledged=true 但缺 justification",
@@ -321,6 +413,7 @@ def _sample_payloads(
             False,
         ),
         ("可选块显式 null", null_blocks, True),
+        ("可选子键显式 null", _null_sub_keys_sample(base), True),
         ("data.processing 合法块", with_processing, True),
         ("data.evaluation_design 合法块", with_evaluation_design, True),
         ("data 含未知字段", unknown_data_key, False),

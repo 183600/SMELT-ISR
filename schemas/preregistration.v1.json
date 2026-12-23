@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://smelt-isr.dev/schemas/preregistration.v1.json",
   "title": "SMELT-ISR 预注册协议 (preregistration.v1)",
-  "description": "训练前独立固定、事后只能核对不能改写的确证实验协议。与 exp/part_033_preregistration_core.py、exp/part_034_preregistration_schema.py 的字段定义保持一致：可选块一律显式允许 null（与 Python 侧「null == 未声明」口径一致），power 块必填 expected_seed_sd_relative/target_power/alpha。条件约束 power.plan_equivalence=true → 顶层必须声明 equivalence_margin、power.underpowered_acknowledged=true → power.justification 非空，已由本 schema 的 allOf 表达。其余未在此 schema 中表达的跨字段约束（如 val_fraction + test_fraction < 1、comparisons 无重复对、等价界 <= min_effect、effective_train_bytes <= raw_train_bytes）由 Python 入口 preregistration_schema_error 逐项核对。",
+  "description": "训练前独立固定、事后只能核对不能改写的确证实验协议。与 exp/part_033_preregistration_core.py、exp/part_034_preregistration_schema.py 的字段定义保持一致：可选块与其可选子键一律显式允许 null（与 Python 侧「null == 未声明」口径一致），power 块必填 expected_seed_sd_relative/target_power/alpha。条件约束 power.plan_equivalence=true → 顶层或 power 块必须声明（非 null 的）equivalence_margin（两处都有时顶层优先）、power.underpowered_acknowledged=true → power.justification 非空，已由本 schema 的 allOf 表达。其余未在此 schema 中表达的跨字段约束（如 val_fraction + test_fraction < 1、comparisons 无重复对、等价界 <= min_effect、effective_train_bytes <= raw_train_bytes）由 Python 入口 preregistration_schema_error 逐项核对。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -451,20 +451,28 @@
           "description": "评估窗口精度设计（--plan-evaluation-windows 生成）：冻结目标 CI 半宽与试点统计量，训练入口用实际 val 切分重算所需窗口数并核对。显式 null 与缺省同义。"
         },
         "entity_manifest_sha256": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^[0-9a-fA-F]{64}$",
           "not": {
+            "type": "string",
             "pattern": "^0+$"
           },
-          "description": "实体清单 SHA-256 指纹（可选），不能是全零占位符。"
+          "description": "实体清单 SHA-256 指纹（可选），不能是全零占位符；显式 null 与缺省同义。"
         },
         "time_order_manifest_sha256": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^[0-9a-fA-F]{64}$",
           "not": {
+            "type": "string",
             "pattern": "^0+$"
           },
-          "description": "时间顺序清单 SHA-256 指纹（split_policy=chronological 时推荐提供），不能是全零占位符。"
+          "description": "时间顺序清单 SHA-256 指纹（split_policy=chronological 时推荐提供），不能是全零占位符；显式 null 与缺省同义。"
         }
       },
       "description": "数据协议：数据指纹、切分口径与比例、清洗开关。split_sha256 等逐 split 指纹由训练入口补填，不在预注册文件中声明。"
@@ -563,21 +571,27 @@
         },
         "plan_equivalence": {
           "type": "boolean",
-          "description": "是否在设计阶段就要求 TOST 等价性功效达标。true 时必须顶层声明 equivalence_margin。"
+          "description": "是否在设计阶段就要求 TOST 等价性功效达标。true 时必须在顶层或 power 块声明 equivalence_margin（两处都有时顶层优先）。"
         },
         "underpowered_acknowledged": {
           "type": "boolean",
           "description": "是否显式承认功效不足。true 时必须提供 justification。"
         },
         "justification": {
-          "type": "string",
-          "description": "功效不足时的理由说明。underpowered_acknowledged=true 时必须非空。"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "功效不足时的理由说明。underpowered_acknowledged=true 时必须非空；显式 null 与缺省同义。"
         },
         "equivalence_margin": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "exclusiveMinimum": 0,
           "maximum": 1,
-          "description": "TOST 等价界，相对基线均值，(0, 1]。必须 <= min_effect，否则存在同时被判「有意义」与「可忽略」的效应区间。"
+          "description": "TOST 等价界（可改在顶层声明；两处都有时顶层优先），相对基线均值，(0, 1]。必须 <= min_effect，否则存在同时被判「有意义」与「可忽略」的效应区间；显式 null 与缺省同义。"
         }
       },
       "description": "先验功效分析：声明预期种子间波动与最小有意义效应，按家族校正后的 alpha 计算所需种子数。种子数不足时默认拒绝启动。"
@@ -643,25 +657,35 @@
           "description": "本项研究最多运行的次数（含全部臂/种子/消融展开）。设计计划冻结与启动前按它拒绝超限扩展；增加种子或臂必须作为新研究阶段重新预注册。"
         },
         "interim_look_steps": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "uniqueItems": true,
           "items": {
             "type": "integer",
             "minimum": 1
           },
-          "description": "允许做中期汇总的训练步数（预声明观察点）。未声明的步数上做中期结论属于序贯偷看。"
+          "description": "允许做中期汇总的训练步数（预声明观察点）。未声明的步数上做中期结论属于序贯偷看；显式 null 与缺省同义。"
         },
         "boundary_shape": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "enum": [
+            null,
             "obrien_fleming",
             "pocock"
           ],
-          "description": "预注册的序贯检验边界形状（--sequential-boundary 的冻结值）：obrien_fleming 早期查看保守、末期宽松；pocock 各次查看同宽。声明后分析期必须使用同一形状，不能在看到结果后换更容易通过的边界。"
+          "description": "预注册的序贯检验边界形状（--sequential-boundary 的冻结值）：obrien_fleming 早期查看保守、末期宽松；pocock 各次查看同宽。声明后分析期必须使用同一形状，不能在看到结果后换更容易通过的边界；显式 null 与缺省同义。"
         },
         "extension_requires_new_preregistration": {
-          "type": "boolean",
-          "description": "超出预注册计划的扩展（加种子/加臂/延长训练）是否必须重新预注册，默认 true。"
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "超出预注册计划的扩展（加种子/加臂/延长训练）是否必须重新预注册，默认 true；显式 null 与缺省同义。"
         }
       },
       "description": "停止规则：训练前声明「最多跑多少次运行、允许在哪些步做中期汇总」。没有预先声明的上限，「不显著就再加种子」的序贯偷看无法与设计区分。"
@@ -679,16 +703,22 @@
           "description": "什么算不可用运行：除自动数值失败检测（NaN/Inf/数值停止）外，按什么口径把运行排除出分析。"
         },
         "exclusion_rules": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "逐条预声明的排除规则；不在此列表中的事后排除都是协议违反。"
+          "description": "逐条预声明的排除规则；不在此列表中的事后排除都是协议违反；显式 null 与缺省同义。"
         },
         "note": {
-          "type": "string",
-          "description": "补充说明。"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "补充说明；显式 null 与缺省同义。"
         }
       },
       "description": "排除标准：训练前写死哪些运行/观测会因什么原因被排除出分析，防止事后选择性排除。"
@@ -717,14 +747,20 @@
           "description": "随机效应模型：当前实现只提供 DerSimonian-Laird 矩估计；声明未实现的模型（如 REML）会被拒绝，避免预注册与汇总报告不一致。"
         },
         "alpha": {
-          "type": "number",
+          "type": [
+            "number",
+            "null"
+          ],
           "exclusiveMinimum": 0,
           "exclusiveMaximum": 1,
-          "description": "跨研究汇总的显著性水平（默认 0.05）。"
+          "description": "跨研究汇总的显著性水平（默认 0.05）；显式 null 与缺省同义。"
         },
         "note": {
-          "type": "string",
-          "description": "补充说明（如纳入/排除子研究的标准）。"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "补充说明（如纳入/排除子研究的标准）；显式 null 与缺省同义。"
         }
       },
       "description": "元分析前置声明：计划跨研究元分析时在训练前冻结汇总口径（效应量标准与随机效应模型）。声明该块后子研究 config.json 写入 meta_analyze_eligible=true；--compare --meta-analysis 会点名未声明的运行，其对比只能作探索性汇总证据。"
@@ -737,17 +773,23 @@
       "additionalProperties": false,
       "properties": {
         "declared_metrics": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "uniqueItems": true,
           "minItems": 1,
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "允许作为判定指标的指标名集合；--compare-metric 必须是其子集，超出集合的指标只能作探索性证据并标记 [exploratory]"
+          "description": "允许作为判定指标的指标名集合；--compare-metric 必须是其子集，超出集合的指标只能作探索性证据并标记 [exploratory]；显式 null 与缺省同义"
         },
         "declared_comparisons": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "uniqueItems": true,
           "items": {
             "type": "array",
@@ -758,37 +800,51 @@
             },
             "uniqueItems": true
           },
-          "description": "允许的两两对比列表，必须与预注册 comparisons 的子集一致"
+          "description": "允许的两两对比列表，必须与预注册 comparisons 的子集一致；显式 null 与缺省同义"
         },
         "window_policy": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "enum": [
+            null,
             "fixed_window",
             "common_step_window",
             "result_driven_prohibited"
           ],
-          "description": "评估窗口选择口径；result_driven_prohibited 表示禁止按结果挑选窗口"
+          "description": "评估窗口选择口径；result_driven_prohibited 表示禁止按结果挑选窗口；显式 null 与缺省同义"
         },
         "exclusion_policy": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "enum": [
+            null,
             "predeclared_only",
             "result_driven_prohibited"
           ],
-          "description": "允许剔除运行的条件；predeclared_only 表示仅限预声明的 exclusion_criteria.exclusion_rules"
+          "description": "允许剔除运行的条件；predeclared_only 表示仅限预声明的 exclusion_criteria.exclusion_rules；显式 null 与缺省同义"
         },
         "subgroup_analysis": {
-          "type": "boolean",
-          "description": "是否允许子组/亚群分析；true 时必须在 subgroup_definitions 中预声明子组"
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "是否允许子组/亚群分析；true 时必须在 subgroup_definitions 中预声明子组；显式 null 与缺省同义"
         },
         "subgroup_definitions": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "uniqueItems": true,
           "items": {
             "type": "string",
             "minLength": 1
           },
-          "description": "预声明的子组定义，subgroup_analysis=true 时必须非空"
+          "description": "预声明的子组定义，subgroup_analysis=true 时必须非空；显式 null 与缺省同义"
         }
       },
       "description": "研究者自由度登记：训练前冻结分析侧的选择点（指标选择、对比挑选、窗口选择、排除规则、子组分析），防止事后选择性报告（p-hacking）"
@@ -815,8 +871,11 @@
           "description": "目标值：basis=absolute 时为判定指标单位的目标（正数）；basis=unigram_relative 时为落在 (0, 1) 的改进比例。"
         },
         "note": {
-          "type": "string",
-          "description": "目标选取依据（领域里程碑、先前研究的收敛水平等）。"
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "目标选取依据（领域里程碑、先前研究的收敛水平等）；显式 null 与缺省同义。"
         }
       },
       "description": "时间-质量（收敛里程碑）目标：收敛速度的「首达步」口径取决于目标值，看到验证曲线后再挑目标等于给每个方法各挑一个最好看的里程碑（post-hoc target shopping）。声明该块后 --compare --time-to-quality 会逐运行核对分析使用的目标与此处冻结的目标一致；未声明时首达步分析降级为探索性证据。"
@@ -854,12 +913,29 @@
               }
             }
           }
+        },
+        "not": {
+          "required": [
+            "equivalence_margin"
+          ]
         }
       },
       "then": {
         "required": [
-          "equivalence_margin"
-        ]
+          "power"
+        ],
+        "properties": {
+          "power": {
+            "required": [
+              "equivalence_margin"
+            ],
+            "properties": {
+              "equivalence_margin": {
+                "type": "number"
+              }
+            }
+          }
+        }
       }
     },
     {

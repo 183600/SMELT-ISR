@@ -169,8 +169,31 @@ def conclusion_card_payload(
     rq_map = rq_map or {}
     baseline = str(contrast.get("baseline"))
     variant = str(contrast.get("variant"))
-    variant_mode = variant.split("=", 1)[-1] if "=" in variant else variant
-    baseline_mode = baseline.split("=", 1)[-1] if "=" in baseline else baseline
+    # 对比两端的 mode 用于挂研究问题标签。实验单元标签在多因子
+    # 对比下形如 "mode=A, balance_coef=0.02"：按第一个 "=" 切分得到
+    # 的是最后一个因子，而不是模式名。优先取聚合记录的 keys["mode"]；
+    # 没有对应聚合记录时再解析标签里的 mode= 片段。
+    mode_by_label: Dict[str, object] = {}
+    aggregates = analysis.get("aggregates")
+    if isinstance(aggregates, list):
+        for aggregate in aggregates:
+            if not isinstance(aggregate, dict):
+                continue
+            keys = aggregate.get("keys")
+            label = aggregate.get("label")
+            if isinstance(keys, dict) and keys.get("mode") is not None and isinstance(label, str):
+                mode_by_label[label] = keys["mode"]
+
+    def _card_mode(label: str) -> str:
+        if label in mode_by_label:
+            return str(mode_by_label[label])
+        for part in label.split(", "):
+            if part.startswith("mode="):
+                return part.split("=", 1)[1]
+        return label.split("=", 1)[-1] if "=" in label else label
+
+    variant_mode = _card_mode(variant)
+    baseline_mode = _card_mode(baseline)
     rq_labels: List[str] = []
     for mode in (variant_mode, baseline_mode):
         rq_labels.extend(rq_map.get(mode, []))

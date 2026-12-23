@@ -20,7 +20,10 @@ from .part_034_preregistration_schema import (
     preregistration_frozen_commit_status,
     preregistration_apply,
 )
-from .part_035_preregistration_record import hypothesis_preregistration_error
+from .part_035_preregistration_record import (
+    hypothesis_preregistration_error,
+    preregistration_record,
+)
 from .part_042_checkpoint_tracking import hypothesis_check_error
 from .part_037_environment_probe import _git_output
 from .part_049_data_plan import load_data_plan
@@ -823,8 +826,19 @@ def _readiness_budget_gate(
     prereg_payload = report_state.get("preregistration_payload")
     prereg_view: Dict[str, object] = {}
     if isinstance(prereg_payload, dict):
-        prereg_view = dict(prereg_payload)
-        prereg_view["file_sha256"] = report_state.get("preregistration_file_sha256")
+        # 与训练入口同一口径：入口交给设计计划的是
+        # preregistration_record 计算后的记录，其 power 块是按
+        # min_effect / 种子数 / 对比数重算的功效计划；直接传原始
+        # 预注册块时，预算协商读不到 required_seed_blocks，会把
+        # 可行设计误报成「预算与功效需求冲突」，与正式
+        # --plan-design / 训练入口的结论不一致。
+        prereg_view = preregistration_record(
+            prereg_payload,
+            getattr(args, "preregistration", None),
+            str(report_state.get("preregistration_file_sha256")),
+            list(report_state.get("preregistration_applied_fields") or []),
+            args,
+        )
     planned_comparisons = report_state.get("planned_comparisons")
     try:
         ordered = order_sweep_plan(plan, scheme, order_seed)
@@ -1339,5 +1353,7 @@ def print_design_readiness(report: Dict[str, object]) -> None:
     next_actions = _format_design_recommendations(report)
     if next_actions:
         print("[readiness] 建议：")
-        for index, action in enumerate(next_actions, start=1):
-            print(f"  {index}. {action}")
+        # 序号只由 _format_design_recommendations 加一次；这里再
+        # enumerate 会打印成「1. 1. …」。
+        for action in next_actions:
+            print(f"  {action}")

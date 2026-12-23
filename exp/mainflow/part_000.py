@@ -1080,7 +1080,7 @@ def _MAIN_part_001():
         type=float,
         default=_DEFAULT_EQUIVALENCE_MARGIN,
         metavar="REL",
-        help=f"等价性检验（TOST）的等价界，相对基线均值的比例（默认 {_DEFAULT_EQUIVALENCE_MARGIN:g}，即 1%%）：「不显著」只能说明未发现差异，不等于无差异；报告在预先声明的等价界内给出 TOST 判定，以及 80%% 功效下的最小可检出效应（MDE）与所需种子数，避免把功效不足误读成方法等价。若要把等价性作为研究主张，必须在预注册 power 中设 plan_equivalence=true 并在顶层声明该界，设计预检会同时检查 TOST 功效；命令行默认值不能代替声明",
+        help=f"等价性检验（TOST）的等价界，相对基线均值的比例（默认 {_DEFAULT_EQUIVALENCE_MARGIN:g}，即 1%%）：「不显著」只能说明未发现差异，不等于无差异；报告在预先声明的等价界内给出 TOST 判定，以及 80%% 功效下的最小可检出效应（MDE）与所需种子数，避免把功效不足误读成方法等价。若要把等价性作为研究主张，必须在预注册 power 中设 plan_equivalence=true 并在顶层或 power 块声明该界（两处都有时顶层优先），设计预检会同时检查 TOST 功效；命令行默认值不能代替声明",
     )
     parser.add_argument(
         "--plan-design",
@@ -2774,12 +2774,18 @@ def _MAIN_part_002():
                 print(
                     "[prereg-coverage] [warn] 已显式允许偏离：报告会标记 override，不能作为确证结论"
                 )
-            # 额外增强：把 coverage 结果的关键摘要写入 comparison_analysis.json 便于复核
+            # 额外增强：把 coverage 结果的关键摘要写入 comparison_analysis.json 便于复核。
+            # 键名与 preregistration_analysis_coverage 的返回值一一对应：
+            # 此前读的是它从不产出的键（study_id_match 等），一份
+            # 完整覆盖且与预注册一致的分析会被写成「不匹配」。
             compare_analysis["preregistration_detail"] = {
-                "study_id_match": coverage.get("study_id_match", False),
-                "comparison_arms_present": coverage.get("comparison_arms_present", False),
-                "seed_coverage_summary": coverage.get("seed_coverage_summary", {}),
-                "protocol_mismatches": coverage.get("protocol_mismatches", []),
+                "study_id": coverage.get("study_id"),
+                "ok": coverage.get("ok", False),
+                "missing_comparisons": coverage.get("missing_comparisons", []),
+                "missing_seed_cells": coverage.get("missing_seed_cells", []),
+                "extra_seed_cells": coverage.get("extra_seed_cells", []),
+                "preregistration_mismatches": coverage.get("preregistration_mismatches", []),
+                "data_mismatches": coverage.get("data_mismatches", []),
                 "analysis_metric": compare_analysis.get("metric"),
                 "equivalence_margin": str(compare_analysis.get("equivalence_margin"))
                 if compare_analysis.get("equivalence_margin")

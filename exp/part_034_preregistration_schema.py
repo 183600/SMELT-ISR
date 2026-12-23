@@ -414,7 +414,18 @@ def preregistration_schema_error(
                     "（如 budget_match=smelt）报告等计算量口径"
                 )
 
+    # 等价界可以声明在顶层或 power 块，两处都有时顶层优先（与功效
+    # 重算、核对记录、分析覆盖核对同一读法）。下面的取值域与
+    # min_effect 约束必须落在「生效的那个等价界」上：只读顶层时，
+    # 仅在 power 块声明的界既不会被核对，也能宽于 min_effect。
     equivalence_margin = payload.get("equivalence_margin", _PREREGISTRATION_MISSING)
+    if equivalence_margin is _PREREGISTRATION_MISSING:
+        declared_power_block = payload.get("power")
+        if isinstance(declared_power_block, dict):
+            # power 块里的显式 null 等同未声明。
+            power_block_margin = declared_power_block.get("equivalence_margin")
+            if power_block_margin is not None:
+                equivalence_margin = power_block_margin
     if equivalence_margin is not _PREREGISTRATION_MISSING:
         error = _preregistration_finite_number(
             equivalence_margin,
@@ -1271,11 +1282,30 @@ def preregistration_apply(
 
     # 等价界有非 None 默认值：只有命令行未显式给出时才允许
     # 用预注册值覆盖，否则默认值会把文件里的界误判成冲突。
+    # 等价界可声明在顶层或 power 块（两处都有时顶层优先），与结构
+    # 检查、核对记录和分析覆盖核对同一读法；只读顶层时，仅在
+    # power 块声明的界永远到不了运行里，运行会静默沿用命令行默认值。
+    declared_power_block = payload.get("power")
+    power_block_margin = (
+        declared_power_block.get("equivalence_margin")
+        if isinstance(declared_power_block, dict)
+        else None
+    )
     if "equivalence_margin" in payload:
         error = assign(
             "equivalence_margin",
             "equivalence_margin",
             payload["equivalence_margin"],
+            numeric=True,
+            respect_explicit=True,
+        )
+        if error is not None:
+            return applied, error
+    elif power_block_margin is not None:
+        error = assign(
+            "equivalence_margin",
+            "power.equivalence_margin",
+            power_block_margin,
             numeric=True,
             respect_explicit=True,
         )
