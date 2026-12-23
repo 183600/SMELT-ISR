@@ -78,9 +78,7 @@ class ReviewFixDataTests(unittest.TestCase):
         rng = random.Random(6)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "shift.bin"
-            path.write_bytes(
-                _iid_bytes(rng, 42_000) + b"d" * 12_000 + _iid_bytes(rng, 6_000)
-            )
+            path.write_bytes(_iid_bytes(rng, 42_000) + b"d" * 12_000 + _iid_bytes(rng, 6_000))
             dataset = experiment.ByteDataset(
                 str(path), seq_len=16, val_fraction=0.2, test_fraction=0.1
             )
@@ -113,9 +111,7 @@ class ReviewFixDataTests(unittest.TestCase):
                 deduplicate_train_groups=True,
             )
             self.assertTrue(dataset.train_excluded_spans)
-            dist, used = _split_byte_distribution(
-                dataset, "train", dataset.train_excluded_spans
-            )
+            dist, used = _split_byte_distribution(dataset, "train", dataset.train_excluded_spans)
             self.assertEqual(used, dataset.effective_train_bytes)
             exact = torch.bincount(dataset.train.to(torch.int64), minlength=256)
             for start, end in dataset.train_excluded_spans:
@@ -133,9 +129,7 @@ class ReviewFixDataTests(unittest.TestCase):
             edges = [*dataset.train_excluded_spans, (len(train_bytes), len(train_bytes))]
             for start, end in edges:
                 block = train_bytes[cursor:start]
-                exact_pairs.extend(
-                    left * 256 + right for left, right in itertools.pairwise(block)
-                )
+                exact_pairs.extend(left * 256 + right for left, right in itertools.pairwise(block))
                 cursor = end
             exact_bigram = torch.bincount(
                 torch.tensor(exact_pairs, dtype=torch.int64), minlength=256 * 256
@@ -231,9 +225,7 @@ class ReviewFixDataTests(unittest.TestCase):
             )
             self.assertEqual(
                 reports[0]["protocol"]["split_representativeness"],
-                experiment.build_data_processing_record(real)[
-                    "split_representativeness"
-                ],
+                experiment.build_data_processing_record(real)["split_representativeness"],
             )
 
     def test_progressive_snapshot_keeps_weighting_and_scaling_protocol(self):
@@ -268,9 +260,7 @@ class ReviewFixDataTests(unittest.TestCase):
                         )
                     )
                     self.assertEqual(report["protocol"]["protocol"], real["protocol"])
-                    self.assertEqual(
-                        report["protocol"]["protocol_sha256"], real["protocol_sha256"]
-                    )
+                    self.assertEqual(report["protocol"]["protocol_sha256"], real["protocol_sha256"])
 
     def test_progressive_steps_mirror_bytedataset_single_flag(self):
         # 每个清洗步骤都按「只开这一个开关真实构建 ByteDataset」的
@@ -304,11 +294,11 @@ class ReviewFixDataTests(unittest.TestCase):
                         real_dropped = real.train_cleaning["dropped_bytes"]
                         self.assertEqual(report["dropped_bytes"], real_dropped)
                         self.assertEqual(report["dropped_bytes_total"], real_dropped)
-                        self.assertEqual(
-                            report["retained_train_bytes"], real.effective_train_bytes
-                        )
+                        self.assertEqual(report["retained_train_bytes"], real.effective_train_bytes)
                         snapshot = report["protocol"]
-                        self.assertEqual(snapshot["protocol_sha256"], real_record["protocol_sha256"])
+                        self.assertEqual(
+                            snapshot["protocol_sha256"], real_record["protocol_sha256"]
+                        )
                         self.assertEqual(snapshot["protocol"], real_record["protocol"])
                         self.assertEqual(snapshot["deletion_bias"], real_record["deletion_bias"])
                         self.assertEqual(
@@ -387,7 +377,9 @@ class ReviewFixDataTests(unittest.TestCase):
                 any("数据处理流程非位级复现" in warning for warning in audit["warnings"])
             )
 
-            against_test = experiment.ByteDataset(str(path), clean_train_against_test=True, **common)
+            against_test = experiment.ByteDataset(
+                str(path), clean_train_against_test=True, **common
+            )
             audit = experiment.audit_data_splits(against_test)
             self.assertFalse(audit["split_first_then_process"]["compliant"])
             self.assertTrue(
@@ -444,16 +436,12 @@ class ReviewFixDataTests(unittest.TestCase):
             self.assertGreater(impact["mde_inflation_factor"], 1.10)
             scorecard = experiment.audit_data_splits(dataset)["data_quality_scorecard"]
             dimension = next(
-                entry
-                for entry in scorecard["dimensions"]
-                if entry["name"] == "cleaning_impact"
+                entry for entry in scorecard["dimensions"] if entry["name"] == "cleaning_impact"
             )
             self.assertFalse(dimension["passed"])
             self.assertLess(dimension["score"], 100.0)
             self.assertTrue(any("MDE 膨胀" in reason for reason in dimension["reasons"]))
-            self.assertTrue(
-                any("清洗影响显著" in item for item in scorecard["recommendations"])
-            )
+            self.assertTrue(any("清洗影响显著" in item for item in scorecard["recommendations"]))
 
     # ---------------------------------------------------------------
     # 7. exp/analysis/data_quality
@@ -463,11 +451,7 @@ class ReviewFixDataTests(unittest.TestCase):
     def _prose(rng: random.Random, size: int) -> bytes:
         """类自然文本：固定词表按词随机拼接（低字节熵、二元组集中，
         但具体 6 字节片段几乎不重复）。"""
-        syllables = [
-            consonant + vowel
-            for consonant in "bdfgklmnprstvz"
-            for vowel in "aeiou"
-        ]
+        syllables = [consonant + vowel for consonant in "bdfgklmnprstvz" for vowel in "aeiou"]
         # 音节两两组合出数千个「词」，词间 6 字节片段的复现率接近
         # 自然语言（远低于告警线）；只用几十个词会让独立文本之间
         # 的片段重叠虚高到 30%。
@@ -564,9 +548,7 @@ class ReviewFixDataTests(unittest.TestCase):
                 group_separator=b"\n",
             )
             # 质量记录只覆盖 train 群组（语料前缀），按构造对应前缀。
-            records = experiment.build_data_processing_record(dataset)["data_quality"][
-                "groups"
-            ]
+            records = experiment.build_data_processing_record(dataset)["data_quality"]["groups"]
             self.assertEqual(len(records), dataset.groups_per_split["train"])
             self.assertEqual(len(records) % 2, 0)
             seen: dict[str, list[dict]] = {"ordinary": [], "doubled": []}
@@ -585,6 +567,7 @@ class ReviewFixDataTests(unittest.TestCase):
                 self.assertEqual(record["self_overlap_ratio"], 1.0)
                 self.assertTrue(any("自我重复" in text for text in record["warnings"]))
                 self.assertEqual(record["dimensions"]["duplication"]["score"], 0.0)
+
             def median_overall(rows: list[dict]) -> float:
                 values = sorted(float(record["overall"]) for record in rows)
                 return values[len(values) // 2]
@@ -695,13 +678,20 @@ class ReviewFixDataTests(unittest.TestCase):
             )
             plan = experiment.build_cleaning_ablation_plan(suite_args)
             self.assertEqual(
-                [item["cleaning_arm"] for item in plan], ["noclean", "full", "dedup_only", "corrupt_groups_only"]
+                [item["cleaning_arm"] for item in plan],
+                ["noclean", "full", "dedup_only", "corrupt_groups_only"],
             )
             for item in plan:
                 with self.subTest(arm=item["cleaning_arm"]):
-                    child_argv = base_argv + ["--seed", "1", "--out", str(Path(tmp) / "run")] + item["extra_cli"]
+                    child_argv = (
+                        base_argv
+                        + ["--seed", "1", "--out", str(Path(tmp) / "run")]
+                        + item["extra_cli"]
+                    )
                     dataset = self._child_dataset(child_argv, str(corpus))
-                    kinds = set(dataset.train_cleaning["cleaning_kinds"] if dataset.train_cleaning else [])
+                    kinds = set(
+                        dataset.train_cleaning["cleaning_kinds"] if dataset.train_cleaning else []
+                    )
                     used_test = bool((dataset.train_cleaning or {}).get("test_used_for_cleaning"))
                     arm = item["cleaning_arm"]
                     if arm == "noclean":
@@ -751,7 +741,9 @@ class ReviewFixDataTests(unittest.TestCase):
             set(),
         )
         self.assertEqual(
-            dead_locals(package / "part_007_data_pipeline.py", "quantify_cleaning_statistical_impact"),
+            dead_locals(
+                package / "part_007_data_pipeline.py", "quantify_cleaning_statistical_impact"
+            ),
             set(),
         )
 
@@ -780,18 +772,20 @@ class ReviewFixDataTests(unittest.TestCase):
                     self.assertEqual(report["mismatch_fields"], [])
                     record = experiment.build_data_processing_record(dataset)
                     for run in (report["run_1"], report["run_2"]):
-                        self.assertEqual(run["effective_train_sha256"], dataset.effective_train_sha256)
+                        self.assertEqual(
+                            run["effective_train_sha256"], dataset.effective_train_sha256
+                        )
                         self.assertEqual(run["split_sha256"], dataset.split_sha256)
                         self.assertEqual(run["protocol_sha256"], record["protocol_sha256"])
                         self.assertEqual(run["raw_train_bytes"], len(dataset.train))
-                        self.assertEqual(run["effective_train_bytes"], dataset.effective_train_bytes)
+                        self.assertEqual(
+                            run["effective_train_bytes"], dataset.effective_train_bytes
+                        )
                         for value in run.values():
                             self.assertIsNotNone(value)
                     self.assertEqual(report["missing_fields"], [])
                     audit = experiment.audit_data_splits(dataset)
-                    self.assertTrue(
-                        audit["data_processing_reproducibility"]["reproducible"]
-                    )
+                    self.assertTrue(audit["data_processing_reproducibility"]["reproducible"])
 
     def test_reproducibility_check_detects_tampered_dataset(self):
         rng = random.Random(10)
@@ -872,7 +866,9 @@ class ReviewFixDataTests(unittest.TestCase):
                 "group_separator": b"\n",
                 "deduplicate_train_groups": True,
             }
-            against_test = experiment.ByteDataset(str(path), clean_train_against_test=True, **common)
+            against_test = experiment.ByteDataset(
+                str(path), clean_train_against_test=True, **common
+            )
             self.assertTrue(against_test.train_cleaning["test_used_for_cleaning"])
             self.assertEqual(against_test.eval_content_access["splits"], ["val", "test"])
 
@@ -892,15 +888,16 @@ class ReviewFixDataTests(unittest.TestCase):
             self.assertTrue(section["compliant"])
             self.assertEqual(section["violations"], [])
             self.assertTrue(
-                any("--allow-eval-content-for-cleaning" in warning for warning in allowed["warnings"])
+                any(
+                    "--allow-eval-content-for-cleaning" in warning
+                    for warning in allowed["warnings"]
+                )
             )
 
             # 调用方声明放行、数据集却没有读 test：合规，但给出提示。
             val_only = experiment.ByteDataset(str(path), **common)
             self.assertEqual(val_only.eval_content_access["splits"], ["val"])
-            report = experiment.audit_data_splits(
-                val_only, allow_eval_content_for_cleaning=True
-            )
+            report = experiment.audit_data_splits(val_only, allow_eval_content_for_cleaning=True)
             section = report["split_first_then_process"]
             self.assertTrue(section["compliant"])
             self.assertTrue(
