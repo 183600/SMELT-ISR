@@ -422,3 +422,101 @@ class ReviewFixDataTests(unittest.TestCase):
             self.assertTrue(
                 any("test_used_for_cleaning 为 False" in warning for warning in report["warnings"])
             )
+
+    # ---------------------------------------------------------------
+    # 5. recommend_cleaning 的评估参照区间
+    # ---------------------------------------------------------------
+
+    @staticmethod
+    def _overlap_corpus(*, test_only_chunk: bool = False) -> bytes:
+        """60 个群组：train 群组与 val 群组共享一段 900B 内容定义块、
+        两个 train 群组完全相同。默认另有一个 train 群组是 val 群组
+        的近重复（改 2 个字节）。``test_only_chunk`` 时共享块只出现在
+        train 与 test 之间，且不含任何 train↔val 近重复，val 侧干净。"""
+        rng = random.Random(12)
+        chunk = _iid_bytes(rng, 900)
+        docs = [_iid_bytes(rng, 300) for _ in range(60)]
+        holders = (25, 57) if test_only_chunk else (3, 11, 19, 50)
+        for index in holders:
+            docs[index] = docs[index][:80] + chunk + docs[index][80:]
+        docs[40] = docs[6]
+        if not test_only_chunk:
+            docs[30] = (
+                docs[46][:150]
+                + bytes([docs[46][150] ^ 0x5A])
+                + docs[46][151:270]
+                + bytes([docs[46][270] ^ 0x33])
+                + docs[46][271:]
+            )
+        return b"\n".join(docs) + b"\n"
+
+    def _issues(self, dataset) -> dict:
+        report = experiment.recommend_cleaning(dataset)
+        return {item["issue"]: item for item in report["recommendations"]}
+
+    def test_recommend_cleaning_estimates_cross_split_cleaning(self):
+        # 此前两个规划器都拿到空评估区间 {"val": (0, 0), ...}，对照侧
+        # 没有任何群组：val/test 共享块与跨 split 近重复从不进入推荐。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(self._overlap_corpus())
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+            }
+            dataset = experiment.ByteDataset(str(path), **common)
+            issues = self._issues(dataset)
+            self.assertIn("shared_chunks_train_val", issues)
+            self.assertIn("near_duplicates", issues)
+            real = experiment.ByteDataset(str(path), drop_train_shared_chunks=True, **common)
+            self.assertEqual(
+                issues["shared_chunks_train_val"]["groups_affected"],
+                real.train_cleaning["shared_chunks"]["groups_dropped"],
+            )
+            self.assertGreater(issues["shared_chunks_train_val"]["groups_affected"], 0)
+            real = experiment.ByteDataset(
+                str(path), drop_train_near_duplicate_groups=True, **common
+            )
+            self.assertEqual(
+                issues["near_duplicates"]["groups_affected"],
+                real.train_cleaning["near_duplicates"]["groups_dropped"],
+            )
+            self.assertGreater(issues["near_duplicates"]["groups_affected"], 0)
+            # 阈值文本取数据集自己的清洗参数，而不是写死的 0.8/8。
+            tuned = experiment.ByteDataset(
+                str(path), near_duplicate_threshold=0.95, near_duplicate_shingle_bytes=12, **common
+            )
+            issues = self._issues(tuned)
+            self.assertEqual(
+                issues["near_duplicates"]["recommended_flags"],
+                ["drop_train_near_duplicate_groups (threshold=0.95, shingle_bytes=12)"],
+            )
+
+    def test_recommend_cleaning_reads_test_only_when_explicitly_allowed(self):
+        # 与 ByteDataset.__init__ 的 cleaning_eval_ranges 同一规则：默认
+        # 只对照 val；test 仅在数据集显式放行时纳入。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(self._overlap_corpus(test_only_chunk=True))
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+                "deduplicate_train_groups": True,
+            }
+            val_only = experiment.ByteDataset(str(path), **common)
+            self.assertNotIn("shared_chunks_train_val", self._issues(val_only))
+            allowed = experiment.ByteDataset(str(path), clean_train_against_test=True, **common)
+            issues = self._issues(allowed)
+            self.assertIn("shared_chunks_train_val", issues)
+            real = experiment.ByteDataset(
+                str(path), drop_train_shared_chunks=True, clean_train_against_test=True, **common
+            )
+            self.assertEqual(
+                issues["shared_chunks_train_val"]["groups_affected"],
+                real.train_cleaning["shared_chunks"]["groups_dropped"],
+            )
+            self.assertCountEqual(real.train_cleaning["cleaning_eval_splits"], ["val", "test"])
