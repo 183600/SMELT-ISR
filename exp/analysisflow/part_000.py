@@ -431,7 +431,10 @@ def _PA_part_000():
             + ", ".join(numerical_failures["unknown"])
         )
     elif numerical_failures.get("not_applicable"):
-        print("  OK：训练运行都记录了数值完整性且未发现失败（确定性基线的数值检查不适用，见下）")
+        print(
+            "  OK：训练运行都记录了数值完整性且未发现失败"
+            "（确定性基线的数值检查不适用，见下）"
+        )
     else:
         print("  OK：所有运行都记录了数值完整性且未发现失败")
     if numerical_failures.get("not_applicable"):
@@ -1342,9 +1345,12 @@ def _PA_part_001():
             ngram_mismatches = adequacy.get("ngram_tuning_metric_mismatch") or []
             if ngram_mismatches:
                 print(
-                    f"  [warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优，但 (order, alpha) 不是在当前对比指标 {metric} 上选出的"
-                    f"（{len(ngram_mismatches)} 个运行的调参口径与当前指标不一致）：不能证明基线在当前指标上被调强；"
-                    f"请用 --ngram-tuning-metric {metric} --statistical-baseline 重跑，或改用与调参口径一致的对比指标"
+                    f"  [warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优，"
+                    f"但 (order, alpha) 不是在当前对比指标 {metric} 上选出的"
+                    f"（{len(ngram_mismatches)} 个运行的调参口径与当前指标不一致）"
+                    "：不能证明基线在当前指标上被调强；"
+                    f"请用 --ngram-tuning-metric {metric} --statistical-baseline 重跑，"
+                    "或改用与调参口径一致的对比指标"
                 )
             elif adequacy.get("tuned") is True:
                 print("  OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优（简单基线已充分调参）")

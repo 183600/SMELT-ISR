@@ -112,6 +112,11 @@ def _write_run(
     return run_dir
 
 
+# [baseline] 小节对 ngram 统计基线调参口径的两种结论文字（前缀）。
+_NGRAM_TUNED_OK = "OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优"
+_NGRAM_TUNED_WARN = "[warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优"
+
+
 def _neural_config(mode: str = "A", seed: int = 7) -> dict:
     # blind_analysis_plan 从 args.mode 读模式名，compare_runs 从
     # config.mode 读；两者都写上才是真实的 config.json 形态。
@@ -674,7 +679,7 @@ class ReviewFixCompareTests(unittest.TestCase):
     def test_ngram_baseline_ok_when_tuned_on_comparison_metric(self):
         analysis, section = self._baseline_section([self._ngram_row()], "val_loss")
         self.assertTrue(analysis["baseline_adequacy"]["tuned"])
-        self.assertIn("OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优", section)
+        self.assertIn(_NGRAM_TUNED_OK, section)
         self.assertNotIn("[warn] 统计基线", section)
 
     def test_ngram_baseline_tuning_metric_mismatch_is_not_reported_as_ok(self):
@@ -683,8 +688,8 @@ class ReviewFixCompareTests(unittest.TestCase):
         analysis, section = self._baseline_section([self._ngram_row()], "val_token_accuracy")
         self.assertFalse(analysis["baseline_adequacy"]["tuned"])
         self.assertEqual(len(analysis["baseline_adequacy"]["ngram_tuning_metric_mismatch"]), 1)
-        self.assertNotIn("OK：统计基线在 val 上做过", section)
-        self.assertIn("[warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优", section)
+        self.assertNotIn(_NGRAM_TUNED_OK, section)
+        self.assertIn(_NGRAM_TUNED_WARN, section)
         self.assertIn("--ngram-tuning-metric val_token_accuracy --statistical-baseline", section)
 
     def test_ngram_baseline_verdict_through_compare_runs(self):
@@ -715,9 +720,9 @@ class ReviewFixCompareTests(unittest.TestCase):
         self.assertEqual(rows[0]["ngram_tuning_metric"], "val_loss")
         _analysis, matched = self._baseline_section(rows, "val_loss")
         _analysis, mismatched = self._baseline_section(rows, "val_token_accuracy")
-        self.assertIn("OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优", matched)
-        self.assertNotIn("OK：统计基线在 val 上做过", mismatched)
-        self.assertIn("[warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优", mismatched)
+        self.assertIn(_NGRAM_TUNED_OK, matched)
+        self.assertNotIn(_NGRAM_TUNED_OK, mismatched)
+        self.assertIn(_NGRAM_TUNED_WARN, mismatched)
 
     def test_ngram_baseline_without_usable_rows_prints_no_tuning_ok(self):
         # 统计基线运行全部数值失败：没有可用结果就不能说「已充分
@@ -730,7 +735,7 @@ class ReviewFixCompareTests(unittest.TestCase):
             )
         section = output.getvalue().split("[baseline]")[1].split("[tuning-seeds]")[0]
         self.assertFalse(analysis["baseline_adequacy"]["ok"])
-        self.assertNotIn("OK：统计基线在 val 上做过", section)
+        self.assertNotIn(_NGRAM_TUNED_OK, section)
         self.assertIn("[straw-man]", section)
 
     # ---- 确定性统计基线的数值完整性口径 ----
