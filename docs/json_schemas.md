@@ -86,7 +86,7 @@ JSON Lines 格式，每行一条记录。常见字段：
 |------|------|------|
 | `contrasts` | 列表 | 每对比记录：`contrast`、`metric`、`effect`、`ci95`、`ci_family_adjusted_*`、`significance`、`equivalence`、`power`、`fragility`、`cost`、`verdict`、`cross_metric`、`run_order`、`window_paired`、`analysis_plan_coverage` |
 | `aggregates` | 对象 | 各实验单元聚合表（自动写出 `FILE.aggregates.csv`） |
-| `fragility_summary` | 对象 | 判定分布、`fragile` 列表、`direction_mixed` 列表、`advisory` |
+| `fragility_summary` | 对象 | 判定分布、`fragile` 列表、`direction_mixed` 列表、`direction_mixed_fragile` 列表（差值方向混合、但删除少量种子即失去显著性的对比：同样按脆弱报告，裁决为 `inconclusive_fragile` / `add_seeds`）、`advisory` |
 | `result_verdicts` | 对象 | 逐对比机器可读裁决：`verdict`（`add_seeds`/`expand_eval_set`/`complete_runs`/`fix_protocol`）+`action`+理由列表 |
 | `analysis_plan_coverage` | 对象 | 16 个方法学维度审计：`dimensions`/`gaps`/`action_items`/`conclusion_strength`（`confirmatory`/`supportive`/`exploratory`） |
 | `multiverse_analysis` | 对象 | 多重宇宙分析（`--multiverse-analysis`）：逐对比的 `spec_curve`/`share_improving`/`spec_median_improvement`/`verdict`（`consistent`/`divergent`/`primary_outlier`/`confounded`/`not_evaluable`）与顶层 `verdict_counts`/`advisories` |
@@ -135,10 +135,11 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `max_leave_one_out_p_value` | float | 逐一删除种子后的最大 p 值 |
 | `significance_survives_leave_one_out` | 布尔 | 删除一个种子后显著性是否存活 |
 | `min_seed_deletions_to_lose_significance` | int | 失去显著性的最小删除数 |
+| `fragile_by_deletion` | 布尔 | 在测试的删除范围内删除少量种子即失去显著性，与差值方向是否一致无关（`verdict` 为 `direction_mixed` 的对比也可能为真） |
 | `paired_differences` | 列表 | 逐种子差值（供复核哪些种子驱动显著性） |
 | `paired_seeds` | 列表 | 对应种子编号 |
 | `attrition_bounds` | 对象 | `effect_min`/`effect_max`/`crosses_zero`/`unbounded` |
-| `n_missing_baseline` / `n_missing_variant` | int | 两臂缺失运行数 |
+| `n_missing_baseline` / `n_missing_variant` | int | 两臂缺失运行数（单因子对比与 `--compare-baseline` 的直接对比都写） |
 | `differential_missingness` | 布尔 | 两臂缺失数是否不同 |
 | `variance_diagnostics` | 对象 | 两臂方差比与 F 检验 |
 | `paired_diagnostics` | 对象 | 配对差值偏度/超额峰度标记 |

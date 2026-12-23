@@ -422,6 +422,13 @@ SMELT-ISR 基于 SMELT（中间层循环两次的稀疏 MoE Transformer）架构
     大幅差值驱动）、`not_significant`、`n=3` 时的
     `not_evaluable`（删除一个后不足最小种子数，不能伪装成
     「删除后仍显著」）。
+  - `verdict` 的优先级是 `direction_mixed` 高于 `fragile`，
+    所以另记 `fragile_by_deletion`：只要在测试的删除范围内
+    删除少量种子就失去显著性即为真，与差值方向是否一致无关。
+    `direction_mixed` 且 `fragile_by_deletion` 的对比同样按
+    脆弱报告（`fragility_summary.direction_mixed_fragile`、
+    结果裁决 `inconclusive_fragile` / `add_seeds`），不会被
+    「方向混合」遮住脆弱性。
   脆弱性比较使用**该对比在 Holm 家族中的实际位置阈值**
   `holm_alpha_threshold=α/(m-rank+1)`，而不是统一用 α 或
   α/m：删除种子不改变家族规模，沿用原位置阈值是保守近似，
