@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import datetime
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from ._helpers import _finite_float, _mean, _write_json_atomically
 from exp.part_019_diagnostics import _CURVE_MEAN_METRIC, _common_step_metric_base
@@ -1687,6 +1687,32 @@ def write_comparison_report_file(
     return path
 
 
+def _contrast_arm_labels(contrast: Dict[str, object]) -> Tuple[object, object]:
+    """对比两端（对照臂 / 变体臂）的展示标签。
+
+    单因子检验与基线直接对比都带 ``baseline`` / ``variant``；
+    ``factor_contrasts`` 对同时改变多个因子、无法归因的混杂配对
+    不做检验，条目上只写 ``cells``（两个实验单元标签）。展示层
+    统一先取 ``baseline`` / ``variant``，缺失时退回 ``cells`` 两
+    端，避免混杂对比在摘要、零结果登记与控制台里显示成
+    「None→None」。
+    """
+    baseline = contrast.get("baseline")
+    variant = contrast.get("variant")
+    cells = contrast.get("cells")
+    if isinstance(cells, (list, tuple)):
+        if baseline is None and len(cells) >= 1:
+            baseline = cells[0]
+        if variant is None and len(cells) >= 2:
+            variant = cells[-1]
+    return baseline, variant
+
+
+def _contrast_display_label(contrast: Dict[str, object]) -> str:
+    baseline, variant = _contrast_arm_labels(contrast)
+    return f"{baseline}→{variant}"
+
+
 def _null_result_reason(contrast: Dict[str, object], alpha: float = 0.05) -> str:
     """
     判定负结果（未显著且未等价）的原因：
@@ -1732,10 +1758,7 @@ def _comparison_null_result_rows(
                 continue
             rows.append(
                 {
-                    "label": "{}→{}".format(
-                        contrast.get("baseline"),
-                        contrast.get("variant"),
-                    ),
+                    "label": _contrast_display_label(contrast),
                     "delta": contrast.get("delta"),
                     "p_value_holm": contrast.get("p_value_holm"),
                     "power_at_effect": contrast.get("power_at_effect"),
@@ -1774,14 +1797,17 @@ def _write_null_results_registry(out_dir: Path, analysis: Dict[str, object]) -> 
         equivalent = bool(c.get("equivalent"))
         if significant or equivalent:
             continue
+        registry_baseline, registry_variant = _contrast_arm_labels(c)
         rows.append(
             {
                 "registry_id": str(uuid.uuid4()),
                 "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
                 "metric": c.get("metric"),
                 "family": c.get("family"),
-                "baseline": c.get("baseline"),
-                "variant": c.get("variant"),
+                # 混杂配对没有 baseline/variant：退回实验单元标签，
+                # 登记行才能说明是哪两个单元的对比。
+                "baseline": registry_baseline,
+                "variant": registry_variant,
                 "effect": c.get("effect") if c.get("effect") is not None else c.get("delta"),
                 "significant": significant,
                 "equivalent": equivalent,
@@ -1917,9 +1943,9 @@ def write_comparison_report_markdown(
             if not isinstance(contrast, dict):
                 continue
             if contrast.get("confounded"):
+                # 混杂配对只带 cells：显示两个实验单元的标签。
                 lines.append(
-                    f"| {label} {contrast.get('baseline')}→"
-                    f"{contrast.get('variant')} | - | - | 混杂 | - | - "
+                    f"| {label} {_contrast_display_label(contrast)} | - | - | 混杂 | - | - "
                     "| - | confounded | fix_protocol |"
                 )
                 continue

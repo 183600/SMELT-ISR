@@ -2082,10 +2082,13 @@ def _PA_part_002():
             continue
         if null_contrast.get("significant") or null_contrast.get("equivalent"):
             continue
+        # 混杂配对只带 cells（没有 baseline/variant）：显示实验
+        # 单元标签，与 Markdown 摘要、零结果登记表同一口径。
+        null_baseline, null_variant = _contrast_arm_labels(null_contrast)
         null_result_entries.append(
             {
-                "baseline": null_contrast.get("baseline"),
-                "variant": null_contrast.get("variant"),
+                "baseline": null_baseline,
+                "variant": null_variant,
                 "delta": null_contrast.get("delta"),
                 "p_value_holm": null_contrast.get("p_value_holm"),
                 "power_at_effect": null_contrast.get("power_at_effect"),

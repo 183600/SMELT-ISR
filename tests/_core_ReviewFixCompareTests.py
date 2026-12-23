@@ -840,3 +840,95 @@ class ReviewFixCompareTests(unittest.TestCase):
         self.assertEqual(analysis["numerical_failures"]["not_applicable"], ["ngram_seed1"])
         failure = output.getvalue().split("[failure]")[1].split("[hypothesis]")[0]
         self.assertIn("ngram: planned=1 failed=0 unknown=0 success=1", failure)
+
+    # ---- 混杂单因子对比的标签渲染 ----
+
+    def _confounded_analysis(self) -> tuple:
+        """三个实验单元：C 与 A/B 同时差 mode 与 balance_coef（混杂配对）。"""
+        rows = []
+        for name, mode, lr, balance, loss in (
+            ("m1", "A", 1e-3, 0.0, 3.0),
+            ("m2", "B", 1e-3, 0.0, 3.1),
+            ("m3", "C", 2e-3, 0.01, 3.2),
+        ):
+            for seed in (41, 42, 43):
+                rows.append(
+                    {
+                        "run": f"{name}_s{seed}",
+                        "mode": mode,
+                        "seed": seed,
+                        "val_loss": loss + 0.01 * seed,
+                        "balance_coef": balance,
+                        "protocol": {
+                            "lr": lr,
+                            "comparison_family": "neural",
+                            "data_sha256": "sha-abc",
+                        },
+                    }
+                )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            analysis = experiment.print_comparison_analysis(
+                rows, factors=["mode", "balance_coef"], metric="val_loss"
+            )
+        return analysis, output.getvalue()
+
+    def test_markdown_renders_cell_labels_for_confounded_contrasts(self):
+        analysis, console = self._confounded_analysis()
+        confounded = [c for c in analysis["contrasts"] if c.get("confounded")]
+        self.assertEqual(len(confounded), 2)
+        # 生产方只带 cells：缺陷不在对比条目上补字段，而在展示层。
+        self.assertTrue(all(c.get("baseline") is None for c in confounded))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "comparison_analysis.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                experiment.write_comparison_report_file(path, analysis)
+            markdown = path.with_suffix(".md").read_text(encoding="utf-8")
+            registry_rows = [
+                json.loads(line)
+                for line in (path.parent / "null_results_registry.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+            ]
+        table_rows = [
+            line
+            for line in markdown.splitlines()
+            if line.startswith("| 单因子 ") and "confounded" in line
+        ]
+        self.assertEqual(len(table_rows), 2)
+        for line in table_rows:
+            self.assertNotIn("None", line)
+            self.assertIn("mode=", line)
+        self.assertIn(
+            "| 单因子 mode=A, balance_coef=0→mode=C, balance_coef=0.01 | - | - | 混杂 |", markdown
+        )
+        self.assertIn(
+            "| 单因子 mode=B, balance_coef=0→mode=C, balance_coef=0.01 | - | - | 混杂 |", markdown
+        )
+        # 零结果登记：摘要表与 jsonl 都写出两个实验单元的标签。
+        for row in experiment._comparison_null_result_rows(analysis):
+            self.assertNotIn("None", row["label"])
+        self.assertIn("## 零结果显性登记", markdown)
+        self.assertNotIn("None→None", markdown.split("## 零结果显性登记")[1])
+        self.assertEqual(len(registry_rows), 3)
+        labelled = {(row["baseline"], row["variant"]) for row in registry_rows}
+        self.assertIn(("mode=A, balance_coef=0", "mode=C, balance_coef=0.01"), labelled)
+        self.assertIn(("mode=B, balance_coef=0", "mode=C, balance_coef=0.01"), labelled)
+        self.assertNotIn((None, None), labelled)
+        # 控制台的 [null-result] 小节同样不再出现 None→None。
+        console_null = console.split("[null-result]")[1].split("[cost-efficiency]")[0]
+        self.assertNotIn("None→None", console_null)
+        self.assertIn("mode=A, balance_coef=0→mode=C, balance_coef=0.01", console_null)
+
+    def test_contrast_arm_labels_prefer_recorded_arms(self):
+        tested = {"baseline": "smelt", "variant": "A", "cells": ["x", "y"]}
+        self.assertEqual(
+            experiment._contrast_arm_labels(tested),
+            ("smelt", "A"),
+        )
+        self.assertEqual(
+            experiment._contrast_arm_labels({"cells": ("m1", "m2")}),
+            ("m1", "m2"),
+        )
+        # 既没有臂标签也没有 cells：保持原值，不伪造标签。
+        self.assertEqual(experiment._contrast_arm_labels({"baseline": None}), (None, None))
