@@ -183,6 +183,17 @@ def build_data_lineage(
         )
         for source in inputs:
             _add_edge(source, node_id)
+        # 每个清洗阶段的输出（该步之后累积保留的训练内容）也是图中的
+        # 一个节点：此前只连边、不定义节点，JSON/DOT/Mermaid 里出现
+        # 悬空的边端点（train_stage_N）。
+        nodes.append(
+            {
+                "id": f"train_stage_{stage_index}",
+                "type": "view",
+                "operation": f"train_after_{_lineage_node_id(kind)}",
+                "stage": stage_index,
+            }
+        )
         _add_edge(node_id, f"train_stage_{stage_index}")
         current_train_node = f"train_stage_{stage_index}"
 

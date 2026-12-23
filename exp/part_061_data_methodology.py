@@ -924,10 +924,15 @@ def build_near_duplicate_threshold_sensitivity(
         )
 
     section_warnings: List[str] = []
+    # 翻转表的 threshold 已四舍五入到 6 位小数，而 threshold - 0.05 是
+    # 未舍入的浮点数（如 0.4 - 0.05 == 0.35000000000000003）：直接比较
+    # 会把恰好低 0.05 的那一档排除出「0.05 以内」，近失警告在 0.4、
+    # 0.2 这类阈值下被静默抑制。比较时留出舍入容差。
+    close_band_floor = threshold - 0.05 - 1e-9
     close_band = [
         entry
         for entry in flip_table
-        if entry["threshold"] >= threshold - 0.05 and entry["newly_flagged_pairs"] > 0
+        if entry["threshold"] >= close_band_floor and entry["newly_flagged_pairs"] > 0
     ]
     if close_band:
         section_warnings.append(

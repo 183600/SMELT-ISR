@@ -186,7 +186,6 @@ def _subpop_split_domain_bytes(
     for _span_index, (span_start, span_end) in enumerate(
         _iter_group_spans(raw, separator, begin, end)
     ):
-        lengths.append(span_end - span_start)
         while (
             excluded_cursor < len(excluded_merged)
             and excluded_merged[excluded_cursor][1] <= span_start
@@ -197,6 +196,11 @@ def _subpop_split_domain_bytes(
             if span_start >= ex_start and span_end <= ex_end:
                 skipped_excluded += 1
                 continue
+        # 清洗剔除的群组不计入 lengths：lengths 决定各 split 的总字节
+        # （占比的分母）与长度分桶边界，必须与 domain_spans 同为
+        # 「有效训练内容」口径，否则任何群组级清洗都会压低全部
+        # train_share，且各域占比之和不再为 1。
+        lengths.append(span_end - span_start)
         index = _global_group_index(span_start)
         if index < 0 or index >= len(domains):
             continue
@@ -234,10 +238,16 @@ def _subpop_domain_histogram(
 
 
 def _subpop_domain_js(
-    left_counts: torch.Tensor,
-    right_counts: torch.Tensor,
+    left_counts: Optional[torch.Tensor],
+    right_counts: Optional[torch.Tensor],
 ) -> Optional[float]:
-    """域内字节直方图 JS（两侧总字节量不足时返回 None）。"""
+    """域内字节直方图 JS（某一侧没有该域的字节、或两侧总字节量不足时返回 None）。
+
+    领域可能只出现在一侧（按时间切分的语料、小验证集、或该域的
+    train 群组被清洗全部剔除）：此时没有可比较的两侧直方图。
+    """
+    if left_counts is None or right_counts is None:
+        return None
     left_total = float(left_counts.sum())
     right_total = float(right_counts.sum())
     if left_total < _SUBPOP_JS_MIN_BYTES or right_total < _SUBPOP_JS_MIN_BYTES:

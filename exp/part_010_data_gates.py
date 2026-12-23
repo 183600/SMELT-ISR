@@ -976,7 +976,12 @@ def audit_data_splits(
             domain_manifest,
             include_test=include_test,
         )
-        warnings.extend(subpopulation.pop("warnings", []))
+        subpopulation_warnings = subpopulation.pop("warnings", [])
+        # 段内 warnings 并入审计级列表后不再保留；数据卡片的
+        # auto_hints 依据本段判断是否提示子群偏移，这里留下计数，
+        # 否则它读取的 ``warnings`` 键在真实审计里恒不存在。
+        subpopulation["warning_count"] = len(subpopulation_warnings)
+        warnings.extend(subpopulation_warnings)
         methodology_sections["subpopulation_shift"] = subpopulation
 
     if resplit_count and resplit_count >= 2:

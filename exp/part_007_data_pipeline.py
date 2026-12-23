@@ -1415,13 +1415,10 @@ def verify_split_first_then_process(
             "规则未实际读取 test，或记录未更新"
         )
 
-    # 4. 群组清洗：被剔除的群组不得跨 split。
-    if dataset.group_separator is not None:
-        for start, end in excluded_spans:
-            # 群组边界检查：清洗区间应对齐到群组边界（由清洗规划器保证，
-            # 这里只做审计级兜底）。
-            pass
-
+    # 4. 群组清洗区间与群组边界的对齐由各清洗规划器保证（整组剔除的
+    #    区间起止于群组边界；字节级清洗的区间本就不对齐群组边界）。
+    #    这里不再声称做「审计级兜底」：此前该段是一个循环体为 pass
+    #    的空检查，既不核对任何东西，也不产生违规。
     compliant = len(violations) == 0
 
     evidence = {

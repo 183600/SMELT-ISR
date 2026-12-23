@@ -1025,7 +1025,13 @@ class ByteDataset:
                 if position + 1 < len(train_spans)
                 else total_starts
             )
-            counts[index] = max(0, next_rel - rel_start)
+            # 合法窗口起点只有 [0, total_starts)：训练段末尾 seq_len
+            # 字节内放不下一个完整窗口。末尾群组的起点区间必须以
+            # total_starts 封顶——此前只有「最后一个群组」取
+            # total_starts，起点落在末尾 seq_len 字节内的非末群组
+            # （以及它前一个群组的区间上界）会数出不存在的起点，
+            # 解出的权重系统性偏离声明配比。
+            counts[index] = max(0, min(next_rel, total_starts) - rel_start)
         solved = solve_mixture_weights(targets, domains, counts)
         if not solved.get("ok", False):
             raise ValueError(
@@ -1764,7 +1770,10 @@ def build_data_processing_record(
         raw_train_segment,
         0,
         n_train,
-        final=True,
+        # final 只在 train 就是整个文件时成立：否则横跨 train→val
+        # 边界的多字节字符留给下一段续接，不在这里判为损坏
+        # （与 audit_data_splits 的全局定位口径一致）。
+        final=n_train >= int(dataset.num_bytes),
         warmup=True,
     )
     text_integrity: Dict[str, object] = {
@@ -1939,7 +1948,9 @@ def recommend_cleaning(
         memoryview(raw),
         0,
         n_train,
-        final=True,
+        # train 不是文件末尾时，末尾不完整的多字节序列属于下一个
+        # split 的字符，不能按 final 解码判为损坏。
+        final=n_train >= int(dataset.num_bytes),
         warmup=True,
     )
     utf8_count = integrity["utf8_replacements"]
@@ -2527,7 +2538,8 @@ def _progressive_default_steps(dataset: ByteDataset) -> List[str]:
         raw,
         0,
         n_train,
-        final=True,
+        # 同上：只有 train 覆盖整个文件时才按 final 解码。
+        final=n_train >= int(dataset.num_bytes),
         warmup=True,
     )
     if integrity["utf8_replacements"] > 0 or integrity["nul_bytes"] > 0:
@@ -2601,6 +2613,11 @@ def progressive_cleaning_workflow(
     reports: List[Dict[str, object]] = []
     cumulative_excluded: List[Tuple[int, int]] = []
     cumulative_bytes = 0
+    # 各步规划器的按原因统计，逐步累加：快照的 reason_stats 必须与
+    # 「同时启用这些清洗开关」时 ByteDataset 的 combined_stats 同口径。
+    # 此前写死为 {}，build_data_processing_record 据此算出的
+    # dropped_bytes_by_reason 恒空、按原因归因字节数恒为 0。
+    cumulative_reason_stats: Dict[str, Dict[str, object]] = {}
 
     for step_idx, step_name in enumerate(steps, start=1):
         new_excluded, step_stats = _progressive_plan_step(
@@ -2615,12 +2632,29 @@ def progressive_cleaning_workflow(
         cumulative_excluded = merged
         cumulative_bytes = total_bytes
         step_kinds = list(_PROGRESSIVE_STEP_KINDS[step_name])
+        if isinstance(step_stats, dict):
+            compact: Dict[str, object] = {
+                "dropped_bytes": int(step_stats.get("dropped_bytes", 0)),
+            }
+            for key in (
+                "groups_dropped",
+                "runs_dropped",
+                "groups_flagged",
+                "shared_chunks",
+                "invalid_utf8_bytes",
+                "nul_bytes",
+            ):
+                if key in step_stats:
+                    compact[key] = int(step_stats[key])
+            cumulative_reason_stats[step_kinds[0]] = compact
         step_cleaning: Dict[str, object] = {
             "enabled": True,
             "cleaning_kinds": step_kinds,
             "dropped_bytes": total_bytes,
             "post_clean_train_bytes": n_train - total_bytes,
-            "reason_stats": {},
+            "reason_stats": {
+                reason: dict(payload) for reason, payload in cumulative_reason_stats.items()
+            },
             # 与 ByteDataset 的 combined_stats 同口径：对照了哪些
             # split、test 是否参与。此前写死 False，数据集显式放行
             # test 内容参与清洗时快照与真实记录相互矛盾。

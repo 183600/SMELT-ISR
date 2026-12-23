@@ -243,7 +243,12 @@ def _data_card_auto_hints(
 
     subpopulation = data_audit.get("subpopulation_shift")
     if isinstance(subpopulation, dict):
-        if subpopulation.get("warnings"):
+        # audit_data_splits 会把段内 warnings 并入审计级 warnings，并在段
+        # 内留下 warning_count；直接构造的段可能仍带 warnings。
+        subpopulation_flagged = bool(subpopulation.get("warnings")) or (
+            int(subpopulation.get("warning_count") or 0) > 0
+        )
+        if subpopulation_flagged:
             hints.append(_DATA_CARD_HINT_SUBPOPULATION)
 
     return hints

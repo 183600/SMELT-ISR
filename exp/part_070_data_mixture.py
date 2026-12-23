@@ -16,12 +16,14 @@
 # - 采样质量按窗口起点计：P(窗口起点 s) ∝ w_g(s)（s 所属群组
 #   的权重，群组归属与 group_ids_for_starts 同一口径）；
 # - 群组 g 在训练 split 内的可采样起点数 n_g = 其窗口起点数；
-# - 目标领域 d 的字节级……不，起点级配比 p_d 要精确成立，需要
+# - 目标领域 d 的起点级配比 p_d 要精确成立，需要
 #   sum_{g∈d} w_g * n_g = p_d * sum_g w_g n_g。取闭式解
-#   w_g = p_{domain(g)} / n_g（n_g > 0 时），代入即得
-#   share_d = p_d（精确成立，逐域独立）；n_g = 0 的群组
-#   （语料尾部不足一个窗口、或整组不在训练 split）权重为 0，
-#   数量记入 unrepresentable_groups 披露；
+#   w_g = p_{domain(g)} / n_{domain(g)}（n_d = Σ_{g∈d} n_g 为
+#   领域 d 内可采样窗口起点总数），代入即得 share_d = p_d
+#   （精确成立，逐域独立）；按「单群组起点数 n_g」反解
+#   （w_g = p_d / n_g）是错的，见 solve_mixture_weights 的说明。
+#   n_g = 0 的群组（语料尾部不足一个窗口、或整组不在训练
+#   split）权重为 0，数量记入 unrepresentable_groups 披露；
 # - 归一化只影响权重的绝对刻度（采样分布不变）：对 n_g > 0
 #   的群组取均值 1，让清单数值落在可读范围；
 # - 清洗交互：被清洗剔除的起点权重置 0（part_068 既有掩码），

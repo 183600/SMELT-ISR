@@ -168,19 +168,27 @@ def _resplit_js_from_spans(
     spans: List[Tuple[int, int]],
     vocab_bins: int,
 ) -> Optional[torch.Tensor]:
-    """聚合若干区间的直方图（unigram 返回 256 维，bigram 65536 维）。"""
+    """聚合若干区间的直方图（unigram 返回 256 维，bigram 65536 维）。
+
+    最小字节数按合并后的总量判定：零假设重切分的 train 侧同样是
+    合并全部有效区间后只按整侧大小决定是否丢弃，观测统计量必须
+    与它同口径。此前逐区间套用该下限，群组清洗把 train 切成许多
+    短于 256 字节的区间时，观测直方图恒为空、``observed`` /
+    ``observed_z`` 整体缺失；部分区间被丢弃时，观测与零假设比较
+    的也不是同一份内容。
+    """
     total = torch.zeros(vocab_bins, dtype=torch.float64)
-    found = False
+    pooled_bytes = 0
     for begin, end in spans:
-        if end - begin < _RESPLIT_MIN_SPLIT_BYTES:
+        if end - begin < 1:
             continue
         if vocab_bins == 256:
             counts, _ = _resplit_region_histograms(raw, begin, end)
         else:
             _, counts = _resplit_region_histograms(raw, begin, end)
         total += counts
-        found = True
-    if not found or float(total.sum()) <= 0.0:
+        pooled_bytes += end - begin
+    if pooled_bytes < _RESPLIT_MIN_SPLIT_BYTES or float(total.sum()) <= 0.0:
         return None
     return total
 
