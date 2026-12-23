@@ -1138,6 +1138,26 @@ def resolve_preregistered_baseline(
 
 _BLINDING_MAPPING_SCHEMA = "smelt-isr/blinding-mapping/v1"
 
+# 映射没有盐可用时，映射之外的模式名所用的中性占位标签。
+_UNMAPPED_BLIND_MODE = "mode_unmapped"
+
+
+def _blind_mode_label(salt: object, mode: object) -> Optional[str]:
+    """
+    把模式名哈希成盲模式标签（``mode_<8hex>``）；盐缺失时返回 None。
+
+    :func:`blind_analysis_plan` 建表与 :func:`apply_blind_labels`
+    给映射之外的模式名补标签共用同一公式：同一模式名在同一盐下
+    得到同一标签，建表时登记的模式与事后补标签的模式不会出现
+    两套编号。
+    """
+    import hashlib as _hashlib
+
+    if not isinstance(salt, str) or not salt:
+        return None
+    mode_key = mode if mode is not None else ""
+    return "mode_" + _hashlib.sha256(f"{salt}:{mode_key}".encode("utf-8")).hexdigest()[:8]
+
 
 def _blinding_mapping_digest(payload: Dict[str, object]) -> str:
     """
@@ -1188,7 +1208,6 @@ def blind_analysis_plan(
     映射文件的完整性摘要（``file_sha256``）覆盖分配关系与盐；
     冻结后改动分配关系会被 :func:`load_blind_mapping` 拒绝。
     """
-    import hashlib as _hashlib
     import secrets as _secrets
 
     paths = [str(Path(path)) for path in run_paths]
@@ -1216,8 +1235,7 @@ def blind_analysis_plan(
                     mode = raw_mode
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             mode = None
-        mode_key = mode if mode is not None else ""
-        blind_mode = "mode_" + _hashlib.sha256(f"{salt}:{mode_key}".encode("utf-8")).hexdigest()[:8]
+        blind_mode = _blind_mode_label(salt, mode) or ""
         assignments.append(
             {
                 "run": run,
@@ -1311,18 +1329,45 @@ def apply_blind_labels(
     或 ``mode == 'ngram'``）固化到盲行上，保证伪重复折叠、
     确定性冲突检测等逻辑在盲分析下行为不变。
 
-    只匿名化 ``run`` / ``mode`` 两个字段：``hypothesis`` 等自由
-    文本若包含方案名，仍会在报告里泄露身份——这类措辞应在
-    预注册阶段固定为不指名方案的写法（见 ``blinding_status_report``
-    的提示）。映射里没有的运行会抛 ``ValueError``，不允许
-    「部分盲」的分析。
+    结构化字段只匿名化 ``run`` / ``mode`` 与下面列出的模式名
+    字段：``hypothesis`` 等自由文本若包含方案名，仍会在报告里
+    泄露身份——这类措辞应在预注册阶段固定为不指名方案的写法
+    （见 ``blinding_status_report`` 的提示）。映射里没有的运行
+    会抛 ``ValueError``，不允许「部分盲」的分析。
+
+    除 ``mode`` 之外，行上还有以模式名为值的字段：预注册的对照
+    基线 ``hypothesis_baseline``（``--hypothesis-baseline``）与协议
+    里的 ``mode`` / ``mechanism_control_mode``。它们会原样进入
+    ``[baseline-preregistration]`` / ``[baseline]`` 小节的文字，或
+    在收窄 ``--compare-factors`` 后作为受控变量的取值被打印；只换
+    ``mode`` 等于把真实基线名写在盲标签旁边。这些字段一并换成
+    该模式的盲标签；模式不在映射里（基线的运行没有加入对比）
+    时，用映射的盐按同一公式补一个不可反推的盲标签——没有盐
+    才退回中性占位符 ``mode_unmapped``。
     """
     mapping = load_blind_mapping(mapping_path)
-    by_run = {
-        str(entry.get("run")): entry
-        for entry in mapping.get("assignments") or []
-        if isinstance(entry, dict)
-    }
+    assignments = [
+        entry for entry in mapping.get("assignments") or [] if isinstance(entry, dict)
+    ]
+    by_run = {str(entry.get("run")): entry for entry in assignments}
+    mode_labels: Dict[str, str] = {}
+    for entry in assignments:
+        mode = entry.get("mode")
+        blind_mode = entry.get("blind_mode")
+        if isinstance(mode, str) and mode and isinstance(blind_mode, str) and blind_mode:
+            mode_labels[mode] = blind_mode
+    salt = mapping.get("salt")
+
+    def _blind_mode(value: object) -> object:
+        # 非字符串/空值（旧运行的 None、损坏记录）原样保留：
+        # 消费方只把非空字符串当成模式名。
+        if not isinstance(value, str) or not value:
+            return value
+        label = mode_labels.get(value)
+        if label is None:
+            label = _blind_mode_label(salt, value) or _UNMAPPED_BLIND_MODE
+        return label
+
     blinded: List[Dict[str, object]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -1337,6 +1382,16 @@ def apply_blind_labels(
         blind_row = dict(row)
         blind_row["run"] = str(entry.get("blind_run_id"))
         blind_row["mode"] = str(entry.get("blind_mode"))
+        if "hypothesis_baseline" in blind_row:
+            blind_row["hypothesis_baseline"] = _blind_mode(row.get("hypothesis_baseline"))
+        protocol = row.get("protocol")
+        if isinstance(protocol, dict):
+            # 浅拷贝后再改：传入的行及其嵌套协议不能被改动。
+            blind_protocol = dict(protocol)
+            for protocol_key in ("mode", "mechanism_control_mode"):
+                if protocol_key in blind_protocol:
+                    blind_protocol[protocol_key] = _blind_mode(protocol.get(protocol_key))
+            blind_row["protocol"] = blind_protocol
         deterministic = bool(row.get("deterministic")) or (str(row.get("mode")) == "ngram")
         blind_row["deterministic"] = deterministic
         blind_row["blinding"] = {

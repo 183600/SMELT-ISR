@@ -28,6 +28,7 @@ from pathlib import Path
 from tests._core_support import *
 
 from tests._core_support import _load_experiment
+from exp.analysis.blinding import apply_blind_analysis
 
 experiment = _load_experiment()
 
@@ -112,7 +113,9 @@ def _write_run(
 
 
 def _neural_config(mode: str = "A", seed: int = 7) -> dict:
-    return {"config": {"mode": mode}, "args": {"seed": seed}}
+    # blind_analysis_plan 从 args.mode 读模式名，compare_runs 从
+    # config.mode 读；两者都写上才是真实的 config.json 形态。
+    return {"config": {"mode": mode}, "args": {"seed": seed, "mode": mode}}
 
 
 class ReviewFixCompareTests(unittest.TestCase):
@@ -476,3 +479,171 @@ class ReviewFixCompareTests(unittest.TestCase):
             )
         self.assertEqual(len(blockers["val_loss"]), 1)
         self.assertEqual(blockers["val_loss_at_matched_flops"], [])
+
+    # ---- 盲分析下的预注册对照基线 / 协议模式名 ----
+
+    def _blinded_rows(self, specs, factors=("mode",)):
+        """按 specs=[(name, mode, baseline)] 写运行目录并走与 --compare 相同的盲化路径。
+
+        返回 ``(rows, blinded, analysis, output)``：原始行、盲化后的行、
+        ``print_comparison_analysis`` 的结构化结果与捕获的打印输出。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = []
+            for name, mode, baseline in specs:
+                seed = int(name.rsplit("_s", 1)[1])
+                run_dir = _write_run(
+                    root,
+                    name,
+                    config={
+                        **_neural_config(mode, seed),
+                        "comparison_protocol": {
+                            "mode": mode,
+                            "mechanism_control_mode": "local_base_k2",
+                        },
+                        "hypothesis_preregistration": {
+                            "primary_metric": "val_loss",
+                            "direction": "lower",
+                            "baseline": baseline,
+                        },
+                    },
+                    records=[
+                        _final_record(
+                            val_loss=3.0 if mode == "A" else 3.5,
+                            seed=seed,
+                        )
+                    ],
+                )
+                paths.append(str(run_dir))
+            mapping_path = root / "mapping.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                experiment.blind_analysis_plan(paths, mapping_path)
+            rows = experiment.compare_runs(paths)
+            blinded = apply_blind_analysis(rows, mapping_path)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                analysis = experiment.print_comparison_analysis(
+                    blinded, factors=list(factors), metric="val_loss"
+                )
+        return rows, blinded, analysis, output.getvalue()
+
+    def test_preregistered_baseline_is_blinded_to_its_mode_label(self):
+        specs = [
+            ("A_s1", "A", "local_base"),
+            ("A_s2", "A", "local_base"),
+            ("L_s1", "local_base", "local_base"),
+            ("L_s2", "local_base", "local_base"),
+        ]
+        rows, blinded, analysis, text = self._blinded_rows(specs)
+        blind_by_mode = {row["mode"]: row["mode"] for row in blinded}
+        baseline_label = {row["hypothesis_baseline"] for row in blinded}
+        self.assertEqual(len(baseline_label), 1)
+        baseline_label = baseline_label.pop()
+        self.assertNotEqual(baseline_label, "local_base")
+        self.assertTrue(baseline_label.startswith("mode_"))
+        # 就是 local_base 各行得到的盲模式标签。
+        local_runs = {row["run"] for row in blinded if row["val_loss"] == 3.5}
+        self.assertEqual(
+            {row["mode"] for row in blinded if row["run"] in local_runs},
+            {baseline_label},
+        )
+        self.assertNotEqual(baseline_label, next(iter(blind_by_mode)))
+        for row, original in zip(blinded, rows, strict=True):
+            self.assertEqual(row["protocol"]["mode"], row["mode"])
+            self.assertNotEqual(row["protocol"]["mechanism_control_mode"], "local_base_k2")
+            # 原始行及其嵌套协议没有被改动。
+            self.assertEqual(original["hypothesis_baseline"], "local_base")
+            self.assertEqual(original["protocol"]["mode"], original["mode"])
+        # 报告里只剩盲标签，且相对预注册基线的直接对比可以建立。
+        for line in text.splitlines():
+            if "预注册" in line or "基线" in line:
+                self.assertNotIn("local_base", line)
+        self.assertEqual(analysis["baseline_preregistration"]["declared_modes"], [baseline_label])
+        self.assertTrue(analysis["baseline_preregistration"]["ok"])
+        self.assertTrue(analysis["reference_contrasts"])
+        for contrast in analysis["reference_contrasts"]:
+            # 对比两端都是实验单元标签（盲模式名的 factor=value 形式）。
+            self.assertEqual(contrast["baseline"], f"mode={baseline_label}")
+            self.assertTrue(str(contrast["variant"]).startswith("mode=mode_"))
+
+    def test_baseline_preregistered_as_variant_mode_is_blinded(self):
+        # 训练前用 --hypothesis-baseline A 预注册对照：分析期自动
+        # 采用的基线是 A 的盲标签，而不是明文 A。
+        specs = [
+            ("A_s1", "A", "A"),
+            ("A_s2", "A", "A"),
+            ("L_s1", "local_base", "A"),
+            ("L_s2", "local_base", "A"),
+        ]
+        _rows, blinded, analysis, text = self._blinded_rows(specs)
+        variant_label = blinded[0]["mode"]
+        self.assertEqual({row["hypothesis_baseline"] for row in blinded}, {variant_label})
+        self.assertEqual(analysis["baseline_preregistration"]["baseline_mode"], variant_label)
+        self.assertNotIn("预注册对照基线: A\n", text)
+        for line in text.splitlines():
+            if "预注册" in line or "基线" in line:
+                self.assertNotRegex(line, r"(?<![A-Za-z0-9_])A(?![A-Za-z0-9_|])")
+
+    def test_narrowed_factors_do_not_leak_protocol_mode(self):
+        specs = [
+            ("A_s1", "A", "local_base"),
+            ("A_s2", "A", "local_base"),
+            ("L_s1", "local_base", "local_base"),
+            ("L_s2", "local_base", "local_base"),
+        ]
+        _rows, blinded, _analysis, text = self._blinded_rows(specs, factors=("seed",))
+        # mode 退化为受控变量：违规行逐个运行打印协议里的模式值，
+        # 必须全部是盲标签，否则 run_00x=A 直接完成解盲。
+        self.assertIn("[violation] mode: ", text)
+        violation_lines = [
+            line for line in text.splitlines() if line.startswith("  [violation] mode:")
+        ]
+        self.assertEqual(len(violation_lines), 1)
+        self.assertNotIn("local_base", violation_lines[0])
+        self.assertEqual(violation_lines[0].count("mode_"), len(blinded))
+
+    def test_baseline_outside_mapping_gets_pseudonymous_label(self):
+        # 预注册的基线不在本次对比集合里（它的运行没加入 --compare）：
+        # 不能保留明文，也不能让两个不同的未映射基线折叠成同一个
+        # 标签而掩盖「各运行预注册的对照基线不一致」。
+        specs = [
+            ("A_s1", "A", "local_base_k2"),
+            ("L_s1", "local_base", "B_early"),
+        ]
+        rows, blinded, _analysis, text = self._blinded_rows(specs)
+        labels = sorted({row["hypothesis_baseline"] for row in blinded})
+        self.assertEqual(len(labels), 2)
+        for label in labels:
+            self.assertTrue(label.startswith("mode_"), label)
+        self.assertNotIn("local_base_k2", text)
+        self.assertNotIn("B_early", text)
+        report = experiment.resolve_preregistered_baseline(blinded, None)
+        unblinded = experiment.resolve_preregistered_baseline(rows, None)
+        self.assertEqual(report["consistent"], unblinded["consistent"])
+        self.assertIs(report["ok"], False)
+        self.assertEqual(report["declared_modes"], labels)
+
+    def test_unmapped_baseline_without_salt_uses_neutral_placeholder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_dir = _write_run(
+                root,
+                "A_s1",
+                config={
+                    **_neural_config("A", 1),
+                    "hypothesis_preregistration": {"baseline": "local_base_k2"},
+                },
+                records=[_final_record(seed=1)],
+            )
+            mapping_path = root / "mapping.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                experiment.blind_analysis_plan([str(run_dir)], mapping_path)
+            payload = json.loads(mapping_path.read_text(encoding="utf-8"))
+            del payload["salt"]
+            payload["file_sha256"] = experiment._blinding_mapping_digest(payload)
+            mapping_path.write_text(json.dumps(payload), encoding="utf-8")
+            row = experiment.compare_runs([str(run_dir)])[0]
+            blinded = apply_blind_analysis([row], mapping_path)
+        self.assertEqual(blinded[0]["hypothesis_baseline"], "mode_unmapped")
+        self.assertEqual(row["hypothesis_baseline"], "local_base_k2")
