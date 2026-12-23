@@ -1023,6 +1023,78 @@ class ReviewFixStatsTests(unittest.TestCase):
             self.assertEqual(entry["posterior_prob_alternative_label"], "decisive")
 
     # ------------------------------------------------------------------
+    # 14. --compare-baseline 家族与 factor_contrasts 同口径
+    # ------------------------------------------------------------------
+    def test_baseline_family_raw_significance_uses_sign_flip_fallback(self):
+        # 零方差配对差：参数 t 无定义（p_value=None），推断 p 退回
+        # 精确符号翻转 p=2/2^6=0.03125。factor_contrasts 的未校正
+        # 判定据此为真；--compare-baseline 家族不能只读参数 p 而把
+        # 同一对单元的 significant_raw 记成 False（校正后为真，会被
+        # 读成「校正后才显著」的反向翻转）。
+        cells = [
+            _paired_cell("mode=local_base", "local_base", "val_loss", (2.0,) * 6),
+            _paired_cell("mode=A", "A", "val_loss", (1.5,) * 6),
+        ]
+        single = experiment.factor_contrasts(cells, ["mode"], "val_loss")[0]
+        reference = experiment.compare_cells_to_baseline(cells, "local_base", "val_loss")[0]
+        self.assertIsNone(reference["p_value"])
+        self.assertTrue(single["significant_raw"])
+        self.assertTrue(reference["significant_raw"])
+        self.assertTrue(reference["significant"])
+        self.assertTrue(reference["significant_robust"])
+
+    def test_baseline_family_reports_missing_runs(self):
+        # 基线 6 个运行都有指标；变体第 7 个运行缺该指标（未数值
+        # 失败）：完整案例只覆盖 6 个，缺失必须显式暴露。
+        rows = []
+        for seed in range(1, 7):
+            rows.append(
+                {"run": f"base{seed}", "mode": "local_base", "seed": seed, "val_loss": 10.0}
+            )
+            rows.append({"run": f"A{seed}", "mode": "A", "seed": seed, "val_loss": 9.0})
+        rows.append({"run": "A7", "mode": "A", "seed": 7, "val_loss": None})
+        aggregates = experiment.aggregate_runs(rows, ["mode"])
+        reference = experiment.compare_cells_to_baseline(aggregates, "local_base", "val_loss")[0]
+        self.assertEqual(reference["n_expected_baseline"], 6)
+        self.assertEqual(reference["n_expected_variant"], 7)
+        self.assertEqual(reference["n_missing_baseline"], 0)
+        self.assertEqual(reference["n_missing_variant"], 1)
+        self.assertTrue(reference["differential_missingness"])
+        # 同一批单元经 factor_contrasts 得到相同的缺失计数。
+        single = experiment.factor_contrasts(aggregates, ["mode"], "val_loss")[0]
+        for key in (
+            "n_expected_baseline",
+            "n_expected_variant",
+            "n_missing_baseline",
+            "n_missing_variant",
+            "differential_missingness",
+        ):
+            self.assertEqual(reference[key], single[key], key)
+
+    def test_baseline_family_missingness_clear_without_missing_runs(self):
+        cells = [
+            _paired_cell("mode=local_base", "local_base", "val_loss", (2.0,) * 6),
+            _paired_cell("mode=A", "A", "val_loss", (1.9, 2.1, 1.8, 2.2, 1.7, 2.3)),
+        ]
+        reference = experiment.compare_cells_to_baseline(cells, "local_base", "val_loss")[0]
+        self.assertEqual(reference["n_missing_baseline"], 0)
+        self.assertEqual(reference["n_missing_variant"], 0)
+        self.assertFalse(reference["differential_missingness"])
+        # 任一单元为确定性复制时缺失计数置零（factor_contrasts 的
+        # 既有规则）：两个家族对同一批单元必须给出同一结果。
+        replicated = [
+            dict(cells[0], n_runs=9),
+            dict(cells[1], n_runs=9, deterministic=True),
+        ]
+        reference = experiment.compare_cells_to_baseline(replicated, "local_base", "val_loss")[0]
+        single = experiment.factor_contrasts(replicated, ["mode"], "val_loss")[0]
+        self.assertEqual(reference["n_missing_baseline"], 0)
+        self.assertEqual(reference["n_missing_variant"], 0)
+        self.assertFalse(reference["differential_missingness"])
+        for key in ("n_missing_baseline", "n_missing_variant", "differential_missingness"):
+            self.assertEqual(reference[key], single[key], key)
+
+    # ------------------------------------------------------------------
     # 11. 显式对比家族：显著性按声明的校正方式判定
     # ------------------------------------------------------------------
     def setUp(self):

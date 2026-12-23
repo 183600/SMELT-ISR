@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ._helpers import _safe_count
+from ._helpers import _safe_count, inference_p_value
 
 
 def factorial_common_step_sensitivity(
@@ -738,6 +738,12 @@ def compare_cells_to_baseline(
     ``controlled_variables`` 给定时，声明因子之外仍实际不同的
     协议项会让该直接对比成为混杂对比：只保留双方身份与差异
     键，不再产出可被误读为「只改 mode」的统计显著性。
+
+    显著性口径与 ``factor_contrasts`` 一致：未校正判定
+    （``significant_raw``）按 ``inference_p_value`` 给出的推断 p 值
+    （参数检验不可用时退回符号翻转 p），并同样落盘两臂的缺失
+    运行数与 ``differential_missingness``：完整案例分析建立在不同
+    运行子集上时，差异可能来自「哪些运行留下了」而不是方法本身。
     """
     if not baseline_mode:
         return []
@@ -837,8 +843,23 @@ def compare_cells_to_baseline(
         # 不能把 ±inf 当作效应量落盘。
         if delta is not None and not math.isfinite(delta):
             delta = None
-        p_value = _finite_float(result.get("p_value"))
-        significant = p_value is not None and p_value <= _SIGNIFICANCE_LEVEL
+        # 与 factor_contrasts 同口径：退化样本（零方差、极端分离）下
+        # 参数检验没有定义，未校正判定退回配对符号翻转 p，否则两个
+        # 家族的 significant_raw（「校正前后是否翻转」的追溯依据）
+        # 口径不一致。
+        inference_p, _p_source = inference_p_value(result)
+        significant = inference_p is not None and inference_p <= _SIGNIFICANCE_LEVEL
+        # 完整案例分析（只用有该指标的运行）默认假设「缺指标与指标
+        # 值无关」；两臂缺失数不同时对比建立在不同运行子集上，必须
+        # 显式暴露。缺失按「原始样本数 vs 运行数」计算，与
+        # factor_contrasts 同口径；确定性单元的复制种子不算缺失。
+        deterministic_cell = bool(reference.get("deterministic") or aggregate.get("deterministic"))
+        expected_reference = _nonnegative_int(reference.get("n_runs"))
+        expected_variant = _nonnegative_int(aggregate.get("n_runs"))
+        missing_reference = (
+            0 if deterministic_cell else max(0, expected_reference - len(samples_reference))
+        )
+        missing_variant = 0 if deterministic_cell else max(0, expected_variant - len(samples_variant))
         if delta is None:
             verdict = "missing_metric"
         elif (-delta if not metric_higher_is_better(metric) else delta) > 0:
@@ -948,6 +969,14 @@ def compare_cells_to_baseline(
             # 手工编辑/旧版本的损坏记录会让整份对比崩掉。
             "n_baseline": len(_collapse_seed_samples(samples_reference)),
             "n_variant": len(_collapse_seed_samples(samples_variant)),
+            "n_expected_baseline": expected_reference,
+            "n_expected_variant": expected_variant,
+            "n_missing_baseline": missing_reference,
+            "n_missing_variant": missing_variant,
+            "differential_missingness": bool(
+                (missing_reference > 0 or missing_variant > 0)
+                and missing_reference != missing_variant
+            ),
             "duplicate_seeds": bool(result.get("duplicate_seeds")),
             "partial_pairing": result.get("partial_pairing"),
             "significant": significant,
