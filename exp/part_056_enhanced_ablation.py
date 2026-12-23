@@ -299,7 +299,6 @@ def analyze_extended_ablation(
     """
     base_config = base_config or {}
     ext_factors = extended_factors or []
-    all_factors = ["mode", "balance_coef"] + ext_factors
 
     report: Dict[str, object] = {
         "extended_factors": ext_factors,
@@ -429,9 +428,6 @@ def analyze_extended_factor_effects(
     effects: Dict[str, object] = {}
 
     for ext_factor in extended_factors:
-        # Get other factors
-        other_factors = [f for f in all_factors if f != ext_factor]
-
         # Compute marginal means for each level of ext_factor
         level_means = defaultdict(list)
         for agg in aggregates:
@@ -502,7 +498,6 @@ def analyze_cross_extended_verdicts(
     - Identify conditions where component fails/succeeds
     - Report per-condition verdict details
     """
-    components = ["delayed_merge_A", "delayed_merge_B", "balance_loss"]
     # Filter to components that appear
     present_components = set()
     for data in main_ablation.values():

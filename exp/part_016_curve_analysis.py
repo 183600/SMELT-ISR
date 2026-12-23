@@ -1172,13 +1172,6 @@ def _identify_curve_phenotype(
     scale = max(abs(first_val), 1.0)
     rel_change = total_change / scale
 
-    # 计算波动强度：相邻点间绝对差的均值（归一化）
-    if n > 1:
-        volatilities = [abs(curve_values[i+1] - curve_values[i]) for i in range(n - 1)]
-        avg_volatility = sum(volatilities) / len(volatilities) / scale
-    else:
-        avg_volatility = 0.0
-
     # 有效波动计数：方向改变的次数
     direction_changes = 0
     for i in range(1, n - 1):

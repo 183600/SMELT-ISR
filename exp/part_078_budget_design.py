@@ -155,7 +155,6 @@ def plan_budget_design(
 
     min_effect = _budget_finite(power.get("min_effect_relative"))
     target = _budget_finite(power.get("target_power"))
-    alpha = _budget_finite(power.get("alpha"))
     attrition = _budget_finite(power.get("expected_attrition_rate"))
     if attrition is None or not 0.0 <= attrition < 1.0:
         attrition = 0.0

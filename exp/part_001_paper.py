@@ -1153,17 +1153,17 @@ class SegmentAttentionMask:
             doc = segment[batch]
             return (q_index >= kv_index) & (doc[q_index] == doc[kv_index])
 
-        try:
-            self.block_mask = create_block_mask(
-                mask_mod,
-                B=int(self.batch),
-                H=None,
-                Q_LEN=int(self.length),
-                KV_LEN=int(self.length),
-                device=segment.device,
-            )
-        except Exception as e:
-            raise
+        # create_block_mask 失败时异常直接抛出：此前的 except 只是
+        # 原样重抛（等价于不捕获）；退化到物化掩码只针对
+        # flex_attention 不可导入的情形（见上）。
+        self.block_mask = create_block_mask(
+            mask_mod,
+            B=int(self.batch),
+            H=None,
+            Q_LEN=int(self.length),
+            KV_LEN=int(self.length),
+            device=segment.device,
+        )
         self.path = "flex"
         return True
 

@@ -1039,3 +1039,61 @@ class ReviewFixCompareTests(unittest.TestCase):
         self.assertIn("disk full", text)
         self.assertIn("零结果登记表", text)
         self.assertIn("registry unwritable", text)
+
+    # ---- 从未使用的局部变量：能接线则接线，否则删除 ----
+
+    def test_block_mask_build_failure_is_not_swallowed(self):
+        # create_block_mask 失败时异常原样抛出（旧的 except 只是重抛）；
+        # 退化到物化掩码只针对 flex_attention 不可导入的情形。
+        import exp as exp_package
+
+        mask = exp_package.SegmentAttentionMask(torch.zeros(1, 8, dtype=torch.int64))
+        self.assertEqual(mask.path, "dense")
+        try:
+            from torch.nn.attention import flex_attention as flex_module
+        except ImportError as error:
+            self.skipTest(f"flex_attention 在本环境不可用: {error}")
+        with (
+            mock.patch.object(
+                flex_module,
+                "create_block_mask",
+                side_effect=RuntimeError("flex unavailable"),
+            ),
+            self.assertRaisesRegex(RuntimeError, "flex unavailable"),
+        ):
+            mask._build_flex()
+        self.assertEqual(mask.path, "dense")
+        # 可用时在 CPU 上同样能构造 BlockMask。
+        built = mask._build_flex()
+        self.assertTrue(built)
+        self.assertEqual(mask.path, "flex")
+        self.assertIsNotNone(mask.block_mask)
+
+    def test_sensitivity_report_records_base_values_of_perturbed_hyperparameters(self):
+        import subprocess
+
+        import exp as exp_package
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base_config = {
+                "out": tmp,
+                "data": "corpus.txt",
+                "mode": "A",
+                "lr": 0.001,
+                "batch_size": 4,
+            }
+            with mock.patch.object(
+                subprocess, "run", return_value=subprocess.CompletedProcess([], 1)
+            ):
+                report = exp_package.run_sensitivity_analysis(
+                    None,
+                    base_config,
+                    hyperparameters=["lr", "warmup_steps"],
+                    perturbation_factors=[1.0],
+                    n_seeds=1,
+                )
+        # 只保留本次扰动的超参数：base_config 里的数据/模式/输出目录
+        # 不是超参数；缺失的超参数不伪造键。
+        self.assertEqual(report["base_config"], {"lr": 0.001})
+        self.assertEqual(report["hyperparameters"]["lr"]["sensitivity_class"], "insufficient_data")
+        self.assertIn("warmup_steps not in base config", report["advisories"][0])
