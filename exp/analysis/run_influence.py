@@ -451,7 +451,7 @@ def run_run_influence_analysis(
         )
     if verdict_counts.get("influence_sensitive"):
         advisories.append(
-            "存在删除单个运行后效应变化超过 2·SE_(−i) 或影响占比 ≥ 0.5 的"
+            f"存在删除单个运行后效应变化超过 {dfbeta_cutoff:g}·SE_(−i) 或影响占比 ≥ 0.5 的"
             "对比（DFBETA 截断点 / 占比阈值）：headline 效应由个别运行"
             "拉动；影响的种子已逐条列出，增加独立种子比引用该点估计"
             "更能稳定结论"
@@ -496,7 +496,9 @@ def format_run_influence_summary(report: Mapping[str, Any]) -> list[str]:
         mean_text = _fmt(profile.get("mean_diff"))
         hl_text = _fmt(profile.get("hodges_lehmann"))
         rb_text = _fmt(profile.get("rank_biserial"), ".2f")
-        share_text = _fmt(profile.get("max_influence_share"), ".0%", 100.0)
+        # 比例本身在 [0, 1]：百分比格式已经乘 100，不能再传 scale=100
+        # （此前打印值是真实占比的 100 倍）。
+        share_text = _fmt(profile.get("max_influence_share"), ".0%")
         line = (
             f"  [{verdict}] {pair} Δ={mean_text} HL={hl_text} "
             f"r_rb={rb_text} max|DFBETA|/|Δ|={share_text}"

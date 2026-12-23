@@ -1204,13 +1204,17 @@ def _identify_curve_phenotype(
 
     # 分类
     if is_monotonic:
-        if change_category in ("tiny", "large_decrease"):
+        if change_category == "tiny":
             phenotype = "fast_converge"
+            # 极小变化要看方向：上升的曲线不能描述成「单调下降」。
             characteristics = (
                 "单调下降，基本收敛"
-                if change_category == "tiny"
-                else "单调大幅下降，快速收敛"
+                if rel_change <= 0.0
+                else "基本持平，仅有极小的单调上升"
             )
+        elif change_category == "large_decrease":
+            phenotype = "fast_converge"
+            characteristics = "单调大幅下降，快速收敛"
         elif change_category == "moderate_decrease":
             phenotype = "slow_converge"
             characteristics = "慢速收敛，整体缓慢下降"
@@ -1221,21 +1225,17 @@ def _identify_curve_phenotype(
             phenotype = "late_surge"
             characteristics = "早期收敛后在晚期出现性能回升/上升"
     else:
-        # 非单调（有波动）
-        if len(inflection_points) >= 3:
+        # 非单调（至少有一个局部极值）。变化极小时先判 plateau：
+        # 此前 plateau 分支排在「拐点数 >= 1」之后，永远不可达。
+        if change_category == "tiny":
+            phenotype = "plateau"
+            characteristics = "整体平稳，变化极小，偶有波动"
+        elif len(inflection_points) >= 3:
             phenotype = "oscillatory"
             characteristics = f"有 {len(inflection_points)} 次明显波动，方向随时间变化"
-        elif len(inflection_points) >= 1:
+        else:
             phenotype = "oscillatory"
             characteristics = f"有 {len(inflection_points)} 次小波动，方向不稳"
-        else:
-            # 极少数方向改变但变化极小
-            if change_category == "tiny":
-                phenotype = "plateau"
-                characteristics = "整体平稳，变化极小，偶有波动"
-            else:
-                phenotype = "oscillatory"
-                characteristics = "方向轻微变化，整体趋势模糊"
 
     return {
         "phenotype": phenotype,
@@ -1275,10 +1275,15 @@ def cluster_curve_phenotypes(
     if n == 1:
         steps, values = curves[0]
         phenotype = _identify_curve_phenotype(values)
+        # 与 n >= 2 的分支同一结构（dominant / counts / n_curves）：
+        # 此前这里写的是 {"phenotype": ..., "count": 1}，打印函数
+        # 读取 dominant 与 n_curves 时得到「0 条曲线，主导形态 unknown」。
         return {
             "cluster_assignments": {0: 0},
             "cluster_representatives": {0: (steps, values)},
-            "phenotype_distribution": {0: {"phenotype": phenotype["phenotype"], "count": 1}},
+            "phenotype_distribution": {
+                0: {"dominant": phenotype["phenotype"], "counts": {phenotype["phenotype"]: 1}, "n_curves": 1}
+            },
             "cluster_advisories": [f"Single curve: {phenotype['phenotype']}"],
         }
 

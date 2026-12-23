@@ -96,6 +96,32 @@ def _card_verdict(
                 "不显著，结论应与逐种子差值分布一起解读",
                 caveats,
             )
+        # 显著 ≠ 支持假设：方向与假设相反（verdict=regression）的
+        # 对比反驳而非支持所检验的假设；TOST 判定落在预注册等价界
+        # 内的显著效应没有预注册意义上的实际效应。此前两者都被
+        # 写成 supported（「可作为支持证据」）。
+        if contrast.get("verdict") == "regression":
+            caveats.append("效应方向与假设相反（verdict=regression）")
+            if cost_verdict == "dominated_regression":
+                caveats.append("变体效率低于基线（cost_verdict=dominated_regression）")
+                return (
+                    "dominated",
+                    "效果更差且效率更低：被基线帕累托支配",
+                    caveats,
+                )
+            return (
+                "significant_opposite_direction",
+                "统计显著但方向与假设相反：该对比反驳而非支持所检验的假设",
+                caveats,
+            )
+        if contrast.get("equivalent"):
+            caveats.append("TOST 判定效应落在预注册等价界内")
+            return (
+                "significant_but_equivalent",
+                "统计显著但效应落在预注册等价界内：不具有预注册意义上的"
+                "实际效应，不能作为支持证据",
+                caveats,
+            )
         code = "supported"
         text = "显著且未见脆弱性/假设冲突标记：可作为支持证据（仍受种子数与预注册口径约束）"
         if cost_verdict == "gain_with_cost":

@@ -620,8 +620,10 @@ def placebo_test_report(
     exp_mean = sum(exp_values) / len(exp_values)
     null_mean = sum(null_values) / len(null_values)
 
-    # t-test
-    t_stat, p_val = welch_t_test(exp_values, null_values)
+    # welch_t_test(a, b) 的统计量对应 mean(b) - mean(a)：要与下面的
+    # difference（exp - null）和 cohens_d 同号，实参必须是 (null, exp)。
+    # 此前写成 (exp, null)，报告里的 t 与差值、效应量符号相反。
+    t_stat, p_val = welch_t_test(null_values, exp_values)
     d = cohens_d(exp_values, null_values)
 
     return {

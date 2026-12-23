@@ -116,8 +116,12 @@ def format_meta_summary(result: Mapping[str, Any]) -> str:
     heterogeneity = as_mapping(result.get("heterogeneity"))
     prediction = as_mapping(result.get("prediction_interval"))
     fixed = as_mapping(result.get("fixed"))
+    # meta_analyze_contrasts 的结果没有 method / note 键：方法名取
+    # 缺省值，说明行只在存在时输出（此前打印「元分析（None，k=3）」
+    # 和一行「None」）。
+    method = result.get("method") or "DerSimonian-Laird"
     lines = [
-        f"元分析（{result.get('method')}，k={result.get('k')}）",
+        f"元分析（{method}，k={result.get('k')}）",
         "  随机效应汇总: θ̂="
         f"{_format_number(random_effects.get('estimate'))} "
         f"(SE={_format_number(random_effects.get('se'))}, "
@@ -156,7 +160,9 @@ def format_meta_summary(result: Mapping[str, Any]) -> str:
         )
     elif reml_sensitivity:
         lines.append(f"  REML 敏感性不可用：{reml_sensitivity.get('reason', '未知原因')}")
-    lines.append(f"  {result.get('note')}")
+    note = result.get("note")
+    if isinstance(note, str) and note.strip():
+        lines.append(f"  {note}")
     return "\n".join(lines)
 
 
@@ -232,7 +238,11 @@ def run_sequential_analysis(
         significant_unchanged = p_value <= alpha
         significant_bonferroni = bonferroni_p <= alpha
         significant_boundary = final_boundary["critical_p"] >= p_value
-        if significant_unchanged and not significant_bonferroni:
+        # 「校正后不再显著」按本模块的主口径（精确标定的序贯边界）
+        # 计数，与 entry 的 verdict 一致；此前按 Bonferroni 计数，通过
+        # 边界但未通过 Bonferroni 的对比会被同时报告为「校正后仍显著」
+        # 和「校正后不再显著」。
+        if significant_unchanged and not significant_boundary:
             n_changed += 1
         entries.append(
             {
@@ -306,7 +316,8 @@ def format_sequential_summary(report: Mapping[str, Any]) -> list[str]:
         if not entry.get("significant_unchanged"):
             continue
         marker = "  [significant]"
-        if not entry.get("significant_bonferroni"):
+        # 标记同样按序贯边界的主口径选择，与 verdict 一致。
+        if not entry.get("significant_boundary"):
             marker = "  [significant-without-correction]"
         lines.append(
             f"{marker} {entry.get('label')}：p={_format_number(entry.get('p_value'), '.4g')}"
@@ -362,7 +373,12 @@ def format_negative_controls_summary(report: Mapping[str, Any]) -> list[str]:
             f"{zwc.get('patterns', [])}），源自 {zwc.get('source', '未知')}"
         )
     elif isinstance(zwc, Mapping):
-        lines.append(f"  零权重负对照不可用：{zwc.get('reason', '未知原因')}")
+        # run_negative_controls 已把「不可用」的原因同时写进 advisories
+        # （上面带 [warn] 打印过）；这里只在该原因不在 advisories 里时
+        # 才单独输出，避免同一句话在终端出现两次。
+        unavailable = f"零权重负对照不可用：{zwc.get('reason', '未知原因')}"
+        if unavailable not in {str(advisory) for advisory in as_sequence(report.get("advisories"))}:
+            lines.append(f"  {unavailable}")
     return lines
 
 
@@ -406,24 +422,34 @@ def _run_zero_weight_control_for_runs(
     计划（哪些权重若置零会对验证损失产生影响），用于验证延迟合并
     机制中各组件的必要性。只读，不修改任何已有文件。
     """
-    first_path = None
+    first_row: Mapping[str, Any] | None = None
     for row in run_rows:
         if isinstance(row, Mapping) and row.get("path"):
-            first_path = str(row["path"])
+            first_row = row
             break
-    if not first_path:
+    if first_row is None:
         return None
+    first_path = str(first_row["path"])
+    # 报告里用行标签（``row["run"]``）指代运行，不写真实路径：盲分析
+    # 下 ``run`` 是盲标签，而 ``path`` 仍是真实目录，写进 advisory 与
+    # comparison_analysis.json 会泄露被盲化的运行身份。
+    display_name = str(first_row.get("run") or first_path)
+    blinded = bool(first_row.get("blinding"))
     best_ckpt = Path(first_path) / "best.pt"
     if best_ckpt.exists():
-        return run_zero_weight_control(
+        result = run_zero_weight_control(
             checkpoint_path=str(best_ckpt),
             metric=metric,
         )
+        if blinded and isinstance(result, dict):
+            result = dict(result)
+            result["source"] = display_name
+        return result
     return {
         "applicable": False,
         "control_type": "zero_weight",
         "reason": (
-            f"首个运行目录 {first_path} 下未找到 best.pt；"
+            f"首个运行目录（{display_name}）下未找到 best.pt；"
             "零权重负对照需要模型权重才能给出零化计划。"
         ),
         "source": None,

@@ -2845,14 +2845,20 @@ def _MAIN_part_002():
                     print(f"[data] [negative-control] {line}")
         # 检查负对照一致性：如果负对照显著性与正向检验不一致，
         # 必须在报告中提示，不能把「不一致」读成「方法有误」。
+        # 一致性取报告的 verdict（consistent / discrepant）：逐对比的
+        # 参数检验与置换检验显著性判定不一致时为 discrepant。
         if compare_analysis.get("negative_controls", {}).get("available") is True:
             nc = compare_analysis["negative_controls"]
-            if nc.get("significant_consistent") is not None:
-                consistency = nc["significant_consistent"]
+            consistency = nc.get("verdict")
+            if consistency is not None:
+                consistency_text = (
+                    f"{consistency}（参数检验与置换检验显著性判定不一致的对比 "
+                    f"{nc.get('n_significance_disagreements')}/{nc.get('n_contrasts_checked')} 个）"
+                )
                 if getattr(args, "data_methodology_audit", False):
-                    print(f"[methodology] [negative-control] 一致性: {consistency}")
+                    print(f"[methodology] [negative-control] 一致性: {consistency_text}")
                 else:
-                    print(f"[data] [negative-control] 一致性: {consistency}")
+                    print(f"[data] [negative-control] 一致性: {consistency_text}")
         if enabled_extensions["multiverse_analysis"]:
             multiverse_report = run_multiverse_analysis(
                 compare_contrasts,

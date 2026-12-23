@@ -69,8 +69,9 @@ def _compute_per_seed_effect_size(
     """单种子单步的简化效应量（差值的符号化表示）。
 
     由于单个种子的两个模式只有一个差值，不计算标准化的 Hedges' g，
-    而是返回原始差值的符号化表示，便于轨迹追踪。
-    返回正数表示变体更好，负数表示基线更好，0 表示相等。
+    而是返回原始差值，便于轨迹追踪。返回 Δ = variant − baseline
+    （与逐步效应量的展示口径一致）：Δ 的符号本身不表示「谁更好」，
+    其含义由指标方向决定（loss 类指标 Δ<0 表示变体更好）。
     """
     delta = float(variant_value) - float(baseline_value)
     if not math.isfinite(delta):
@@ -448,6 +449,9 @@ def _trajectory_advisories(
     first_significant_step: int | None,
     common_steps: Sequence[int],
     final_step_effects: Sequence[float] | None = None,
+    *,
+    metric: str = "val_loss",
+    pair_label: str = "变体相对对照",
 ) -> list[str]:
     advisories: list[str] = []
     if first_significant_step is not None and first_significant_step in common_steps:
@@ -458,6 +462,16 @@ def _trajectory_advisories(
 
     final_mean_effect = mean_effect_per_step[-1] if mean_effect_per_step else None
     if final_mean_effect is not None:
+        # Δ = variant − baseline。谁更好由指标方向决定：loss 类指标
+        # Δ<0 才是变体更好；此前只按 |d_z| 分级就写「延迟合并优势
+        # 持久」，变体持续更差时也会被读成优势。
+        from exp.analysis.time_to_quality import metric_is_lower_better
+
+        variant_better = (
+            final_mean_effect < 0.0 if metric_is_lower_better(metric) else final_mean_effect > 0.0
+        )
+        stance = "优势" if variant_better else "劣势"
+        persist = "持久" if variant_better else "持续存在"
         # 分级用标准化效应（配对口径 d_z，与主管线配对 t 检验同一
         # 观测结构），阈值 0.5/0.2 才有统计含义；原始 Δ 的量纲随
         # metric 变化（val_loss 与 acc 型指标差几个数量级），不能
@@ -469,21 +483,23 @@ def _trajectory_advisories(
         )
         if standardized is None:
             advisories.append(
-                f"最终平均效应 Δ={final_mean_effect:.2f}（种子数不足或无离散度，不做效应量分级）"
+                f"最终平均效应 Δ={final_mean_effect:.2f}（{pair_label}；"
+                f"种子数不足或无离散度，不做效应量分级）"
             )
         elif abs(standardized) > _LARGE_EFFECT_THRESHOLD:
             advisories.append(
                 f"最终效应较大 (Δ={final_mean_effect:.2f}，"
-                f"d_z={standardized:.2f})：延迟合并优势持久"
+                f"d_z={standardized:.2f})：{pair_label}的{stance}{persist}"
             )
         elif abs(standardized) > _MODERATE_EFFECT_THRESHOLD:
             advisories.append(
-                f"最终效应中等 (Δ={final_mean_effect:.2f}，d_z={standardized:.2f})：优势部分持久"
+                f"最终效应中等 (Δ={final_mean_effect:.2f}，d_z={standardized:.2f})："
+                f"{pair_label}的{stance}部分持续"
             )
         else:
             advisories.append(
                 f"最终效应较小 (Δ={final_mean_effect:.2f}，"
-                f"d_z={standardized:.2f})：优势可能随训练消退"
+                f"d_z={standardized:.2f})：{pair_label}的{stance}可能随训练消退"
             )
     return advisories
 
@@ -609,6 +625,8 @@ def run_trajectory_analysis(
         agg_first_step,
         common_steps,
         final_step_effects=final_step_effects,
+        metric=metric,
+        pair_label=f"{pair_variant} 相对 {pair_baseline}",
     )
 
     return {
@@ -631,6 +649,12 @@ def run_trajectory_analysis(
         "seed_reports": cell_reports,
         "cells": [summary_cell],
         "advisories": advisories,
+        # format_trajectory_summary 会打印「说明」一行。
+        "note": (
+            "逐验证步的配对效应 Δ = variant − baseline，为描述性证据，"
+            "不产生新的显著性/等价性判定；Δ 的符号含义由指标方向决定"
+            "（loss 类指标 Δ<0 表示变体更好）。"
+        ),
     }
 
 

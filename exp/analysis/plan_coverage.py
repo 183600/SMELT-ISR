@@ -803,17 +803,30 @@ def _selection_inflation_dimension(analysis: Mapping[str, Any]) -> dict[str, Any
         variants_by_baseline.setdefault(str(baseline), set()).add(str(variant))
     multi = {baseline: arms for baseline, arms in variants_by_baseline.items() if len(arms) >= 2}
     if report:
+        # 只有真正算出结果的审计才算「已执行」：审计块存在但没有任何
+        # 可评估的组（共同种子不足、臂无法配对）时，不能写成已补做。
+        n_evaluable = int(report.get("n_evaluable_groups") or 0)
+        if report.get("available") and n_evaluable > 0:
+            return _dimension(
+                "selection_inflation",
+                "跨臂择优选择膨胀审计",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                "已对「变体 vs 同一基线」的对比补做择优膨胀审计（maxT 选择校正 p、"
+                "膨胀因子与赢家稳定性），可核对报告的最优臂是否只是挑出来的",
+                evidence={
+                    "n_evaluable_groups": n_evaluable,
+                    "verdict_counts": report.get("verdict_counts"),
+                },
+            )
         return _dimension(
             "selection_inflation",
             "跨臂择优选择膨胀审计",
-            STATUS_APPLIED,
+            STATUS_UNEVALUABLE,
             SEVERITY_INFO,
-            "已对「变体 vs 同一基线」的对比补做择优膨胀审计（maxT 选择校正 p、"
-            "膨胀因子与赢家稳定性），可核对报告的最优臂是否只是挑出来的",
-            evidence={
-                "n_evaluable_groups": report.get("n_evaluable_groups"),
-                "verdict_counts": report.get("verdict_counts"),
-            },
+            f"择优膨胀审计已运行，但没有可评估的对比组（可评估 {n_evaluable} 组）："
+            f"{report.get('reason') or '共同种子不足或臂无法配对'}",
+            evidence={"n_evaluable_groups": n_evaluable, "reason": report.get("reason")},
         )
     if multi:
         baselines = sorted(multi)

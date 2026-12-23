@@ -313,7 +313,10 @@ def analyze_metric_agreement(
                 directions[m] = "improvement" if (e > 0) == higher_better else "regression"
 
             direction_consistent = len(set(directions.values())) == 1
-            majority_direction = max(set(directions.values()), key=list(directions.values()).count)
+            # 平局时按排序后的顺序取，结果不随 PYTHONHASHSEED 变化。
+            majority_direction = max(
+                sorted(set(directions.values())), key=list(directions.values()).count
+            )
         else:
             direction_consistent = False
             majority_direction = "unknown"
@@ -325,7 +328,8 @@ def analyze_metric_agreement(
         # Verdict agreement
         verdicts = list(metric_verdicts.values())
         verdict_consistent = len(set(verdicts)) == 1
-        majority_verdict = max(set(verdicts), key=verdicts.count)
+        # 同上：平局时按排序后的顺序取，结果可复现。
+        majority_verdict = max(sorted(set(verdicts)), key=verdicts.count)
 
         agreement["components"][comp] = {
             "metric_verdicts": metric_verdicts,

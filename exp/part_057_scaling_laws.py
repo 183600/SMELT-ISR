@@ -363,6 +363,10 @@ def fit_scaling_laws(
 
     for mode in all_modes:
         points = []
+        # 对数-对数拟合只对正的指标均值有定义。此前 mean <= 0 的
+        # 规模被映射成 y = 0（回显为指标 1.0）参与拟合：lift / 路由
+        # 类指标可以为负或为 0，指数与 R² 都会被这些伪造的点带偏。
+        skipped_non_positive: List[str] = []
         for scale, scale_data in per_scale.items():
             for agg in scale_data.get("aggregates", []):
                 if agg["keys"].get("mode") == mode:
@@ -377,10 +381,13 @@ def fit_scaling_laws(
                         if isinstance(flops_entry, dict):
                             flops = _finite_float(flops_entry.get("mean"))
                     if mean_val is not None and flops is not None and flops > 0:
+                        if mean_val <= 0:
+                            skipped_non_positive.append(str(scale))
+                            continue
                         points.append(
                             (
                                 math.log(max(flops, 1e-12)),
-                                math.log(max(mean_val, 1e-12)) if mean_val > 0 else 0,
+                                math.log(max(mean_val, 1e-12)),
                                 scale,
                             )
                         )
@@ -411,6 +418,7 @@ def fit_scaling_laws(
                     "intercept": intercept,
                     "r_squared": r2,
                     "n_points": n,
+                    "skipped_non_positive_scales": sorted(set(skipped_non_positive)),
                     "points": {
                         p[2]: {"flops": math.exp(p[0]), "metric": math.exp(p[1])} for p in points
                     },

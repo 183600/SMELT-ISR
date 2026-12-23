@@ -248,7 +248,13 @@ def analyze_multi_scale_ablation(
         signature_to_scale[signature] = scale.get("name", "unknown")
     for row in rows:
         if row.get("scale") is None:
-            signature = tuple(sorted((key, row.get(key)) for key in SCALE_FACTOR_KEYS))
+            # compare_runs 的行上 d_model / n_layers 只存在于
+            # row["protocol"]（行级只有 n_experts / top_k 等），必须用
+            # _row_factor_value 读取；此前用 row.get(key) 组签名，真实
+            # 运行记录永远匹配不上任何尺度。
+            signature = tuple(
+                sorted((key, _row_factor_value(row, key)) for key in SCALE_FACTOR_KEYS)
+            )
             matched = signature_to_scale.get(signature)
             if matched is not None:
                 row["scale"] = matched

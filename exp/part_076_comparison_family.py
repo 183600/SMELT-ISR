@@ -109,6 +109,82 @@ def reset_family_registry() -> int:
     return count
 
 
+def _sync_family_dependent_verdicts(
+    contrast: Dict[str, object],
+    significant: bool,
+    *,
+    correction: str,
+    alpha: float,
+    family_alpha: float,
+) -> None:
+    """把依赖显著性判定的派生结论同步到家族校正后的判定。
+
+    规则与 _apply_multiple_comparison_correction 相同：效率权衡结论
+    （cost_verdict）按最终显著性重算；脆弱性只在最终显著时保留
+    判定，否则降级为 not_significant；稳健显著与等价主张都按家族
+    自己的 alpha 与校正方式判定。此前这里只改写 ``significant``，
+    家族 alpha 或规模把显著性翻转为 False 后，成员仍带着先前隐式
+    校正留下的 gain_balanced / fragile / significant_robust=True。
+    """
+    from .part_024_window_comparison import _paired_result_fragility
+    from .part_027_aggregation import _cost_verdict_from_ratios
+
+    cost = contrast.get("cost")
+    if isinstance(cost, dict):
+        ratios = cost.get("ratios")
+        low_confidence_timing: List[str] = []
+        for key in ("timing_noise_fields", "unverifiable_timing_fields"):
+            fields = cost.get(key)
+            if isinstance(fields, list):
+                low_confidence_timing.extend(str(field) for field in fields)
+        overflow_fields = cost.get("ratio_overflow_fields")
+        contrast["cost_verdict"] = _cost_verdict_from_ratios(
+            ratios if isinstance(ratios, dict) else {},
+            str(contrast.get("verdict")),
+            significant,
+            noisy_timing_fields=low_confidence_timing or None,
+            ratio_overflow_fields=overflow_fields if isinstance(overflow_fields, list) else None,
+        )
+
+    paired_values = contrast.get("paired_differences")
+    if isinstance(paired_values, list):
+        if significant:
+            contrast["fragility"] = _paired_result_fragility(
+                paired_values,
+                contrast.get("paired_seeds"),
+                alpha=alpha,
+            )
+        else:
+            fragility = contrast.get("fragility")
+            if isinstance(fragility, dict):
+                fragility = dict(fragility)
+                if fragility.get("available") and fragility.get("verdict") != "not_significant":
+                    fragility["verdict"] = "not_significant"
+                    fragility["holm_step_down_valid"] = False
+                    fragility["note"] = (
+                        str(fragility.get("note", ""))
+                        + " 该对比未通过家族校正后的最终显著性判定，"
+                        "脆弱性结论降级为 not_significant。"
+                    )
+                contrast["fragility"] = fragility
+
+    randomization_p = _finite_float(
+        contrast.get("randomization_p_value_bh" if correction == "bh" else "randomization_p_value_holm")
+    )
+    if randomization_p is not None:
+        contrast["randomization_significant"] = bool(randomization_p <= family_alpha)
+    contrast["significant_robust"] = bool(significant and contrast.get("randomization_significant"))
+
+    tost_p = _finite_float(contrast.get("tost_p_value_bh" if correction == "bh" else "tost_p_value_holm"))
+    if tost_p is not None:
+        if "equivalent_raw" not in contrast:
+            contrast["equivalent_raw"] = bool(contrast.get("equivalent"))
+        contrast["equivalent"] = bool(tost_p <= family_alpha)
+    elif not significant:
+        # 没有可校正的 TOST p 值时，等价主张不能独立于显著性残留。
+        contrast["equivalent"] = False
+
+
 def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
     """
     对已声明家族内的全部可校正检验做 Holm / BH 多重比较校正，并把
@@ -158,14 +234,20 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
         # 显著性按家族选定的校正方式判定：声明 "bh" 的家族不能仍以
         # Holm 校正 p 为准，否则 correction="bh" 只是记录、不起作用。
         selected_p = bh_p if correction == "bh" else holm_p
-        corrected_member["significant"] = bool(
-            selected_p is not None and float(selected_p) <= family_alpha
-        )
+        now_significant = bool(selected_p is not None and float(selected_p) <= family_alpha)
+        corrected_member["significant"] = now_significant
         corrected_member["p_value_holm"] = holm_p
         corrected_member["p_value_bh"] = bh_p
         # 功效量（MDE/功效/所需种子数/所需等价界）按家族自己的
         # alpha 计算，与上面的判定同口径。
         _attach_family_power(corrected_member, len(eligible), family_alpha)
+        _sync_family_dependent_verdicts(
+            corrected_member,
+            now_significant,
+            correction=correction,
+            alpha=holm_threshold if correction == "holm" and holm_threshold is not None else family_alpha,
+            family_alpha=family_alpha,
+        )
         corrected_members.append(corrected_member)
 
     family_copy = _json_safe(dict(family))

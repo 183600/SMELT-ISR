@@ -23,6 +23,7 @@ import torch
 from exp.part_006_dataset import _expected_window_pairs  # local import, no cycle
 from exp.part_007_data_pipeline import (
     _byte_bigram_counts,
+    _conditional_bigram_shift,
     _js_distance,
     _subtract_byte_intervals,
 )
@@ -72,9 +73,9 @@ def _split_full_distributions(
     dataset,
     split: str,
     excluded_spans: list[tuple[int, int]] | None = None,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     """
-    返回 split 的全量字节计数、二元组计数与条件二元组计数。
+    返回 split 的全量字节计数与二元组计数。
 
     清洗区间不参与统计，与训练窗口/统计基线口径一致。
     """
@@ -87,7 +88,12 @@ def _split_full_distributions(
     for span_begin, span_end in intervals:
         if span_end - span_begin < 1:
             continue
-        block = tokens[span_begin:span_end]
+        # split_bounds 与清洗区间是绝对语料坐标，而 dataset.<split> 是
+        # split 相对张量：必须先减去 split 起点再切片。此前直接用绝对
+        # 偏移切相对张量，val/test 的切片越出张量范围恒为空，参考
+        # 分布全零，val 条目恒报 JS=sqrt(0.5) 的「最大漂移」（与
+        # split_representativeness 修复的是同一处缺陷）。
+        block = tokens[span_begin - begin : span_end - begin]
         byte_counts += torch.bincount(block.to(torch.int64), minlength=256)
         if span_end - span_begin >= 2:
             left = block[:-1].to(torch.int64)
@@ -95,10 +101,7 @@ def _split_full_distributions(
             pairs = left * 256 + right
             bigram_counts += torch.bincount(pairs, minlength=256 * 256)
 
-    conditional_counts = bigram_counts.view(256, 256).to(torch.float64)
-    row_sums = conditional_counts.sum(dim=1, keepdim=True).clamp_min(1)
-    conditional_counts = (conditional_counts / row_sums).view(-1)
-    return byte_counts, bigram_counts, conditional_counts
+    return byte_counts, bigram_counts
 
 
 def _sample_checkpoint_batches(
@@ -140,16 +143,13 @@ def _drift_js_metrics(
     """
     agg_byte = torch.zeros(256, dtype=torch.int64)
     agg_bigram = torch.zeros(256 * 256, dtype=torch.int64)
-    agg_cond_bigram = torch.zeros(256 * 256, dtype=torch.int64)
     for x, y in batch_list:
         x_counts, y_counts = _batch_byte_counts(x, y)
         agg_byte += x_counts + y_counts
         agg_bigram += _batch_bigram_counts_local(x, y)
-        agg_cond_bigram += _batch_bigram_counts_local(x, y)
 
     ref_byte = source_dist["byte"]
     ref_bigram = source_dist["bigram"]
-    ref_cond = source_dist["conditional"]
     byte_js = round(
         _js_distance(
             ref_byte.to(torch.float64) / max(int(ref_byte.sum()), 1),
@@ -164,17 +164,12 @@ def _drift_js_metrics(
         ),
         6,
     )
-    # 条件分布 P(y\|x)：对二元组计数按行归一化，再比较。
-    agg_cond = agg_cond_bigram.view(256, 256).to(torch.float64)
-    agg_row_sums = agg_cond.sum(dim=1, keepdim=True).clamp_min(1)
-    agg_cond = (agg_cond / agg_row_sums).view(-1)
-    cond_js = round(
-        _js_distance(
-            ref_cond,
-            agg_cond,
-        ),
-        6,
-    )
+    # 条件分布 P(y|x)：与数据审计同一口径（_conditional_bigram_shift）——
+    # 逐上下文比较条件分布的 JS 距离，再按采样批次中该上下文的出现
+    # 次数加权。此前把按行归一化的矩阵展平后整体做 JS：展平向量的和
+    # 等于非空上下文数而不是 1，结果被放大约 sqrt(上下文数) 倍，
+    # 可以超过 JS 距离的上界 1，阈值 0.1 对它没有意义。
+    cond_js = round(_conditional_bigram_shift(ref_bigram, agg_bigram)["conditional_js"], 6)
     return byte_js, bigram_js, cond_js
 
 
@@ -203,7 +198,7 @@ def monitor_data_drift(
     """
     seq_len = dataset.seq_len
     _ = seq_len  # 保留供未来扩展（按 seq_len 切分批次）
-    train_byte, train_bigram, train_cond = _split_full_distributions(
+    train_byte, train_bigram = _split_full_distributions(
         dataset, "train", dataset.train_excluded_spans
     )
     train_total = int(train_byte.sum())
@@ -222,18 +217,14 @@ def monitor_data_drift(
             source_dist = {
                 "byte": train_byte,
                 "bigram": train_bigram,
-                "conditional": train_cond,
             }
         else:
-            eval_byte, eval_bigram, eval_cond = _split_full_distributions(
-                dataset,
-                split,
-                (dataset.train_excluded_spans if split == "train" else []),
-            )
+            # eval split 没有训练清洗区间；train 的排除区间是绝对坐标，
+            # 也不落在 eval 范围内。
+            eval_byte, eval_bigram = _split_full_distributions(dataset, split, [])
             source_dist = {
                 "byte": eval_byte,
                 "bigram": eval_bigram,
-                "conditional": eval_cond,
             }
 
         try:

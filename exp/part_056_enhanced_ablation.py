@@ -582,11 +582,20 @@ def analyze_cross_extended_verdicts(
             ),
         }
 
+    component_verdicts = [v["verdict"] for v in cross_verdicts.values()]
+    if not component_verdicts:
+        # 没有任何组件可判读时不能靠 all([]) 得到 stable。
+        overall = "unknown"
+    elif all(verdict == "stable" for verdict in component_verdicts):
+        overall = "stable"
+    elif all(verdict == "unstable" for verdict in component_verdicts):
+        overall = "unstable"
+    else:
+        overall = "conditionally_stable"
+
     return {
         "components": cross_verdicts,
-        "overall": "stable"
-        if all(v["verdict"] == "stable" for v in cross_verdicts.values())
-        else "conditionally_stable",
+        "overall": overall,
     }
 
 

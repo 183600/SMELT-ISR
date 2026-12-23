@@ -516,9 +516,12 @@ def analyze_generalization(
             if not train_verdicts:
                 continue
 
-            # Majority verdict on training datasets
+            # Majority verdict on training datasets. 平局时的选择必须
+            # 确定：max(set(...)) 在平局时取集合迭代顺序里的第一个，
+            # 而字符串的集合顺序随 PYTHONHASHSEED 变化，同一输入在
+            # 不同进程里会得到不同的 consistency_rate。先排序再取。
             statuses = list(train_verdicts.values())
-            majority = max(set(statuses), key=statuses.count)
+            majority = max(sorted(set(statuses)), key=statuses.count)
             holdout_status = dataset_verdicts.get(holdout)
 
             loo_results[holdout] = {

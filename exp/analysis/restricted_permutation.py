@@ -56,39 +56,82 @@ def _resolve_arm(label: Any, modes: Sequence[str]) -> str | None:
     return None
 
 
+def _parse_arm_spec(label: Any) -> dict[str, str] | None:
+    """把臂标签解析成 ``{因子名: 值文本}``（至少包含 ``mode``）。
+
+    ``--compare`` 的单元标签是全部变化因子的 ``name=value`` 对，用
+    ``", "`` 连接（如 ``mode=A, balance_coef=0.01``）。只取第一个
+    ``=`` 之后的内容会得到 ``A, balance_coef=0.01``，映射不到任何
+    mode：多因子设计下受限置换对全部对比都「不可用」，而负对照
+    报告又要求以它为准。
+    """
+    if label is None:
+        return None
+    text = str(label).strip()
+    if "=" not in text:
+        return {"mode": text}
+    spec: dict[str, str] = {}
+    for part in text.split(", "):
+        key, separator, value = part.partition("=")
+        if not separator:
+            continue
+        spec[key.strip()] = value.strip()
+    if "mode" not in spec:
+        return None
+    return spec
+
+
+def _row_matches_spec(row: Mapping[str, Any], spec: Mapping[str, str]) -> bool:
+    """运行行是否满足标签里的全部因子取值（与标签生成同一格式化口径）。"""
+    from exp._helpers import _format_factor_value, _row_factor_value
+
+    for name, expected in spec.items():
+        if _format_factor_value(_row_factor_value(row, name)) != expected:
+            return False
+    return True
+
+
 def _paired_deltas(
     rows: Sequence[Mapping[str, Any]],
-    baseline_mode: str,
-    variant_mode: str,
+    baseline_spec: Mapping[str, str],
+    variant_spec: Mapping[str, str],
     metric: str,
 ) -> tuple[list[float], list[str], dict[str, int]]:
-    """按共同 seed 配对两个臂，返回 (差值列表, 种子列表, 诊断)。"""
+    """按共同 seed 配对两个臂，返回 (差值列表, 种子列表, 诊断)。
+
+    臂由标签里的全部因子确定：同一 mode 下 balance 等其它因子不同
+    的运行属于不同实验单元，不能混在一起取均值。
+    """
     by_arm_seed: dict[tuple[str, int], list[float]] = {}
     seen_rows = 0
     for row in rows:
-        mode = row.get("mode")
         seed = row.get("seed")
         value = as_finite_float(row.get(metric))
-        if mode is None or seed is None or value is None:
+        if seed is None or value is None:
+            continue
+        if _row_matches_spec(row, baseline_spec):
+            arm = "baseline"
+        elif _row_matches_spec(row, variant_spec):
+            arm = "variant"
+        else:
             continue
         seen_rows += 1
-        key = (str(mode), int(seed))
+        key = (arm, int(seed))
         by_arm_seed.setdefault(key, []).append(value)
     diagnostics = {
         "rows_with_metric": seen_rows,
-        "baseline_cells": sum(1 for key in by_arm_seed if key[0] == baseline_mode),
-        "variant_cells": sum(1 for key in by_arm_seed if key[0] == variant_mode),
+        "baseline_cells": sum(1 for key in by_arm_seed if key[0] == "baseline"),
+        "variant_cells": sum(1 for key in by_arm_seed if key[0] == "variant"),
     }
-    baseline_seeds = {seed for mode, seed in by_arm_seed if mode == baseline_mode}
-    variant_seeds = {seed for mode, seed in by_arm_seed if mode == variant_mode}
+    baseline_seeds = {seed for arm, seed in by_arm_seed if arm == "baseline"}
+    variant_seeds = {seed for arm, seed in by_arm_seed if arm == "variant"}
     common = sorted(baseline_seeds & variant_seeds)
     deltas: list[float] = []
     seeds: list[str] = []
     for seed in common:
-        baseline_values = by_arm_seed[(baseline_mode, seed)]
-        variant_values = by_arm_seed[(variant_mode, seed)]
-        # 同一 (mode, seed) 有多行（如 balance on/off）时取均值，
-        # 保持配对结构不变。
+        baseline_values = by_arm_seed[("baseline", seed)]
+        variant_values = by_arm_seed[("variant", seed)]
+        # 同一单元同一 seed 有重复运行时取均值，保持配对结构不变。
         baseline_mean = math.fsum(baseline_values) / len(baseline_values)
         variant_mean = math.fsum(variant_values) / len(variant_values)
         deltas.append(variant_mean - baseline_mean)
@@ -176,9 +219,14 @@ def paired_sign_flip_null(
             if contrast.get("baseline") is not None
             else "contrast"
         )
-        baseline_mode = _resolve_arm(contrast.get("baseline"), modes)
-        variant_mode = _resolve_arm(contrast.get("variant"), modes)
-        if baseline_mode is None or variant_mode is None:
+        baseline_spec = _parse_arm_spec(contrast.get("baseline"))
+        variant_spec = _parse_arm_spec(contrast.get("variant"))
+        if (
+            baseline_spec is None
+            or variant_spec is None
+            or baseline_spec.get("mode") not in modes
+            or variant_spec.get("mode") not in modes
+        ):
             unresolved.append(
                 {
                     "label": label,
@@ -186,7 +234,7 @@ def paired_sign_flip_null(
                 }
             )
             continue
-        deltas, seeds, diagnostics = _paired_deltas(run_rows, baseline_mode, variant_mode, metric)
+        deltas, seeds, diagnostics = _paired_deltas(run_rows, baseline_spec, variant_spec, metric)
         if len(deltas) < _MIN_PAIRS:
             unresolved.append(
                 {
@@ -210,8 +258,8 @@ def paired_sign_flip_null(
         entries.append(
             {
                 "label": label,
-                "baseline": baseline_mode,
-                "variant": variant_mode,
+                "baseline": contrast.get("baseline"),
+                "variant": contrast.get("variant"),
                 "n_pairs": len(deltas),
                 "seeds": seeds,
                 "observed_mean_delta": observed / len(deltas),

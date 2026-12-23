@@ -185,17 +185,19 @@ def joint_metric_decision(
         )
 
     # 规则 1：主指标必须显著改善（方向一致且校正后显著）。
+    # 方向检查不依赖 require_primary_significant：该开关为 False 时
+    # 文档约定「只做方向与回退检查」，此前方向检查被包在开关里，
+    # 显著变差的主指标也会得到 supported。
     direction_ok = primary_direction == 1  # 1 = 按 metric 方向改善
-    if require_primary_significant:
-        if not primary_significant:
-            rejected_reasons.append("primary_not_significant")
-            advisories.append(
-                f"主指标 {primary_metric} 未达 Holm 校正后显著（p_holm="
-                f"{_format_p(primary_p_holm)}），不能据此声称改善"
-            )
-        elif not direction_ok:
-            rejected_reasons.append("primary_wrong_direction")
-            advisories.append(f"主指标 {primary_metric} 效应方向与预期相反，不支持改善主张")
+    if require_primary_significant and not primary_significant:
+        rejected_reasons.append("primary_not_significant")
+        advisories.append(
+            f"主指标 {primary_metric} 未达 Holm 校正后显著（p_holm="
+            f"{_format_p(primary_p_holm)}），不能据此声称改善"
+        )
+    elif not direction_ok:
+        rejected_reasons.append("primary_wrong_direction")
+        advisories.append(f"主指标 {primary_metric} 效应方向与预期相反，不支持改善主张")
 
     # 规则 3：次要指标不得显著回退。
     secondary_regressions: List[Dict[str, object]] = []
@@ -217,7 +219,10 @@ def joint_metric_decision(
                     "same_family": same_family,
                 }
                 secondary_regressions.append(entry)
-                rejected_reasons.append("secondary_regression")
+                # 否决只限同一指标族；跨族指标仅作 advisory（见上方注释）。
+                # 此前无条件追加否决理由，跨族回退同样得到 rejected。
+                if same_family:
+                    rejected_reasons.append("secondary_regression")
                 if same_family:
                     advisories.append(
                         f"次要指标 {sc_metric} 显著回退（Δ={sc_delta:+.4g}, "
