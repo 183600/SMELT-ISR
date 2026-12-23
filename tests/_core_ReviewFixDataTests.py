@@ -1080,3 +1080,264 @@ class ReviewFixDataTests(unittest.TestCase):
                 real.train_cleaning["shared_chunks"]["groups_dropped"],
             )
             self.assertCountEqual(real.train_cleaning["cleaning_eval_splits"], ["val", "test"])
+
+    # ---------------------------------------------------------------
+    # 第二轮复审（2026-12-24）：每个测试对应一个已确认并修复的缺陷。
+    # ---------------------------------------------------------------
+
+    def test_data_drift_reference_distribution_is_split_relative(self):
+        # data_drift 用绝对偏移切 split 相对张量：val 的参考分布恒为空，
+        # val 条目恒报 JS=sqrt(0.5) 的「最大漂移」、条件 JS 超过上界 1
+        # （与 split_representativeness 修复的是同一处缺陷）。
+        from exp.analysis import data_drift
+
+        rng = random.Random(11)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "drift.bin"
+            path.write_bytes(_iid_bytes(rng, 60_000))
+            dataset = experiment.ByteDataset(
+                str(path), seq_len=16, val_fraction=0.2, test_fraction=0.0
+            )
+            begin, end = dataset.split_bounds["val"]
+            byte_counts, _bigram_counts = data_drift._split_full_distributions(dataset, "val", [])
+            self.assertEqual(int(byte_counts.sum()), end - begin)
+            record = data_drift.monitor_data_drift(
+                dataset, torch.device("cpu"), checkpoint_step=1, batches=8, batch_size=4
+            )
+            entry = next(e for e in record["entries"] if e["split"] == "val")
+            # 同分布采样对全量分布的 JS 远小于对零分布比较的 sqrt(0.5)；
+            # JS 距离的取值上界是 1。
+            self.assertLess(entry["byte_js"], 0.5)
+            self.assertLessEqual(entry["conditional_js"], 1.0)
+            train_entry = next(e for e in record["entries"] if e["split"] == "train")
+            self.assertLessEqual(train_entry["conditional_js"], 1.0)
+
+    def test_subpopulation_audit_handles_domain_absent_from_one_split(self):
+        # 领域只出现在一侧（按时间切分的语料很常见）时直方图为 None，
+        # 此前 _subpop_domain_js 对 None 调用 .sum() 使整个审计崩溃，
+        # 文档承诺的「train 中完全缺席」告警永远走不到。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "domains.txt"
+            docs = [
+                f"news article {i} about sparse mixture of experts routing. " * 4 for i in range(30)
+            ]
+            docs += [
+                f"forum thread {i} asking about evaluation protocol details. " * 4 for i in range(6)
+            ]
+            path.write_text("\n".join(docs) + "\n", encoding="utf-8")
+            dataset = experiment.ByteDataset(
+                str(path), seq_len=16, val_fraction=0.2, test_fraction=0.0, group_separator=b"\n"
+            )
+            manifest = {
+                "ok": True,
+                "domains": ["news"] * 30 + ["forum"] * 6,
+                "sha256": "x" * 64,
+                "violations": [],
+            }
+            section = experiment.build_subpopulation_shift(dataset, manifest)
+            self.assertTrue(section["available"])
+            self.assertTrue(any("train 中完全缺席" in text for text in section["warnings"]))
+            forum = section["domains"]["forum"]
+            self.assertEqual(forum["train_groups"], 0)
+            self.assertGreater(forum["val_groups"], 0)
+            # 反过来：领域在 val 没有任何群组（within_domain_js 不可比）。
+            narrow = experiment.ByteDataset(
+                str(path), seq_len=16, val_fraction=0.02, test_fraction=0.0, group_separator=b"\n"
+            )
+            section = experiment.build_subpopulation_shift(narrow, manifest)
+            self.assertTrue(section["available"])
+
+    def test_subpopulation_train_shares_use_effective_train_bytes(self):
+        # lengths 在「清洗剔除则 continue」之前追加：被剔除群组的字节
+        # 仍计入占比分母，任何群组级清洗都会压低全部 train_share。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cleaned.txt"
+            docs_a = [
+                f"alpha document {i} unique {i} " + "lorem ipsum dolor " * 4 for i in range(20)
+            ]
+            docs_b = []
+            for i in range(10):
+                doc = f"beta document {i} shared content " + "quill feather ink " * 4
+                docs_b += [doc, doc]  # train 内的完全重复：去重剔除每组第 2 份
+            val_docs = [f"validation text {i} " + "the quick brown fox " * 4 for i in range(6)]
+            path.write_text("\n".join(docs_a + docs_b + val_docs) + "\n", encoding="utf-8")
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.1,
+                test_fraction=0.0,
+                group_separator=b"\n",
+                deduplicate_train_groups=True,
+            )
+            self.assertGreater(dataset.train_cleaning["groups_dropped"], 0)
+            manifest = {
+                "ok": True,
+                "domains": ["A"] * 20 + ["B"] * 20 + ["V"] * 6,
+                "sha256": "x" * 64,
+                "violations": [],
+            }
+            section = experiment.build_subpopulation_shift(dataset, manifest)
+            shares = [entry["train_share"] for entry in section["domains"].values()]
+            # 各域占比各自舍入到 6 位小数，允许 1e-5 的舍入误差
+            # （修复前这个和约为 0.77）。
+            self.assertAlmostEqual(sum(shares), 1.0, places=5)
+            self.assertEqual(section["domains"]["B"]["train_groups"], 10)
+
+    def test_data_card_auto_hint_fires_for_subpopulation_warnings(self):
+        # audit_data_splits 把子群段的 warnings 并入审计级列表后再存储，
+        # 数据卡片却读取段内的 warnings：提示在真实审计里恒不出现。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "dominant.txt"
+            docs = [
+                f"news article {i} about sparse mixture of experts routing. " * 4 for i in range(40)
+            ]
+            docs += ["forum thread zero asking about protocol details. " * 4]
+            docs += [
+                f"forum thread {i} asking about evaluation protocol details. " * 4
+                for i in range(1, 5)
+            ]
+            docs += [f"news article final {i} about delayed expert merging. " * 4 for i in range(2)]
+            path.write_text("\n".join(docs) + "\n", encoding="utf-8")
+            dataset = experiment.ByteDataset(
+                str(path), seq_len=16, val_fraction=0.1, test_fraction=0.0, group_separator=b"\n"
+            )
+            manifest = {
+                "ok": True,
+                "domains": ["news"] * 40 + ["forum"] * 5 + ["news"] * 2,
+                "sha256": "x" * 64,
+                "violations": [],
+            }
+            report = experiment.audit_data_splits(dataset, domain_manifest=manifest)
+            self.assertTrue(report["subpopulation_shift"]["warning_count"] > 0)
+            hints = experiment._data_card_auto_hints(report)
+            self.assertTrue(any("子群体" in hint for hint in hints), hints)
+
+    def test_mixture_solver_counts_only_legal_window_starts(self):
+        # 训练段末尾 seq_len 字节内放不下完整窗口；起点区间没有以
+        # total_starts 封顶时，无清洗、无缩放下实际配比也偏离目标。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mixture.txt"
+            text = (
+                ("A document zero " + "lorem ipsum dolor sit amet " * 40)[:400]
+                + "\n"
+                + ("B document one " + "lorem ipsum dolor sit amet " * 40)[:200]
+                + "\nab\ncd\n"
+                + ("V document one " + "lorem ipsum dolor sit amet " * 40)[:400]
+                + "\n"
+                + ("V document two " + "lorem ipsum dolor sit amet " * 40)[:400]
+                + "\n"
+            )
+            path.write_text(text, encoding="utf-8")
+            spec = {"target_proportions": {"A": 0.5, "B": 0.5}, "path": "x", "sha256": "y"}
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=64,
+                val_fraction=0.57,
+                test_fraction=0.0,
+                group_separator=b"\n",
+                mixture_spec=spec,
+                mixture_domains=["A", "B", "B", "B", "V", "V"],
+            )
+            mixture = dataset.doc_weighting["mixture"]
+            self.assertAlmostEqual(mixture["achieved_proportions"]["A"], 0.5, places=9)
+            self.assertAlmostEqual(mixture["achieved_proportions"]["B"], 0.5, places=9)
+            self.assertEqual(
+                sum(mixture["window_starts_by_domain"].values()), len(dataset.train) - 64
+            )
+
+    def test_progressive_cleaning_snapshot_attributes_bytes_by_reason(self):
+        # 渐进清洗快照的 reason_stats 写死为 {}：按原因归因恒为 0 字节，
+        # 与同一开关在 ByteDataset 里的真实记录不一致。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "corrupt.txt"
+            docs = [
+                f"document {i} " + "lorem ipsum dolor sit amet consectetur " * 6 for i in range(30)
+            ]
+            bad = b"broken doc with invalid utf8 " + b"text text text " * 6 + b"\xff\xfe\x80"
+            path.write_bytes(
+                ("\n".join(docs[:5]) + "\n").encode()
+                + bad
+                + ("\n" + "\n".join(docs[5:]) + "\n").encode()
+            )
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+            }
+            reports = experiment.progressive_cleaning_workflow(
+                experiment.ByteDataset(str(path), **common), steps=["drop_train_corrupt_groups"]
+            )
+            snapshot = reports[0]["protocol"]
+            real = experiment.build_data_processing_record(
+                experiment.ByteDataset(str(path), drop_train_corrupt_groups=True, **common)
+            )
+            self.assertGreater(reports[0]["dropped_bytes"], 0)
+            self.assertEqual(snapshot["dropped_bytes_by_reason"], real["dropped_bytes_by_reason"])
+            self.assertTrue(snapshot["reason_attribution_complete"])
+            self.assertEqual(snapshot["reason_attributed_bytes"], real["reason_attributed_bytes"])
+
+    def test_near_miss_warning_not_suppressed_by_float_rounding(self):
+        # 翻转表的阈值舍入到 6 位小数，而 threshold - 0.05 没有：
+        # threshold=0.4 时恰好低 0.05 的那一档被排除出「0.05 以内」。
+        pair_scores = {
+            "pairs": [
+                {"jaccard": 0.36, "containment": 0.36, "eval_split": "val", "train_group": (0, 10)}
+            ]
+        }
+        for threshold in (0.4, 0.41):
+            section = experiment.build_near_duplicate_threshold_sensitivity(pair_scores, threshold)
+            self.assertEqual(section["near_miss_band"]["pairs"], 1)
+            self.assertTrue(section["warnings"], threshold)
+
+    def test_train_text_integrity_does_not_flag_split_boundary_character(self):
+        # 横跨 train→val 边界的合法多字节字符被按 final 解码判为损坏：
+        # 推荐出一个实际什么都删不掉的清洗步骤。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "boundary.txt"
+            data = (("train part " * 40)[:399] + "é" + ("val part text " * 40)[:399]).encode(
+                "utf-8"
+            )
+            path.write_bytes(data)
+            dataset = experiment.ByteDataset(
+                str(path), seq_len=16, val_fraction=0.25, test_fraction=0.25
+            )
+            record = experiment.build_data_processing_record(dataset)
+            self.assertEqual(record["text_integrity"]["utf8_replacements"], 0)
+            issues = [
+                item
+                for item in experiment.recommend_cleaning(dataset)["recommendations"]
+                if item["issue"] == "text_integrity"
+            ]
+            self.assertEqual(issues, [])
+            self.assertEqual(experiment._progressive_default_steps(dataset), [])
+
+    def test_data_lineage_edges_reference_defined_nodes(self):
+        # 每个清洗阶段的输出 train_stage_N 只连了边、没有定义节点。
+        import argparse
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lineage.txt"
+            docs = [
+                f"document {i} " + "lorem ipsum dolor sit amet consectetur " * 6 for i in range(30)
+            ]
+            docs.insert(10, docs[3])
+            path.write_text("\n".join(docs) + "\n", encoding="utf-8")
+            args = argparse.Namespace(
+                data=str(path), split_policy="contiguous", mode="smelt", seed=1
+            )
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.2,
+                test_fraction=0.1,
+                group_separator=b"\n",
+                deduplicate_train_groups=True,
+            )
+            lineage = experiment.build_data_lineage(dataset, args)
+            node_ids = {node["id"] for node in lineage["nodes"]}
+            endpoints = {edge["from"] for edge in lineage["edges"]} | {
+                edge["to"] for edge in lineage["edges"]
+            }
+            self.assertTrue(endpoints <= node_ids, sorted(endpoints - node_ids))
+            self.assertIn("train_stage_1", node_ids)

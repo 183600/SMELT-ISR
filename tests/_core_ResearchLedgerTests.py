@@ -107,6 +107,29 @@ class DesignHistoryLedgerTests(ResearchLedgerBase):
             self.assertFalse(report["ok"])
             self.assertTrue(any("record_sha256" in issue for issue in report["issues"]))
 
+    def test_corrupted_index_reported_without_crashing(self):
+        # index 不是整数（null / 字符串 / 布尔）时核对必须给出结构化
+        # 问题，而不是抛出 TypeError/ValueError。
+        for bad_index in (None, "abc", True):
+            with self.subTest(index=bad_index), tempfile.TemporaryDirectory() as tmp:
+                ledger = Path(tmp) / "design_history.jsonl"
+                experiment.design_history_append(ledger, "plan_frozen", note="a")
+                record = json.loads(ledger.read_text(encoding="utf-8").splitlines()[0])
+                record["index"] = bad_index
+                # 重算记录哈希：被检出的必须是 index 本身，而非哈希链断裂。
+                record["record_sha256"] = experiment._research_ledger_record_sha256(record)
+                ledger.write_text(
+                    json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                    + "\n",
+                    encoding="utf-8",
+                )
+                report = experiment.design_history_verify(ledger)
+                self.assertFalse(report["ok"])
+                self.assertTrue(
+                    any("index 与行号不符" in issue for issue in report["issues"]),
+                    report["issues"],
+                )
+
     def test_deleted_record_detected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

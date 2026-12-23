@@ -1264,6 +1264,255 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertEqual(report["family"]["n_eligible"], 4)
         self.assertEqual(len(report["contrasts"]), 4)
 
+    # ------------------------------------------------------------------
+    # 第二轮复审（2026-12-24）：每个测试对应一个已确认并修复的缺陷。
+    # ------------------------------------------------------------------
+
+    def test_card_verdict_does_not_support_a_significant_regression(self):
+        # 结论卡片在「显著」分支里只看脆弱性与假设冲突，不看效应方向
+        # 与等价性：显著变差的变体、落在等价界内的显著效应都被写成
+        # supported（「可作为支持证据」）。
+        base = {
+            "baseline": "A",
+            "variant": "B",
+            "significant": True,
+            "equivalent": False,
+            "fragility": {"verdict": "stable"},
+            "cost_verdict": "neutral",
+        }
+        worse = experiment._card_verdict(dict(base, delta=0.25, verdict="regression"))
+        self.assertEqual(worse[0], "significant_opposite_direction")
+        self.assertTrue(any("verdict=regression" in caveat for caveat in worse[2]))
+        dominated = experiment._card_verdict(
+            dict(base, delta=0.25, verdict="regression", cost_verdict="dominated_regression")
+        )
+        self.assertEqual(dominated[0], "dominated")
+        equivalent = experiment._card_verdict(
+            dict(base, delta=-0.0005, verdict="improvement", equivalent=True)
+        )
+        self.assertEqual(equivalent[0], "significant_but_equivalent")
+        supported = experiment._card_verdict(dict(base, delta=-0.25, verdict="improvement"))
+        self.assertEqual(supported[0], "supported")
+
+    def test_joint_metric_decision_vetoes_only_within_the_metric_family(self):
+        # 注释与文档都写明「跨族指标只作 advisory」，代码却无条件追加
+        # 否决理由；require_primary_significant=False 时文档约定仍做
+        # 方向检查，代码却把方向检查包在开关里。
+        primary = {"metric": "val_loss", "delta": -0.10, "significant": True, "equivalent": False}
+        cross_family = {"metric": "routing_r2_dead_experts", "delta": 3.0, "significant": True}
+        report = experiment.joint_metric_decision(primary, [cross_family])
+        self.assertEqual(report["verdict"], "supported")
+        self.assertEqual(report["rejected_reasons"], [])
+        self.assertEqual(report["secondary_regressions"][0]["same_family"], False)
+        self.assertTrue(any(text.startswith("[跨族]") for text in report["advisories"]))
+
+        same_family = {"metric": "val_loss_at_common_step", "delta": 0.2, "significant": True}
+        report = experiment.joint_metric_decision(primary, [same_family])
+        self.assertEqual(report["verdict"], "rejected_secondary_regression")
+
+        worse = {"metric": "val_loss", "delta": 0.30, "significant": True, "equivalent": False}
+        report = experiment.joint_metric_decision(worse, [], require_primary_significant=False)
+        self.assertEqual(report["verdict"], "rejected_primary_wrong_direction")
+
+    def test_family_correction_syncs_dependent_verdicts(self):
+        # 家族 alpha 把显著性翻转为 False 后，成员仍带着先前隐式校正
+        # 留下的 fragility=stable（隐式校正会降级为 not_significant）。
+        self.addCleanup(experiment.reset_family_registry)
+        rows = []
+        for mode, offset in (("A", 0.0), ("B", 1.0)):
+            for seed in (41, 42, 43, 44):
+                rows.append(
+                    {
+                        "run": f"{mode}{seed}",
+                        "mode": mode,
+                        "seed": seed,
+                        "val_loss": 3.0
+                        - offset
+                        + (seed % 3) * 0.02 * (1.0 + 3.0 * offset)
+                        + seed * 0.001 * (1.0 + 2.0 * offset),
+                        "protocol": {"comparison_family": "neural", "data_sha256": "sha-abc"},
+                        "protocol_recorded_keys": [],
+                    }
+                )
+        contrasts = experiment.factor_contrasts(
+            experiment.aggregate_runs(rows, ["mode"]), ["mode"], "val_loss"
+        )
+        contrast = contrasts[0]
+        self.assertTrue(contrast["significant"])
+        self.assertEqual(contrast["fragility"]["verdict"], "stable")
+        family = experiment.declare_comparison_family("strict-sync", contrasts, alpha=0.00005)
+        corrected = experiment.apply_family_correction(family)["corrected"][0]
+        self.assertFalse(corrected["significant"])
+        self.assertEqual(corrected["fragility"]["verdict"], "not_significant")
+        self.assertFalse(corrected["significant_robust"])
+
+    def test_placebo_test_report_statistics_share_one_sign(self):
+        # welch_t_test(a, b) 的统计量对应 mean(b) - mean(a)：实参写成
+        # (exp, null) 时 t 与 difference / cohens_d 符号相反。
+        experimental = [2.0, 2.1, 1.9, 2.05, 1.95]
+        null = [3.0, 3.1, 2.9, 3.05, 2.95]
+        report = experiment.placebo_test_report(
+            [{"val_loss": value} for value in experimental],
+            [{"val_loss": value} for value in null],
+            "val_loss",
+        )
+        self.assertLess(report["difference"], 0.0)
+        self.assertLess(report["welch_t"], 0.0)
+        self.assertLess(report["cohens_d"], 0.0)
+
+    def test_leave_one_out_majority_is_deterministic_on_ties(self):
+        # 平局时 max(set(...)) 取集合迭代顺序的第一个：字符串的集合
+        # 顺序随 PYTHONHASHSEED 变化，同一输入得到不同的一致率。
+        statuses = {"d1": "supported", "d2": "inconclusive", "d3": "inconclusive"}
+        per_dataset = {
+            name: {"verdicts": {"components": [{"component": "delayed_merge_A", "status": status}]}}
+            for name, status in statuses.items()
+        }
+        component = experiment.analyze_generalization(per_dataset, "val_loss")["components"][
+            "delayed_merge_A"
+        ]
+        for result in component["leave_one_out"].values():
+            self.assertEqual(result["train_majority"], "inconclusive")
+        self.assertAlmostEqual(component["consistency_rate"], 2.0 / 3.0)
+
+    def test_extended_ablation_overall_can_be_unstable(self):
+        # overall 只有 stable / conditionally_stable 两种取值：全部组件
+        # unstable 时仍是 conditionally_stable，没有组件时是 stable。
+        def main_ablation(status):
+            return {
+                "x": {
+                    "verdicts": {
+                        "components": [
+                            {"component": "delayed_merge_A", "status": status},
+                            {"component": "delayed_merge_B", "status": status},
+                        ]
+                    }
+                }
+            }
+
+        self.assertEqual(
+            experiment.analyze_cross_extended_verdicts(main_ablation("supported"), ["f"])[
+                "overall"
+            ],
+            "stable",
+        )
+        self.assertEqual(
+            experiment.analyze_cross_extended_verdicts(main_ablation("not_supported"), ["f"])[
+                "overall"
+            ],
+            "unstable",
+        )
+        self.assertEqual(experiment.analyze_cross_extended_verdicts({}, [])["overall"], "unknown")
+
+    def test_restricted_permutation_resolves_multi_factor_labels(self):
+        # 单元标签是全部变化因子的 name=value 对；只取第一个 "=" 右侧
+        # 时多因子设计下的全部对比都「无法映射」，且同一 mode 下不同
+        # balance 水平的运行被混在一起取均值。
+        from exp.analysis import restricted_permutation
+
+        rows = []
+        for mode, offset in (("A", 0.0), ("B", -0.25)):
+            for balance_coef, penalty in ((0.0, 0.0), (0.01, 0.5)):
+                for seed in (1, 2, 3, 4):
+                    rows.append(
+                        {
+                            "run": f"{mode}-{balance_coef}-{seed}",
+                            "mode": mode,
+                            "balance_coef": balance_coef,
+                            "seed": seed,
+                            "val_loss": 3.0
+                            + offset
+                            + penalty
+                            + (0.5 if mode == "B" and balance_coef else 0.0),
+                        }
+                    )
+        contrast = {
+            "baseline": "mode=A, balance_coef=0.01",
+            "variant": "mode=B, balance_coef=0.01",
+            "p_value": 0.01,
+        }
+        report = restricted_permutation.paired_sign_flip_null(rows, [contrast], metric="val_loss")
+        self.assertTrue(report["available"], report["reason"])
+        self.assertEqual(report["unresolved"], [])
+        entry = report["entries"][0]
+        self.assertEqual(entry["n_pairs"], 4)
+        # B 的 balance=0.01 单元比 A 的同一单元差 0.25；若把 balance
+        # 两个水平混在一起，差值会被摊成别的数。
+        self.assertAlmostEqual(entry["observed_mean_delta"], 0.25)
+
+    def test_run_influence_summary_prints_the_real_share(self):
+        # 占比先乘 100 再用 "%" 格式（又乘 100）：打印值是真实值的 100 倍。
+        from exp.analysis import run_influence
+
+        report = run_influence.run_run_influence_analysis(
+            [
+                {
+                    "baseline": "A",
+                    "variant": "B",
+                    "paired_differences": [0.05, 0.08, 0.12, 0.15],
+                }
+            ]
+        )
+        share = report["entries"][0]["profile"]["max_influence_share"]
+        self.assertGreater(share, 0.1)
+        self.assertLess(share, 0.2)
+        line = next(
+            text
+            for text in run_influence.format_run_influence_summary(report)
+            if "max|DFBETA|/|Δ|=" in text
+        )
+        self.assertIn("=17%", line)
+
+    def test_sequential_summary_counts_by_the_sequential_boundary(self):
+        # 裁决按精确标定的序贯边界，「校正后不再显著」的计数与标记却按
+        # Bonferroni：通过边界的对比被同时报告为显著与不再显著。
+        from exp.analysis import format_sequential_summary, run_sequential_analysis
+
+        report = run_sequential_analysis(
+            [{"baseline": "base", "variant": "v", "p_value": 0.0257}],
+            n_looks=5,
+            shape="obrien_fleming",
+        )
+        entry = report["entries"][0]
+        self.assertFalse(entry["significant_bonferroni"])
+        self.assertTrue(entry["significant_boundary"])
+        self.assertEqual(report["n_significance_changed"], 0)
+        line = next(text for text in format_sequential_summary(report) if "base→v" in text)
+        self.assertTrue(line.startswith("  [significant]"), line)
+
+    def test_negative_controls_do_not_leak_real_paths_when_blinded(self):
+        # 盲分析下行的 run 是盲标签、path 仍是真实目录：零权重负对照的
+        # 消息写的是真实路径，并进入 advisory 与 comparison_analysis.json。
+        from exp.analysis import run_negative_controls
+
+        with tempfile.TemporaryDirectory() as real_root:
+            rows = []
+            names = ("proposed_delayed_merge", "zzz_trivial_baseline")
+            for index, name in enumerate(names, start=1):
+                rows.append(
+                    {
+                        "run": f"run_{index:03d}",
+                        "path": os.path.join(real_root, name, "s1"),
+                        "mode": "smelt",
+                        "balance_coef": 0.01 * (index - 1),
+                        "val_loss": 2.5 - 0.2 * (index - 1),
+                        "blinding": {"blind_run_id": f"run_{index:03d}"},
+                    }
+                )
+            contrasts = [
+                {
+                    "baseline": "run_001",
+                    "variant": "run_002",
+                    "p_value": 0.01,
+                    "randomization_p_value": 0.02,
+                }
+            ]
+            report = run_negative_controls(rows, contrasts, metric="val_loss", n_permutations=50)
+            self.assertTrue(report["available"])
+            for advisory in report["advisories"]:
+                self.assertNotIn(real_root, str(advisory))
+            self.assertNotIn(real_root, json.dumps(report, ensure_ascii=False))
+
 
 if __name__ == "__main__":
     unittest.main()

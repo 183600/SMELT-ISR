@@ -735,6 +735,84 @@ class PreregistrationRegistryVerifyTests(unittest.TestCase):
             reasons = [problem["reason"] for problem in report["problems"]]
             self.assertIn("file_changed_since_stamp", reasons)
 
+    def _verify_registry(self, prereg: Path, registry: Path) -> tuple[int, str, list[str]]:
+        out = registry.parent / "verify.json"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(_PREREG_REGISTRY),
+                "verify",
+                "--preregistration",
+                str(prereg),
+                "--registry",
+                str(registry),
+                "--out",
+                str(out),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        reasons: list[str] = []
+        if out.exists():
+            report = json.loads(out.read_text(encoding="utf-8"))
+            reasons = [str(problem["reason"]) for problem in report["problems"]]
+        return proc.returncode, proc.stderr, reasons
+
+    def test_verify_rejects_registry_with_deleted_anchor_id(self):
+        # 删除 anchor_id 不能让核对跳过锚点完整性并放行被改写的时间戳。
+        with tempfile.TemporaryDirectory() as tmp:
+            prereg, registry = self._stamp(tmp)
+            anchor = json.loads(registry.read_text(encoding="utf-8"))
+            anchor.pop("anchor_id")
+            anchor["stamped_utc"] = "2020-01-01T00:00:00+00:00"
+            registry.write_text(json.dumps(anchor, ensure_ascii=False, indent=2), encoding="utf-8")
+            code, stderr, reasons = self._verify_registry(prereg, registry)
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("anchor_integrity", reasons)
+
+    def test_verify_reports_missing_preregistration_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prereg, registry = self._stamp(tmp)
+            prereg.unlink()
+            code, stderr, reasons = self._verify_registry(prereg, registry)
+            self.assertEqual(code, 1, stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertIn("file_changed_since_stamp", reasons)
+
+    def test_stamp_rejects_uniform_character_commit(self):
+        # 全同字符（如 ffffffff…）与全零一样是「尚未冻结」的占位符。
+        with tempfile.TemporaryDirectory() as tmp:
+            prereg = Path(tmp) / "preregistration.json"
+            prereg.write_text(
+                json.dumps(
+                    {
+                        "study_id": "smelt-isr-test-registry",
+                        "frozen_commit": "f" * 40,
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(_PREREG_REGISTRY),
+                    "stamp",
+                    "--preregistration",
+                    str(prereg),
+                    "--out",
+                    str(Path(tmp) / "registry.json"),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=120,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("占位符", proc.stderr)
+
     def test_verify_expect_anchor_id_blocks_registry_swap(self):
         with tempfile.TemporaryDirectory() as tmp:
             prereg, registry = self._stamp(tmp)

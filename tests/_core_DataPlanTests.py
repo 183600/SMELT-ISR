@@ -369,6 +369,20 @@ class DataPlanTests(unittest.TestCase):
         message = experiment.data_plan_mode_error(train_conflict)
         self.assertIn("--compare", message)
 
+    def test_data_plan_differences_allows_undeclared_processing_block(self):
+        # 未声明 data.processing 时训练入口（preregistration_data_error）
+        # 不做核对；工具若在此报告差异，每一份最小化预注册都会得到
+        # ok=False，并触发「两套口径不一致」提示。
+        expected = {
+            "cleaning": {},
+            "processing": {
+                "schema": "smelt-isr/data-processing/v1",
+                "effective_train_sha256": "a" * 64,
+            },
+        }
+        differences = experiment.data_plan_differences({"cleaning": {}}, expected)
+        self.assertEqual([d["field"] for d in differences if d["field"] == "data.processing"], [])
+
     def test_data_plan_differences_reports_actionable_fields(self):
         declared = {
             "sha256": "a" * 64,

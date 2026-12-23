@@ -161,6 +161,18 @@ class RunAuditTests(unittest.TestCase):
                 self._codes(report, "errors"),
             )
 
+    def test_audit_recomputes_comparison_protocol_digest(self):
+        # 只改写 config 里的协议本体、保持指纹字符串不变时，审计必须
+        # 重算指纹并发现不一致（--compare 的受控变量检查读取协议本体）。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "run"
+            config, _, _ = self._build_run(root)
+            config["comparison_protocol"] = {"mode": "smelt", "lr": 9.99}
+            (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            report = experiment.audit_run_directory(root)
+            self.assertFalse(report["ok"])
+            self.assertIn("protocol_digest_mismatch", self._codes(report, "errors"))
+
     def test_audit_can_check_archived_source_tree_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "run"
