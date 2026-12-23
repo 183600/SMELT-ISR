@@ -1066,15 +1066,20 @@ def _PA_part_001():
         fragile_count = int(counts.get("fragile", 0))
         mixed_count = int(counts.get("direction_mixed", 0))
         not_evaluable_count = int(counts.get("not_evaluable", 0))
+        mixed_fragile = fragility_summary.get("direction_mixed_fragile") or []
         print(
-            f"  稳健={stable_count}，脆弱={fragile_count}，方向混合={mixed_count}，不可判定={not_evaluable_count}"
+            f"  稳健={stable_count}，脆弱={fragile_count}，方向混合={mixed_count}（其中删除少量种子即失去显著性={len(mixed_fragile)}），不可判定={not_evaluable_count}"
         )
         for message in fragility_summary.get("advisories", []):
             print(f"  [warn] {message}")
+        # verdict 的 direction_mixed 优先于 fragile：其中删除少量
+        # 种子即失去显著性的对比同样是脆弱的，逐条点名，不能让
+        # 「方向混合」把脆弱性遮住。
         fragility_flagged = [
             entry
             for entry in fragility_entries
-            if entry.get("verdict") == "fragile" and entry.get("significant")
+            if (entry.get("verdict") == "fragile" or entry.get("fragile_by_deletion"))
+            and entry.get("significant")
         ]
         for entry in fragility_flagged:
             deleted = entry.get("fragility_index")
@@ -1090,8 +1095,13 @@ def _PA_part_001():
                 detail = f"删除 {deleted} 个种子后显著性消失"
             else:
                 detail = "删除单个种子后效应方向翻转"
+            mixed_note = (
+                "差值方向混合且"
+                if entry.get("verdict") == "direction_mixed"
+                else ""
+            )
             print(
-                f"""  [fragile] {entry["baseline"]}→{entry["variant"]}: {detail}；符号方向 正/负={entry.get("n_positive")}/{entry.get("n_negative")}，不能作为稳健结论"""
+                f"""  [fragile] {entry["baseline"]}→{entry["variant"]}: {mixed_note}{detail}；符号方向 正/负={entry.get("n_positive")}/{entry.get("n_negative")}，不能作为稳健结论"""
             )
         print(
             "  注：fragility 是描述性敏感性分析，不替代显著性检验；但「显著」若依赖少数种子，应增加独立种子或调查异常运行后再下结论"
@@ -1148,6 +1158,23 @@ def _PA_part_001():
             window_line = _format_window_paired(contrast)
             if window_line:
                 print("    " + window_line.strip())
+        # 缺测提示与单因子对比同一口径：基线直接对比（第二行缩进）。
+        # compare_cells_to_baseline 现在也写 n_missing_* /
+        # differential_missingness，此前只有单因子对比会提示
+        # 「完整案例分析建立在不同运行子集上」。
+        reference_missingness = [
+            contrast for contrast in reference if contrast.get("differential_missingness")
+        ]
+        if reference_missingness:
+            print(
+                "    [warn] 基线直接对比两臂缺少该指标的运行数不同（完整案例分析建立在不同运行子集上，结论可能来自缺测而非方法差异；请核对被排除运行的原因）: "
+                + "; ".join(
+                    (
+                        f"""{contrast["baseline"]}→{contrast["variant"]}（缺 {contrast.get("n_missing_baseline", 0)} vs {contrast.get("n_missing_variant", 0)}，有效 {contrast.get("n_baseline", 0)} vs {contrast.get("n_variant", 0)}）"""
+                        for contrast in reference_missingness
+                    )
+                )
+            )
     print(
         f"  注：同一检验家族内已做多重比较校正——显著性判定以 Holm-Bonferroni（FWER）校正后为准，BH（FDR）校正值与 95% 置信区间写在对比报告里；结论以预设的关键对比为准，且种子数应 ≥{_RECOMMENDED_SEEDS}"
     )
@@ -1470,6 +1497,16 @@ def _PA_part_001():
             )
     for entry in coverage.get("compute_parity", []):
         if entry["matched"]:
+            continue
+        if metric == _COMPUTE_MATCHED_METRIC and entry.get("field") == "flops_per_forward":
+            # 当前就是等训练计算量指标：未匹配的 FLOPs 倍率已被
+            # 该口径对齐（与 [ablation-verdict] 的阻塞判定同一
+            # 口径，见 ablation_component_verdicts），只提示、不再
+            # 要求「用 val_loss_at_matched_flops 复核」。缺 FLOPs
+            # 记录时按 n_params 回退的条目属于容量对齐，仍然阻塞。
+            print(
+                f"""  [note] 计算量不匹配（已由等计算量指标对齐）: {entry["delayed_mode"]} 的 {entry["field"]} 是 local_base 的 {_format_finite(entry.get("ratio"), ".2f")} 倍；当前指标在共同计算量处取值，不构成阻塞"""
+            )
             continue
         print(
             f"""  [confounded] 计算量不匹配: {entry["delayed_mode"]} 的 {entry["field"]} 是 local_base 的 {_format_finite(entry.get("ratio"), ".2f")} 倍，该方案的主效应混入计算量；请用 --compare-metric val_loss_at_matched_flops 在等训练计算量点复核"""

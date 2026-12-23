@@ -466,6 +466,7 @@ class ReviewFixCompareTests(unittest.TestCase):
                         }
                     )
         blockers = {}
+        ablation_lines = {}
         for metric in ("val_loss", "val_loss_at_matched_flops"):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
@@ -473,6 +474,19 @@ class ReviewFixCompareTests(unittest.TestCase):
                     rows, factors=["mode", "balance_coef"], metric=metric
                 )
             self.assertTrue(analysis["ablation_component_verdicts"]["applicable"])
+            ablation = output.getvalue().split("[ablation]")[1].split("[ablation-verdict]")[0]
+            ablation_lines[metric] = ablation
+            # [ablation] 小节与阻塞判定同一口径：等计算量指标下
+            # 不再把未匹配的 FLOPs 记录印成「请用 … 复核」的混杂。
+            if metric == "val_loss":
+                self.assertIn("[confounded] 计算量不匹配: A 的 flops_per_forward", ablation)
+                self.assertNotIn("已由等计算量指标对齐", ablation)
+            else:
+                self.assertNotIn("[confounded] 计算量不匹配", ablation)
+                self.assertIn(
+                    "[note] 计算量不匹配（已由等计算量指标对齐）: A 的 flops_per_forward",
+                    ablation,
+                )
             blockers[metric] = [
                 blocker
                 for blocker in analysis["ablation_component_verdicts"]["blockers"]
@@ -937,6 +951,70 @@ class ReviewFixCompareTests(unittest.TestCase):
         )
         # 既没有臂标签也没有 cells：保持原值，不伪造标签。
         self.assertEqual(experiment._contrast_arm_labels({"baseline": None}), (None, None))
+
+    def test_verdict_entries_and_registry_name_confounded_pairs(self):
+        # 裁决/效率条目、控制台 [verdict] 与零结果登记：混杂配对
+        # 的两臂是实验单元标签（此前显示成 None→None），登记表的
+        # reason 是 confounded——没有做过单因子检验，不是零结果。
+        analysis, console = self._confounded_analysis()
+        confounded = [c for c in analysis["contrasts"] if c.get("confounded")]
+        expected = {tuple(c["cells"]) for c in confounded}
+        # 裁决/效率条目由 build_result_analysis_extensions 合成（控制台
+        # [verdict] / [cost-efficiency] 与 Markdown 的同一来源）。
+        extensions = experiment.build_result_analysis_extensions(
+            [],
+            analysis["aggregates"],
+            analysis["contrasts"],
+            analysis["reference_contrasts"],
+            "val_loss",
+            ["mode", "balance_coef"],
+        )
+        verdict_rows = [
+            entry
+            for entry in extensions["result_verdicts"]["entries"]
+            if entry.get("verdict") == "confounded"
+        ]
+        self.assertEqual(
+            {(entry["baseline"], entry["variant"]) for entry in verdict_rows}, expected
+        )
+        for entry in verdict_rows:
+            self.assertEqual(entry["verdict"], "confounded")
+            self.assertEqual(entry["action"], "fix_protocol")
+            self.assertIn("→", entry["label"])
+            self.assertNotIn("None", entry["label"])
+        cost_rows = [
+            entry
+            for entry in extensions["cost_efficiency"]
+            if (entry.get("baseline"), entry.get("variant")) in expected
+        ]
+        self.assertEqual(len(cost_rows), len(expected))
+        self.assertTrue(all("None" not in entry["label"] for entry in cost_rows))
+        for section in ("[verdict]", "[cost-efficiency]", "[null-result]"):
+            self.assertNotIn("None→None", console.split(section)[1], section)
+        self.assertIn("[confounded] mode=A, balance_coef=0→mode=C, balance_coef=0.01", console)
+        summary_rows = experiment._comparison_null_result_rows(analysis)
+        summary_reasons = {row["label"]: row["reason"] for row in summary_rows}
+        with tempfile.TemporaryDirectory() as tmp:
+            experiment._write_null_results_registry(Path(tmp), analysis)
+            registry_rows = [
+                json.loads(line)
+                for line in (Path(tmp) / "null_results_registry.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()
+            ]
+        registry_reasons = {
+            (row["baseline"], row["variant"]): row["reason"] for row in registry_rows
+        }
+        for cells in sorted(expected):
+            label = f"{cells[0]}→{cells[1]}"
+            self.assertEqual(summary_reasons[label], "confounded")
+            self.assertEqual(registry_reasons[tuple(cells)], "confounded")
+        # 检验过的对比不受影响：原因仍是 not_significant 一类。
+        confounded_labels = {f"{cells[0]}→{cells[1]}" for cells in expected}
+        tested = [row for row in summary_rows if row["label"] not in confounded_labels]
+        self.assertTrue(tested)
+        self.assertTrue(all(row["reason"] != "confounded" for row in tested))
+        self.assertEqual(len(registry_rows), len(summary_rows))
 
     # ---- pareto_frontier_analysis 的重复定义 ----
 

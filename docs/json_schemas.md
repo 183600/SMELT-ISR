@@ -300,7 +300,7 @@ null 口径与条件约束（`plan_equivalence` → 顶层 `equivalence_margin`�
 
 ## 11. null_results_registry.jsonl — 零结果登记
 
-JSON Lines，每行：`{contrast, metric, reason, delta, holm_p, power}`。防止只报显著结果的文件柜效应。
+JSON Lines，每行：`{contrast, metric, reason, delta, holm_p, power}`。防止只报显著结果的文件柜效应。`reason` 取 `underpowered`（观测效应的功效低于 80%）、`not_equivalent`（TOST 未通过）、`not_significant`（未发现显著差异）或 `confounded`（同时改了多个因子的混杂配对：没有做过单因子检验，不是零结果，不应进入零效应的元分析）；混杂配对的两臂是实验单元标签（`mode=A, balance_coef=0` 这类 `cells` 标签），`delta` / `p_value_holm` / `power_at_effect` 为空。
 
 ## 12. test_access_ledger.jsonl — 测试集访问账本
 
@@ -311,8 +311,8 @@ JSON Lines，每行：`{data_sha256, test_split_sha256, test_fraction, candidate
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `mode` / `seed` / `balance_coef` | 各类型 | 计划身份，供 `--compare` 归入正确臂并计入失败率 |
-| `exit_code` | int | 退出码 |
-| `failure_reason` | 字符串 | 失败原因 |
+| `returncode` | int | 子进程退出码 |
+| `failure_reason` | 字符串 | 失败原因（`child_exit_nonzero` / `child_exit_before_config`） |
 | `finished_utc` | 字符串 | 子进程退出、标记写出的 UTC 时刻；`--compare` 用它判断该标记是否早于目录里更晚的 `final` 完成记录（见 `design_preparation.md` 3.2 节） |
 | `status` | 字符串 | `planned`/`running`/`completed`/`failed` |
 

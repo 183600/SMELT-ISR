@@ -1721,8 +1721,13 @@ def _null_result_reason(contrast: Dict[str, object], alpha: float = 0.05) -> str
 
     - underpowered：观测效应的功效低于 80%（种子不足，应加种子）；
     - not_equivalent：TOST 未通过（点估计在等价界内但精度不足）；
-    - not_significant：未发现显著差异（既非显著也非等价）。
+    - not_significant：未发现显著差异（既非显著也非等价）；
+    - confounded：混杂配对（同时改了多个因子，没有做过单因子
+      检验）。它不是「检验后未显著」的零结果，不能以
+      ``not_significant`` 的名义进入零结果登记与元分析。
     """
+    if contrast.get("confounded"):
+        return "confounded"
     significant = bool(contrast.get("significant"))
     equivalent = bool(contrast.get("equivalent"))
     if significant or equivalent:

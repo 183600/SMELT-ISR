@@ -2649,11 +2649,16 @@ def build_result_analysis_extensions(
             contrast["result_verdict"] = verdict
             cost = _cost_efficiency_assessment(contrast, higher_is_better=higher_is_better)
             contrast["cost_efficiency"] = cost
-            label = f"{contrast.get('baseline')}→{contrast.get('variant')}"
+            # 混杂配对只带 cells（没有 baseline/variant）：裁决与效率
+            # 条目的两臂退回实验单元标签，否则「[verdict] /
+            # [cost-efficiency]」与 Markdown 的裁决标题把混杂
+            # 配对印成 None→None，读报告的人不知道是哪两个单元。
+            arm_baseline, arm_variant = _contrast_arm_labels(contrast)
+            label = f"{arm_baseline}→{arm_variant}"
             entry = {
                 "family": family,
-                "baseline": contrast.get("baseline"),
-                "variant": contrast.get("variant"),
+                "baseline": arm_baseline,
+                "variant": arm_variant,
                 "label": label,
                 "verdict": verdict.get("verdict"),
                 "action": verdict.get("action"),
@@ -2671,8 +2676,8 @@ def build_result_analysis_extensions(
             cost_entries.append(
                 {
                     "family": family,
-                    "baseline": contrast.get("baseline"),
-                    "variant": contrast.get("variant"),
+                    "baseline": arm_baseline,
+                    "variant": arm_variant,
                     "label": label,
                     "available": bool(cost.get("available")),
                     "basis": cost.get("basis"),

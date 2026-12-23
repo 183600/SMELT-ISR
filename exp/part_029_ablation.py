@@ -1442,13 +1442,21 @@ def _component_evidence_summary(
             "equivalent": effect.get("equivalent"),
             "n_pairs": effect.get("n_pairs", 0),
             "fragility_verdict": (_as_dict(effect.get("fragility")).get("verdict")),
+            # 删除少量种子即失去显著性，与差值方向是否一致无关
+            # （verdict 为 direction_mixed 的效应也可能为 True）。
+            "fragile_by_deletion": bool(
+                _as_dict(effect.get("fragility")).get("fragile_by_deletion")
+            ),
             "attrition_verdict": (_as_dict(effect.get("attrition_bounds")).get("verdict")),
             "attrition_sign_robust": (_as_dict(effect.get("attrition_bounds")).get("sign_robust")),
         }
         for effect in effects
     ]
     fragile_effects = [
-        summary for summary in summaries if summary.get("fragility_verdict") == "fragile"
+        summary
+        for summary in summaries
+        if summary.get("fragility_verdict") == "fragile"
+        or summary.get("fragile_by_deletion")
     ]
     attrition_unstable = [
         summary

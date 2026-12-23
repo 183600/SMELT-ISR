@@ -1421,10 +1421,16 @@ def _execute_sweep_plan(
                 try:
                     stale_failure.unlink()
                 except OSError as exc:
+                    # --compare 现在会核对先后：final 记录的完成时间
+                    # 晚于标记时按已完成运行处理，并点名残留的
+                    # 标记（见 _sweep_failure_superseded）；但目录里
+                    # 的失败标记与 run_order.json 的 completed 状态
+                    # 仍然互相矛盾，应当手工删除。
                     print(
                         f"[sweep][warn] 运行 {item['label']} 已成功，"
                         f"但无法删除旧的 {_SWEEP_FAILURE_FILENAME}："
-                        f"{exc}；--compare 仍会把它视为失败"
+                        f"{exc}；--compare 会按更晚的 final 完成记录处理并提示"
+                        f"该残留标记，请手工删除该文件"
                     )
 
         if completed.returncode != 0:
