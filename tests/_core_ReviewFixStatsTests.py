@@ -15,29 +15,39 @@
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from _core_support import *
 
 
 def _paired_cell(label: str, mode: str, metric: str, values) -> dict:
     """构造一个最小实验单元：``values`` 为逐种子的 ``metric`` 取值。"""
-    samples = [
-        {"seed": index + 1, "run": f"{label}_seed{index + 1}", "value": value}
-        for index, value in enumerate(values)
-    ]
-    return {
+    return _multi_metric_cell(label, mode, {metric: values})
+
+
+def _multi_metric_cell(label: str, mode: str, samples: dict) -> dict:
+    """构造一个最小实验单元：``samples`` 为 {指标: 逐种子取值}。"""
+    cell = {
         "label": label,
         "keys": {"mode": mode},
-        "samples": {metric: samples},
-        "n_runs": len(values),
-        "effective_seed_count": len(values),
+        "samples": {
+            metric: [
+                {"seed": index + 1, "run": f"{label}_seed{index + 1}", "value": value}
+                for index, value in enumerate(values)
+            ]
+            for metric, values in samples.items()
+        },
+        "n_runs": max(len(values) for values in samples.values()),
+        "effective_seed_count": max(len(values) for values in samples.values()),
         "deterministic": False,
         "duplicate_seeds": [],
         "deterministic_repeat_conflicts": [],
         "ci95": {},
         "costs": {},
-        f"{metric}_mean": sum(values) / len(values),
     }
+    for metric, values in samples.items():
+        cell[f"{metric}_mean"] = sum(values) / len(values)
+    return cell
 
 
 class ReviewFixStatsTests(unittest.TestCase):
@@ -252,6 +262,95 @@ class ReviewFixStatsTests(unittest.TestCase):
         exploratory = report["layers"]["exploratory"]
         self.assertEqual(exploratory["family_size"], 1)
         self.assertAlmostEqual(exploratory["entries"][0]["p_value"], 0.03125)
+
+    # ------------------------------------------------------------------
+    # 3. 跨指标分歧只看有显著证据的指标族
+    # ------------------------------------------------------------------
+    # 两个族的检验都不显著（p≈0.61），但族内 Cliff's δ 中位数符号
+    # 相反：loss 族 +0.125（变体更低）、accuracy 族 −0.125（变体更
+    # 低 = 更差）。
+    _NOISY_BASELINE: ClassVar[dict] = {
+        "val_loss": (2.0, 3.0, 4.0, 5.0),
+        "val_token_accuracy": (0.60, 0.50, 0.70, 0.40),
+    }
+    _NOISY_VARIANT: ClassVar[dict] = {
+        "val_loss": (1.9, 3.3, 3.7, 4.8),
+        "val_token_accuracy": (0.59, 0.53, 0.67, 0.38),
+    }
+
+    def _cross_metric_contrast(self, variant_samples):
+        cells = [
+            _multi_metric_cell("mode=local_base", "local_base", self._NOISY_BASELINE),
+            _multi_metric_cell("mode=A", "A", variant_samples),
+        ]
+        return experiment.factor_contrasts(cells, ["mode"], "val_loss")[0]
+
+    def test_cross_metric_divergence_ignores_non_significant_families(self):
+        contrast = self._cross_metric_contrast(self._NOISY_VARIANT)
+        families = {entry["family"]: entry for entry in contrast["cross_metric"]["families"]}
+        self.assertEqual(families["loss"]["n_significant"], 0)
+        self.assertEqual(families["accuracy"]["n_significant"], 0)
+        self.assertEqual(families["loss"]["improvement_direction"], "improves")
+        self.assertEqual(families["accuracy"]["improvement_direction"], "degrades")
+        self.assertFalse(contrast["cross_metric_divergent"])
+        self.assertIsNone(contrast["cross_metric_summary"]["marker"])
+        self.assertEqual(contrast["cross_metric_summary"]["divergent_families"], [])
+
+    def test_cross_metric_divergence_ignores_non_significant_minority(self):
+        # loss 族显著改善、accuracy 族不显著但点估计变差：只有有显著
+        # 证据的族参与分歧判定，不能把噪声点估计读成结论冲突。
+        variant = dict(self._NOISY_VARIANT)
+        variant["val_loss"] = (1.0, 2.05, 3.0, 4.1)
+        contrast = self._cross_metric_contrast(variant)
+        families = {entry["family"]: entry for entry in contrast["cross_metric"]["families"]}
+        self.assertEqual(families["loss"]["n_significant"], 1)
+        self.assertEqual(families["loss"]["improvement_direction"], "improves")
+        self.assertEqual(families["accuracy"]["improvement_direction"], "degrades")
+        self.assertFalse(contrast["cross_metric_divergent"])
+
+    def test_cross_metric_divergence_still_sees_significant_opposition(self):
+        # 对照：两个族都显著且方向相反时仍必须判分歧。
+        variant = dict(self._NOISY_VARIANT)
+        variant["val_loss"] = (1.0, 2.05, 3.0, 4.1)
+        variant["val_token_accuracy"] = (0.50, 0.45, 0.60, 0.30)
+        contrast = self._cross_metric_contrast(variant)
+        families = {entry["family"]: entry for entry in contrast["cross_metric"]["families"]}
+        self.assertEqual(families["loss"]["n_significant"], 1)
+        self.assertEqual(families["accuracy"]["n_significant"], 1)
+        self.assertTrue(contrast["cross_metric_divergent"])
+        self.assertEqual(
+            contrast["cross_metric_summary"]["marker"],
+            "[metric-divergence]",
+        )
+
+    def test_cross_metric_report_counts_evidence_from_metric_entries(self):
+        # 旧/手工剖面缺 n_significant 字段时，按指标条目自身的显著性
+        # 判断是否有显著证据。
+        profile = {
+            "metrics": [
+                {
+                    "metric": "val_loss",
+                    "family": "loss",
+                    "improvement_direction": "improves",
+                    "significant": True,
+                },
+                {
+                    "metric": "val_token_accuracy",
+                    "family": "accuracy",
+                    "improvement_direction": "degrades",
+                    "significant": False,
+                },
+            ],
+            "families": [
+                {"family": "loss", "improvement_direction": "improves"},
+                {"family": "accuracy", "improvement_direction": "degrades"},
+            ],
+        }
+        report = experiment._cross_metric_consistency_report(profile)
+        self.assertFalse(report["cross_metric_divergent"])
+        profile["metrics"][1]["significant"] = True
+        report = experiment._cross_metric_consistency_report(profile)
+        self.assertTrue(report["cross_metric_divergent"])
 
 
 if __name__ == "__main__":

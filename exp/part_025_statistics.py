@@ -3114,13 +3114,21 @@ def _cross_metric_consistency_report(
         if not isinstance(family, dict):
             continue
         family_directions[str(family.get("family"))] = str(family.get("improvement_direction"))
+    # 有显著证据的族：族内至少一个指标的检验显著。没有显著条目
+    # 的族，其 improvement_direction 只是族内 Cliff's δ 中位数的符号
+    # （描述性点估计），不是「证据」。
+    evidenced_families = {
+        str(entry.get("family"))
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("significant")
+    }
 
     # 分歧只看「有显著证据」的族：没有显著证据的族方向只是噪声，
     # 拿它判定分歧会把正常的无效应指标误报成结论冲突。
     informative = {
         name: direction
         for name, direction in family_directions.items()
-        if direction in ("improves", "degrades", "mixed")
+        if name in evidenced_families and direction in ("improves", "degrades", "mixed")
     }
     divergent = bool(
         "mixed" in informative.values()

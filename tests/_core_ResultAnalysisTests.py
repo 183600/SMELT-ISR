@@ -69,6 +69,8 @@ class CrossMetricConsistencyTests(unittest.TestCase):
     def test_divergence_is_detected_after_direction_normalisation(self):
         # 变体在 loss 上更好、在 accuracy 上更差：两个指标都显著，
         # 方向相反，必须标成 metric-divergence。
+        # 差值不能恒定：零方差下配对 t 无定义（p=None），该指标就
+        # 不算「显著」；分歧只看有显著证据的指标族。
         aggregates = [
             _cell(
                 "base",
@@ -82,13 +84,15 @@ class CrossMetricConsistencyTests(unittest.TestCase):
                 "delayed",
                 "A",
                 {
-                    "val_loss": (1.0, 1.1, 0.9),
-                    "val_token_accuracy": (0.50, 0.51, 0.49),
+                    "val_loss": (1.0, 1.1, 0.905),
+                    "val_token_accuracy": (0.50, 0.51, 0.495),
                 },
             ),
         ]
         contrasts = experiment.factor_contrasts(aggregates, ["mode"], "val_loss")
         contrast = contrasts[0]
+        for family in contrast["cross_metric"]["families"]:
+            self.assertEqual(family["n_significant"], 1)
         self.assertTrue(contrast["cross_metric_divergent"])
         self.assertFalse(contrast["cross_metric_consistent"])
         self.assertEqual(
