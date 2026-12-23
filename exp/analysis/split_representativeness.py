@@ -42,7 +42,15 @@ def _split_byte_distribution(
     split: str,
     excluded_spans: list[tuple[int, int]] | None = None,
 ) -> tuple[torch.Tensor, int]:
-    """返回 split 的归一化字节分布与实际字节数。"""
+    """返回 split 的归一化字节分布与实际字节数。
+
+    ``excluded_spans`` 与 ``ByteDataset.train_excluded_spans`` 同为
+    绝对语料坐标，``dataset.split_bounds`` 也是绝对偏移；而
+    ``dataset.<split>`` 张量是 split 相对的。区间必须先减去 split
+    起点再切片：此前直接用绝对偏移切相对张量，val/test 的切片
+    越出张量范围而恒为空，``used`` 却仍按区间长度累计，任何
+    val/test 都被报告成 JS=sqrt(0.5) 的「最大差异」。
+    """
     tokens = getattr(dataset, split)
     begin, end = dataset.split_bounds[split]
     counts = torch.zeros(256, dtype=torch.int64)
@@ -51,7 +59,7 @@ def _split_byte_distribution(
     for span_begin, span_end in intervals:
         if span_end - span_begin < 1:
             continue
-        block = tokens[span_begin:span_end]
+        block = tokens[span_begin - begin : span_end - begin]
         counts += torch.bincount(block.to(torch.int64), minlength=256)
         used += span_end - span_begin
     if used <= 0:
@@ -64,7 +72,11 @@ def _split_bigram_distribution(
     split: str,
     excluded_spans: list[tuple[int, int]] | None = None,
 ) -> tuple[torch.Tensor, int]:
-    """返回 split 的归一化二元组分布与实际对数。"""
+    """返回 split 的归一化二元组分布与实际对数。
+
+    坐标口径与 ``_split_byte_distribution`` 相同：绝对区间减去
+    split 起点后再切 split 相对的张量。
+    """
     vocab_size = 256
     tokens = getattr(dataset, split)
     begin, end = dataset.split_bounds[split]
@@ -74,7 +86,7 @@ def _split_bigram_distribution(
     for span_begin, span_end in intervals:
         if span_end - span_begin < 2:
             continue
-        block = tokens[span_begin:span_end]
+        block = tokens[span_begin - begin : span_end - begin]
         left = block[:-1].to(torch.int64)
         right = block[1:].to(torch.int64)
         pairs = left * vocab_size + right
@@ -249,8 +261,12 @@ def assess_split_representativeness(
             eval_bigram_dist * max(eval_bigram_pairs, 1),
         )
         unseen_share = _unseen_label_share(
-            train_byte_dist * max(train_bytes, 1),
-            eval_byte_dist * max(eval_bytes, 1),
+            # 归一化分布 × 字节数反推的计数带浮点舍入误差
+            # （c/n·n ≠ c）：未见字节只占极少数时，下游 int()
+            # 截断会少算一个字节，直接改变是否越过阈值的判定。
+            # 先 round 回精确的整数计数。
+            (train_byte_dist * max(train_bytes, 1)).round(),
+            (eval_byte_dist * max(eval_bytes, 1)).round(),
         )
 
         entry: dict[str, object] = {

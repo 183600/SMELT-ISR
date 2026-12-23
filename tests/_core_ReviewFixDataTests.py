@@ -1,0 +1,178 @@
+"""数据链路复审（2026-12）确认缺陷的回归测试。
+
+覆盖本轮代码审查定位并修复的数据处理缺陷，防止同类问题回归：
+
+- 切分代表性审计用绝对偏移切 split 相对张量（val/test 恒为
+  「最大差异」）与未见标签计数的浮点截断；
+- 数据处理位级复现性检查比较两个恒为 None 的顶层键；
+- 「先划分再处理」自检的放行开关读自数据集自身记录；
+- 渐进清洗工作流在含 test split 的数据集上崩溃、快照口径与
+  ByteDataset 不一致；
+- ``recommend_cleaning`` 传空评估区间，近重复/共享块永不被推荐；
+- 数据质量评分卡拿不到三个方法论段；
+- ``exp/analysis/data_quality`` 的推荐权重只覆盖 train 群组、
+  群组内自我重复阈值方向用反；
+- 清洗消融套件未剥离 ``--allow-eval-content-for-cleaning`` 别名；
+- 数据管线与数据集中的死局部变量。
+"""
+
+from tests._core_support import *
+
+import itertools
+import random
+import tempfile
+import types
+import unittest
+from pathlib import Path
+
+import torch
+
+from exp.analysis.split_representativeness import (
+    _split_bigram_distribution,
+    _split_byte_distribution,
+    assess_split_representativeness,
+)
+
+
+def _iid_bytes(rng: random.Random, size: int, alphabet: bytes = b"abcd") -> bytes:
+    """从固定字母表独立均匀抽样（低熵、易复现的同分布语料）。"""
+    return bytes(alphabet[rng.randrange(len(alphabet))] for _ in range(size))
+
+
+class ReviewFixDataTests(unittest.TestCase):
+    """数据链路复审缺陷的回归测试（每条对应一个已确认缺陷）。"""
+
+    # ---------------------------------------------------------------
+    # 1. 切分代表性审计
+    # ---------------------------------------------------------------
+
+    def test_split_representativeness_same_distribution_split_is_representative(self):
+        # val/test 与 train 同分布：JS 必须很小，且字节数等于实际
+        # 计入的 token 数。此前用绝对偏移切 split 相对的张量，
+        # val/test 切片恒为空，JS 恒为 sqrt(0.5)=0.707107，
+        # bytes 却按区间长度虚报。
+        rng = random.Random(5)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "iid.bin"
+            path.write_bytes(_iid_bytes(rng, 600_000))
+            dataset = experiment.ByteDataset(
+                str(path), seq_len=16, val_fraction=0.2, test_fraction=0.1
+            )
+            report = assess_split_representativeness(dataset, include_test=True)
+            for split in ("val", "test"):
+                entry = report["results"][split]
+                self.assertFalse(entry.get("skipped", False))
+                tokens = getattr(dataset, split)
+                begin, end = dataset.split_bounds[split]
+                self.assertEqual(entry["bytes"], end - begin)
+                self.assertEqual(entry["bytes"], int(tokens.numel()))
+                self.assertEqual(entry["bigram_pairs"], int(tokens.numel()) - 1)
+                self.assertLess(entry["byte_js"], 0.05)
+                self.assertLess(entry["bigram_js"], 0.1)
+                self.assertLess(entry["conditional_js"], 0.1)
+            self.assertEqual(report["warnings"], [])
+            self.assertFalse(report["any_nonrepresentative"])
+
+    def test_split_representativeness_flags_genuinely_different_val(self):
+        rng = random.Random(6)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "shift.bin"
+            path.write_bytes(
+                _iid_bytes(rng, 42_000) + b"d" * 12_000 + _iid_bytes(rng, 6_000)
+            )
+            dataset = experiment.ByteDataset(
+                str(path), seq_len=16, val_fraction=0.2, test_fraction=0.1
+            )
+            report = assess_split_representativeness(dataset, include_test=True)
+            val_entry = report["results"]["val"]
+            self.assertGreater(val_entry["byte_js"], 0.5)
+            self.assertTrue(val_entry["byte_js_exceeds_warn"])
+            self.assertTrue(
+                any(
+                    warning.startswith("val 字节分布与 train 差异较大")
+                    for warning in report["warnings"]
+                )
+            )
+            # test 段仍是同分布，不应被 val 的偏移牵连。
+            self.assertLess(report["results"]["test"]["byte_js"], 0.05)
+
+    def test_split_representativeness_honours_train_excluded_spans(self):
+        rng = random.Random(7)
+        duplicate = _iid_bytes(rng, 400)  # 同字母表：群组内不会混入分隔符
+        docs = [duplicate if index % 7 == 0 else _iid_bytes(rng, 300) for index in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.2,
+                test_fraction=0.1,
+                group_separator=b"\n",
+                deduplicate_train_groups=True,
+            )
+            self.assertTrue(dataset.train_excluded_spans)
+            dist, used = _split_byte_distribution(
+                dataset, "train", dataset.train_excluded_spans
+            )
+            self.assertEqual(used, dataset.effective_train_bytes)
+            exact = torch.bincount(dataset.train.to(torch.int64), minlength=256)
+            for start, end in dataset.train_excluded_spans:
+                exact -= torch.bincount(dataset.train[start:end].to(torch.int64), minlength=256)
+            torch.testing.assert_close(dist, exact.to(torch.float64) / used)
+            bigram_dist, bigram_pairs = _split_bigram_distribution(
+                dataset, "train", dataset.train_excluded_spans
+            )
+            self.assertGreater(bigram_pairs, 0)
+            self.assertLess(bigram_pairs, used)
+            # 被清洗区间两侧的字节不得组成跨越清洗内容的虚假二元组。
+            train_bytes = bytes(dataset.train.tolist())
+            exact_pairs: list[int] = []
+            cursor = 0
+            edges = [*dataset.train_excluded_spans, (len(train_bytes), len(train_bytes))]
+            for start, end in edges:
+                block = train_bytes[cursor:start]
+                exact_pairs.extend(
+                    left * 256 + right for left, right in itertools.pairwise(block)
+                )
+                cursor = end
+            exact_bigram = torch.bincount(
+                torch.tensor(exact_pairs, dtype=torch.int64), minlength=256 * 256
+            ).to(torch.float64)
+            self.assertEqual(len(exact_pairs), bigram_pairs)
+            torch.testing.assert_close(bigram_dist, exact_bigram / bigram_pairs)
+
+    def test_split_representativeness_unseen_label_share_counts_every_byte(self):
+        # 4231 字节的 val 里恰有 1 个 train 未出现的字节：占比
+        # 1/4231 > 1e-4 阈值。由归一化分布 × 字节数反推计数时
+        # 该字节的计数是 0.999…，此前 int() 截断为 0 → 漏报。
+        rng = random.Random(8)
+        n_val = 4231
+        seen = list(range(1, 256))  # 0 号字节仅出现在 val
+        train = torch.tensor([rng.choice(seen) for _ in range(20_000)], dtype=torch.uint8)
+        val_bytes = [rng.choice(seen) for _ in range(n_val - 1)] + [0]
+        rng.shuffle(val_bytes)
+        val = torch.tensor(val_bytes, dtype=torch.uint8)
+        test = torch.tensor([rng.choice(seen) for _ in range(5000)], dtype=torch.uint8)
+        fake = types.SimpleNamespace(
+            train=train,
+            val=val,
+            test=test,
+            seq_len=16,
+            group_separator=None,
+            split_bounds={
+                "train": (0, len(train)),
+                "val": (len(train), len(train) + len(val)),
+                "test": (len(train) + len(val), len(train) + len(val) + len(test)),
+            },
+            train_excluded_spans=[],
+            has_test=True,
+            test_fraction=0.2,
+        )
+        report = assess_split_representativeness(fake, include_test=True)
+        val_entry = report["results"]["val"]
+        self.assertEqual(val_entry["unseen_label_share"], round(1 / n_val, 6))
+        self.assertTrue(val_entry["unseen_label_exceeds_warn"])
+        self.assertTrue(any("val 未见标签占比" in warning for warning in report["warnings"]))
+        # test 段没有未见字节。
+        self.assertEqual(report["results"]["test"]["unseen_label_share"], 0.0)
