@@ -63,6 +63,32 @@ def _fragility_summary(
     """
     汇总一组对比的脆弱性判定，供报告顶层落盘与展示。
     """
+
+    def _equivalence_blocker_text(blocker: object) -> str:
+        """把等价性阻碍状态渲染成可读短语；没有可报告的阻碍时返回空串。
+
+        ``equivalence_blocker`` 是状态标签（``need_N_more_seeds`` /
+        ``effect_exceeds_margin`` / ``cannot_compute_seeds`` /
+        ``insufficient_precision`` / None），不是种子数：此前直接把它
+        接在「等需种子≈」后面，报告里出现「等需种子≈
+        effect_exceeds_margin」「等需种子≈None」这样的无意义文字。
+        """
+        if blocker is None:
+            return ""
+        text = str(blocker)
+        if text.startswith("need_") and text.endswith("_more_seeds"):
+            count = text[len("need_") : -len("_more_seeds")]
+            if count.isdigit():
+                return f"，主张等价还需约 {count} 个种子"
+            return ""
+        if text == "effect_exceeds_margin":
+            return "，效应已超出等价界，增加种子也不能主张等价"
+        if text == "cannot_compute_seeds":
+            return "，无法估算主张等价所需的种子数"
+        if text == "insufficient_precision":
+            return "，当前精度不足以主张等价"
+        return ""
+
     entries: List[Dict[str, object]] = []
     seen: set = set()
     for contrast in contrasts:
@@ -247,7 +273,7 @@ def _fragility_summary(
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
-                + f"，等需种子≈{entry.get('equivalence_blocker', 'N/A')}"
+                + _equivalence_blocker_text(entry.get("equivalence_blocker"))
                 + (
                     "；同时差值方向混合，见方向不一致提示"
                     if entry.get("verdict") == "direction_mixed"
@@ -587,8 +613,10 @@ def _attach_effect_size_calibration_to_contrast(
     """把效应量校准结果附加到 effect_record（在 factorial_effects 产出后调用）。
 
     在 effect_record 字典里写入：
-    - ``effect_size_quality``：质量标签
-    - ``effect_size_percentile``：百分位信息
+    - ``effect_size_quality``：质量标签（按标准化效应量 Hedges' g /
+      Cohen's d 分级；没有标准化效应量时为 None）
+    - ``effect_size_percentile``：百分位信息（按原始效应量与历史
+      指标中位数比较）
     """
     calibrated = calibrate_effect_size(
         effect_record.get("mean_effect"),
@@ -596,7 +624,16 @@ def _attach_effect_size_calibration_to_contrast(
         historical_medians,
         historical_iqrs,
     )
-    effect_record["effect_size_quality"] = calibrated["quality"]
+    # ``_effect_size_quality`` 的阈值是 Cohen's d / Hedges' g 的通用
+    # 分级，只能作用在标准化效应量上。此前直接把原始差值
+    # ``mean_effect``（如 Δval_loss ≈ 0.01）交给它，任何真实效应
+    # 都被标成「极小 (tiny)」，标签失去意义。
+    standardized = _finite_float(effect_record.get("hedges_gz"))
+    if standardized is None:
+        standardized = _finite_float(effect_record.get("cohens_dz"))
+    effect_record["effect_size_quality"] = (
+        _effect_size_quality(standardized) if standardized is not None else None
+    )
     effect_record["effect_size_percentile"] = calibrated["percentile_in_domain"]
 
 

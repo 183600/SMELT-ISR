@@ -294,6 +294,27 @@ def _gelman_rubin(chains: np.ndarray) -> float:
     return float(r_hat)
 
 
+def _valid_observations(observations: Any) -> list[tuple[float, float]]:
+    """采样器与逐单元估计共用的观测筛选：返回成对的 ``(effect, se)``。
+
+    任一缺失、非数值（含 bool）、非有限或 ``se <= 0`` 的观测整条
+    丢弃。两处必须用同一份筛选：此前逐单元估计对 effect 与 se 分别
+    按不同条件过滤，列表可能错位或长度不等，``n_seeds`` /
+    ``raw_mean`` 会把采样时已丢弃的观测算进来（NaN 效应还会让
+    ``raw_mean`` 变成 NaN，写出 JSON（``allow_nan=False``）时崩溃）。
+    """
+    pairs: list[tuple[float, float]] = []
+    for obs in observations or []:
+        if not isinstance(obs, dict):
+            continue
+        eff = _finite_float(obs.get("effect"))
+        se = _finite_float(obs.get("se"))
+        if eff is None or se is None or se <= 0.0:
+            continue
+        pairs.append((eff, se))
+    return pairs
+
+
 def run_hierarchical_meta_analysis(
     units: list[dict[str, Any]],
     *,
@@ -329,11 +350,7 @@ def run_hierarchical_meta_analysis(
     all_ses: list[float] = []
     unit_index: list[int] = []
     for u_idx, unit in enumerate(units):
-        for obs in unit.get("observations", []):
-            eff = _finite_float(obs.get("effect"))
-            se = _finite_float(obs.get("se"))
-            if eff is None or se is None or se <= 0.0:
-                continue
+        for eff, se in _valid_observations(unit.get("observations", [])):
             all_effects.append(eff)
             all_ses.append(se)
             unit_index.append(u_idx)
@@ -401,18 +418,11 @@ def run_hierarchical_meta_analysis(
     tau_post = float(np.mean(all_tau))
     unit_estimates: list[dict[str, Any]] = []
     for u_idx, unit in enumerate(units):
-        obs = unit.get("observations", [])
-        if not obs:
+        pairs = _valid_observations(unit.get("observations", []))
+        if not pairs:
             continue
-        effs = np.array(
-            [o["effect"] for o in obs if isinstance(o.get("effect"), (int, float))], dtype=float
-        )
-        ses_i = np.array(
-            [o["se"] for o in obs if isinstance(o.get("se"), (int, float)) and o.get("se", 0) > 0],
-            dtype=float,
-        )
-        if len(effs) == 0 or len(ses_i) == 0:
-            continue
+        effs = np.array([eff for eff, _ in pairs], dtype=float)
+        ses_i = np.array([se for _, se in pairs], dtype=float)
         y_bar = float(np.mean(effs))
         se_bar = float(np.sqrt(np.mean(ses_i * ses_i) / len(ses_i)))
         # 收缩系数：tau^2 / (se_bar^2 + tau^2)
