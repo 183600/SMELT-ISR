@@ -8,8 +8,17 @@
 - 跨指标「分歧」只看有显著证据的指标族；
 - 脆弱性汇总所需的等价界用单侧 t 与对比自身的等价界；
 - Egger 回归的截距标准误按 OLS 公式计算；
-- 方向混合且脆弱的对比同时报告为脆弱；
-- 奇数个指标族的综合秩效应量 IQR 为真实四分位差。
+- 方向混合且脆弱的对比同时报告为脆弱，advisory 给出真实的
+  正/负种子数；
+- 奇数个指标族的综合秩效应量 IQR 为真实四分位差；
+- Holm 助手只保留 part_026 的权威定义；
+- 死局部变量：声明模型一致性与序贯查看的消融覆盖门；
+- p-curve 不再把同一个二项检验当成「z-curve」独立佐证；
+- 显式对比家族的显著性按声明的校正方式与 alpha 判定；
+- 序贯查看把相对等价界换算成绝对界；
+- 贝叶斯方向概率 P(δ>0|D) 用以 0.5 为无信息点的分带标签；
+- ``--compare-baseline`` 家族的未校正判定与缺失字段与
+  ``factor_contrasts`` 同口径。
 """
 
 from __future__ import annotations
@@ -543,7 +552,10 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertNotIn("同时脆弱", advisory)
         self.assertEqual(summary["direction_mixed_fragile"], [])
         self.assertFalse(
-            any(message.startswith("以下显著对比在删除少量种子后") for message in summary["advisories"])
+            any(
+                message.startswith("以下显著对比在删除少量种子后")
+                for message in summary["advisories"]
+            )
         )
         # 只混合不脆弱：裁决词汇不变，但理由里带上方向混合的事实。
         verdict = experiment._result_verdict(contrast)
@@ -619,7 +631,9 @@ class ReviewFixStatsTests(unittest.TestCase):
         """每个指标族一个指标，族级 Cliff's δ 中位数取给定值。"""
         metrics = []
         families = []
-        for index, (family, median) in enumerate(zip(("f1", "f2", "f3", "f4", "f5"), medians, strict=False)):
+        for index, (family, median) in enumerate(
+            zip(("f1", "f2", "f3", "f4", "f5"), medians, strict=False)
+        ):
             metrics.append(
                 {
                     "metric": f"m{index}",
@@ -795,7 +809,9 @@ class ReviewFixStatsTests(unittest.TestCase):
         return rows
 
     def _sequential_look(self, rows, metric="val_loss", equivalence_margin=0.01):
-        boundary = experiment.compute_sequential_boundaries(1, alpha=0.05, shape="obrien_fleming")[0]
+        boundary = experiment.compute_sequential_boundaries(1, alpha=0.05, shape="obrien_fleming")[
+            0
+        ]
         return experiment.analyze_sequential_look(
             rows=rows,
             look_number=1,
@@ -925,9 +941,9 @@ class ReviewFixStatsTests(unittest.TestCase):
         # 「不等价」（界被收紧 3 倍）。
         rows = self._sequential_rows(shift=0.02, noise=0.0003)
         aggregates = experiment.aggregate_runs(rows, ["mode", "balance_coef"])
-        effect = experiment.factorial_effects(aggregates, ["mode", "balance_coef"], "val_loss", 0.01)[
-            "effects"
-        ][0]
+        effect = experiment.factorial_effects(
+            aggregates, ["mode", "balance_coef"], "val_loss", 0.01
+        )["effects"][0]
         self.assertAlmostEqual(effect["mean_baseline"], 3.0)
         self.assertAlmostEqual(effect["equivalence_margin_abs"], 0.03)
         look = self._sequential_look(rows)
@@ -964,9 +980,9 @@ class ReviewFixStatsTests(unittest.TestCase):
 
         zero_baseline = self._sequential_rows(baseline=0.0, shift=0.02, noise=0.0)
         aggregates = experiment.aggregate_runs(zero_baseline, ["mode", "balance_coef"])
-        main_effect = experiment.factorial_effects(aggregates, ["mode", "balance_coef"], "val_loss", 0.01)[
-            "effects"
-        ][0]
+        main_effect = experiment.factorial_effects(
+            aggregates, ["mode", "balance_coef"], "val_loss", 0.01
+        )["effects"][0]
         self.assertIsNone(main_effect.get("equivalence_margin_abs"))
 
     # ------------------------------------------------------------------
@@ -1177,9 +1193,7 @@ class ReviewFixStatsTests(unittest.TestCase):
             default_corrected["mde_80_bonferroni"],
             experiment._minimum_detectable_effect(0.05, 7.0, alpha=0.05 / 4),
         )
-        self.assertGreater(
-            corrected["mde_80_bonferroni"], default_corrected["mde_80_bonferroni"]
-        )
+        self.assertGreater(corrected["mde_80_bonferroni"], default_corrected["mde_80_bonferroni"])
 
     def test_family_correction_skips_invalid_p_values(self):
         members = self._family_members([0.01, float("nan"), 1.5, 0.5])
