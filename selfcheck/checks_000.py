@@ -49,7 +49,7 @@ def _selfcheck_top_51350_0001():
     except ValueError:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in checks_000.py:n_layers validation")
+        _logging.warning("selfcheck: 非法 n_layers 已被 Config.validate 拒绝（预期的 ValueError）")
     else:
         raise AssertionError("非法 n_layers 在 -O 模式下也必须被拒绝")
     common = dict(
@@ -232,7 +232,7 @@ def _selfcheck_top_51618_0003():
     except ValueError:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in checks_000.py:dense_fnn_hidden=-1 validation")
+        _logging.warning("selfcheck: dense_fnn_hidden=-1 已被 Config.validate 拒绝（预期的 ValueError）")
     else:
         raise AssertionError("非法 dense_fnn_hidden 必须被拒绝")
 
@@ -608,7 +608,7 @@ def _selfcheck_body_52263_0012():
     except ValueError:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in checks_000.py:batch_test_set_access")
+        _logging.warning("selfcheck: 训练期访问 test split 已被 ByteDataset.batch 拒绝（预期的 ValueError）")
     else:
         raise AssertionError("batch() 不允许访问测试集")
     train_x, train_y = eval_dataset.batch("train", 4, torch.Generator().manual_seed(7), eval_device)
@@ -1292,7 +1292,7 @@ def _selfcheck_top_53462_0022():
             import logging as _logging
 
             _logging.warning(
-                f"Suppressed exception in checks_000.py:parse_group_separator({invalid!r})"
+                f"selfcheck: 非法分隔符 {invalid!r} 已被 parse_group_separator 拒绝（预期的 ValueError）"
             )
         else:
             raise AssertionError(f"非法群组分隔符必须报错: {invalid!r}")
@@ -2032,7 +2032,7 @@ def _selfcheck_top_54493_0030():
             import logging as _logging
 
             _logging.warning(
-                "Suppressed exception in checks_000.py:drop_train_degenerate_runs_with_separator"
+                "selfcheck: 带 --group-separator 时启用 drop_train_degenerate_runs 已被 ByteDataset 拒绝（预期的 ValueError）"
             )
         else:
             raise AssertionError(
@@ -2362,7 +2362,7 @@ def _selfcheck_top_54994_0034():
         except ValueError:
             import logging as _logging
 
-            _logging.warning("Suppressed exception in checks_000.py:oversized_group_separator")
+            _logging.warning("selfcheck: 超过 255 字节的群组分隔符已被 ByteDataset 拒绝（预期的 ValueError）")
         else:
             raise AssertionError("群组无法整体划分时必须报错")
     with tempfile.NamedTemporaryFile() as no_sep_file:
@@ -2373,7 +2373,7 @@ def _selfcheck_top_54994_0034():
         except ValueError:
             import logging as _logging
 
-            _logging.warning("Suppressed exception in checks_000.py:missing_group_separator")
+            _logging.warning("selfcheck: 语料中不存在的群组分隔符已被 ByteDataset 拒绝（预期的 ValueError）")
         else:
             raise AssertionError("分隔符不存在时必须报错")
     with tempfile.TemporaryDirectory() as metrics_dir:
@@ -2622,7 +2622,7 @@ def _selfcheck_top_55379_0037():
         except ValueError:
             import logging as _logging
 
-            _logging.warning(f"Suppressed exception in checks_000.py:set_seed({invalid_seed})")
+            _logging.warning(f"selfcheck: 非法种子 {invalid_seed} 已被 set_seed 拒绝（预期的 ValueError）")
         else:
             raise AssertionError(f"非法种子 {invalid_seed} 必须被拒绝")
     assert torch.equal(torch.get_rng_state(), saved_torch_state)
