@@ -30,6 +30,7 @@ from _core_DataDriftTests import DataDriftCompareTests, DataDriftMonitorTests
 from _core_RoutingTests import RoutingTests
 from _core_ReproducibilityTests import ReproducibilityTests
 from _core_ReviewFixDocumentMaskTests import ReviewFixDocumentMaskTests
+from _core_ReviewFixRoutingTests import ReviewFixRoutingTests
 from _core_RunAuditTests import RunAuditTests
 from _core_NearDuplicateDataTests import NearDuplicateDataTests
 from _core_DataPlanTests import DataPlanTests
@@ -366,6 +367,7 @@ __all__ = [
     "ReproPackageTests",
     "ReproducibilityTests",
     "ReviewFixDocumentMaskTests",
+    "ReviewFixRoutingTests",
     "ResultVerdictTests",
     "ResultsAnalysisDiagnosticsTests",
     "RobustLocationEstimatorTests",

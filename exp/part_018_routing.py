@@ -31,6 +31,11 @@ class RoutingProbe:
         self._modules: List[SparseMoE] = []
         self._block_index: Dict[int, int] = {}
         self._call_counts: Dict[int, int] = {}
+        # A（k1≥2）的第二轮按分支逐次 route：单个分支输入是
+        # [B, T, D]，分支两两余弦要等本前向的 k1 个分支输入到齐
+        # 后才算，期间按 Block 暂存输入与分支 0 的事件引用。
+        self._mode_a_branch_inputs: Dict[int, List[torch.Tensor]] = {}
+        self._mode_a_first_event: Dict[int, Dict[str, object]] = {}
         self._wrapped_model: Optional[nn.Module] = None
         self._original_forward = None
 
@@ -68,6 +73,8 @@ class RoutingProbe:
             self._wrapped_model = None
             self._original_forward = None
         self._call_counts.clear()
+        self._mode_a_branch_inputs.clear()
+        self._mode_a_first_event.clear()
 
     def _branch_cosine_stats(
         self,
@@ -182,11 +189,9 @@ class RoutingProbe:
             cfg = self.cfg
             shape = x.shape
             is_middle = cfg.middle_start <= block < cfg.middle_end
-            branch_dim: Optional[int] = None
+            branch_dim = None
 
-            if cfg.mode == "A" and len(shape) == 4:
-                branch_dim = 2
-            elif (
+            if (
                 cfg.mode in ("B", "B_early")
                 and is_middle
                 and cfg.k1 >= 2
@@ -235,22 +240,51 @@ class RoutingProbe:
                 )
             scalars = torch.stack(scalar_values)
 
-            self.events.append(
-                {
-                    "block": block,
-                    "round": call,
-                    "top_k": int(indices.size(-1)),
-                    "rows": int(indices.size(0)),
-                    "input_shape": [int(size) for size in shape],
-                    "usage": usage.to(torch.int64),
-                    "gate_mass": gate_mass,
-                    "scalars": scalars,
-                    # int16 在 n_experts>32767 时会静默溢出成负下标，
-                    # 后续集合指标会从错误的专家上计算；int32 足够
-                    # 覆盖任何可实际分配的路由表规模。
-                    "indices": indices.to(torch.int32),
-                }
-            )
+            # int16 在 n_experts>32767 时会静默溢出成负下标，
+            # 后续集合指标会从错误的专家上计算；int32 足够
+            # 覆盖任何可实际分配的路由表规模。
+            event: Dict[str, object] = {
+                "block": block,
+                "round": call,
+                "top_k": int(indices.size(-1)),
+                "rows": int(indices.size(0)),
+                "input_shape": [int(size) for size in shape],
+                "usage": usage.to(torch.int64),
+                "gate_mass": gate_mass,
+                "scalars": scalars,
+                "indices": indices.to(torch.int32),
+            }
+            self.events.append(event)
+
+            # A（k1≥2）的第二轮按分支逐次 route，单次输入是
+            # [B, T, D]：分支两两余弦要等本前向的 k1 个分支输入
+            # 到齐后才能算（第 2..k1+1 次调用依次是分支 0..k1-1）。
+            # 结果写回本次前向第 2 次调用（分支 0）的事件，
+            # build_report 按 round1+round2 读取，口径与 B 的分支
+            # 创建块一致。
+            if (
+                cfg.mode == "A"
+                and is_middle
+                and cfg.k1 >= 2
+                and len(shape) == 3
+                and 2 <= call <= int(cfg.k1) + 1
+            ):
+                pending = self._mode_a_branch_inputs.setdefault(key, [])
+                pending.append(x.detach())
+                if call == 2:
+                    self._mode_a_first_event[key] = event
+                if call == int(cfg.k1) + 1 and len(pending) == int(cfg.k1):
+                    branch_mean, branch_min = self._branch_cosine_stats(
+                        torch.stack(pending, dim=0),
+                        0,
+                    )
+                    first_event = self._mode_a_first_event.get(key)
+                    if first_event is not None and branch_mean is not None:
+                        first_scalars = first_event["scalars"]
+                        first_scalars[5] = branch_mean.to(first_scalars.dtype)
+                        first_scalars[6] = branch_min.to(first_scalars.dtype)
+                    self._mode_a_branch_inputs.pop(key, None)
+                    self._mode_a_first_event.pop(key, None)
 
     @staticmethod
     def _accumulate(
@@ -366,54 +400,22 @@ class RoutingProbe:
             "branch_self_reuse_share": None,
         }
 
-        if cfg.mode in ("base", "smelt", "local_base", "local_base_k2"):
+        if cfg.mode in ("base", "smelt", "local_base", "local_base_k2") or (
+            cfg.mode == "A" and int(k1) == 1
+        ):
+            # A 在 k1==1 时没有分支结构（第二轮直接在合并结果上
+            # 路由），口径与 local_base 相同。
             metrics = _routing_set_metrics(a, b, n_experts)
             result["branch_level"] = metrics
             result["token_level"] = dict(metrics) if metrics is not None else None
             return result
 
         if cfg.mode == "A":
-            # 第一轮 [B*T, k1]；第二轮 [B*T*k1, k2]，
-            # 行序为 (batch, time, branch)。
-            if len(shape_second) != 4 or a.size(0) * k1 != b.size(0):
-                return result
-            rows = a.size(0)
-            b_branch = b.reshape(rows, k1, k2)
-            # 与 B 的分支创建口径一致：分支 j 的第二轮只和「该
-            # 分支携带的第一轮专家 a[i, j]」比较，而不是和父
-            # token 的整个 top-k 集合比较。b 展平后的行 i*k1+j
-            # 对应 (parent i, branch j)，a 按行主序展平恰好给出
-            # a[i, j]；repeat_interleave 会把父集合整体复制给每
-            # 个分支，系统性压低 branch 级重合（与 token 级、
-            # branch_self_reuse_share 口径互相矛盾）。
-            a_expanded = a.reshape(-1, 1)
-            result["branch_level"] = _routing_set_metrics(
-                a_expanded,
-                b_branch.reshape(-1, k2).contiguous(),
-                n_experts,
-            )
-            a_bool = _routing_set_bool(a, n_experts)
-            b_bool = (
-                _routing_set_bool(
-                    b,
-                    n_experts,
-                )
-                .reshape(rows, k1, n_experts)
-                .any(dim=1)
-            )
-            result["token_level"] = _routing_set_metrics_bool(
-                a_bool,
-                b_bool,
-            )
-            b_branch_bool = _routing_set_bool(
-                b,
-                n_experts,
-            ).reshape(rows, k1, n_experts)
-            own = b_branch_bool.gather(
-                2,
-                a.unsqueeze(2),
-            ).float()
-            result["branch_self_reuse_share"] = float(own.mean())
+            # A（k1≥2）的第二轮对每个分支单独调用 route，输入是
+            # [B, T, D]（3 维）：k1 个分支是 k1 个独立事件，而不是
+            # 一个 [B, T, k1, k2] 张量，两事件无法在这里成对。
+            # 逐分支口径由 _mode_a_overlap 在 build_report 里按
+            # 「第一轮 × 各分支第二轮」计算；此处没有可用结果。
             return result
 
         if cfg.mode in ("B", "B_early") and block == cfg.middle_start:
@@ -566,6 +568,68 @@ class RoutingProbe:
             offset += count
             del event["scalars"]
 
+    def _mode_a_overlap(
+        self,
+        first: Dict[str, object],
+        second_events: List[Dict[str, object]],
+    ) -> Dict[str, object]:
+        """
+        模式 A（k1≥2）的一对记录：第一轮 × 各分支第二轮。
+
+        模型对每个分支单独调用 moe_step → route（输入 [B, T, D]），
+        第二轮是 k1 个各自独立的事件。口径与 B 的分支创建块一致：
+
+        - branch_level：分支 j 的第二轮只和「该分支携带的第一轮
+          专家 a[i, j]」比较，不与父 token 的整个 top-k 集合比较；
+        - token_level：各分支第二轮集合的并集 对 第一轮集合；
+        - branch_self_reuse_share：分支第二轮复用自己所携带专家
+          的份额。
+        """
+        cfg = self.cfg
+        n_experts = cfg.n_experts
+        k1 = int(cfg.k1)
+        k2 = int(cfg.k2)
+        result: Dict[str, object] = {
+            "branch_level": None,
+            "token_level": None,
+            "branch_self_reuse_share": None,
+        }
+        if k1 < 2 or len(second_events) != k1:
+            return result
+
+        a = first["indices"].to(torch.int64)
+        rows = int(a.size(0))
+        if a.dim() != 2 or int(a.size(1)) != k1:
+            return result
+        b = torch.stack(
+            [event["indices"].to(torch.int64) for event in second_events]
+        )
+        if b.dim() != 3 or tuple(b.shape) != (k1, rows, k2):
+            return result
+
+        # [k1, rows, 1] 与 [k1, rows, k2] 按分支主序逐行对齐。
+        carried = a.transpose(0, 1).reshape(-1, 1)
+        result["branch_level"] = _routing_set_metrics(
+            carried,
+            b.reshape(-1, k2).contiguous(),
+            n_experts,
+        )
+        a_bool = _routing_set_bool(a, n_experts)
+        b_bool = _routing_set_bool(
+            b.reshape(-1, k2),
+            n_experts,
+        ).view(k1, rows, n_experts)
+        result["token_level"] = _routing_set_metrics_bool(
+            a_bool,
+            b_bool.any(dim=0),
+        )
+        own = b_bool.gather(
+            2,
+            a.transpose(0, 1).unsqueeze(-1),
+        )
+        result["branch_self_reuse_share"] = float(own.float().mean())
+        return result
+
     def build_report(self, split: str = "val") -> Dict[str, object]:
         cfg = self.cfg
         report: Dict[str, object] = {
@@ -639,7 +703,21 @@ class RoutingProbe:
         for block in middle_blocks:
             rounds = grouped.get(block, {})
             round1 = rounds.get(1, [])
-            round2 = rounds.get(2, [])
+            if cfg.mode == "A" and int(cfg.k1) >= 2:
+                # A 的第二轮按分支逐次 route：第 2..k1+1 次调用依次是
+                # 分支 0..k1-1。RQ4 的第二轮负载/熵统计与 RQ3 的重合
+                # 都要覆盖全部分支，只看第 2 次调用会漏掉其余分支。
+                branch_rounds: Optional[List[List[Dict[str, object]]]] = [
+                    rounds.get(2 + branch, []) for branch in range(int(cfg.k1))
+                ]
+                round2 = [
+                    event
+                    for branch_events in branch_rounds
+                    for event in branch_events
+                ]
+            else:
+                branch_rounds = None
+                round2 = rounds.get(2, [])
 
             round1_summary = self._round_summary(
                 round1,
@@ -660,12 +738,28 @@ class RoutingProbe:
             cosine_values: List[float] = []
             cosine_min_values: List[float] = []
 
-            for first, second in zip(round1, round2):
-                overlap = self._pair_overlap(
-                    first,
-                    second,
-                    block,
-                )
+            if branch_rounds is not None:
+                # A（k1≥2）：一次前向的第一轮与 k1 个分支的第二轮成对。
+                overlaps: List[Dict[str, object]] = []
+                for index, first in enumerate(round1):
+                    if any(index >= len(events) for events in branch_rounds):
+                        continue
+                    overlaps.append(
+                        self._mode_a_overlap(
+                            first,
+                            [events[index] for events in branch_rounds],
+                        )
+                    )
+            else:
+                overlaps = [
+                    self._pair_overlap(
+                        first,
+                        second,
+                        block,
+                    )
+                    for first, second in zip(round1, round2)
+                ]
+            for overlap in overlaps:
                 self._accumulate(
                     overlap_accumulators["branch_level"],
                     overlap.get("branch_level"),

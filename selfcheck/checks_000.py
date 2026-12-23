@@ -432,7 +432,24 @@ def _selfcheck_body_51968_0007():
     a_report = analyze_routing(a_model, routing_dataset, 2, 1, routing_device, split="val")
     for block in range(middle_start, middle_end):
         block_report = a_report["per_block"][str(block)]
-        assert block_report["expert_overlap_branch_level"] is None
+        # A（k1≥2）的第二轮按分支逐次 route（输入是 3 维）：探针必须
+        # 汇总全部 k1 个分支，逐分支与 token 级重合、分支自复用都有值。
+        # 旧探针只认 4 维输入，这些指标恒为 None（RQ3 对 A 永远缺失）。
+        for name in ("expert_overlap_branch_level", "expert_overlap_token_level"):
+            metrics = block_report[name]
+            assert metrics is not None
+            assert 0.0 <= metrics["second_round_jaccard_mean"] <= 1.0
+            assert 0.0 <= metrics["second_round_unique_reuse_mean"] <= 1.0
+        assert block_report["branch_self_reuse_share"] is not None
+        assert 0.0 <= block_report["branch_self_reuse_share"] <= 1.0
+        assert block_report["branch_cosine_mean"] is not None
+        # 第二轮的 RQ4 统计覆盖全部分支：事件数是第一轮的 k1 倍。
+        assert (
+            block_report["round2"]["events"]
+            == 2 * block_report["round1"]["events"]
+        )
+    assert a_report["rq3_expert_overlap"]["summary"]
+    assert a_report["rq3_expert_overlap"]["summary"]["second_round_jaccard_mean"] is not None
     smelt_model = LanguageModel(Config(**{**common, "n_experts": 4, "mode": "smelt"}))
     smelt_report = analyze_routing(smelt_model, routing_dataset, 2, 1, routing_device, split="val")
     assert smelt_report["branch_divergence"]["summary"]["branch_cosine_mean"] is None
