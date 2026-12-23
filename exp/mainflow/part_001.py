@@ -906,10 +906,12 @@ def _MAIN_part_006():
                     config_sha256 = hashlib.sha256(
                         (out_dir / "config.json").read_bytes()
                     ).hexdigest()
-                except OSError:
+                except OSError as error:
                     import logging as _logging
 
-                    _logging.warning("Suppressed exception in part_001.py:347")
+                    _logging.warning(
+                        f"读取 config.json 失败，测试集访问账本的 config_sha256 置空: {error}"
+                    )
                 access_record = {
                     **access_key,
                     "out_dir": str(out_dir),
