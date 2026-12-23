@@ -343,6 +343,12 @@ def analyze_sequential_look(
     臂间协议不一致时，本次查看的效应差异无法归因到声明的因子，
     功效/等价停机被抑制（继续收集种子），futility 停机保留
     （它是保守方向，不会把混杂误判成早期成功）。
+
+    ``ablation_coverage`` 的结果同样作为停机门：被结构设置/
+    路由宽度/计算量/参数量/数值失败混杂的效应（与
+    ``annotate_factorial_confounds`` 同口径，见
+    ``_effect_coverage_confounds``）不能作为功效或等价停机的
+    依据，逐效应记入 ``coverage_confounds``；futility 停机保留。
     """
     from .part_027_aggregation import aggregate_runs
 
@@ -355,7 +361,6 @@ def analyze_sequential_look(
     if total_looks < 1 or not 1 <= look_number <= total_looks:
         raise ValueError("look_number 必须落在 [1, total_looks] 内")
 
-    delayed_modes = ablation_modes or list(_DELAYED_MERGE_MODES)
     coverage = ablation_coverage(rows, ["mode", "balance_coef"], ablation_modes)
     aggregates = aggregate_runs(rows, ["mode", "balance_coef"])
     factorial = factorial_effects(
@@ -394,6 +399,9 @@ def analyze_sequential_look(
         "stop_for_efficacy": False,
         "stop_for_futility": False,
         "stop_for_equivalence": False,
+        # 消融覆盖检查里会让效应不可归因的混杂（按效应列出）：
+        # 被混杂的效应不能作为功效/等价停机的依据。
+        "coverage_confounds": {},
     }
 
     # 受控变量门：协议违规时本次查看的对比不是单因子差异，
@@ -430,13 +438,24 @@ def analyze_sequential_look(
             df = _finite_float(effect.get("df"))
             if p_val is None:
                 continue
+            effect_confounds = _effect_coverage_confounds(
+                coverage,
+                effect.get("delayed_mode"),
+            )
+            if effect_confounds:
+                result["coverage_confounds"][comp_name] = effect_confounds
             significant = bool(effect.get("significant"))
             observed_z = (
                 abs(mean_effect / se)
                 if mean_effect is not None and se is not None and se > 0.0
                 else None
             )
-            if significant and p_val <= critical_p and not protocol_violations:
+            if (
+                significant
+                and p_val <= critical_p
+                and not protocol_violations
+                and not effect_confounds
+            ):
                 result["stop_for_efficacy"] = True
                 result["components"][comp_name] = {
                     "z": observed_z,
@@ -489,10 +508,59 @@ def analyze_sequential_look(
                     entry["equivalence_check"]
                     and abs(mean_effect) < equivalence_margin
                     and not protocol_violations
+                    and not effect_confounds
                 ):
                     result["stop_for_equivalence"] = True
 
+    # 消融覆盖门：与受控变量门同理，混杂效应上的功效/等价停机
+    # 被抑制并点名；futility 停机保留。
+    if result["coverage_confounds"]:
+        confounded_names = sorted(result["coverage_confounds"])
+        result.setdefault("advisories", []).append(
+            "消融覆盖检查报告混杂（涉及效应 "
+            + ", ".join(confounded_names)
+            + "）：这些效应的差异不能归因到声明因子，功效/等价停机"
+            "被抑制；请统一结构/计算量设置或补齐失败运行后重跑"
+        )
     return result
+
+
+def _effect_coverage_confounds(
+    coverage: Optional[Dict[str, object]],
+    delayed_mode: object,
+) -> List[str]:
+    """消融覆盖检查里会让某方案（delayed_mode）的效应不可归因的混杂类型。
+
+    与 part_036 ``annotate_factorial_confounds`` 同口径：消融单元
+    之间的结构设置混杂影响全部主效应/交互；路由宽度、计算量、
+    参数量与数值失败混杂只涉及特定方案（或 local_base）。
+    """
+    if not isinstance(coverage, dict):
+        return []
+    confounds: List[str] = []
+    if coverage.get("structural_confounds"):
+        confounds.append("structural_confounds")
+    mode = str(delayed_mode)
+    if any(
+        isinstance(entry, dict) and str(entry.get("delayed_mode")) == mode
+        for entry in (coverage.get("width_confounds") or [])
+    ):
+        confounds.append("width_confounds")
+    for key in ("compute_parity", "capacity_parity"):
+        if any(
+            isinstance(entry, dict)
+            and not entry.get("matched")
+            and str(entry.get("delayed_mode")) == mode
+            for entry in (coverage.get(key) or [])
+        ):
+            confounds.append(key)
+    if any(
+        isinstance(entry, dict)
+        and {"local_base", mode} & {str(value) for value in (entry.get("affected_modes") or [])}
+        for entry in (coverage.get("attrition_confounds") or [])
+    ):
+        confounds.append("attrition_confounds")
+    return confounds
 
 
 def conditional_power(
@@ -565,8 +633,6 @@ def analyze_final_sequential(
         raise ValueError("序贯 alpha 必须落在 (0, 1) 内")
     if n_looks < 1:
         raise ValueError("n_looks 必须至少为 1")
-
-    delayed_modes = ablation_modes or list(_DELAYED_MERGE_MODES)
 
     coverage = ablation_coverage(rows, ["mode", "balance_coef"], ablation_modes)
     aggregates = aggregate_runs(rows, ["mode", "balance_coef"])

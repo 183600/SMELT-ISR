@@ -726,6 +726,122 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertEqual(report["holm_adjusted"], [0.01, None])
         self.assertEqual(report["significant"], [True, False])
 
+    # ------------------------------------------------------------------
+    # 9. 死局部变量：意图明确的接线，其余删除
+    # ------------------------------------------------------------------
+    def test_meta_eligibility_reports_declared_models(self):
+        def row(run, model):
+            return {
+                "run": run,
+                "preregistration_record": {
+                    "meta_analysis": {
+                        "effect_size": "hedges_g",
+                        "random_effects_model": model,
+                    },
+                    "meta_analyze_eligible": True,
+                },
+            }
+
+        consistent = experiment.meta_eligibility_report(
+            [row("a", "der_simonian_laird"), row("b", "der_simonian_laird")]
+        )
+        self.assertTrue(consistent["consistent"])
+        self.assertEqual(consistent["declared_models"], ["der_simonian_laird"])
+        self.assertEqual(consistent["model_mismatches"], [])
+        # 与首个声明不同的模型（即使日后进入白名单）也算不一致。
+        mixed = experiment.meta_eligibility_report(
+            [row("a", "der_simonian_laird"), row("b", "reml")]
+        )
+        self.assertFalse(mixed["consistent"])
+        self.assertEqual(mixed["declared_models"], ["der_simonian_laird", "reml"])
+        self.assertEqual(
+            mixed["model_mismatches"],
+            [{"run": "b", "declared": "reml"}],
+        )
+
+    @staticmethod
+    def _sequential_rows(structural_mismatch=False):
+        """local_base × A × balance × 6 种子的 2×2 全因子行。"""
+        rows = []
+        cell_index = 0
+        for mode, base in (("local_base", 3.0), ("A", 2.6)):
+            for balance in (0.0, 0.01):
+                cell_index += 1
+                for seed in range(1, 7):
+                    rows.append(
+                        {
+                            "run": f"{mode}_{balance}_{seed}",
+                            "mode": mode,
+                            "balance_coef": balance,
+                            "seed": seed,
+                            # 每个单元格噪声模式不同：主效应的线性组合
+                            # 才有非零方差（配对 t 才有定义）。
+                            "val_loss": base + 0.004 * ((seed % 3) - 1) * (1.0 + 0.37 * cell_index),
+                            "k1": 4 if (structural_mismatch and mode == "A") else 2,
+                            "k2": 2,
+                            "top_k": 2,
+                            "residual_scale": 1.0,
+                        }
+                    )
+        return rows
+
+    def _sequential_look(self, rows):
+        boundary = experiment.compute_sequential_boundaries(1, alpha=0.05, shape="obrien_fleming")[0]
+        return experiment.analyze_sequential_look(
+            rows=rows,
+            look_number=1,
+            total_looks=1,
+            alpha=0.05,
+            beta=0.2,
+            equivalence_margin=0.01,
+            boundary=boundary,
+            boundary_type="obrien_fleming",
+            metric="val_loss",
+            ablation_modes=["A"],
+            controlled_variables={"ok": True, "violations": []},
+        )
+
+    def test_sequential_look_coverage_confounds_suppress_efficacy_stop(self):
+        clean = self._sequential_look(self._sequential_rows())
+        self.assertEqual(clean["coverage_confounds"], {})
+        self.assertTrue(clean["stop_for_efficacy"])
+        self.assertNotIn("advisories", clean)
+
+        # 消融单元之间 k1 不同：主效应与分支几何混杂，同样显著的
+        # 效应不能触发功效停机。
+        confounded = self._sequential_look(self._sequential_rows(structural_mismatch=True))
+        self.assertFalse(confounded["stop_for_efficacy"])
+        self.assertFalse(confounded["stop_for_equivalence"])
+        delayed = confounded["coverage_confounds"]["delayed_merge_main"]
+        self.assertEqual(delayed, ["structural_confounds"])
+        self.assertTrue(
+            any("消融覆盖检查报告混杂" in message for message in confounded["advisories"])
+        )
+
+    def test_effect_coverage_confounds_follow_annotate_semantics(self):
+        coverage = {
+            "width_confounds": [{"delayed_mode": "A"}],
+            "compute_parity": [
+                {"delayed_mode": "A", "matched": True},
+                {"delayed_mode": "B", "matched": False},
+            ],
+            "capacity_parity": [{"delayed_mode": "A", "matched": False}],
+            "attrition_confounds": [{"affected_modes": ["A"]}],
+        }
+        self.assertEqual(
+            experiment._effect_coverage_confounds(coverage, "A"),
+            ["width_confounds", "capacity_parity", "attrition_confounds"],
+        )
+        self.assertEqual(
+            experiment._effect_coverage_confounds(coverage, "B"),
+            ["compute_parity"],
+        )
+        self.assertEqual(
+            experiment._effect_coverage_confounds({"structural_confounds": ["k1"]}, "B"),
+            ["structural_confounds"],
+        )
+        self.assertEqual(experiment._effect_coverage_confounds(None, "A"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

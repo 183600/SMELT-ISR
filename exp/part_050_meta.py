@@ -403,8 +403,8 @@ def egger_regression_test(effects, variances, labels=None):
     snlds = [e["snd"] for e in valid_entries]
     k = len(valid_entries)
 
-    sum_weights = sum(precisions)
-    sum_weights_sq = sum(w * w for w in precisions)
+    # 经典 Egger 回归是 SND 对精度的**不加权** OLS：逐研究的
+    # ``weight`` 只作为记录随 studies 落盘，不进入斜率/截距。
     mean_prec = sum(precisions) / k
     mean_snd = sum(snlds) / k
 
@@ -568,9 +568,12 @@ def meta_eligibility_report(rows):
             if es != first_es:
                 es_mismatches.append({"run": eligible_runs[i], "declared": es})
 
+    # 所有运行必须声明同一随机效应模型：白名单之外（schema 已拒绝，
+    # 但手工/旧记录仍可能出现）或与首个声明不同的模型都算不一致。
     model_mismatches = []
+    first_model = models[0] if models else None
     for i, m in enumerate(models):
-        if m not in _META_ANALYSIS_MODELS:
+        if m not in _META_ANALYSIS_MODELS or m != first_model:
             model_mismatches.append({"run": eligible_runs[i], "declared": m})
 
     n_undeclared = len(undeclared_runs)
@@ -607,6 +610,7 @@ def meta_eligibility_report(rows):
         "undeclared_runs": [u["run"] if isinstance(u, dict) else u for u in undeclared_runs],
         "consistent": consistent,
         "declared_effect_sizes": effect_sizes_unique if effect_sizes else [],
+        "declared_models": models_unique if models else [],
         "model_mismatches": model_mismatches,
         "note": "；".join(note_parts) if note_parts else "全部运行在训练前冻结了汇总口径",
     }

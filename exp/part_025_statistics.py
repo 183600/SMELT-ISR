@@ -1098,7 +1098,6 @@ def _t_power_small_df_large_scale(
         if intervals % 2:
             intervals += 1
         step = (w_max - 1.0) / max(intervals, 1)  # guard against zero intervals
-        log_w_max = math.log(max(w_max, 1e-12))
         for index in range(intervals + 1):
             w = 1.0 + index * step
             if index == 0 or index == intervals:
