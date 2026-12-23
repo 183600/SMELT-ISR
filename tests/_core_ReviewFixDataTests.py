@@ -612,6 +612,110 @@ class ReviewFixDataTests(unittest.TestCase):
         self.assertEqual(_self_overlap_ratio(raw, 0, 34, 16), 0.0)
 
     # ---------------------------------------------------------------
+    # 8. 清洗消融套件对读取范围别名的剥离
+    # ---------------------------------------------------------------
+
+    @staticmethod
+    def _child_dataset(argv: list[str], corpus: str) -> object:
+        """子进程入口对清洗参数的处理：argparse → 归一化别名 →
+        build_byte_dataset（与 experiment.py 子进程同一条路径）。"""
+        parser = argparse.ArgumentParser(add_help=False)
+        parser.exit_on_error = False
+        for flag in experiment._CLEANING_ABLATION_BOOL_FLAGS:
+            parser.add_argument(flag, action="store_true")
+        parser.add_argument("--near-duplicate-threshold", type=float, default=0.8)
+        parser.add_argument("--near-duplicate-shingle-bytes", type=int, default=8)
+        child, _unknown = parser.parse_known_args(argv)
+        child.data = str(corpus)
+        child.val_fraction = 0.2
+        child.test_fraction = 0.1
+        experiment._normalize_clean_against_test(child)
+        return experiment.build_byte_dataset(child, 16, b"\n")
+
+    def test_cleaning_ablation_strips_scope_alias_for_every_arm(self):
+        # 别名 --allow-eval-content-for-cleaning 此前不在剥离表里：
+        # 用别名声明的套件把它原样透传给每一个臂，noclean 与不读
+        # val/test 的 *_only 臂上「读取 test 内容」为真却没有启用
+        # 任何跨 split 清洗，ByteDataset 直接拒绝，整套消融跑不起来。
+        rng = random.Random(18)
+        duplicate = _iid_bytes(rng, 400)
+        docs = []
+        for index in range(60):
+            doc = _iid_bytes(rng, 300)
+            if index % 10 == 0:
+                doc = b"\x00" + doc[1:]
+            if index % 7 == 0:
+                doc = duplicate
+            docs.append(doc)
+        with tempfile.TemporaryDirectory() as tmp:
+            corpus = Path(tmp) / "groups.bin"
+            corpus.write_bytes(b"\n".join(docs) + b"\n")
+            argv = [
+                "--suite-cleaning-ablation",
+                "--seeds",
+                "1",
+                "--data",
+                str(corpus),
+                "--group-separator",
+                "\\n",
+                "--deduplicate-train-groups",
+                "--drop-train-corrupt-groups",
+                "--allow-eval-content-for-cleaning",
+                "--domain-justification",
+                "x",
+            ]
+            base_argv = experiment.strip_sweep_args(
+                argv,
+                extra_bool_flags=experiment._CLEANING_ABLATION_BOOL_FLAGS,
+                extra_single_value_flags=experiment._CLEANING_ABLATION_VALUE_FLAGS,
+            )
+            for spelling in ("--clean-train-against-test", "--allow-eval-content-for-cleaning"):
+                self.assertNotIn(spelling, base_argv)
+                self.assertIn(spelling, experiment._CLEANING_ABLATION_BOOL_FLAGS)
+            self.assertIn("--data", base_argv)
+            # 父进程入口把两种拼写归一化成同一个值。
+            suite_args = argparse.Namespace(
+                seeds=[1],
+                mode="B",
+                balance_coef=0.01,
+                preregistration=None,
+                cleaning_ablation_kinds=None,
+                deduplicate_train_groups=True,
+                drop_train_shared_chunks=False,
+                drop_train_near_duplicate_groups=False,
+                near_duplicate_threshold=0.8,
+                near_duplicate_shingle_bytes=8,
+                clean_train_against_test=True,
+                allow_eval_content_for_cleaning=True,
+                drop_train_corrupt_groups=True,
+                drop_train_corrupt_bytes=False,
+                drop_train_degenerate_groups=False,
+                drop_train_degenerate_runs=False,
+            )
+            plan = experiment.build_cleaning_ablation_plan(suite_args)
+            self.assertEqual(
+                [item["cleaning_arm"] for item in plan], ["noclean", "full", "dedup_only", "corrupt_groups_only"]
+            )
+            for item in plan:
+                with self.subTest(arm=item["cleaning_arm"]):
+                    child_argv = base_argv + ["--seed", "1", "--out", str(Path(tmp) / "run")] + item["extra_cli"]
+                    dataset = self._child_dataset(child_argv, str(corpus))
+                    kinds = set(dataset.train_cleaning["cleaning_kinds"] if dataset.train_cleaning else [])
+                    used_test = bool((dataset.train_cleaning or {}).get("test_used_for_cleaning"))
+                    arm = item["cleaning_arm"]
+                    if arm == "noclean":
+                        self.assertEqual(kinds, set())
+                        self.assertFalse(used_test)
+                    elif arm in ("full", "dedup_only"):
+                        # 引用 val/test 内容的臂保留声明的读取范围。
+                        self.assertIn("duplicate", kinds)
+                        self.assertTrue(used_test)
+                    else:
+                        # 不读 val/test 的单因子臂：范围修饰符保持关闭。
+                        self.assertEqual(kinds, {"corrupt"})
+                        self.assertFalse(used_test)
+
+    # ---------------------------------------------------------------
     # 2. 数据处理位级复现性检查
     # ---------------------------------------------------------------
 
