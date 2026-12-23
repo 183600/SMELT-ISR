@@ -970,6 +970,59 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertIsNone(main_effect.get("equivalence_margin_abs"))
 
     # ------------------------------------------------------------------
+    # 13. 贝叶斯方向概率的分带标签
+    # ------------------------------------------------------------------
+    def test_direction_prob_label_is_symmetric_about_one_half(self):
+        from exp.analysis.bayesian import _direction_prob_label
+
+        cases = {
+            0.99: "decisive_positive",
+            0.01: "decisive_negative",
+            0.97: "very_strong_positive",
+            0.03: "very_strong_negative",
+            0.93: "strong_positive",
+            0.07: "strong_negative",
+            0.8: "moderate_positive",
+            0.2: "moderate_negative",
+            0.6: "weak_positive",
+            0.4: "weak_negative",
+            0.5: "undetermined",
+        }
+        for prob, label in cases.items():
+            with self.subTest(prob=prob):
+                self.assertEqual(_direction_prob_label(prob), label)
+        self.assertEqual(_direction_prob_label(None), "unavailable")
+
+    def test_bayesian_direction_distribution_separates_signs(self):
+        from exp.analysis.bayesian import run_bayesian_analysis
+
+        def contrast(name, t):
+            return {
+                "baseline": "local_base",
+                "variant": name,
+                "factor": "mode",
+                "test": "paired_t",
+                "t": t,
+                "df": 9.0,
+                "n_pairs": 10,
+                "delta": 0.1 if t > 0 else -0.1,
+            }
+
+        report = run_bayesian_analysis([contrast("neg", -6.0), contrast("pos", 6.0)])
+        self.assertTrue(report["available"])
+        by_variant = {entry["variant"]: entry for entry in report["entries"]}
+        self.assertLess(by_variant["neg"]["posterior_prob_superior"], 0.01)
+        self.assertGreater(by_variant["pos"]["posterior_prob_superior"], 0.99)
+        # 旧实现把两者都计入 P(H1|D) 的「weak」带。
+        self.assertEqual(
+            report["posterior_direction_distribution"],
+            {"decisive_negative": 1, "decisive_positive": 1},
+        )
+        # 模型层面 P(H1|D) 的标签带保持不变：两个对比都是决定性证据。
+        for entry in report["entries"]:
+            self.assertEqual(entry["posterior_prob_alternative_label"], "decisive")
+
+    # ------------------------------------------------------------------
     # 11. 显式对比家族：显著性按声明的校正方式判定
     # ------------------------------------------------------------------
     def setUp(self):
