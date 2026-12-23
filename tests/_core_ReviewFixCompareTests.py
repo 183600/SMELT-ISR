@@ -932,3 +932,26 @@ class ReviewFixCompareTests(unittest.TestCase):
         )
         # 既没有臂标签也没有 cells：保持原值，不伪造标签。
         self.assertEqual(experiment._contrast_arm_labels({"baseline": None}), (None, None))
+
+    # ---- pareto_frontier_analysis 的重复定义 ----
+
+    def test_pareto_frontier_analysis_is_defined_only_once(self):
+        # part_020 曾有一份签名不同的死副本，靠 exec 顺序被 part_053
+        # 覆盖才没有生效；同名定义只能存在一处，否则覆盖顺序一旦
+        # 变化就会静默换掉 --compare 用的实现。
+        import inspect
+
+        import exp as exp_package
+
+        part_dir = Path(exp_package.__file__).resolve().parent / "exp"
+        definitions = [
+            path.name
+            for path in sorted(part_dir.glob("part_*.py"))
+            if "def pareto_frontier_analysis(" in path.read_text(encoding="utf-8")
+        ]
+        self.assertEqual(definitions, ["part_053_pareto.py"])
+        effective = exp_package.pareto_frontier_analysis
+        self.assertEqual(Path(effective.__code__.co_filename).name, "part_053_pareto.py")
+        self.assertIn("perf_metric", inspect.signature(effective).parameters)
+        self.assertIn("cost_metric", inspect.signature(effective).parameters)
+        self.assertIn("pareto_frontier_analysis", exp_package.__all__)
