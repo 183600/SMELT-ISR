@@ -3711,53 +3711,11 @@ def paired_t_test(
 # Hierarchical FWER control for multi-level hypothesis testing
 # ============================================================
 
-def _holm_bonferroni(p_values: List[float]) -> List[float]:
-    """Holm-Bonferroni 多重比较校正。
-
-    参数:
-        p_values: p 值列表
-
-    返回:
-        校正后的 p 值列表，未校正的保持不变
-    """
-    import math
-    n = len(p_values)
-    if n == 0:
-        return []
-    sorted_p = sorted(enumerate(p_values), key=lambda x: x[1])
-    adjusted = [0.0] * n
-    # Holm step-down：单调化必须沿 p 值升序做 running max（第 i 小的
-    # 校正 p 不小于更小 p 的校正 p）。若沿原始索引序做 min，会把大 p
-    # 值错误压小（例如 p=[0.5, 0.01] 会把 0.5 校正成 0.02）。
-    running = 0.0
-    for rank0, (orig_idx, p) in enumerate(sorted_p):
-        candidate = min(p * (n - rank0), 1.0)
-        running = max(running, candidate)
-        adjusted[orig_idx] = running
-    return adjusted
-
-
-
-
-
-def _holm_rank_thresholds(
-    p_values: List[float],
-    alpha: float = 0.05,
-) -> List[Optional[float]]:
-    """Holm 逐步下调显著性阈值。
-
-    返回每个已排序比较的 alpha 阈值：α/(m - rank + 1)
-    """
-    import math
-    n = len(p_values)
-    if n == 0:
-        return []
-    thresholds = []
-    for rank in range(1, n + 1):
-        threshold = alpha / (n - rank + 1)
-        thresholds.append(threshold)
-    return thresholds
-
+# ``_holm_bonferroni`` / ``_holm_rank_thresholds`` / ``_benjamini_hochberg``
+# 的权威实现在 part_026_equivalence（None p 原样保留、阈值按原始位置
+# 回填，全部调用方与 self-test 都依赖该语义）。这里不再重复定义：
+# exec 组合时后定义的 part_026 版本会静默覆盖本文件的副本；旧副本
+# 对无效 p 没有防护（None/NaN/越界值直接参与排序与缩放）。
 
 def _hierarchical_fwer(
     contrasts: List[Dict[str, object]],
@@ -3847,7 +3805,9 @@ def _hierarchical_fwer(
             adjusted_p_values[idx] = holm_main[k]
             hierarchy_level[idx] = "main"
             hierarchy_alpha[idx] = alpha_main
-            significant[idx] = holm_main[k] <= alpha_main
+            # part_026 的 Holm 对损坏/越界 p 原样返回 None：
+            # 不能拿 None 与 alpha 比较（TypeError），按不显著处理。
+            significant[idx] = holm_main[k] is not None and holm_main[k] <= alpha_main
 
     # 2. 次要假设层：Holm 校正，α = alpha_secondary
     secondary_valid = [(idx, c) for idx, c in secondary_contrasts if c.get("p_value") is not None]
@@ -3858,7 +3818,9 @@ def _hierarchical_fwer(
             adjusted_p_values[idx] = holm_secondary[k]
             hierarchy_level[idx] = "secondary"
             hierarchy_alpha[idx] = alpha_secondary
-            significant[idx] = holm_secondary[k] <= alpha_secondary
+            significant[idx] = (
+                holm_secondary[k] is not None and holm_secondary[k] <= alpha_secondary
+            )
 
     # 3. 探索层：BH-FDR 校正，α = alpha_exploratory
     exploratory_valid = [(idx, c) for idx, c in exploratory_contrasts if c.get("p_value") is not None]

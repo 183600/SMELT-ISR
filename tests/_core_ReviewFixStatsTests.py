@@ -681,6 +681,51 @@ class ReviewFixStatsTests(unittest.TestCase):
         )
         self.assertIsNone(report["composite_cliffs_delta_iqr"])
 
+    # ------------------------------------------------------------------
+    # 8. Holm 助手只保留 part_026 的权威定义
+    # ------------------------------------------------------------------
+    def test_holm_helpers_are_defined_once_in_the_composed_namespace(self):
+        import ast
+        import exp
+        import exp._manifest
+
+        # exp.__file__ 被组合入口改指向 experiment.py（仓库根）。
+        parts_dir = Path(exp.__file__).resolve().parent / "exp"
+        definitions = {}
+        for part_name in exp._manifest.CORE_PARTS:
+            tree = ast.parse((parts_dir / part_name).read_text(encoding="utf-8"))
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name in {
+                    "_holm_bonferroni",
+                    "_holm_rank_thresholds",
+                    "_benjamini_hochberg",
+                }:
+                    definitions.setdefault(node.name, []).append(part_name)
+        self.assertEqual(
+            definitions,
+            {
+                "_holm_bonferroni": ["part_026_equivalence.py"],
+                "_holm_rank_thresholds": ["part_026_equivalence.py"],
+                "_benjamini_hochberg": ["part_026_equivalence.py"],
+            },
+        )
+        # 名字仍在命名空间里：无效 p 原样保留，阈值按原始位置回填。
+        self.assertEqual(experiment._holm_bonferroni([None, 0.01]), [None, 0.01])
+        # p=0.01（下标 1）排第一：α/2=0.025；p=0.04（下标 0）：α/1。
+        self.assertEqual(
+            experiment._holm_rank_thresholds([0.04, 0.01]),
+            [0.05, 0.025],
+        )
+
+    def test_hierarchical_fwer_tolerates_invalid_p_values(self):
+        contrasts = [
+            {"metric": "val_loss", "p_value": 0.01, "hierarchy_level": "main"},
+            {"metric": "val_loss", "p_value": float("nan"), "hierarchy_level": "main"},
+        ]
+        report = experiment._hierarchical_fwer(contrasts, {"main": ["val_loss"]})
+        self.assertEqual(report["holm_adjusted"], [0.01, None])
+        self.assertEqual(report["significant"], [True, False])
+
 
 if __name__ == "__main__":
     unittest.main()
