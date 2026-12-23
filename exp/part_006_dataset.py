@@ -2344,7 +2344,8 @@ def _freeze_dataset_state(
     ``_effective_edge_histogram`` 及其数据质量 / 切分代表性 /
     数据溯源子段）读取的全部属性：train/val/test 张量、
     split_bounds/split_sha256/split_fractions、eval_content_access、
-    train_cleaning、train_excluded_spans、_raw，以及按同一实现
+    train_cleaning、train_excluded_spans、_raw、加权与缩放协议
+    子记录（doc_weighting / train_scaling），以及按同一实现
     重算的 effective_train_bytes 与 effective_train_sha256。
     ``test_fraction`` / ``test`` / ``split_fractions`` 不能省：
     切分代表性段按 ``has_test and test_fraction > 0`` 决定是否
@@ -2373,6 +2374,12 @@ def _freeze_dataset_state(
     snapshot.has_test = dataset.has_test
     snapshot.data_sha256 = dataset.data_sha256
     snapshot.num_bytes = dataset.num_bytes
+    # 加权 / 缩放协议子记录：build_data_processing_record 用
+    # getattr(..., None) 读取、启用时才写入协议。快照缺这些属性
+    # 不会报错，却会静默丢掉 doc_weighting / train_scaling，
+    # protocol_sha256 与「同开关真实构建」的记录对不上。
+    snapshot.doc_weighting = getattr(dataset, "doc_weighting", None)
+    snapshot.train_scaling = getattr(dataset, "train_scaling", None)
     snapshot.effective_train_bytes = max(n_train - dropped, 0)
     snapshot.effective_train_sha256 = _effective_train_fingerprint(
         dataset._raw,

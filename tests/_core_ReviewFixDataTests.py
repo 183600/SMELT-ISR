@@ -234,3 +234,39 @@ class ReviewFixDataTests(unittest.TestCase):
                     "split_representativeness"
                 ],
             )
+
+    def test_progressive_snapshot_keeps_weighting_and_scaling_protocol(self):
+        # 协议构建器用 getattr(..., None) 读取加权/缩放子记录：快照
+        # 缺这些属性不报错，却静默丢掉 doc_weighting / train_scaling，
+        # protocol_sha256 与「同开关真实构建」的记录对不上。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            # 无损坏字节的语料：该步不删除任何群组，快照与真实
+            # 记录的加权/缩放子记录都建立在同一份采样表上。
+            path.write_bytes(self._grouped_corpus(path, corrupt=False))
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+            }
+            plain = experiment.ByteDataset(str(path), **common)
+            weights = [1.0] * sum(plain.groups_per_split.values())
+            for extra in ({"doc_weights": weights}, {"train_scale": 0.5}):
+                with self.subTest(extra=tuple(extra)):
+                    uncleaned = experiment.ByteDataset(str(path), **common, **extra)
+                    report = experiment.progressive_cleaning_workflow(
+                        uncleaned, steps=["drop_train_corrupt_groups"]
+                    )[0]
+                    real = experiment.build_data_processing_record(
+                        experiment.ByteDataset(
+                            str(path),
+                            **common,
+                            drop_train_corrupt_groups=True,
+                            **extra,
+                        )
+                    )
+                    self.assertEqual(report["protocol"]["protocol"], real["protocol"])
+                    self.assertEqual(
+                        report["protocol"]["protocol_sha256"], real["protocol_sha256"]
+                    )
