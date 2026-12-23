@@ -359,6 +359,102 @@ class ReviewFixDataTests(unittest.TestCase):
             self.assertEqual(report["dropped_bytes"], real.train_cleaning["dropped_bytes"])
 
     # ---------------------------------------------------------------
+    # 6. 数据质量评分卡拿到的方法论段
+    # ---------------------------------------------------------------
+
+    def test_scorecard_sees_reproducibility_and_split_first_sections(self):
+        # 三个方法论段此前只进 methodology_sections，没有进交给评分卡
+        # 的报告：非位级复现 / 先划分再处理未通过这两条告警产不出来。
+        rng = random.Random(13)
+        duplicate = _iid_bytes(rng, 400)
+        docs = [duplicate if index % 7 == 0 else _iid_bytes(rng, 300) for index in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+                "deduplicate_train_groups": True,
+            }
+            tampered = experiment.ByteDataset(str(path), **common)
+            tampered.effective_train_sha256 = "0" * 64
+            audit = experiment.audit_data_splits(tampered)
+            self.assertFalse(audit["data_processing_reproducibility"]["reproducible"])
+            self.assertTrue(
+                any("数据处理流程非位级复现" in warning for warning in audit["warnings"])
+            )
+
+            against_test = experiment.ByteDataset(str(path), clean_train_against_test=True, **common)
+            audit = experiment.audit_data_splits(against_test)
+            self.assertFalse(audit["split_first_then_process"]["compliant"])
+            self.assertTrue(
+                any("先划分再处理原则未通过" in warning for warning in audit["warnings"])
+            )
+
+            # 返回结构不变：合规运行三段照常在报告顶层各出现一次，
+            # 评分卡载荷里不重复这些段。
+            audit = experiment.audit_data_splits(experiment.ByteDataset(str(path), **common))
+            self.assertTrue(audit["data_processing_reproducibility"]["reproducible"])
+            self.assertTrue(audit["split_first_then_process"]["compliant"])
+            self.assertIn("cleaning_statistical_impact", audit)
+            for key in (
+                "cleaning_statistical_impact",
+                "data_processing_reproducibility",
+                "split_first_then_process",
+            ):
+                self.assertNotIn(key, audit["data_quality_scorecard"])
+            self.assertEqual(
+                audit["warnings"].count(
+                    next(
+                        warning
+                        for warning in audit["warnings"]
+                        if "先划分再处理原则通过" in warning
+                    )
+                ),
+                1,
+            )
+
+    def test_scorecard_reports_mde_inflation_from_cleaning_section(self):
+        # 训练集约 19% 的字节被去重删除：MDE 膨胀 1/sqrt(0.81) > 1.10，
+        # 清洗影响维度应据此扣分并点名理由（此前该维度恒 100 分）。
+        rng = random.Random(14)
+        originals = [_iid_bytes(rng, 300) for _ in range(8)]
+        docs = [_iid_bytes(rng, 300) for _ in range(60)]
+        for index in range(8):
+            docs[20 + index] = originals[index]
+        docs[0:8] = originals
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.2,
+                test_fraction=0.1,
+                group_separator=b"\n",
+                deduplicate_train_groups=True,
+            )
+            impact = experiment.audit_data_splits(dataset)["cleaning_statistical_impact"]
+            drop_fraction = impact["cleaning"]["drop_fraction"]
+            self.assertGreater(drop_fraction, 0.174)
+            self.assertLess(drop_fraction, 0.20)
+            self.assertGreater(impact["mde_inflation_factor"], 1.10)
+            scorecard = experiment.audit_data_splits(dataset)["data_quality_scorecard"]
+            dimension = next(
+                entry
+                for entry in scorecard["dimensions"]
+                if entry["name"] == "cleaning_impact"
+            )
+            self.assertFalse(dimension["passed"])
+            self.assertLess(dimension["score"], 100.0)
+            self.assertTrue(any("MDE 膨胀" in reason for reason in dimension["reasons"]))
+            self.assertTrue(
+                any("清洗影响显著" in item for item in scorecard["recommendations"])
+            )
+
+    # ---------------------------------------------------------------
     # 2. 数据处理位级复现性检查
     # ---------------------------------------------------------------
 

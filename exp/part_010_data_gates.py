@@ -1013,6 +1013,13 @@ def audit_data_splits(
     # 数据质量评分卡（2026-12-15 批次，P0 项 G2，默认启用，只读）：
     # 把泄露、标签噪声、分布偏移、清洗影响、重复、切分漂移、
     # 时间边界漂移、退化值八个维度聚合为 0..100 的子分与总分。
+    #
+    # 评分卡按 report 顶层键核对三个方法论段：cleaning_statistical_impact
+    # （清洗影响维度的 MDE 膨胀）、data_processing_reproducibility 与
+    # split_first_then_process（两条告警）。它们此前只写进
+    # methodology_sections、没有进这份报告，评分卡永远看不到：
+    # MDE 膨胀理由与这两条告警在任何运行里都产不出来。这里把同一
+    # 份段对象交给评分卡（评分卡只读），返回的报告里每段仍只出现一次。
     _partial_report: Dict[str, object] = {
         "splits": splits_report,
         "distribution_shift": distribution_shift,
@@ -1032,6 +1039,9 @@ def audit_data_splits(
         "violations": violations,
         "leakage_violations": leakage_violations,
         "evaluation_violations": evaluation_violations,
+        "cleaning_statistical_impact": _cleaning_impact,
+        "data_processing_reproducibility": _repro,
+        "split_first_then_process": _split_first,
     }
     _scorecard = build_data_quality_scorecard(
         _partial_report,
