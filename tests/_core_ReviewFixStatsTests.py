@@ -352,6 +352,116 @@ class ReviewFixStatsTests(unittest.TestCase):
         report = experiment._cross_metric_consistency_report(profile)
         self.assertTrue(report["cross_metric_divergent"])
 
+    # ------------------------------------------------------------------
+    # 4. 脆弱性汇总的所需等价界：单侧 t + 对比自身的等价界
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _fragile_contrast(equivalence_margin=None):
+        rows = []
+        for index, difference in enumerate((1.0, 1.0, 1.0, 1.0, 3.0)):
+            seed = index + 1
+            rows.append(
+                {"run": f"base{seed}", "mode": "local_base", "seed": seed, "val_loss": 10.0}
+            )
+            rows.append(
+                {
+                    "run": f"A{seed}",
+                    "mode": "A",
+                    "seed": seed,
+                    "val_loss": 10.0 + difference,
+                }
+            )
+        aggregates = experiment.aggregate_runs(rows, ["mode"])
+        contrasts = experiment.factor_contrasts(
+            aggregates,
+            ["mode"],
+            "val_loss",
+            equivalence_margin=equivalence_margin,
+        )
+        return contrasts[0]
+
+    def test_fragility_summary_margin_needed_matches_equivalence_calculation(self):
+        contrast = self._fragile_contrast(equivalence_margin=0.05)
+        summary = experiment._fragility_summary([contrast])
+        entry = summary["entries"][0]
+        self.assertEqual(entry["verdict"], "fragile")
+        # 与 part_026 _attach_power_equivalence 对同一对比算出的
+        # 「主张等价所需的最小对称界」一致。
+        self.assertAlmostEqual(
+            entry["equivalence_margin_needed"],
+            contrast["equivalence_margin_needed"],
+        )
+        # 单侧 t_{1-α}(df)·se（这里 df=4，t=2.1318），不是双侧
+        # t_{1-α/2}=2.776：汇总值必须小于 |Δ| + 双侧半宽。
+        se = contrast["se"]
+        df = contrast["df"]
+        delta_abs = abs(contrast["delta"])
+        self.assertAlmostEqual(
+            entry["equivalence_margin_needed"],
+            delta_abs + experiment._t_critical(df, 0.10) * se,
+        )
+        self.assertLess(
+            entry["equivalence_margin_needed"],
+            delta_abs + experiment._t_critical(df, 0.05) * se - 1e-6,
+        )
+        # 效应 1.4 远超 5% 界（0.5）：阻塞原因是效应超界。
+        self.assertEqual(entry["equivalence_blocker"], "effect_exceeds_margin")
+
+    @staticmethod
+    def _hand_built_contrast(extra):
+        record = {
+            "baseline": "b",
+            "variant": "A",
+            "factor": "mode",
+            "significant": True,
+            "test": "paired_t",
+            "mean_baseline": 10.0,
+            "delta": 0.2,
+            "se": 0.05,
+            "df": 8.0,
+            "n_pairs": 9,
+            "fragility": {
+                "available": True,
+                "verdict": "stable",
+                "n": 9,
+                "n_positive": 9,
+                "n_negative": 0,
+                "alpha": 0.05,
+                "sign_test": {},
+            },
+        }
+        record.update(extra)
+        return record
+
+    def test_fragility_summary_uses_contrast_own_margin(self):
+        # |Δ|=0.2、基线均值 10：1% 界 = 0.1（效应超界），5% 界 = 0.5
+        # （界内）。阻塞原因必须按对比自身声明的等价界判定。
+        wide = experiment._fragility_summary(
+            [self._hand_built_contrast({"equivalence_margin": 0.05})]
+        )["entries"][0]
+        narrow = experiment._fragility_summary(
+            [self._hand_built_contrast({"equivalence_margin": 0.01})]
+        )["entries"][0]
+        # 未声明等价界的旧/手工记录：退回默认 1% 界。
+        default_record = self._hand_built_contrast({})
+        self.assertNotIn("equivalence_margin", default_record)
+        default = experiment._fragility_summary([default_record])["entries"][0]
+        self.assertEqual(narrow["equivalence_blocker"], "effect_exceeds_margin")
+        self.assertEqual(default["equivalence_blocker"], "effect_exceeds_margin")
+        self.assertNotEqual(wide["equivalence_blocker"], "effect_exceeds_margin")
+        # 所需等价界不随声明界变化（只取决于 |Δ|、se、df）。
+        self.assertEqual(
+            wide["equivalence_margin_needed"],
+            narrow["equivalence_margin_needed"],
+        )
+
+    def test_fragility_summary_does_not_print_margin_needed_as_mde(self):
+        summary = experiment._fragility_summary([self._fragile_contrast()])
+        self.assertTrue(summary["advisories"])
+        for message in summary["advisories"]:
+            self.assertNotIn("MDE", message)
+        self.assertIn("主张等价所需等价界", summary["advisories"][0])
+
 
 if __name__ == "__main__":
     unittest.main()

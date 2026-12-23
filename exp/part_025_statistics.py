@@ -117,7 +117,7 @@ def _fragility_summary(
             "max_leave_one_out_p_value": fragility.get("max_leave_one_out_p_value"),
             "alpha": fragility.get("alpha"),
         }
-        # 附加 MDE 与 TOST 信息，帮助阅读者判定「脆弱性」是由
+        # 附加等价界与 TOST 信息，帮助阅读者判定「脆弱性」是由
         # 样本量不足还是效应真实超出等价界。
         se = contrast.get("se")
         df = contrast.get("df")
@@ -129,12 +129,31 @@ def _fragility_summary(
                 bl_abs = float(abs(baseline_mean))
                 if se_v > 0 and bl_abs > 0:
                     alpha = _SIGNIFICANCE_LEVEL
-                    t_crit = _t_critical(df_v, alpha)
+                    # 主张等价所需的最小对称界：TOST 通过当且仅当
+                    # (1-2α) 置信区间整体落在 ±margin 内，即
+                    # |Δ̂| + t_{1-α}(df)·se。_t_critical 的 alpha 是
+                    # 双侧口径，必须传 2α 取单侧 t_{1-α}（与 part_026
+                    # _attach_power_equivalence 的同名公式一致）；
+                    # 传 α 会取到双侧 t_{1-α/2}，小 df 时界被系统性
+                    # 放宽 40%+。
+                    t_crit = _t_critical(df_v, 2.0 * alpha)
                     if t_crit is not None:
                         contrast_mag = abs(float(baseline_mean))
                         equivalence_margin_needed = contrast_mag + t_crit * se_v
-                        entry["equivalence_margin_needed"] = equivalence_margin_needed
-                        margin_rel = 0.01  # default 1%
+                        # 极大但有限的 se/Δ 相加仍可能越过 float 上限：
+                        # 无法表示时按缺失处理，不把 inf 写进报告。
+                        entry["equivalence_margin_needed"] = (
+                            equivalence_margin_needed
+                            if math.isfinite(equivalence_margin_needed)
+                            else None
+                        )
+                        # 等价界取对比自身声明的相对界（part_026 写入的
+                        # equivalence_margin，相对基线均值），必须与 TOST
+                        # 判定同一口径；未声明等价界的旧/手工记录退回
+                        # 默认界。
+                        margin_rel = _finite_float(contrast.get("equivalence_margin"))
+                        if margin_rel is None or margin_rel <= 0.0:
+                            margin_rel = _DEFAULT_EQUIVALENCE_MARGIN
                         # 相对等价界按「基线均值」取基准（与
                         # _attach_power_equivalence 的 TOST 口径
                         # 一致）；缺失基线字段的对比（如全因子
@@ -209,7 +228,7 @@ def _fragility_summary(
                 )
                 + f"，alpha={float(entry['alpha']):.3f}"
                 + (
-                    f"，MDE={float(entry.get('equivalence_margin_needed', 0)):.4f}"
+                    f"，主张等价所需等价界≈{float(entry['equivalence_margin_needed']):.4f}"
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
@@ -228,7 +247,7 @@ def _fragility_summary(
                 f"{entry['baseline']}→{entry['variant']}"
                 f"（n={entry.get('n')}"
                 + (
-                    f", MDE≈{entry.get('equivalence_margin_needed', '?')}"
+                    f"，主张等价所需等价界≈{entry.get('equivalence_margin_needed', '?')}"
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
@@ -248,7 +267,7 @@ def _fragility_summary(
                 f"（正/负={entry['n_positive']}/"
                 f"{entry['n_negative']}"
                 + (
-                    f"，MDE≈{entry.get('equivalence_margin_needed', '?')}"
+                    f"，主张等价所需等价界≈{entry.get('equivalence_margin_needed', '?')}"
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
