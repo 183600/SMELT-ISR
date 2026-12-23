@@ -25,6 +25,7 @@ def audit_data_splits(
     domain_manifest: Optional[Dict[str, object]] = None,
     resplit_count: int = 0,
     resplit_seed: int = 20261203,
+    allow_eval_content_for_cleaning: bool = False,
 ) -> Dict[str, object]:
     """
     数据审计：值域校验、文本完整性、分布偏移与重复窗口检测。
@@ -98,6 +99,16 @@ def audit_data_splits(
 
     扩展段发现的证据只进入 ``warnings``（提示性）与各自段内
     字段，不改变任何硬门行为；新段键只增不改。
+
+    ``allow_eval_content_for_cleaning`` 是调用方的真实 CLI 开关
+    （``--allow-eval-content-for-cleaning`` / ``--clean-train-against-test``
+    的归一化值），只喂给「先划分再处理」自检
+    （``split_first_then_process`` 段）：自检核对的是数据集记录
+    与**外部声明**是否一致，放行值不能取自数据集自己的
+    ``train_cleaning.test_used_for_cleaning``——那样「test 参与了清洗
+    但未显式放行」与「记录与开关不一致」两条违规永远不会触发。
+    未传（默认 False）时，用 test 内容清洗过的数据集会被报告为
+    违规（提示性 warning，不是硬门）。
     """
     split_names = ["train", "val"]
     if include_test and dataset.has_test:
@@ -989,11 +1000,12 @@ def audit_data_splits(
     warnings.extend(_cleaning_impact.pop("warnings", []))
     methodology_sections["cleaning_statistical_impact"] = _cleaning_impact
 
+    # 放行值必须来自调用方的真实开关，不能读数据集自己的
+    # train_cleaning.test_used_for_cleaning：那样记录与开关永远
+    # 「一致」，自检恒通过。
     _split_first = verify_split_first_then_process(
         dataset,
-        allow_eval_content_for_cleaning=bool(
-            (dataset.train_cleaning or {}).get("test_used_for_cleaning", False)
-        ),
+        allow_eval_content_for_cleaning=allow_eval_content_for_cleaning,
     )
     warnings.extend(_split_first.pop("warnings", []))
     methodology_sections["split_first_then_process"] = _split_first
@@ -1001,6 +1013,13 @@ def audit_data_splits(
     # 数据质量评分卡（2026-12-15 批次，P0 项 G2，默认启用，只读）：
     # 把泄露、标签噪声、分布偏移、清洗影响、重复、切分漂移、
     # 时间边界漂移、退化值八个维度聚合为 0..100 的子分与总分。
+    #
+    # 评分卡按 report 顶层键核对三个方法论段：cleaning_statistical_impact
+    # （清洗影响维度的 MDE 膨胀）、data_processing_reproducibility 与
+    # split_first_then_process（两条告警）。它们此前只写进
+    # methodology_sections、没有进这份报告，评分卡永远看不到：
+    # MDE 膨胀理由与这两条告警在任何运行里都产不出来。这里把同一
+    # 份段对象交给评分卡（评分卡只读），返回的报告里每段仍只出现一次。
     _partial_report: Dict[str, object] = {
         "splits": splits_report,
         "distribution_shift": distribution_shift,
@@ -1020,6 +1039,9 @@ def audit_data_splits(
         "violations": violations,
         "leakage_violations": leakage_violations,
         "evaluation_violations": evaluation_violations,
+        "cleaning_statistical_impact": _cleaning_impact,
+        "data_processing_reproducibility": _repro,
+        "split_first_then_process": _split_first,
     }
     _scorecard = build_data_quality_scorecard(
         _partial_report,

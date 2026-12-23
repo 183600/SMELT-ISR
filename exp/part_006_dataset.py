@@ -397,13 +397,10 @@ class ByteDataset:
         # 默认只用 val（验证集用于选型/早停）作为训练集清洗的
         # 对照；test 必须保持尘封，不能参与「剔除哪些训练群组」
         # 的决定。显式 clean_train_against_test 才恢复旧行为，
-        # 并把该事实写入 train_cleaning 供审计/对比核对。
-        cleaning_eval_ranges: Dict[str, Tuple[int, int]] = {"val": (n_train, n_val_end)}
-        if self.clean_train_against_test:
-            cleaning_eval_ranges["test"] = (
-                n_val_end,
-                len(tokens),
-            )
+        # 并把该事实写入 train_cleaning 供审计/对比核对。决定规则
+        # 在 _cleaning_eval_ranges：规划/推荐路径（recommend_cleaning、
+        # 渐进清洗工作流）与这里共用同一规则。
+        cleaning_eval_ranges: Dict[str, Tuple[int, int]] = _cleaning_eval_ranges(self)
 
         if deduplicate_train_groups:
             dedup_excluded, dedup_stats = _plan_train_group_dedup(
@@ -417,20 +414,14 @@ class ByteDataset:
         shared_chunk_stats: Optional[Dict[str, object]] = None
 
         if drop_train_shared_chunks:
-            shared_min_chunk = max(
-                _AUDIT_CHUNK_MIN_BYTES,
-                seq_len + 1,
-            )
+            shared_min_chunk, shared_max_chunk = _shared_chunk_bounds(seq_len)
             shared_chunk_excluded, shared_chunk_stats = _plan_train_shared_chunk_cleaning(
                 self._raw_buffer,
                 group_separator,
                 n_train,
                 cleaning_eval_ranges,
                 shared_min_chunk,
-                max(
-                    _AUDIT_CHUNK_MAX_BYTES,
-                    shared_min_chunk * 4,
-                ),
+                shared_max_chunk,
                 dedup_excluded,
             )
 
@@ -1671,6 +1662,34 @@ class ByteDataset:
 # ============================================================
 
 
+def _cleaning_eval_ranges(dataset: ByteDataset) -> Dict[str, Tuple[int, int]]:
+    """训练集清洗的评估参照区间（绝对语料坐标）。
+
+    与 ``ByteDataset.__init__`` 的 ``cleaning_eval_ranges`` 是同一
+    条决定规则：默认只对照 val；只有数据集显式启用 test 内容
+    参与清洗（``--allow-eval-content-for-cleaning`` /
+    ``--clean-train-against-test``，构造时归一化到
+    ``clean_train_against_test``）时才把 test 纳入。估计「某个
+    清洗开关会删多少」的路径（``recommend_cleaning``、渐进清洗
+    工作流）必须用同一规则——传空区间时规划器直接跳过对照，
+    val/test 一侧的重复与共享块永远不在估计里。
+    """
+    ranges: Dict[str, Tuple[int, int]] = {"val": dataset.split_bounds["val"]}
+    if bool(getattr(dataset, "clean_train_against_test", False)):
+        ranges["test"] = dataset.split_bounds["test"]
+    return ranges
+
+
+def _shared_chunk_bounds(seq_len: int) -> Tuple[int, int]:
+    """跨 split 共享块清洗的分块窗口 (min_chunk, max_chunk)，单位字节。
+
+    与 ``ByteDataset.__init__`` 同一公式：共享块至少一个完整窗口，
+    上限随之抬到下限的 4 倍（且不低于 ``_AUDIT_CHUNK_MAX_BYTES``）。
+    """
+    shared_min_chunk = max(_AUDIT_CHUNK_MIN_BYTES, seq_len + 1)
+    return shared_min_chunk, max(_AUDIT_CHUNK_MAX_BYTES, shared_min_chunk * 4)
+
+
 def build_data_processing_record(
     dataset: ByteDataset,
     args: object = None,
@@ -1991,39 +2010,49 @@ def recommend_cleaning(
             )
 
     # 4. 近重复（需要群组边界与足够内容；无分隔符时规划器
-    # 直接拒绝，这里先按前提跳过）
+    # 直接拒绝，这里先按前提跳过）。对照区间、阈值与 shingle
+    # 取数据集自己的清洗口径：估计的正是「同一命令行加上
+    # --drop-train-near-duplicate-groups 会删多少」。
     if dataset.group_separator is not None and n_train > 2 * dataset.seq_len:
-        near_dup_excluded, near_dup_stats = _plan_train_near_duplicate_cleaning(
+        near_dup_threshold = float(dataset.near_duplicate_threshold)
+        near_dup_shingle_bytes = int(dataset.near_duplicate_shingle_bytes)
+        _, near_dup_stats = _plan_train_near_duplicate_cleaning(
             raw,
             dataset.group_separator,
             n_train,
-            {"val": (0, 0)},
+            _cleaning_eval_ranges(dataset),
             [],
-            threshold=0.8,
-            shingle_bytes=8,
+            threshold=near_dup_threshold,
+            shingle_bytes=near_dup_shingle_bytes,
             apply_cleaning=False,
         )
-        if near_dup_stats and near_dup_stats.get("groups_dropped", 0) > 0:
+        # 只读审计（apply_cleaning=False）不填 groups_dropped，
+        # 被标记群组记在 groups_flagged——它才是开关启用后的
+        # 预计删除量。
+        if int(near_dup_stats.get("groups_flagged", 0)) > 0:
             report["recommendations"].append(
                 {
                     "issue": "near_duplicates",
-                    "groups_affected": int(near_dup_stats.get("groups_dropped", 0)),
+                    "groups_affected": int(near_dup_stats.get("groups_flagged", 0)),
                     "action": "drop_near_duplicate_train_groups",
                     "recommended_flags": [
-                        f"drop_train_near_duplicate_groups (threshold=0.8, shingle_bytes=8)"
+                        "drop_train_near_duplicate_groups "
+                        f"(threshold={near_dup_threshold}, "
+                        f"shingle_bytes={near_dup_shingle_bytes})"
                     ],
                 }
             )
 
     # 5. 跨 split 共享块
     if dataset.group_separator is not None:
+        shared_min_chunk, shared_max_chunk = _shared_chunk_bounds(dataset.seq_len)
         _, shared_chunk_stats = _plan_train_shared_chunk_cleaning(
             raw,
             dataset.group_separator,
             n_train,
-            {"val": (0, 0), "test": (0, 0)},
-            _AUDIT_CHUNK_MIN_BYTES,
-            _AUDIT_CHUNK_MAX_BYTES,
+            _cleaning_eval_ranges(dataset),
+            shared_min_chunk,
+            shared_max_chunk,
             [],
         )
         shared_dropped = int(shared_chunk_stats.get("groups_dropped", 0))
@@ -2034,7 +2063,7 @@ def recommend_cleaning(
                     "groups_affected": shared_dropped,
                     "action": "drop_train_groups_sharing_chunks_with_val",
                     "recommended_flags": [
-                        f"drop_train_shared_chunks (min_chunk={_AUDIT_CHUNK_MIN_BYTES}B)"
+                        f"drop_train_shared_chunks (min_chunk={shared_min_chunk}B)"
                     ],
                 }
             )
@@ -2105,9 +2134,10 @@ def _plan_train_group_health_audit(
     """
     群组健康诊断：统计群组长度分布、最大/最小、中位数、均值与分位数，
     以及 max_over_median 比率警告。
+
+    只返回统计；``already_excluded`` 里的群组不进入扫描计数。
     """
     excluded_set = set(already_excluded)
-    excluded: List[Tuple[int, int]] = []
     stats: Dict[str, object] = {
         "available": True,
         "policy": "group health audit; val/test untouched",
@@ -2341,10 +2371,17 @@ def _freeze_dataset_state(
     的数据处理协议记录。
 
     覆盖 ``build_data_processing_record``（与
-    ``_effective_edge_histogram``）读取的全部属性：train/val
-    张量、split_bounds/split_sha256、eval_content_access、
-    train_cleaning、train_excluded_spans、_raw，以及按同一实现
+    ``_effective_edge_histogram`` 及其数据质量 / 切分代表性 /
+    数据溯源子段）读取的全部属性：train/val/test 张量、
+    split_bounds/split_sha256/split_fractions、eval_content_access、
+    train_cleaning、train_excluded_spans、_raw、加权与缩放协议
+    子记录（doc_weighting / train_scaling），以及按同一实现
     重算的 effective_train_bytes 与 effective_train_sha256。
+    ``test_fraction`` / ``test`` / ``split_fractions`` 不能省：
+    切分代表性段按 ``has_test and test_fraction > 0`` 决定是否
+    读取 test 张量，数据溯源段读取 ``split_fractions``；此前
+    快照缺这三项，含 test split 的数据集一进快照就
+    AttributeError，无 test 时溯源段则悄悄少报切分占比。
     """
     merged = _merge_byte_intervals(list(train_excluded_spans))
     n_train = int(dataset.split_bounds["train"][1])
@@ -2352,10 +2389,13 @@ def _freeze_dataset_state(
     snapshot = types.SimpleNamespace()
     snapshot.train = dataset.train
     snapshot.val = dataset.val
+    snapshot.test = dataset.test
+    snapshot.test_fraction = dataset.test_fraction
     snapshot.seq_len = dataset.seq_len
     snapshot.group_separator = dataset.group_separator
     snapshot.split_bounds = dataset.split_bounds
     snapshot.split_sha256 = dict(dataset.split_sha256)
+    snapshot.split_fractions = dataset.split_fractions
     snapshot.eval_content_access = dict(dataset.eval_content_access)
     snapshot.train_cleaning = train_cleaning
     snapshot.train_excluded_spans = merged
@@ -2364,6 +2404,12 @@ def _freeze_dataset_state(
     snapshot.has_test = dataset.has_test
     snapshot.data_sha256 = dataset.data_sha256
     snapshot.num_bytes = dataset.num_bytes
+    # 加权 / 缩放协议子记录：build_data_processing_record 用
+    # getattr(..., None) 读取、启用时才写入协议。快照缺这些属性
+    # 不会报错，却会静默丢掉 doc_weighting / train_scaling，
+    # protocol_sha256 与「同开关真实构建」的记录对不上。
+    snapshot.doc_weighting = getattr(dataset, "doc_weighting", None)
+    snapshot.train_scaling = getattr(dataset, "train_scaling", None)
     snapshot.effective_train_bytes = max(n_train - dropped, 0)
     snapshot.effective_train_sha256 = _effective_train_fingerprint(
         dataset._raw,
@@ -2383,8 +2429,14 @@ def _progressive_plan_step(
     规划单个清洗步骤：返回 (新增排除区间, 步骤统计)。
 
     与 ByteDataset.__init__ 的清洗口径一致：整组剔除保持
-    val/test 字节与切分位置完全不变；近重复/共享块规划默认只
-    对照 val（评估口径而非删除），test 不参与。
+    val/test 字节与切分位置完全不变；对照区间按
+    ``_cleaning_eval_ranges``（默认只对照 val，数据集显式放行
+    test 内容参与清洗时才纳入 test），近重复的阈值 / shingle 与
+    共享块的分块窗口都取数据集自己的参数，近重复按清洗模式
+    规划（返回删除区间）。此前近重复与共享块两步传的是空对照
+    区间 ``{"val": (0, 0)}``、近重复还是只读审计（恒返回空
+    区间）：这两步在任何语料上都删 0 字节，快照与真实清洗
+    对不上。
     """
     if step_name in _PROGRESSIVE_STEPS_NEED_SEPARATOR and dataset.group_separator is None:
         raise ValueError(
@@ -2423,20 +2475,21 @@ def _progressive_plan_step(
             dataset._raw_buffer,
             dataset.group_separator,
             n_train,
-            {"val": (0, 0)},
+            _cleaning_eval_ranges(dataset),
             list(cumulative_excluded),
-            threshold=0.8,
-            shingle_bytes=8,
-            apply_cleaning=False,
+            threshold=dataset.near_duplicate_threshold,
+            shingle_bytes=dataset.near_duplicate_shingle_bytes,
+            apply_cleaning=True,
         )
     if step_name == "drop_train_shared_chunks":
+        shared_min_chunk, shared_max_chunk = _shared_chunk_bounds(dataset.seq_len)
         return _plan_train_shared_chunk_cleaning(
             dataset._raw_buffer,
             dataset.group_separator,
             n_train,
-            {"val": (0, 0), "test": (0, 0)},
-            _AUDIT_CHUNK_MIN_BYTES,
-            _AUDIT_CHUNK_MAX_BYTES,
+            _cleaning_eval_ranges(dataset),
+            shared_min_chunk,
+            shared_max_chunk,
             list(cumulative_excluded),
         )
     raise ValueError(f"未知的清洗步骤: {step_name}")
@@ -2562,17 +2615,30 @@ def progressive_cleaning_workflow(
         cumulative_excluded = merged
         cumulative_bytes = total_bytes
         step_kinds = list(_PROGRESSIVE_STEP_KINDS[step_name])
+        step_cleaning: Dict[str, object] = {
+            "enabled": True,
+            "cleaning_kinds": step_kinds,
+            "dropped_bytes": total_bytes,
+            "post_clean_train_bytes": n_train - total_bytes,
+            "reason_stats": {},
+            # 与 ByteDataset 的 combined_stats 同口径：对照了哪些
+            # split、test 是否参与。此前写死 False，数据集显式放行
+            # test 内容参与清洗时快照与真实记录相互矛盾。
+            "cleaning_eval_splits": sorted(_cleaning_eval_ranges(dataset)),
+            "test_used_for_cleaning": bool(getattr(dataset, "clean_train_against_test", False)),
+        }
+        if cumulative_excluded:
+            # 删除偏差随清洗记录一起给出（ByteDataset.__init__ 的同一
+            # 实现）；快照缺它时协议快照里的 deletion_bias 恒为 None。
+            step_cleaning["deletion_bias"] = _deletion_bias_record(
+                dataset._raw,
+                n_train,
+                cumulative_excluded,
+            )
         frozen = _freeze_dataset_state(
             dataset,
             train_excluded_spans=cumulative_excluded,
-            train_cleaning={
-                "enabled": True,
-                "cleaning_kinds": step_kinds,
-                "dropped_bytes": total_bytes,
-                "post_clean_train_bytes": n_train - total_bytes,
-                "reason_stats": {},
-                "test_used_for_cleaning": False,
-            },
+            train_cleaning=step_cleaning,
         )
         reports.append(
             {

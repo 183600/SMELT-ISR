@@ -75,21 +75,28 @@ _CLEANING_KIND_BOOL_DESTS: Tuple[str, ...] = tuple(
     dict.fromkeys(str(dest) for kind in CLEANING_ABLATION_KINDS for dest in kind["flags"])
 )
 
-# 全部清洗相关 CLI 标志（dest → --flag）。套件父进程把它们从
-# 透传 argv 里剥离，再由每个臂显式重建：臂与臂之间的清洗
-# 配置差异只来自计划声明，不来自「argv 里恰好还留着什么」。
-_CLEANING_ABLATION_BOOL_DESTS: Tuple[str, ...] = (
-    *_CLEANING_KIND_BOOL_DESTS,
-    _CLEANING_SCOPE_DEST,
-)
-
 
 def _cleaning_flag(dest: str) -> str:
     return "--" + str(dest).replace("_", "-")
 
 
+# 全部清洗相关 CLI 标志（dest → --flag）。套件父进程把它们从
+# 透传 argv 里剥离，再由每个臂显式重建：臂与臂之间的清洗
+# 配置差异只来自计划声明，不来自「argv 里恰好还留着什么」。
+#
+# 读取范围修饰符的**全部拼写**必须一起剥离：argparse 里
+# --clean-train-against-test 与 --allow-eval-content-for-cleaning 是
+# 两个独立的 store_true 开关（同义别名表见 part_004 的
+# _CLEAN_AGAINST_TEST_ALIASES），子进程入口把它们归一化成同一个
+# 值。此前只剥离前者：用别名声明的套件里，别名原样透传给每一个
+# 臂（含 noclean 与不读 val/test 的 *_only 臂），这些臂上
+# clean_train_against_test 为真却没有同时启用任何跨 split 清洗，
+# ByteDataset.__init__ 直接拒绝「clean_train_against_test 需要同时
+# 启用 …」，整套消融一个子进程都跑不起来。
 _CLEANING_ABLATION_BOOL_FLAGS: Tuple[str, ...] = tuple(
-    _cleaning_flag(dest) for dest in _CLEANING_ABLATION_BOOL_DESTS
+    dict.fromkeys(
+        _cleaning_flag(dest) for dest in (*_CLEANING_KIND_BOOL_DESTS, *_CLEAN_AGAINST_TEST_ALIASES)
+    )
 )
 _CLEANING_ABLATION_VALUE_FLAGS: Tuple[str, ...] = tuple(
     _cleaning_flag(dest) for dest in _CLEANING_PARAM_DESTS

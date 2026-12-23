@@ -223,6 +223,7 @@ from _core_BugFixRegressionTests import (
     TrajectoryEffectTests,
 )
 from _core_LoopDepthAblationTests import LoopDepthAblationTests
+from _core_ReviewFixDataTests import ReviewFixDataTests
 from _core_AnalysisMethodologyTests import (
     PseudoreplicationDetectionTests,
     PowerPlanningTests,
@@ -370,6 +371,7 @@ __all__ = [
     "ReproducibilityTests",
     "ResultVerdictTests",
     "ResultsAnalysisDiagnosticsTests",
+    "ReviewFixDataTests",
     "ReviewFixDocumentMaskTests",
     "ReviewFixRoutingTests",
     "ReviewFixScalerTests",

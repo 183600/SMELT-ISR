@@ -1131,55 +1131,99 @@ def verify_data_processing_reproducibility(
     """
     数据处理流程位级复现性验证（只读）。
 
-    对同一已构建的数据集，重复构建数据处理协议记录两次，比较
-    ``effective_train_sha256`` 与 ``split_sha256`` 是否逐位一致。
-    如果不一致，说明数据处理管线存在非确定性来源（如依赖进程
-    级哈希、未固定的 RNG、文件系统序列化顺序等），必须在
+    对同一已构建的数据集，沿两条互相独立的路径生成数据处理协议
+    记录，比较 ``effective_train_sha256``、``split_sha256`` 与
+    ``protocol_sha256`` 是否逐位一致：
+
+    - ``run_1``：管线实际落盘的口径——``build_data_processing_record(dataset)``
+      取数据集对象上缓存的指纹组装协议记录；
+    - ``run_2``：不读任何缓存指纹——清洗状态经 ``_freeze_dataset_state``
+      按原始字节重算有效训练集字节与指纹，逐 split 指纹按
+      ``ByteDataset.__init__`` 的同一公式从 ``_raw`` 重算，再经
+      ``build_data_processing_record`` 组装协议记录。
+
+    两条路径不一致，说明数据集上缓存的指纹与原始字节 / 清洗区间
+    不再对应（实现非确定性、对象被改写或快照口径漂移），必须在
     训练前定位并修复。
 
+    此前比较的是协议记录**顶层**的同名键：指纹实际在
+    ``["protocol"]`` 子记录里，顶层取值两侧恒为 None，
+    ``None == None`` 恒成立；且两侧都由同一对象构建——任何数据集
+    （包括指纹被改写的）都恒「逐位一致」。
+
     返回：
-        - ``reproducible``：布尔，两次指纹是否完全一致；
+        - ``reproducible``：布尔，两侧字段全部存在且逐位一致；
         - ``run_1`` / ``run_2``：两次协议记录的关键字段；
-        - ``mismatch_fields``：不一致的字段名列表；
+        - ``mismatch_fields``：不一致的字段名列表（含缺失字段）；
+        - ``missing_fields``：任一侧为 None 的字段名列表——缺失不能
+          当作「相等」，按未通过处理；
         - ``warnings``：提示性说明。
     """
-    from .part_006_dataset import build_data_processing_record
+    from .part_006_dataset import _freeze_dataset_state, build_data_processing_record
 
     protocol_1 = build_data_processing_record(dataset)
-    protocol_2 = build_data_processing_record(dataset)
 
-    keys = (
-        "effective_train_sha256",
-        "split_sha256",
-        "raw_train_bytes",
-        "effective_train_bytes",
+    excluded_spans = list(dataset.train_excluded_spans or [])
+    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
+    snapshot = _freeze_dataset_state(
+        dataset,
+        train_excluded_spans=excluded_spans,
+        train_cleaning=dict(cleaning),
     )
-    mismatch_fields: List[str] = []
-    for key in keys:
-        v1 = protocol_1.get(key)
-        v2 = protocol_2.get(key)
-        if v1 != v2:
-            mismatch_fields.append(key)
+    # 逐 split 指纹：ByteDataset.__init__ 的同一公式，直接取原始字节。
+    snapshot.split_sha256 = {
+        split: hashlib.sha256(dataset._raw[begin:end]).hexdigest()
+        for split, (begin, end) in dataset.split_bounds.items()
+    }
+    protocol_2 = build_data_processing_record(snapshot)
 
+    def _run_values(record: Dict[str, object]) -> Dict[str, object]:
+        protocol = record.get("protocol")
+        if not isinstance(protocol, dict):
+            protocol = {}
+        return {
+            "effective_train_sha256": protocol.get("effective_train_sha256"),
+            "split_sha256": protocol.get("split_sha256"),
+            "protocol_sha256": record.get("protocol_sha256"),
+            "raw_train_bytes": protocol.get("raw_train_bytes"),
+            "effective_train_bytes": protocol.get("effective_train_bytes"),
+        }
+
+    run_1 = _run_values(protocol_1)
+    run_2 = _run_values(protocol_2)
+
+    missing_fields = [
+        key for key, value in run_1.items() if value is None or run_2[key] is None
+    ]
+    mismatch_fields = [key for key, value in run_1.items() if value != run_2[key]]
+    # None == None 恒成立：缺失字段必须显式计入不一致。
+    mismatch_fields.extend(key for key in missing_fields if key not in mismatch_fields)
     reproducible = len(mismatch_fields) == 0
 
     warnings: List[str] = []
     if reproducible:
         warnings.append("数据处理流程位级复现：两次协议指纹逐位一致")
     else:
+        parts: List[str] = []
+        if missing_fields:
+            parts.append("字段缺失、无法核对（不能按「相等」处理）：" + ", ".join(missing_fields))
+        differed = [key for key in mismatch_fields if key not in missing_fields]
+        if differed:
+            parts.append("两次独立构建不一致：" + ", ".join(differed))
         warnings.append(
-            "数据处理流程【非】位级复现：以下字段在两次构建中不一致："
-            + ", ".join(mismatch_fields)
-            + "；该非确定性会污染受控变量协议与跨运行对比，"
+            "数据处理流程【非】位级复现："
+            + "；".join(parts)
+            + "；该不一致会污染受控变量协议与跨运行对比，"
             "必须在训练前定位并修复"
         )
 
     return {
         "schema": "smelt-isr/data-processing-reproducibility/v1",
         "reproducible": reproducible,
-        "run_1": {key: protocol_1.get(key) for key in keys},
-        "run_2": {key: protocol_2.get(key) for key in keys},
+        "run_1": run_1,
+        "run_2": run_2,
         "mismatch_fields": mismatch_fields,
+        "missing_fields": missing_fields,
         "warnings": warnings,
     }
 
@@ -1197,9 +1241,13 @@ def quantify_cleaning_statistical_impact(
     数增加。
 
     参数：
-        dataset：已构建的 ByteDataset（需包含 train_cleaning 记录）。
+        dataset：已构建的 ByteDataset（未清洗时各清洗统计取 0 / 恒等值）。
         seed_sd_relative：种子间标准差相对基线均值的比例（如 0.005 = 0.5%）。
             未提供时取 0.005 作为保守默认值（与预注册示例一致）。
+
+    删除字节按 ``effective_train_bytes`` 这一统一口径计算（清洗与
+    未清洗运行同一公式，见 docs/effective_train_data.md），不读
+    ``train_cleaning`` 记录里的汇总值。
 
     返回：
         - ``cleaning``：清洗统计（drop_fraction, kept_fraction, dropped_bytes, kept_bytes）。
@@ -1211,7 +1259,6 @@ def quantify_cleaning_statistical_impact(
         - ``extra_seeds_due_to_cleaning``：清洗导致的额外所需种子数。
         - ``warnings``：当 drop_fraction 较大或 MDE 膨胀显著时的提示。
     """
-    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
     raw_train_bytes = int(len(dataset.train))
     effective_train_bytes = int(dataset.effective_train_bytes)
     dropped_bytes = max(raw_train_bytes - effective_train_bytes, 0)
