@@ -366,3 +366,59 @@ class ReviewFixDataTests(unittest.TestCase):
             report = tampered("effective_train_sha256", erase_effective_sha)
             self.assertEqual(report["missing_fields"], ["effective_train_sha256"])
             self.assertTrue(any("字段缺失" in warning for warning in report["warnings"]))
+
+    # ---------------------------------------------------------------
+    # 3. 「先划分再处理」自检的放行开关
+    # ---------------------------------------------------------------
+
+    def test_split_first_then_process_uses_the_caller_allow_flag(self):
+        # 放行值此前读自数据集自己的 train_cleaning.test_used_for_cleaning：
+        # 记录与「开关」永远一致，「test 参与清洗却未显式放行」
+        # 与「记录与开关不一致」两条违规不可能触发。
+        rng = random.Random(11)
+        duplicate = _iid_bytes(rng, 400)
+        docs = [duplicate if index % 7 == 0 else _iid_bytes(rng, 300) for index in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+                "deduplicate_train_groups": True,
+            }
+            against_test = experiment.ByteDataset(str(path), clean_train_against_test=True, **common)
+            self.assertTrue(against_test.train_cleaning["test_used_for_cleaning"])
+            self.assertEqual(against_test.eval_content_access["splits"], ["val", "test"])
+
+            strict = experiment.audit_data_splits(against_test)
+            section = strict["split_first_then_process"]
+            self.assertFalse(section["compliant"])
+            self.assertTrue(section["violations"])
+            self.assertIs(section["evidence"]["allow_eval_content_for_cleaning"], False)
+            self.assertTrue(
+                any("先划分再处理原则【未】通过" in warning for warning in strict["warnings"])
+            )
+
+            allowed = experiment.audit_data_splits(
+                against_test, allow_eval_content_for_cleaning=True
+            )
+            section = allowed["split_first_then_process"]
+            self.assertTrue(section["compliant"])
+            self.assertEqual(section["violations"], [])
+            self.assertTrue(
+                any("--allow-eval-content-for-cleaning" in warning for warning in allowed["warnings"])
+            )
+
+            # 调用方声明放行、数据集却没有读 test：合规，但给出提示。
+            val_only = experiment.ByteDataset(str(path), **common)
+            self.assertEqual(val_only.eval_content_access["splits"], ["val"])
+            report = experiment.audit_data_splits(
+                val_only, allow_eval_content_for_cleaning=True
+            )
+            section = report["split_first_then_process"]
+            self.assertTrue(section["compliant"])
+            self.assertTrue(
+                any("test_used_for_cleaning 为 False" in warning for warning in report["warnings"])
+            )
