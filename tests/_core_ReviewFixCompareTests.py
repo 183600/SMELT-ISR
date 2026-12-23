@@ -1097,3 +1097,55 @@ class ReviewFixCompareTests(unittest.TestCase):
         self.assertEqual(report["base_config"], {"lr": 0.001})
         self.assertEqual(report["hyperparameters"]["lr"]["sensitivity_class"], "insufficient_data")
         self.assertIn("warmup_steps not in base config", report["advisories"][0])
+
+    def test_optional_accelerator_seeding_skips_failing_backend(self):
+        # docstring 约定：可选后端不可用时跳过、不影响 CPU/CUDA 路径，
+        # 返回值只列真正播种成功的后端。此前的 except 把异常原样重抛。
+        import exp as exp_package
+
+        class FailingBackend:
+            def is_available(self):
+                return True
+
+            def manual_seed_all(self, seed):
+                raise RuntimeError("xpu init failed")
+
+            def manual_seed(self, seed):
+                raise RuntimeError("mps init failed")
+
+        class AvailableMps:
+            @staticmethod
+            def is_available():
+                return True
+
+        with (
+            mock.patch.object(torch, "xpu", FailingBackend(), create=True),
+            mock.patch.object(torch, "mps", FailingBackend(), create=True),
+            mock.patch.object(torch.backends, "mps", AvailableMps, create=True),
+            self.assertLogs(level="WARNING") as logs,
+        ):
+            seeded = exp_package._seed_optional_accelerators(7)
+        text = "\n".join(logs.output)
+        self.assertEqual(seeded, [])
+        self.assertIn("XPU 后端随机源播种失败", text)
+        self.assertIn("xpu init failed", text)
+        self.assertIn("MPS 后端随机源播种失败", text)
+
+        class WorkingBackend:
+            def __init__(self):
+                self.seeds = []
+
+            def is_available(self):
+                return True
+
+            def manual_seed(self, seed):
+                self.seeds.append(seed)
+
+        working_mps = WorkingBackend()
+        with (
+            mock.patch.object(torch, "xpu", None, create=True),
+            mock.patch.object(torch, "mps", working_mps, create=True),
+            mock.patch.object(torch.backends, "mps", AvailableMps, create=True),
+        ):
+            self.assertEqual(exp_package._seed_optional_accelerators(7), ["mps"])
+        self.assertEqual(working_mps.seeds, [7])

@@ -784,9 +784,13 @@ def _seed_optional_accelerators(seed: int) -> List[str]:
 
     CUDA 由 set_seed 直接处理；XPU（Intel GPU）与 MPS（Apple
     GPU）在对应硬件上同样是训练随机性的来源。旧版 torch 没有
-    这些命名空间或后端不可用时静默跳过，不影响 CPU/CUDA 路径。
-    返回值只列出真正播种成功的后端，写进运行元数据。
+    这些命名空间或后端不可用时跳过并记录 warning，不影响
+    CPU/CUDA 路径。返回值只列出真正播种成功的后端，写进运行
+    元数据——某个后端不在列表里就说明它没有播种成功，不能
+    假定它的随机流已固定。
     """
+    import logging as _logging
+
     seeded: List[str] = []
 
     xpu = getattr(torch, "xpu", None)
@@ -795,8 +799,17 @@ def _seed_optional_accelerators(seed: int) -> List[str]:
             if xpu.is_available():
                 xpu.manual_seed_all(seed)
                 seeded.append("xpu")
-        except (AttributeError, RuntimeError) as e:
-            raise
+        except (AttributeError, RuntimeError) as error:
+            # 可选后端播种失败不能中断 CPU/CUDA 路径的固定种子；
+            # 此前这里的 except 只把异常原样重抛，旧版 torch 或
+            # 后端不可用会让整个 set_seed 失败，与本函数的约定
+            # 相反。
+            _logging.warning(
+                "XPU 后端随机源播种失败，已跳过（不影响 CPU/CUDA "
+                "路径；xpu 不会记入已播种后端）: %s: %s",
+                type(error).__name__,
+                error,
+            )
 
     mps = getattr(torch, "mps", None)
     if mps is not None:
@@ -813,8 +826,13 @@ def _seed_optional_accelerators(seed: int) -> List[str]:
             ):
                 mps.manual_seed(seed)
                 seeded.append("mps")
-        except (AttributeError, RuntimeError) as e:
-            raise
+        except (AttributeError, RuntimeError) as error:
+            _logging.warning(
+                "MPS 后端随机源播种失败，已跳过（不影响 CPU/CUDA "
+                "路径；mps 不会记入已播种后端）: %s: %s",
+                type(error).__name__,
+                error,
+            )
 
     return seeded
 
