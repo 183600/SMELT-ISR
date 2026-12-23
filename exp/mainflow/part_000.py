@@ -3274,10 +3274,36 @@ def _MAIN_part_002():
         if "n_kv_heads" not in saved_config:
             saved_config = dict(saved_config)
             saved_config["n_kv_heads"] = saved_config.get("n_heads")
+        if saved_config.get("document_masks") and not saved_config.get(
+            "document_separator"
+        ):
+            # 2026-12-22 至 12-23 之间的版本把 document_masks 记为 True 却
+            # 没有把 --group-separator 接线到 document_separator（提交
+            # 0b75e9d 删除了接线）：那些运行实际按普通因果掩码训练。续跑
+            # 必须沿用实际行为，并把记录改成如实的 False，否则
+            # Config 校验会直接拒绝恢复。
+            print(
+                "[repro] [warn] 检查点配置记录 document_masks=true 但没有 "
+                "document_separator（旧版接线缺陷）：该运行实际未启用文档级 "
+                "mask，续跑按 document_masks=False 继续"
+            )
+            saved_config = dict(saved_config)
+            saved_config["document_masks"] = False
+            # 协议记录（part_022）优先读 args.document_masks：同步改成
+            # 如实的 False，避免配置与协议记录再次不一致。
+            args.document_masks = False
         cfg = Config(
             **{key: value for key, value in saved_config.items() if key in known_config_fields}
         )
     else:
+        if getattr(args, "document_masks", False) and getattr(
+            args, "group_separator", None
+        ) in (None, ""):
+            parser.error(
+                "--document-masks 需要 --group-separator：没有文档边界无法"
+                "构造文档级 segment attention mask（请提供分隔符，或去掉 "
+                "--document-masks）"
+            )
         dense_fnn_hidden = args.dense_fnn_hidden
         if dense_fnn_hidden is None and args.mode == "dense":
             dense_fnn_hidden = args.top_k * args.expert_hidden
@@ -3303,7 +3329,13 @@ def _MAIN_part_002():
             residual_scaling=args.residual_scaling,
             init_scheme=args.init_scheme,
             document_masks=bool(getattr(args, "document_masks", False)),
-)
+            # 文档级 mask 的分隔符必须在这里接线：只传 document_masks
+            # 而不传 document_separator 时，前向拿不到分隔符，mask 会
+            # 静默退化成普通因果掩码（提交 0b75e9d 曾删掉这段接线）。
+            document_separator=list(parse_group_separator(args.group_separator))
+            if getattr(args, "document_masks", False) and args.group_separator is not None
+            else None,
+        )
 
 
 def _MAIN_part_003():

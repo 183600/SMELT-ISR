@@ -344,6 +344,14 @@ class Config:
             )
         if not isinstance(self.document_masks, bool):
             raise ValueError("document_masks must be a boolean")
+        # 启用文档级 mask 却没有分隔符时，前向无法从 token 流推导文档段，
+        # segment_ids 全为 0，mask 会静默退化成普通因果掩码：配置记录与
+        # 实际注意力语义不一致，且没有任何告警。构造期直接拒绝。
+        if self.document_masks and not self.document_separator:
+            raise ValueError(
+                "document_masks=True 需要非空 document_separator（文档分隔符字节序列）："
+                "没有分隔符时无法推导文档段，文档级 mask 会静默失效"
+            )
         if self.document_separator is not None:
             if not isinstance(self.document_separator, list):
                 raise ValueError("document_separator must be a list of integers or None")
