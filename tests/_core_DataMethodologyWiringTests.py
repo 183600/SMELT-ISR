@@ -143,6 +143,21 @@ class DataMethodologyWiringTests(unittest.TestCase):
         self.assertEqual(kwargs["shift_null_permutations"], 16)
         self.assertEqual(kwargs["shift_null_seed"], 9)
 
+    def test_kwargs_pass_cleaning_allow_flag_only_when_enabled(self):
+        # 「先划分再处理」自检的放行标志来自显式开关（两种同义拼写
+        # 都认），未启用时该键完全不进入 kwargs。
+        self.assertNotIn(
+            "allow_eval_content_for_cleaning", experiment.data_methodology_audit_kwargs(_args())
+        )
+        for flag in ("allow_eval_content_for_cleaning", "clean_train_against_test"):
+            kwargs = experiment.data_methodology_audit_kwargs(_args(**{flag: True}))
+            self.assertIs(kwargs["allow_eval_content_for_cleaning"], True)
+            # 关闭的开关不会被别名表以外的默认值点亮。
+            self.assertEqual(
+                experiment.data_methodology_audit_kwargs(_args(**{flag: False})),
+                {},
+            )
+
     def test_kwargs_time_order_manifest_passthrough(self):
         evidence = {"records": 3, "monotonic_non_decreasing": True}
         kwargs = experiment.data_methodology_audit_kwargs(_args(time_order_evidence=evidence))

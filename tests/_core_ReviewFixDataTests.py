@@ -24,6 +24,7 @@ import random
 import tempfile
 import types
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import torch
@@ -903,6 +904,84 @@ class ReviewFixDataTests(unittest.TestCase):
             self.assertTrue(
                 any("test_used_for_cleaning 为 False" in warning for warning in report["warnings"])
             )
+
+    def test_statistical_baseline_test_audit_gets_cleaning_allow_flag(self):
+        # main() 的审计经 data_methodology_audit_kwargs 拿到放行标志，
+        # 统计基线的 test 审计（part_015）此前不传：数据集在
+        # --clean-train-against-test 下合法的清洗会被记成
+        # 「先划分再处理」违规。走真实 CLI，记录每次审计的入参。
+        import contextlib
+        import io
+        import sys
+
+        rng = random.Random(13)
+        docs = [_iid_bytes(rng, 300) for _ in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            calls = []
+            real_audit = experiment.audit_data_splits
+
+            def recording_audit(dataset, *audit_args, **audit_kwargs):
+                report = real_audit(dataset, *audit_args, **audit_kwargs)
+                calls.append(
+                    (
+                        bool(audit_kwargs.get("include_test", False)),
+                        bool(audit_kwargs.get("allow_eval_content_for_cleaning", False)),
+                        report["split_first_then_process"]["compliant"],
+                    )
+                )
+                return report
+
+            def run(out_name: str, *extra: str) -> None:
+                old_argv = sys.argv
+                try:
+                    sys.argv = [
+                        "experiment.py",
+                        "--data",
+                        str(path),
+                        "--out",
+                        str(Path(tmp) / out_name),
+                        "--statistical-baseline",
+                        "--evaluate-test",
+                        "--seq-len",
+                        "16",
+                        "--val-fraction",
+                        "0.2",
+                        "--test-fraction",
+                        "0.1",
+                        "--group-separator",
+                        "\\n",
+                        "--ngram-max-order",
+                        "2",
+                        "--ngram-alpha-grid",
+                        "0.5",
+                        "1",
+                        *extra,
+                    ]
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        experiment.main()
+                finally:
+                    sys.argv = old_argv
+
+            allowed = (
+                "--clean-train-against-test",
+                "--drop-train-near-duplicate-groups",
+            )
+            with unittest.mock.patch.object(experiment, "audit_data_splits", recording_audit):
+                calls.clear()
+                run("allowed", *allowed)
+                test_audits = [entry for entry in calls if entry[0]]
+            self.assertEqual(len(test_audits), 1, calls)
+            # 数据集读 test 参与清洗，调用方显式放行：test 审计合规。
+            self.assertEqual(test_audits[0], (True, True, True))
+
+            with unittest.mock.patch.object(experiment, "audit_data_splits", recording_audit):
+                calls.clear()
+                run("not_allowed")
+                test_audits = [entry for entry in calls if entry[0]]
+            # 没放行时不得把标志置真。
+            self.assertEqual(test_audits[0], (True, False, True))
 
     # ---------------------------------------------------------------
     # 5. recommend_cleaning 的评估参照区间

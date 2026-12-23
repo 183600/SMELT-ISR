@@ -1361,9 +1361,7 @@ def data_methodology_audit_kwargs(args) -> Dict[str, object]:
     # --allow-eval-content-for-cleaning / --clean-train-against-test 下才
     # 把 test 纳入清洗参照；把允许标志取自数据集自己的记录等于用
     # 「记录说自己被允许」来核对记录，检查永远不会触发。
-    if bool(
-        getattr(args, "allow_eval_content_for_cleaning", False)
-    ) or bool(getattr(args, "clean_train_against_test", False)):
+    if _clean_against_test_effective(args):
         kwargs["allow_eval_content_for_cleaning"] = True
     return kwargs
 

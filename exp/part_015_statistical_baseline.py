@@ -493,9 +493,15 @@ def run_statistical_baseline(
                 "--out 目录"
             )
 
+        # 「先划分再处理」自检的允许标志来自显式开关：只有
+        # --allow-eval-content-for-cleaning / --clean-train-against-test
+        # 下 test 才被允许参与清洗参照（与 main() 的审计同一口径，
+        # 见 data_methodology_audit_kwargs）。不传时，统计基线的
+        # test 审计会把数据集自己合法的清洗记成违规。
         test_audit = audit_data_splits(
             dataset,
             include_test=True,
+            allow_eval_content_for_cleaning=_clean_against_test_effective(args),
         )
         print_data_audit(test_audit)
 
