@@ -54,7 +54,7 @@
 
 ## 7. 确定性与复现性（Determinism & Reproducibility）
 
-- [ ] **双跑位级一致**：相同数据 + 相同数据处理参数，两次独立运行的 `effective_train_sha256` 与 `split_sha256` 必须逐位一致（可用 `--verify-data-processing-reproducibility` 验证）。
+- [ ] **双跑位级一致**：相同数据 + 相同数据处理参数，两次独立运行的 `effective_train_sha256` 与 `split_sha256` 必须逐位一致（每次运行的数据审计都会执行 `verify_data_processing_reproducibility`，结果写入 `data_audit.data_processing_reproducibility`，不一致时数据质量评分卡会告警；没有单独的 CLI 开关）。
 - [ ] **RNG 状态存档**：Python/NumPy/PyTorch/CUDA 随机种子状态随 `last.pt` 存档，`--resume` 时逐位恢复。
 - [ ] **固定评估窗口**：评估窗口起点不可随机，跨模型与恢复运行逐位对齐。
 - [ ] **数据处理协议记录**：`build_data_processing_record` 必须记录 `raw_train_bytes`、`effective_train_bytes`、`statistical_fit_scope="train_only"`、`effective_train_sha256`、`split_sha256`。

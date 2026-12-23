@@ -9,8 +9,9 @@
 # 为「留 / 降权 / 软剔除」。
 #
 # 约束：只读（不删除/不改写任何字节）；全部证据只进 data_quality 段；
-# 默认不改变任何硬门行为；不改变采样概率（除非显式
-# --quality-weighted-sampling）；test 默认不参与；无随机性。
+# 默认不改变任何硬门行为；不改变采样概率（没有对应的 CLI 开关：
+# 建议权重只有在被写成清单并经 --doc-weights 显式传入时才生效）；
+# test 默认不参与；无随机性。
 
 from __future__ import annotations
 
@@ -518,8 +519,9 @@ def build_data_quality_audit(
 
     该段可并入 config.json 的 data_audit，供 --compare 与
     预注册核对「数据质量协议」是否一致。不改变任何采样
-    或清洗决策；仅在 --quality-weighted-sampling 显式开启时，
-    建议的 doc_weights 才会被采用。
+    或清洗决策；建议权重（``recommended_doc_weights``）只是
+    证据，只有在被写成权重清单并经 ``--doc-weights`` 显式传入
+    另一次运行时才会影响采样。
     """
     scored = score_all_train_groups(dataset, seq_len)
     return {

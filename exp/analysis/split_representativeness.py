@@ -8,9 +8,10 @@
 # 标签占比等多维度比较 val/test 与 train，输出代表性审计段，
 # 让代表性问题在训练前可见而非事后才知。
 #
-# 约束：只读（不改数据）；test 默认不参与，仅在显式
-# --include-test-representativeness 时加入；结果仅进 data_audit，
-# 不改变任何硬门或早停逻辑；无随机性。
+# 约束：只读（不改数据）；是否核对 test 由调用方的 include_test
+# 决定（没有对应的 CLI 开关）：ByteDataset 的数据审计在数据集带
+# test split 时自动带上，其它调用方默认只核对 val；结果仅进
+# data_audit，不改变任何硬门或早停逻辑；无随机性。
 
 from __future__ import annotations
 
