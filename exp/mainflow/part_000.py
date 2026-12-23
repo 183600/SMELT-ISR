@@ -2803,7 +2803,6 @@ def _MAIN_part_002():
                 getattr(args, "trajectory", False)
                 or getattr(args, "trajectory_alpha", 0.05) != 0.05
             ),
-            "bayesian": bool(getattr(args, "bayesian", False)),
             "pcurve": bool(getattr(args, "pcurve", False)),
             "time_to_quality": time_to_quality_report is not None,
         }
