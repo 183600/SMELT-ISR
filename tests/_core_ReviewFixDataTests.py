@@ -455,6 +455,163 @@ class ReviewFixDataTests(unittest.TestCase):
             )
 
     # ---------------------------------------------------------------
+    # 7. exp/analysis/data_quality
+    # ---------------------------------------------------------------
+
+    @staticmethod
+    def _prose(rng: random.Random, size: int) -> bytes:
+        """类自然文本：固定词表按词随机拼接（低字节熵、二元组集中，
+        但具体 6 字节片段几乎不重复）。"""
+        syllables = [
+            consonant + vowel
+            for consonant in "bdfgklmnprstvz"
+            for vowel in "aeiou"
+        ]
+        # 音节两两组合出数千个「词」，词间 6 字节片段的复现率接近
+        # 自然语言（远低于告警线）；只用几十个词会让独立文本之间
+        # 的片段重叠虚高到 30%。
+        words = [left + right for left in syllables for right in syllables]
+        pieces: list[str] = []
+        length = 0
+        while length < size:
+            word = words[rng.randrange(len(words))]
+            pieces.append(word)
+            length += len(word) + 1
+        return " ".join(pieces).encode("utf-8")
+
+    def test_recommended_doc_weights_cover_every_corpus_group(self):
+        # --doc-weights 要求每个语料群组恰好一个条目；此前只列 train
+        # 群组并归一化总和为 1，含 val split 的任何语料都被
+        # ByteDataset 拒绝（权重条目数与语料群组数不一致）。
+        rng = random.Random(15)
+        docs = [self._prose(rng, 700) for _ in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "prose.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.2,
+                test_fraction=0.1,
+                group_separator=b"\n",
+            )
+            corpus_groups = sum(dataset.groups_per_split.values())
+            audit = experiment.build_data_processing_record(dataset)["data_quality"]
+            weights = audit["recommended_doc_weights"]
+            self.assertIsNotNone(weights)
+            self.assertEqual(len(weights), corpus_groups)
+            self.assertEqual(audit["summary"]["corpus_groups"], corpus_groups)
+            train_groups = dataset.groups_per_split["train"]
+            # train 群组：软权重原值；val/test 群组：占位 1.0。
+            self.assertEqual(
+                weights[:train_groups],
+                [group["soft_weight"] for group in audit["groups"]],
+            )
+            self.assertEqual(weights[train_groups:], [1.0] * (corpus_groups - train_groups))
+            self.assertTrue(all(value > 0.0 for value in weights[:train_groups]))
+            self.assertEqual(
+                audit["summary"]["recommended_doc_weights_total"],
+                round(sum(weights[:train_groups]), 6),
+            )
+            # 同一清单直接交给 ByteDataset 与 --doc-weights 读取器。
+            weighted = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.2,
+                test_fraction=0.1,
+                group_separator=b"\n",
+                doc_weights=weights,
+            )
+            self.assertEqual(weighted.doc_weighting["corpus_groups"], corpus_groups)
+            manifest = Path(tmp) / "weights.jsonl"
+            manifest.write_text(
+                "".join(
+                    json.dumps({"group_id": index, "weight": weight}) + "\n"
+                    for index, weight in enumerate(weights)
+                ),
+                encoding="utf-8",
+            )
+            evidence = experiment.read_doc_weight_manifest(
+                str(manifest), expected_groups=corpus_groups
+            )
+            self.assertTrue(evidence["ok"], evidence["violations"])
+            self.assertEqual(evidence["weights"], weights)
+
+    def test_self_overlap_flags_repetition_not_ordinary_text(self):
+        # 此前「自我重复」= 前后两半字节直方图的 JS 距离 < 0.70：
+        # 任何文本两半的字节分布都几乎相同，普通文本被成批标记
+        # 「群组内自我重复较高」，去重复性得分趋近 0。
+        rng = random.Random(16)
+        ordinary = [self._prose(rng, 900) for _ in range(20)]
+        docs = []
+        labels = []
+        for index in range(40):
+            if index % 2 == 0:
+                docs.append(ordinary[index // 2])
+                labels.append("ordinary")
+            else:
+                docs.append(ordinary[index // 2] * 2)
+                labels.append("doubled")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "prose.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.1,
+                test_fraction=0.0,
+                group_separator=b"\n",
+            )
+            # 质量记录只覆盖 train 群组（语料前缀），按构造对应前缀。
+            records = experiment.build_data_processing_record(dataset)["data_quality"][
+                "groups"
+            ]
+            self.assertEqual(len(records), dataset.groups_per_split["train"])
+            self.assertEqual(len(records) % 2, 0)
+            seen: dict[str, list[dict]] = {"ordinary": [], "doubled": []}
+            for label, record in zip(labels[: len(records)], records, strict=True):
+                seen[label].append(record)
+            self.assertEqual(len(seen["ordinary"]), len(seen["doubled"]))
+            self.assertGreaterEqual(len(seen["ordinary"]), 10)
+            for record in seen["ordinary"]:
+                self.assertFalse(any("自我重复" in text for text in record["warnings"]))
+                self.assertLess(record["self_overlap_ratio"], 0.3)
+                self.assertGreater(record["dimensions"]["duplication"]["score"], 0.7)
+                # 旧度量的失效模式：两半分布几乎相同（JS 距离远低于
+                # 旧下限 0.70），旧代码据此把每篇普通文本判为重复。
+                self.assertLess(record["self_overlap_js"], 0.70)
+            for record in seen["doubled"]:
+                self.assertEqual(record["self_overlap_ratio"], 1.0)
+                self.assertTrue(any("自我重复" in text for text in record["warnings"]))
+                self.assertEqual(record["dimensions"]["duplication"]["score"], 0.0)
+            def median_overall(rows: list[dict]) -> float:
+                values = sorted(float(record["overall"]) for record in rows)
+                return values[len(values) // 2]
+
+            # 重复两遍的群组总分显著低于普通文本（duplication 维度
+            # 权重 0.30）。
+            self.assertGreater(
+                median_overall(seen["ordinary"]) - median_overall(seen["doubled"]),
+                0.2,
+            )
+
+    def test_self_overlap_ratio_units(self):
+        rng = random.Random(17)
+        head = bytes(rng.choice(b"abcdef ") for _ in range(400))
+        tail = bytes(rng.choice(b"ghijkl ") for _ in range(400))  # 与 head 无公共字节
+        raw = memoryview(b"".join([head, head, tail, b"\n"]))
+        end = len(raw) - 1
+        from exp.analysis.data_quality import _self_overlap_ratio
+
+        # 整段 = head + head：后一半的片段全部出现在前一半。
+        self.assertEqual(_self_overlap_ratio(raw, 0, 2 * len(head), 16), 1.0)
+        # 两半字节不相交：没有任何共享片段。
+        self.assertEqual(_self_overlap_ratio(raw, len(head), end, 16), 0.0)
+        # 过短（不足两个窗口长度 2 × (seq_len + 1)）：维度无定义。
+        self.assertIsNone(_self_overlap_ratio(raw, 0, 33, 16))
+        self.assertEqual(_self_overlap_ratio(raw, 0, 34, 16), 0.0)
+
+    # ---------------------------------------------------------------
     # 2. 数据处理位级复现性检查
     # ---------------------------------------------------------------
 

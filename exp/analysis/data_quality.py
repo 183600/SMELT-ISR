@@ -28,9 +28,27 @@ _READABILITY_TOP_BYTE_WARN = 0.90
 # 字节多样性下限：出现的不同字节类少于该值时，群组被标记为贫乏。
 _READABILITY_MIN_BYTE_TYPES = 16
 
-# 重复率上限：群组内与自身前一半内容的二元组重叠比例超过该值时，
-# 群组被标记为高度重复（转载/拼接低信息）。
+# 自我重复告警上限：群组**后一半**中、同样出现在**前一半**的
+# k 字节片段（shingle，k = _SELF_OVERLAP_SHINGLE_BYTES）占比超过
+# 该值时，群组被标记为高度重复（转载/拼接低信息）。
+#
+# 2026-12 修正：此前实现算的是前后两半**字节直方图**的 JS 距离，
+# 并把该常量当成距离的**下限**（距离 < 0.70 即告警）。距离度量的是
+# 分布漂移而不是重复——任何同一种语言的文本，两半的字节分布都
+# 几乎相同（JS 距离很小），普通文本被成批标记「群组内自我重复
+# 较高」；真正重复两遍的文本（距离恰为 0）与之无法区分。现在按
+# 本注释定义计算真实的片段重叠比例，并作为上限使用。
 _DUPLICATION_SELF_OVERLAP_WARN = 0.70
+
+# 自我重复比例的片段长度（字节）。键 = 6 字节按大端拼成的整数，
+# 最大 256^6 = 2^48，在 int64 内精确、不溢出；向量化计算。
+_SELF_OVERLAP_SHINGLE_BYTES = 6
+
+# ``--doc-weights`` 清单里非 train 群组（val/test）的占位权重。
+# 采样器从不读取它们（train 窗口起点只归属 train 群组，见
+# ByteDataset._build_doc_weight_sampler），取 1.0 表示「不做任何
+# 降权」；不能取 0——0 在清单语义里是「软剔除」。
+_NEUTRAL_DOC_WEIGHT = 1.0
 
 # 短群组下限：字节数少于该值的群组被标记为过短（上下文不足）。
 _GROUP_MIN_BYTES = 64
@@ -155,11 +173,13 @@ def _self_overlap_score(
     seq_len: int,
 ) -> float | None:
     """
-    群组内自我重复评分（0~1，越低越重复）。
+    群组前后两半**字节分布**的 JS 距离（0~1；信息项，不是重复度量）。
 
-    取群组前半段与后半段的字节直方图，计算 JS 距离；距离越小
-    说明前后两半分布越相似（即群组内容高度重复/自相似）。
-    群组过短时返回 None（无法计算）。
+    取群组前半段与后半段的字节直方图，计算 JS 距离。它反映的是
+    群组内部字节分布有没有漂移（换主题 / 换格式），**不能**用来
+    判定自我重复：同一种语言的两半分布几乎总是相近，距离很小；
+    真正重复两遍的文本距离恰为 0，与普通文本无法区分。重复判定
+    用 ``_self_overlap_ratio``（片段重叠比例）。群组过短时返回 None。
     """
     if end - begin < 2 * (seq_len + 1):
         return None
@@ -177,6 +197,62 @@ def _self_overlap_score(
     return round(distance, 6)
 
 
+def _shingle_keys(
+    raw: memoryview,
+    begin: int,
+    end: int,
+    shingle_bytes: int,
+) -> torch.Tensor | None:
+    """
+    [begin, end) 内全部 ``shingle_bytes`` 字节片段的整数键（int64，
+    长度 len - shingle_bytes + 1；不足一个片段时 None）。
+
+    键 = 片段字节按大端拼成的整数，精确无碰撞；``shingle_bytes``
+    不超过 _SELF_OVERLAP_SHINGLE_BYTES（256^6 = 2^48，int64 内不
+    溢出）。
+    """
+    count = (end - begin) - shingle_bytes + 1
+    if count < 1:
+        return None
+    block_view = raw[begin:end]
+    block = torch.frombuffer(
+        bytearray(block_view) if block_view.readonly else block_view,
+        dtype=torch.uint8,
+    ).to(torch.int64)
+    keys = torch.zeros(count, dtype=torch.int64)
+    for offset in range(shingle_bytes):
+        keys = (keys << 8) | block[offset : offset + count]
+    return keys
+
+
+def _self_overlap_ratio(
+    raw: memoryview,
+    begin: int,
+    end: int,
+    seq_len: int,
+) -> float | None:
+    """
+    群组内自我重复比例（0~1，越高越重复）。
+
+    把群组切成前后两半，统计后一半的**不同** k 字节片段中、同样
+    出现在前一半的占比（k = _SELF_OVERLAP_SHINGLE_BYTES）。真正的
+    转载 / 拼接（同一内容在群组内重复出现）让后一半的片段几乎
+    全部在前一半出现过，比例接近 1；普通文本的两半只是分布相似，
+    具体的 6 字节片段很少重复，比例远低于告警线。任一半不足一个
+    片段（或群组过短）时返回 None：该维度无定义。
+    """
+    if end - begin < 2 * (seq_len + 1):
+        return None
+    mid = (begin + end) // 2
+    first = _shingle_keys(raw, begin, mid, _SELF_OVERLAP_SHINGLE_BYTES)
+    second = _shingle_keys(raw, mid, end, _SELF_OVERLAP_SHINGLE_BYTES)
+    if first is None or second is None or second.numel() == 0:
+        return None
+    distinct = torch.unique(second)
+    shared = int(torch.isin(distinct, first).sum())
+    return round(shared / max(int(distinct.numel()), 1), 6)
+
+
 def score_group_quality(
     raw: memoryview,
     group_id: int,
@@ -189,9 +265,13 @@ def score_group_quality(
 
     维度：
     - readability：基于字节熵、二元组熵、最高频字节占比的综合可读性；
-    - duplication：基于群组内前后半段字节分布 JS 距离的去重复性；
+    - duplication：去重复性 = 1 − 群组内自我重复比例（后一半 k 字节
+      片段中已出现在前一半的占比，见 ``_self_overlap_ratio``）；
     - length：基于群组长度是否落在 [_GROUP_MIN_BYTES, _GROUP_MAX_BYTES_WARN]；
     - diversity：基于出现字节类数与分布均匀性。
+
+    ``self_overlap_js`` 只是信息项（前后两半字节分布的 JS 距离），
+    不参与任何打分或告警。
 
     返回 schema ``smelt-isr/data-quality/v1`` 的群组质量记录。
     """
@@ -211,11 +291,12 @@ def score_group_quality(
     ]
     readability = round(sum(readability_components) / len(readability_components), 6)
 
-    # ---- duplication：去重复性（JS 距离越高=前后两半越不同=越好）----
-    overlap = _self_overlap_score(raw, group_begin, group_end, seq_len)
+    # ---- duplication：去重复性（自我重复比例越低=越好）----
+    half_shift_js = _self_overlap_score(raw, group_begin, group_end, seq_len)
+    self_overlap = _self_overlap_ratio(raw, group_begin, group_end, seq_len)
     duplication: float | None = None
-    if overlap is not None:
-        duplication = round(overlap, 6)
+    if self_overlap is not None:
+        duplication = round(1.0 - self_overlap, 6)
 
     # ---- length：长度合理性 ----
     if length < _GROUP_MIN_BYTES:
@@ -265,33 +346,40 @@ def score_group_quality(
         "top_byte_share": top_share,
         "byte_entropy": entropy,
         "bigram_entropy": bigram_ent,
-        "self_overlap_js": overlap,
+        "self_overlap_ratio": self_overlap,
+        "self_overlap_js": half_shift_js,
         "dimensions": dim_detail,
         "overall": overall,
         "soft_weight": soft_weight,
         "warnings": _group_quality_warnings(
-            readability, duplication, length_score, diversity, length
+            readability, self_overlap, length_score, diversity, length
         ),
     }
 
 
 def _group_quality_warnings(
     readability: float,
-    duplication: float | None,
+    self_overlap_ratio: float | None,
     length_score: float,
     diversity: float,
     length: int,
 ) -> list[str]:
-    """基于各维度分生成提示性警告（只读，不改变任何决策）。"""
+    """基于各维度分生成提示性警告（只读，不改变任何决策）。
+
+    ``self_overlap_ratio`` 是群组内自我重复比例（见
+    ``_self_overlap_ratio``）；超过上限
+    ``_DUPLICATION_SELF_OVERLAP_WARN`` 才告警。
+    """
     warnings: list[str] = []
     if readability < _READABILITY_WARN:
         warnings.append(
             f"可读性偏低（{readability}）：字节/二元组分布高度集中，可能是填充、重复字符或编码损坏"
         )
-    if duplication is not None and duplication < _DUPLICATION_SELF_OVERLAP_WARN:
+    if self_overlap_ratio is not None and self_overlap_ratio > _DUPLICATION_SELF_OVERLAP_WARN:
         warnings.append(
-            f"群组内自我重复较高（JS 距离 {duplication}）：前后两半"
-            "字节分布相近，内容可能为转载或低信息拼接"
+            f"群组内自我重复较高（后一半 {self_overlap_ratio:.0%} 的 "
+            f"{_SELF_OVERLAP_SHINGLE_BYTES} 字节片段已出现在前一半）："
+            "内容可能为转载或低信息拼接"
         )
     if length_score < _LENGTH_WARN:
         warnings.append(
@@ -312,11 +400,18 @@ def score_all_train_groups(
     对训练 split 内全部群组打质量分（只读，不改变数据集）。
 
     返回：
-    - ``groups``：逐群组质量记录列表；
+    - ``groups``：逐 train 群组质量记录列表（train 是语料前缀，记录
+      的 group_id 即全局语料群组序号）；
     - ``summary``：整体统计（均值/中位数/标准差、低质量群组数、
-      软权重总和、可用作 --doc-weights 的权重列表）；
-    - ``recommended_doc_weights``：基于质量分的软权重列表（与群组
-      序号对齐，可直接传入 --doc-weights，总和归一化为 1）；
+      语料群组数、软权重总和）；
+    - ``recommended_doc_weights``：可用作 --doc-weights 的软权重列表，
+      **每个语料群组恰好一个条目**（group_id 0..N-1，与
+      ByteDataset 的清单格式一致）：train 群组 = 其质量分
+      ``soft_weight``（0~1，1 表示不降权，相对值决定采样比例），
+      未打分的 val/test 群组 = 占位 ``_NEUTRAL_DOC_WEIGHT``（采样器
+      从不读取）。此前只列 train 群组并归一化总和为 1：含 val
+      split 的任何语料都会被 ``--doc-weights 权重条目数 … 与语料
+      群组数 … 不一致`` 拒绝。全为 0 / 无可打分群组时为 None；
     - ``schema``：``smelt-isr/data-quality/v1``。
     """
     separator = dataset.group_separator
@@ -343,6 +438,16 @@ def score_all_train_groups(
             seq_len,
         )
         groups.append(record)
+    # 全语料群组数：--doc-weights 清单必须按它逐群组对齐。
+    corpus_groups = sum(
+        1
+        for _span in _iter_group_spans(
+            dataset._raw_buffer,
+            separator,
+            0,
+            dataset.num_bytes,
+        )
+    )
 
     overall_scores = [g["overall"] for g in groups if g.get("overall") is not None]
     soft_weights = [g["soft_weight"] for g in groups if g.get("soft_weight") is not None]
@@ -350,6 +455,7 @@ def score_all_train_groups(
     summary: dict[str, object] = {
         "groups_total": len(groups),
         "groups_scored": len(overall_scores),
+        "corpus_groups": corpus_groups,
     }
     if overall_scores:
         mean_score = sum(overall_scores) / len(overall_scores)
@@ -379,9 +485,14 @@ def score_all_train_groups(
         if soft_weights:
             weight_total = sum(soft_weights)
             if weight_total > 0:
-                normalized_weights = [round(w / weight_total, 6) for w in soft_weights]
+                # 每个语料群组一个条目：train 群组用软权重原值（相对
+                # 值决定采样比例，不做归一化——1.0 就是「不降权」），
+                # 未打分的 val/test 群组补占位权重。
+                recommended_weights = soft_weights + [
+                    _NEUTRAL_DOC_WEIGHT for _ in range(corpus_groups - len(soft_weights))
+                ]
                 summary["recommended_doc_weights_total"] = round(weight_total, 6)
-                summary["recommended_doc_weights"] = normalized_weights
+                summary["recommended_doc_weights"] = recommended_weights
             else:
                 summary["recommended_doc_weights"] = None
                 summary["recommended_doc_weights_total"] = 0.0
