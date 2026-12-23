@@ -77,10 +77,13 @@ class EffectiveDataDerivationTests(unittest.TestCase):
         self.assertTrue(any("群组口径" in note for note in report["notes"]))
 
     def test_window_source_used_last_and_flags_sampling(self):
+        # 按真实审计记录的形状：sampled 是实际扫描的窗口数（窗口总数
+        # 超过上限时按 stride 等间距抽样），within_duplicates 只在
+        # 这些窗口内计数，占比 = (sampled - within) / sampled。
         audit = _audit_with(
             windows={
                 "train": {
-                    "sampled": True,
+                    "sampled": 250,
                     "total": 1000,
                     "stride": 4,
                     "within_duplicates": 50,
@@ -89,8 +92,12 @@ class EffectiveDataDerivationTests(unittest.TestCase):
         )
         report = derive_effective_train_data(audit)
         self.assertEqual(report["primary_source"], "windows")
-        self.assertAlmostEqual(report["effective_unique_fraction"], 0.95, places=10)
-        self.assertFalse(report["sources"]["windows"]["exhaustive"])
+        self.assertAlmostEqual(report["effective_unique_fraction"], 0.8, places=10)
+        windows = report["sources"]["windows"]
+        self.assertEqual(windows["unique"], 200)
+        self.assertEqual(windows["sampled"], 250)
+        self.assertEqual(windows["total"], 1000)
+        self.assertFalse(windows["exhaustive"])
         self.assertTrue(any("stride 抽样" in note for note in report["notes"]))
 
     def test_no_sources_available_degrades(self):

@@ -116,21 +116,47 @@ def _window_source_record(
     if total <= 0:
         return None
     stride = stats.get("stride", 1)
-    sampled = stats.get("sampled", False)
-    fraction = round((float(total) - float(within)) / float(total), 10)
     try:
         stride_value = int(stride)
     except (TypeError, ValueError):
         stride_value = 0
+    # 穷尽与否只看 stride（与审计侧 _leakage_scan_coverage 同一规则）：
+    # 窗口总数超过 max_windows 才按 stride>1 等间距抽样，stride == 1
+    # 就是全部窗口都扫描过。此前写成「没有采样且 stride == 1」，
+    # 而审计只要扫描过窗口 sampled 就非零，穷尽扫描也被判成抽样。
+    exhaustive = stride_value == 1
+    # 审计记录（_window_signature_scan → duplicate_windows[split]）里的
+    # sampled 是「实际扫描的窗口数」，within_duplicates 也只在这些被
+    # 扫描的窗口内计数：唯一窗口数与占比必须以 sampled 为分母。此前
+    # 把 sampled 当布尔值，占比改用窗口总数 total 做分母，抽样扫描
+    # （stride>1）时占比被系统性高估，且重复越多偏差越大
+    # （偏差约为 (stride-1) × within / total）。
+    sampled = stats.get("sampled")
+    if (
+        isinstance(sampled, bool)
+        or not isinstance(sampled, (int, float))
+        or not math.isfinite(sampled)
+        or sampled <= 0
+    ):
+        # sampled 缺失或无法解读：穷尽扫描时窗口总数就是扫描数，
+        # 可以作分母；抽样扫描没有采样规模就无法解读占比，该来源
+        # 按不可用处理，不给出可能失真的数字。
+        if not exhaustive:
+            return None
+        sampled = total
+    unique = sampled - within
+    fraction = _ratio(unique, sampled)
+    if fraction is None:
+        return None
     return {
         "available": True,
-        "exhaustive": (not sampled) and stride_value == 1,
+        "exhaustive": exhaustive,
         "units": "windows",
         "total": total,
-        "unique": float(total) - float(within),
+        "unique": unique,
         "within_duplicates": within,
         "effective_unique_fraction": fraction,
-        "sampled": bool(sampled),
+        "sampled": sampled,
         "stride": stride,
     }
 
@@ -226,7 +252,10 @@ def derive_effective_train_data(
             )
         if primary_source == "windows":
             record = train_sources["windows"]
-            if record.get("sampled"):
+            # 只要窗口来源不是穷尽扫描就提示：此前按 sampled 的真值
+            # 判断，而审计只要扫描过窗口 sampled 就非零，穷尽扫描也
+            # 被提示为「按 stride 抽样」。
+            if not record.get("exhaustive", False):
                 notes.append(
                     "窗口来源按 stride 抽样：该占比只是抽样范围内的估计，"
                     "应以穷尽的 content_chunks 段为准（需要重新运行审计"

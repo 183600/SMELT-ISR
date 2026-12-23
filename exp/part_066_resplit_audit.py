@@ -61,7 +61,7 @@ def _resplit_sub_seed(base_seed: int, index: int) -> int:
 
 def _resplit_cut_candidates(
     dataset: ByteDataset,
-) -> Optional[List[int]]:
+) -> Optional[Sequence[int]]:
     """
     候选切分点（升序，全部位于语料内部）。
 
@@ -82,22 +82,37 @@ def _resplit_cut_candidates(
             if 0 < span_end < num_bytes
         ]
     else:
-        cuts = list(range(1, num_bytes))
+        # 无分隔符时每个字节位置都是候选，但候选集只被 len / 下标 /
+        # bisect 读取：用 range 即可，与 list 逐位同义。此前写
+        # list(range(1, num_bytes))，为语料的每个字节各分配一个 int
+        # （约 36B/字节，16MB 语料约 0.6GB），内存随语料规模线性
+        # 增长，只为给二分查找提供下标。
+        cuts = range(1, num_bytes)
     if not cuts:
         return None
     return cuts
 
 
 def _resplit_nearest_cut(
-    cuts: List[int],
+    cuts: Sequence[int],
     target: int,
+    *,
+    begin: int = 0,
+    end: Optional[int] = None,
 ) -> int:
-    """候选切分点中与 target 最近的元素（二分查找）。"""
-    index = bisect.bisect_left(cuts, target)
-    if index <= 0:
-        return cuts[0]
-    if index >= len(cuts):
-        return cuts[-1]
+    """候选切分点中与 target 最近的元素（二分查找）。
+
+    ``begin`` / ``end`` 把搜索限定在下标窗口 ``[begin, end)`` 内
+    （``end=None`` 表示到末尾），窗口必须非空，由调用方保证。
+    窗口只按下标界定、不切片物化：无分隔符时 ``cuts`` 是覆盖全部
+    字节的 range，每次重切分再切片会重新分配整段候选集。
+    """
+    stop = len(cuts) if end is None else end
+    index = bisect.bisect_left(cuts, target, begin, stop)
+    if index <= begin:
+        return cuts[begin]
+    if index >= stop:
+        return cuts[stop - 1]
     before, after = cuts[index - 1], cuts[index]
     return after if (after - target) < (target - before) else before
 
@@ -246,7 +261,7 @@ def _resplit_draw_jittered_fractions(
 
 
 def _resplit_bounds_from_fractions(
-    cuts: List[int],
+    cuts: Sequence[int],
     num_bytes: int,
     val_fraction: float,
     test_fraction: float,
@@ -287,14 +302,20 @@ def _resplit_bounds_from_fractions(
     if test_fraction > 0.0:
         # val_end 必须严格在 train_end 之后：候选限制在
         # (train_end + min_bytes, num_bytes - min_bytes] 内。
+        # 候选集升序，这个区间就是一段连续的下标窗口
+        # [lower_index, upper_index)：按下标界定窗口，不切片
+        # 物化（无分隔符时候选集是覆盖全部字节的 range，每次重
+        # 切分切片都会复制整段候选集）。
         lower_exclusive = train_end + min_bytes
-        index = bisect.bisect_right(cuts, lower_exclusive)
-        later_cuts = [cut for cut in cuts[index:] if cut <= num_bytes - min_bytes]
-        if not later_cuts:
+        lower_index = bisect.bisect_right(cuts, lower_exclusive)
+        upper_index = bisect.bisect_right(cuts, num_bytes - min_bytes)
+        if lower_index >= upper_index:
             return None
         val_end = _resplit_nearest_cut(
-            later_cuts,
+            cuts,
             num_bytes - test_target,
+            begin=lower_index,
+            end=upper_index,
         )
     else:
         val_end = num_bytes

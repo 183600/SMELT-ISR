@@ -573,7 +573,8 @@ def _MAIN_part_005():
     final_record = {
         "step": "final",
         **final_metrics,
-        "data_processing": build_data_processing_record(dataset),
+        # 带上 args：来源溯源段据此读取预注册顶层 metadata。
+        "data_processing": build_data_processing_record(dataset, args),
         "early_stopped": early_stopped,
         "best_val_loss": min_val_loss,
         "best_val_step": min_val_loss_step,

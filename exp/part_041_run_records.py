@@ -47,7 +47,12 @@ def write_run_config(
         "comparison_protocol": comparison_protocol,
         "comparison_protocol_sha256": (comparison_protocol_sha256),
         "n_params": n_params,
-        "data_processing": (build_data_processing_record(dataset) if dataset is not None else None),
+        # 来源元数据从预注册顶层 metadata 读取：传入 args 才能拿到
+        # --preregistration 的文件路径（data_provenance 段不在
+        # protocol_sha256 的覆盖范围内，不影响协议指纹）。
+        "data_processing": (
+            build_data_processing_record(dataset, args) if dataset is not None else None
+        ),
         "paper_fidelity": getattr(args, "paper_fidelity", None),
         "cost_profile": getattr(args, "cost_profile", None),
         "budget_match": getattr(args, "budget_match_report", None),

@@ -73,14 +73,29 @@ def _read_provenance_metadata(
             except json.JSONDecodeError:
                 metadata["_provenance_parse_error"] = str(provenance_source)
 
-    # 2. 从预注册 data.metadata 中读取（如已传入）。
+    # 2. 从预注册读取：``args.preregistration`` 是 CLI 传入的文件
+    #    路径（也可能被调用方直接传成已加载的字典）。预注册 Schema
+    #    的 ``data`` 块是封闭的（additionalProperties=false），来源
+    #    字段只能声明在顶层 ``metadata``；此前只认字典参数并只读
+    #    ``data`` 块，真实运行里来源字段恒为 undeclared。
     prereg = getattr(args, "preregistration", None)
+    prereg_payload: dict[str, object] | None = None
     if isinstance(prereg, dict):
-        data_meta = prereg.get("data", {})
-        if isinstance(data_meta, dict):
-            for key in _PROVENANCE_FIELDS:
-                if key not in metadata and key in data_meta:
-                    metadata[key] = data_meta[key]
+        prereg_payload = prereg
+    elif isinstance(prereg, str) and prereg.strip():
+        try:
+            with Path(prereg).open(encoding="utf-8") as handle:
+                loaded = json.load(handle)
+        except (OSError, UnicodeDecodeError, ValueError):
+            loaded = None
+        if isinstance(loaded, dict):
+            prereg_payload = loaded
+    if prereg_payload is not None:
+        for block in (prereg_payload.get("metadata"), prereg_payload.get("data")):
+            if isinstance(block, dict):
+                for key in _PROVENANCE_FIELDS:
+                    if key not in metadata and key in block:
+                        metadata[key] = block[key]
 
     # 3. 归一化：所有声明字段必须存在（缺失标记为 undeclared）。
     normalized: dict[str, object] = {}

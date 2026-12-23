@@ -62,8 +62,8 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
       要求 group_id 恰好覆盖 0..N-1）；
     - ``domains``：按群组序号对齐的领域字符串列表；
     - ``sha256``：文件字节指纹（未在调用方传入时就地计算）；
-    - ``violations``：格式违规明细（空文件、缺字段、非整数
-      group_id、越界/重复、空 domain、多余字段告警）。
+    - ``violations``：格式违规明细（空文件、缺字段、非整数或
+      负数 group_id、越界/重复、空 domain、多余字段告警）。
 
     语料群组数与清单记录数的核对在
     ``build_subpopulation_shift`` 里做（清单是对群组的注解，
@@ -123,6 +123,16 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
         if group_id in entries:
             payload["violations"].append(f"第 {line_number} 行 group_id {group_id} 重复")
             continue
+        if group_id < 0:
+            # 负 group_id 没有对应的语料群组（序号从 0 起）。放行时
+            # groups 按 max + 1 计数，domains 却按全部键排序对齐，
+            # 负键排在最前，其后每个真实群组的领域标签整体后移，
+            # 分层审计把各域的字节记到相邻的域上。与
+            # read_doc_weight_manifest 同一规则。
+            payload["violations"].append(
+                f"第 {line_number} 行 group_id 必须是非负整数，收到 {group_id}"
+            )
+            continue
         entries[group_id] = domain.strip()
 
     if not entries and not payload["violations"]:
@@ -141,7 +151,12 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
             )
         payload["records"] = len(entries)
         payload["groups"] = max(entries) + 1
-        payload["domains"] = [entries.get(group_id, "") for group_id in sorted(entries)]
+        # 按群组序号 0..groups-1 逐位取标签（缺失的序号留空串），
+        # 而不是按全部键的排序结果对齐：标签与 group_id 的对应
+        # 关系由下标本身保证，不会随键的取值整体偏移。
+        payload["domains"] = [
+            entries.get(group_id, "") for group_id in range(payload["groups"])
+        ]
     payload["ok"] = not any("未使用字段" not in violation for violation in payload["violations"])
     return payload
 

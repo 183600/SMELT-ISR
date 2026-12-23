@@ -54,6 +54,11 @@ _NEAR_DUP_SENSITIVITY_DEFAULT_MARGIN = 0.1
 # 归档时只保留前若干条，避免病态语料撑爆记录。
 _NEAR_DUP_MAX_EXAMPLES = 20
 
+# 包含度候选精确生成的评估侧哈希预算：(哈希, 群组) 各 8 字节，
+# 3200 万个约 512MB。超过预算时退回 bottom-k 草图候选，并在
+# 结果里标注召回口径（短片段嵌在长文档里的配对可能漏检）。
+_NEAR_DUP_CONTAINMENT_MAX_EVAL_HASHES = 32_000_000
+
 # 群组长度不均衡的告警线：max/median 超过该值时，等字节
 # 策略（窗口、分块、bootstrap）会由少数超长文档主导。
 _GROUP_LENGTH_IMBALANCE_WARN = 100.0
@@ -699,7 +704,15 @@ def collect_near_duplicate_pair_scores(
         return False
 
     eval_groups: List[Tuple[str, int, int]] = []
+    # bottom-k 草图倒排：保留为超大语料（评估侧哈希数超过预算）时的
+    # 候选回退路径。
     eval_index: Dict[int, List[int]] = {}
+    # 包含度候选生成所需的评估侧数据：每个群组去重后的 shingle 哈希
+    # 数，以及全部（哈希, 所属群组）对。
+    eval_sizes: List[int] = []
+    eval_hash_blocks: List[object] = []
+    eval_owner_blocks: List[object] = []
+    eval_hashes_total = 0
     skipped_oversized = 0
     skipped_short = 0
 
@@ -718,22 +731,52 @@ def collect_near_duplicate_pair_scores(
             if span_end - span_start > _NEAR_DUP_MAX_GROUP_BYTES:
                 skipped_oversized += 1
                 continue
-            sketch = _near_duplicate_bottom_k(
-                _near_duplicate_shingle_hashes(
-                    raw,
-                    span_start,
-                    span_end,
-                    shingle_bytes,
-                ),
-                sketch_size,
+            # 去重后的完整 shingle 哈希（升序）：前 sketch_size 个就是
+            # bottom-k 草图，不必再对同一群组滚动哈希一遍。
+            values, _ = _near_duplicate_exact_values(
+                raw,
+                span_start,
+                span_end,
+                shingle_bytes,
             )
-            if not sketch:
+            size = int(values.size) if np is not None else len(values)
+            if size <= 0:
                 skipped_short += 1
                 continue
             group_index = len(eval_groups)
             eval_groups.append((split, span_start, span_end))
+            eval_sizes.append(size)
+            sketch = values[:sketch_size] if np is not None else sorted(values)[:sketch_size]
             for value in sketch:
-                eval_index.setdefault(value, []).append(group_index)
+                eval_index.setdefault(int(value), []).append(group_index)
+            eval_hashes_total += size
+            if np is not None:
+                eval_hash_blocks.append(values)
+                eval_owner_blocks.append(np.full(size, group_index, dtype=np.int64))
+
+    # 候选生成口径。bottom-k 草图只对「两个集合都把某个值排进各自
+    # 最小的 k 个」敏感：短片段嵌在长文档里时，短片段的最小值几乎
+    # 不会落进长文档的 bottom-k，而这正是包含度审计要找的情形
+    # （实测 1.5KB 的 train 文档摘录放进 400KB 文档时恒为 0 对）。
+    # 由于 containment = |A∩B|/min(|A|,|B|) 恒不小于 Jaccard，
+    # ``max(jaccard, containment) >= score_floor`` 等价于
+    # ``containment >= score_floor``：对评估侧全部哈希做精确交集
+    # 计数即可不漏任何候选，复杂度仍为线性（每个 train 哈希一次
+    # 二分查找）。评估侧哈希数超出预算时退回草图候选并在结果中
+    # 如实标注召回口径。
+    exact_candidates = False
+    eval_keys = None
+    eval_owners = None
+    if np is not None and eval_hash_blocks and eval_hashes_total <= _NEAR_DUP_CONTAINMENT_MAX_EVAL_HASHES:
+        keys = np.concatenate(eval_hash_blocks)
+        owners = np.concatenate(eval_owner_blocks)
+        order = np.argsort(keys, kind="stable")
+        eval_keys = keys[order]
+        eval_owners = owners[order]
+        exact_candidates = True
+    eval_hash_blocks.clear()
+    eval_owner_blocks.clear()
+    eval_size_array = np.asarray(eval_sizes, dtype=np.float64) if eval_sizes else None
 
     exact_cache: "OrderedDict[Tuple[int, int], Tuple[object, int]]" = OrderedDict()
     exact_cache_bytes = 0
@@ -784,24 +827,40 @@ def collect_near_duplicate_pair_scores(
         if span_end - span_start > _NEAR_DUP_MAX_GROUP_BYTES:
             skipped_oversized += 1
             continue
-        sketch = _near_duplicate_bottom_k(
-            _near_duplicate_shingle_hashes(
-                raw,
-                span_start,
-                span_end,
-                shingle_bytes,
-            ),
-            sketch_size,
-        )
-        if not sketch:
+        train_values = _full_shingles((span_start, span_end))
+        if np is not None and isinstance(train_values, np.ndarray):
+            train_size = int(train_values.size)
+        else:
+            train_size = len(train_values)
+        if train_size <= 0:
             skipped_short += 1
             continue
         candidates: set = set()
-        for value in sketch:
-            candidates.update(eval_index.get(value, ()))
+        if exact_candidates:
+            # 每个 train 哈希在评估侧排序数组里二分查找，累计每个评估
+            # 群组的精确交集大小；交集已达到包含度下限的群组才做
+            # 精确复核（复核仍同时给出 Jaccard 与 containment）。
+            positions = np.searchsorted(eval_keys, train_values)
+            np.minimum(positions, eval_keys.size - 1, out=positions)
+            matched = eval_keys[positions] == train_values
+            hits = np.bincount(
+                eval_owners[positions[matched]],
+                minlength=len(eval_groups),
+            )
+            for index in np.flatnonzero(hits + 1e-9 >= score_floor * eval_size_array):
+                candidates.add(int(index))
+        else:
+            # 回退：train 的 bottom-k 与评估群组的 bottom-k 共享值才
+            # 成为候选（短片段嵌在长文档里时会漏检，见上方说明）。
+            sketch = (
+                train_values[:sketch_size]
+                if np is not None and isinstance(train_values, np.ndarray)
+                else sorted(train_values)[:sketch_size]
+            )
+            for value in sketch:
+                candidates.update(eval_index.get(int(value), ()))
         if not candidates:
             continue
-        train_values = _full_shingles((span_start, span_end))
         for eval_index_value in sorted(candidates):
             eval_split, eval_start, eval_end = eval_groups[eval_index_value]
             eval_values = _full_shingles(
@@ -849,6 +908,11 @@ def collect_near_duplicate_pair_scores(
         "truncated": truncated,
         "max_exact_pairs": max_exact_pairs,
         "score_floor": float(score_floor),
+        # exact_containment：对评估侧全部 shingle 做精确交集计数，
+        # 包含度达到 score_floor 的配对不会漏检；sketch：评估侧
+        # 哈希超出内存预算，退回 bottom-k 草图候选，短片段嵌在
+        # 长文档里的配对可能漏检。
+        "candidate_generation": "exact_containment" if exact_candidates else "sketch",
     }
 
 
@@ -1006,6 +1070,13 @@ def build_near_dup_containment_audit(
             flagged.append(pair)
 
     section_warnings: List[str] = []
+    candidate_generation = str(pair_scores.get("candidate_generation") or "sketch")
+    if candidate_generation != "exact_containment":
+        section_warnings.append(
+            "评估侧 shingle 哈希数超出内存预算，包含度候选退回 bottom-k "
+            "草图口径：短内容整体嵌入长文档的配对可能漏检，"
+            "「未检测到」不能读成「不存在」"
+        )
     if flagged or counts_by_split:
         section_warnings.append(
             "检测到 "
@@ -1024,6 +1095,7 @@ def build_near_dup_containment_audit(
         "examples": flagged,
         "skipped_oversized_groups": pair_scores.get("skipped_oversized_groups"),
         "truncated": bool(pair_scores.get("truncated")),
+        "candidate_generation": candidate_generation,
         "warnings": section_warnings,
         "note": (
             "containment = |A∩B|/min(|A|,|B|)，以较小 shingle "

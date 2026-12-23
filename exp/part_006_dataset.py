@@ -1956,13 +1956,24 @@ def recommend_cleaning(
     utf8_count = integrity["utf8_replacements"]
     nul_count = integrity["nul_bytes"]
     if utf8_count > 0 or nul_count > 0:
-        recommended = []
-        if utf8_count > 0:
-            recommended.append(
-                f"drop_train_corrupt_groups (estimated groups: {max(1, utf8_count // 100)})"
-            )
-        if nul_count > 0:
-            recommended.append(f"drop_train_corrupt_bytes (estimated bytes: {nul_count})")
+        # 推荐的开关必须是当前配置能接受的：ByteDataset 在有群组
+        # 分隔符时拒绝字节级的 drop_train_corrupt_bytes（会切开
+        # 群组），没有分隔符时拒绝整组的 drop_train_corrupt_groups
+        # （没有群组边界）。而两个规划器都把非法 UTF-8 与 NUL 一并
+        # 清除，所以口径只由「有没有分隔符」决定，与是哪一种损坏
+        # 无关。此前按损坏种类各推荐一个开关（非法 UTF-8 → 整组、
+        # NUL → 字节级），任一配置下都会推荐一个被拒绝的开关，
+        # _progressive_default_steps 据此自动选出的步骤同样落在
+        # 被拒绝的口径上。
+        if dataset.group_separator is not None:
+            # 整组剔除：删除的群组数取决于损坏字节分布在几个群组
+            # 里，这里的估计只是启发式，实际数量以清洗统计为准。
+            estimated_groups = max(1, (utf8_count + nul_count) // 100)
+            recommended = [f"drop_train_corrupt_groups (estimated groups: {estimated_groups})"]
+        else:
+            # 字节级剔除逐字节定位：删除量就是 train 内的损坏字节数
+            # （utf8_replacements 按字节计数，直接与 NUL 字节数相加）。
+            recommended = [f"drop_train_corrupt_bytes (estimated bytes: {utf8_count + nul_count})"]
         report["recommendations"].append(
             {
                 "issue": "text_integrity",
@@ -2359,6 +2370,27 @@ _PROGRESSIVE_STEP_KINDS: Dict[str, List[str]] = {
 # 显式 steps / 自动步骤都只接受这些清洗步骤。
 _PROGRESSIVE_KNOWN_STEPS = tuple(_PROGRESSIVE_STEP_KINDS)
 
+# ByteDataset 合并多种清洗时写出的 cleaning_kinds 固定顺序
+# （见 ByteDataset.__init__ 里 combined_stats["cleaning_kinds"] 的
+# 构造）。渐进清洗的快照按同一顺序排列累计种类，才能与同时启用
+# 这些开关的真实记录逐位一致。
+_CLEANING_KINDS_CANONICAL_ORDER: Tuple[str, ...] = (
+    "duplicate",
+    "shared_chunks",
+    "near_duplicate",
+    "corrupt",
+    "degenerate",
+    "corrupt_bytes",
+    "degenerate_runs",
+)
+
+
+def _canonical_cleaning_kinds(kinds: List[str]) -> List[str]:
+    """按 ByteDataset 的固定顺序排列清洗种类（未登记的种类按出现顺序排在最后）。"""
+    order = {kind: index for index, kind in enumerate(_CLEANING_KINDS_CANONICAL_ORDER)}
+    # 未登记的种类排在最后；sorted 是稳定排序，它们保持出现顺序。
+    return sorted(kinds, key=lambda kind: order.get(kind, len(order)))
+
 # 需要群组边界的清洗步骤（整组剔除以群组为单位）。
 _PROGRESSIVE_STEPS_NEED_SEPARATOR = frozenset(
     {
@@ -2561,9 +2593,11 @@ def progressive_cleaning_workflow(
     用户可以传入 ``steps`` 显式指定要执行的清洗种类，也可以让
     函数根据 ``recommend_cleaning`` 的推荐自动选择步骤。每一步
     都返回一个审计字典：本步新增删除字节、累计删除、保留字节、
-    cleaning_kinds、规划器统计，以及按该步状态冻结的数据处理
-    协议快照（``build_data_processing_record``），便于对比不同
-    清洗策略对训练数据的影响。
+    本步的 cleaning_kinds、规划器统计，以及按该步状态冻结的数据
+    处理协议快照（``build_data_processing_record``），便于对比不同
+    清洗策略对训练数据的影响。快照里的 ``cleaning_kinds`` 是截至
+    本步的累计种类（与同时启用这些开关的 ``ByteDataset`` 同口径），
+    与报告级的本步 ``cleaning_kinds`` 含义不同。
 
     约束：只读——本函数只做「规划 + 快照」，不改动传入的数据集，
     不写任何文件；实际清洗仍要通过清洗开关 + ``--domain-justification``
@@ -2618,6 +2652,18 @@ def progressive_cleaning_workflow(
     # 此前写死为 {}，build_data_processing_record 据此算出的
     # dropped_bytes_by_reason 恒空、按原因归因字节数恒为 0。
     cumulative_reason_stats: Dict[str, Dict[str, object]] = {}
+    # 快照的 cleaning_kinds 同样必须累计到「截至本步」：排除区间、
+    # dropped_bytes 与 reason_stats 都是累计口径，而此前快照只写
+    # 当前这一步的种类。多步工作流第 2 步起快照因此少报清洗种类，
+    # 依赖它的 reason_attribution_complete（按原因归因的种类集合
+    # == cleaning_kinds）恒为 False，sample_selection_dependencies
+    # 也按最后一步的种类重新判定（val/test 依赖按种类判定），退化
+    # 成只剩 train，与「同时启用这些开关」的 ByteDataset 记录矛盾。
+    # 按首次出现的顺序累计；同一种类的步骤重复出现只记一次。写出
+    # 快照时再按 ByteDataset 的固定种类顺序排列（见
+    # _canonical_cleaning_kinds），使快照与「同时启用这些开关」的
+    # ByteDataset 记录逐位一致（含 protocol_sha256），不随步骤顺序变化。
+    cumulative_kinds: List[str] = []
 
     for step_idx, step_name in enumerate(steps, start=1):
         new_excluded, step_stats = _progressive_plan_step(
@@ -2632,6 +2678,9 @@ def progressive_cleaning_workflow(
         cumulative_excluded = merged
         cumulative_bytes = total_bytes
         step_kinds = list(_PROGRESSIVE_STEP_KINDS[step_name])
+        for kind in step_kinds:
+            if kind not in cumulative_kinds:
+                cumulative_kinds.append(kind)
         if isinstance(step_stats, dict):
             compact: Dict[str, object] = {
                 "dropped_bytes": int(step_stats.get("dropped_bytes", 0)),
@@ -2649,7 +2698,9 @@ def progressive_cleaning_workflow(
             cumulative_reason_stats[step_kinds[0]] = compact
         step_cleaning: Dict[str, object] = {
             "enabled": True,
-            "cleaning_kinds": step_kinds,
+            # 累计种类（不是本步新增）：与 ByteDataset 同时启用
+            # 这些开关时的 combined_stats["cleaning_kinds"] 同口径。
+            "cleaning_kinds": _canonical_cleaning_kinds(cumulative_kinds),
             "dropped_bytes": total_bytes,
             "post_clean_train_bytes": n_train - total_bytes,
             "reason_stats": {
