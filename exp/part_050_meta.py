@@ -419,10 +419,22 @@ def egger_regression_test(effects, variances, labels=None):
 
     intercept = mean_snd - slope * mean_prec
 
-    se_intercept = math.sqrt(
+    # 截距标准误必须是 OLS 截距的标准误，而不是残差标准差：
+    # se(β₀) = σ̂·sqrt(1/k + p̄²/Σ(pᵢ−p̄)²)，σ̂² = RSS/(k−2)。
+    # 只用 σ̂ 会漏掉 1/k + p̄²/Sxx 因子（精度均值越大、精度越集中，
+    # 截距越不确定），t/p 随之系统性失真。Σ(pᵢ−p̄)² 即 slope_denominator。
+    residual_variance = (
         sum((s - mean_snd - slope * (p - mean_prec)) ** 2 for p, s in zip(precisions, snlds))
         / (k - 2)
     ) if k > 2 else 0.0
+    if slope_denominator > 0:
+        se_intercept = math.sqrt(
+            residual_variance * (1.0 / k + mean_prec * mean_prec / slope_denominator)
+        )
+    else:
+        # 全部精度相同：设计矩阵两列共线，截距与斜率不可分，截距
+        # 标准误无定义；检验不可用（t=0），不伪造显著性。
+        se_intercept = 0.0
 
     t_stat = intercept / se_intercept if se_intercept > 0 else 0.0
     df = k - 2

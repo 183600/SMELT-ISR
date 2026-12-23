@@ -462,6 +462,46 @@ class ReviewFixStatsTests(unittest.TestCase):
             self.assertNotIn("MDE", message)
         self.assertIn("主张等价所需等价界", summary["advisories"][0])
 
+    # ------------------------------------------------------------------
+    # 5. Egger 回归：截距标准误必须是 OLS 截距的标准误
+    # ------------------------------------------------------------------
+    def test_egger_t_matches_ols_intercept(self):
+        import scipy.stats
+
+        variances = (0.01, 0.02, 0.04, 0.09, 0.16, 0.25, 0.36, 0.49)
+        effects = (-0.31, -0.22, -0.30, -0.55, -0.62, -0.78, -0.95, -1.10)
+        result = experiment.egger_regression_test(list(effects), list(variances))
+        self.assertTrue(result["available"])
+        ses = np.sqrt(np.asarray(variances, dtype=float))
+        precisions = 1.0 / ses
+        snd = np.asarray(effects, dtype=float) / ses
+        design = np.column_stack([np.ones(len(effects)), precisions])
+        beta, *_ = np.linalg.lstsq(design, snd, rcond=None)
+        residuals = snd - design @ beta
+        sigma_squared = float(residuals @ residuals) / (len(effects) - 2)
+        cov_beta = sigma_squared * np.linalg.inv(design.T @ design)
+        t_ols = float(beta[0]) / math.sqrt(cov_beta[0, 0])
+        p_ols = 2.0 * scipy.stats.t.sf(abs(t_ols), len(effects) - 2)
+        self.assertAlmostEqual(result["intercept"], float(beta[0]), places=12)
+        self.assertAlmostEqual(result["slope"], float(beta[1]), places=12)
+        self.assertAlmostEqual(result["t"], t_ols, places=10)
+        self.assertAlmostEqual(result["p_value"], p_ols, places=10)
+        # 旧实现把残差标准差当成截距标准误，t 与 OLS 明显不同。
+        naive_t = float(beta[0]) / math.sqrt(sigma_squared)
+        self.assertGreater(abs(result["t"] - naive_t), 0.5)
+
+    def test_egger_degenerate_precision_is_not_tested(self):
+        # 全部精度相同：设计矩阵两列共线，检验不可用而不是抛异常
+        # 或伪造显著性。
+        result = experiment.egger_regression_test(
+            [-0.2, -0.3, -0.1, 0.05],
+            [0.04, 0.04, 0.04, 0.04],
+        )
+        self.assertTrue(result["available"])
+        self.assertEqual(result["t"], 0.0)
+        self.assertEqual(result["p_value"], 1.0)
+        self.assertFalse(result["significant"])
+
 
 if __name__ == "__main__":
     unittest.main()
