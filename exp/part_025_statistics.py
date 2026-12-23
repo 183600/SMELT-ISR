@@ -2355,11 +2355,17 @@ def _effect_confounded(effect: Dict[str, object]) -> bool:
     受控变量违规时只把 ``claim`` 降级为 ``"confounded"``，消融
     单元结构混杂时置 ``structural_confounded``。只看 ``confounded``
     会把这些效应原样送进多重校正层级。
+
+    判定口径与组件裁决的 ``_COMPONENT_BLOCKING_CLAIMS``（part_029）
+    同一：claim 落在该集合里（confounded、balance/compute/capacity/
+    attrition/randomness 混杂、unverified_controls）的效应同样
+    不能归因到声明因子，不作为确证性假设进入任何校正层级。
     """
+    claim = effect.get("claim")
     return bool(
         effect.get("confounded")
-        or effect.get("claim") == "confounded"
         or effect.get("structural_confounded")
+        or (isinstance(claim, str) and claim in _COMPONENT_BLOCKING_CLAIMS)
     )
 
 
@@ -2527,7 +2533,10 @@ def _hierarchical_multiplicity_report(
                         "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
                         "family": "factorial",
                         "reason": "confounded_unattributable",
-                        "note": "混杂的全因子效应不参与多重校正",
+                        # 落盘降级后的 claim，读报告的人能看到
+                        # 是哪一类不可归因（结构/平衡/计算量/…）。
+                        "claim": effect.get("claim"),
+                        "note": "混杂或受控变量未验证的全因子效应不参与多重校正",
                     }
                 )
                 continue

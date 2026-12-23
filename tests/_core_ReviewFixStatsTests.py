@@ -172,12 +172,35 @@ class ReviewFixStatsTests(unittest.TestCase):
                     "p_value": 0.001,
                     "confounded": True,
                 },
+                # 其余阻塞类 claim（与组件裁决的 _COMPONENT_BLOCKING_CLAIMS
+                # 同一口径）同样不可归因，不能留在次要层。
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "width_main",
+                    "p_value": 0.001,
+                    "claim": "balance_confounded",
+                },
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "cost_main",
+                    "p_value": 0.001,
+                    "claim": "unverified_controls",
+                },
             ]
         }
         report = self._hierarchy(factorial)
         self.assertEqual(
             [entry["label"] for entry in report["excluded"]],
-            ["A vs local_base/merge_main", "A vs local_base/legacy_flag"],
+            [
+                "A vs local_base/merge_main",
+                "A vs local_base/legacy_flag",
+                "A vs local_base/width_main",
+                "A vs local_base/cost_main",
+            ],
+        )
+        self.assertEqual(
+            [entry.get("claim") for entry in report["excluded"]],
+            ["confounded", None, "balance_confounded", "unverified_controls"],
         )
         for entry in report["excluded"]:
             self.assertEqual(entry["family"], "factorial")
