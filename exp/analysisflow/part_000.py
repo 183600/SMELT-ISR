@@ -1323,7 +1323,20 @@ def _PA_part_001():
                 "  OK：基线在主指标上强于无上下文 unigram 参考（核对依据：各运行 config.json 的 reference_baselines）"
             )
         if adequacy.get("baseline_mode") == "ngram":
-            print("  OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优（简单基线已充分调参）")
+            # 统计基线的「已充分调参」只对 (order, alpha) 实际选优
+            # 所用的指标成立：调参口径与当前判定指标不一致时，
+            # 无条件 OK 会把一个未在当前口径上调强的简单基线
+            # 说成已调好。可用基线行为空/缺指标时 adequacy 提前
+            # 返回（tuned 不是 True），结论由下面的 [straw-man] 给出。
+            ngram_mismatches = adequacy.get("ngram_tuning_metric_mismatch") or []
+            if ngram_mismatches:
+                print(
+                    f"  [warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优，但 (order, alpha) 不是在当前对比指标 {metric} 上选出的"
+                    f"（{len(ngram_mismatches)} 个运行的调参口径与当前指标不一致）：不能证明基线在当前指标上被调强；"
+                    f"请用 --ngram-tuning-metric {metric} --statistical-baseline 重跑，或改用与调参口径一致的对比指标"
+                )
+            elif adequacy.get("tuned") is True:
+                print("  OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优（简单基线已充分调参）")
         elif adequacy.get("tuned") and (not adequacy.get("tuning_metric_mismatch")):
             tuned_runs = adequacy.get("tuned_runs") or []
             details = "; ".join(

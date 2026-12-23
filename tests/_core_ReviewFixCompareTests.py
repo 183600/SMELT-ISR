@@ -647,3 +647,88 @@ class ReviewFixCompareTests(unittest.TestCase):
             blinded = apply_blind_analysis([row], mapping_path)
         self.assertEqual(blinded[0]["hypothesis_baseline"], "mode_unmapped")
         self.assertEqual(row["hypothesis_baseline"], "local_base_k2")
+
+    # ---- [baseline] 小节对 ngram 统计基线的调参口径 ----
+
+    def _ngram_row(self, tuning_metric: str = "val_loss") -> dict:
+        return {
+            "run": "ngram_seed1",
+            "mode": "ngram",
+            "seed": 1,
+            "deterministic": True,
+            "val_loss": 2.5,
+            "val_token_accuracy": 0.4,
+            "ngram_tuning_metric": tuning_metric,
+            "numerical_status": "ok",
+        }
+
+    def _baseline_section(self, rows, metric: str) -> tuple:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            analysis = experiment.print_comparison_analysis(
+                rows, baseline_mode="ngram", metric=metric
+            )
+        text = output.getvalue()
+        return analysis, text.split("[baseline]")[1].split("[tuning-seeds]")[0]
+
+    def test_ngram_baseline_ok_when_tuned_on_comparison_metric(self):
+        analysis, section = self._baseline_section([self._ngram_row()], "val_loss")
+        self.assertTrue(analysis["baseline_adequacy"]["tuned"])
+        self.assertIn("OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优", section)
+        self.assertNotIn("[warn] 统计基线", section)
+
+    def test_ngram_baseline_tuning_metric_mismatch_is_not_reported_as_ok(self):
+        # (order, alpha) 在 val_loss 上选优，判定指标却是
+        # val_token_accuracy：不能打印「简单基线已充分调参」。
+        analysis, section = self._baseline_section([self._ngram_row()], "val_token_accuracy")
+        self.assertFalse(analysis["baseline_adequacy"]["tuned"])
+        self.assertEqual(len(analysis["baseline_adequacy"]["ngram_tuning_metric_mismatch"]), 1)
+        self.assertNotIn("OK：统计基线在 val 上做过", section)
+        self.assertIn("[warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优", section)
+        self.assertIn("--ngram-tuning-metric val_token_accuracy --statistical-baseline", section)
+
+    def test_ngram_baseline_verdict_through_compare_runs(self):
+        # 经 compare_runs 的真实行：config.json 的 ngram_tuning_metric
+        # 进入对比行，[baseline] 的结论随判定指标改变。
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = _write_run(
+                Path(tmp),
+                "ngram_seed1",
+                config={
+                    "config": {"mode": "ngram", "ngram_tuning_metric": "val_loss"},
+                    "args": {"seed": 1, "mode": "ngram"},
+                    "deterministic": True,
+                },
+                records=[
+                    {
+                        "step": "final",
+                        "model": "ngram",
+                        "deterministic": True,
+                        "seed": 1,
+                        "val_loss": 2.5,
+                        "val_token_accuracy": 0.4,
+                        "run_completed_utc": _utc_iso(0.0),
+                    }
+                ],
+            )
+            rows = experiment.compare_runs([str(run_dir)])
+        self.assertEqual(rows[0]["ngram_tuning_metric"], "val_loss")
+        _analysis, matched = self._baseline_section(rows, "val_loss")
+        _analysis, mismatched = self._baseline_section(rows, "val_token_accuracy")
+        self.assertIn("OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优", matched)
+        self.assertNotIn("OK：统计基线在 val 上做过", mismatched)
+        self.assertIn("[warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优", mismatched)
+
+    def test_ngram_baseline_without_usable_rows_prints_no_tuning_ok(self):
+        # 统计基线运行全部数值失败：没有可用结果就不能说「已充分
+        # 调参」，结论由 [straw-man] 给出。
+        row = {**self._ngram_row(), "numerical_status": "failed"}
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            analysis = experiment.print_comparison_analysis(
+                [row], baseline_mode="ngram", metric="val_loss"
+            )
+        section = output.getvalue().split("[baseline]")[1].split("[tuning-seeds]")[0]
+        self.assertFalse(analysis["baseline_adequacy"]["ok"])
+        self.assertNotIn("OK：统计基线在 val 上做过", section)
+        self.assertIn("[straw-man]", section)
