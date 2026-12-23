@@ -1219,3 +1219,51 @@ class ReviewFixCompareTests(unittest.TestCase):
         )
         self.assertEqual(full["hard_gate_violations"], 3)
         self.assertFalse(full["overall_passed"])
+
+    def test_gap_fill_plan_carries_low_replicate_cells(self):
+        import exp as exp_package
+
+        message = "A 与机制对照 local_base_k2 在 b=off 档的共同随机种子只有 1 个（< 3）"
+        coverage = {
+            "missing_cells": [],
+            "low_replicate_cells": [message],
+            "mechanism_missing_cells": [],
+            "present_cells": [
+                {"cell": "local_base/b=off", "n_runs": 2},
+                {"cell": "A/b=off", "n_runs": 2},
+                {"cell": "A/b=on", "n_runs": 2},
+                {"cell": "local_base/b=on", "n_runs": 2},
+            ],
+            "seed_alignment": [
+                {
+                    "delayed_mode": "A",
+                    "n_common_seeds": 2,
+                    "aligned": True,
+                    "common_seeds": [1, 2],
+                    "per_cell_seed_counts": {
+                        ("A", "off"): 2,
+                        ("A", "on"): 2,
+                        ("local_base", "off"): 2,
+                        ("local_base", "on"): 2,
+                    },
+                }
+            ],
+            "expected_delayed_modes": ["A"],
+        }
+        plan = exp_package.ablation_gap_fill_plan(coverage, target_seeds=6, min_seeds=3)
+        low = [item for item in plan["plan"] if item["kind"] == "low_replicate_cells"]
+        self.assertEqual(len(low), 1)
+        self.assertEqual(
+            low[0]["cells"],
+            ["A/off", "A/on", "local_base/off", "local_base/on"],
+        )
+        self.assertEqual(plan["n_seed_gaps"], 4)
+        self.assertTrue(plan["fillable"])
+        # 覆盖报告里没有逐格计数的「种子不足」提示不再丢失。
+        self.assertIn(message, plan["advisories"])
+        # 没有任何低复制信息时不产生该条目。
+        coverage["low_replicate_cells"] = []
+        coverage["seed_alignment"] = []
+        empty = exp_package.ablation_gap_fill_plan(coverage)
+        self.assertEqual(empty["plan"], [])
+        self.assertEqual(empty["advisories"], [])
