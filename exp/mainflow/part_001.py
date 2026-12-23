@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 
+from exp._helpers import skip_step_with_scaler
+
 
 def _MAIN_part_005():
     global \
@@ -245,6 +247,13 @@ def _MAIN_part_005():
             model.invalidate_weight_caches()
             consecutive_nonfinite = 0
         else:
+            # 非有限步也必须让 GradScaler 走完一次更新（见
+            # skip_step_with_scaler）：此前这里直接跳过 scaler 的
+            # step/update，loss scale 永不下调，且下一步的 unscale_()
+            # 会抛 "unscale_() has already been called on this optimizer
+            # since the last update()"，训练在第二次非有限步就崩溃，
+            # "连续 3 次非有限才停止"的逻辑永远到不了。
+            skip_step_with_scaler(scaler)
             nonfinite_events += 1
             consecutive_nonfinite += 1
             print(f"step {step + 1}: non-finite loss/gradient; optimizer and LR schedule skipped")

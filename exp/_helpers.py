@@ -1109,3 +1109,27 @@ def _active_flags(args: object, labels: Sequence[str]) -> list[str]:
         if enabled:
             active.append(label)
     return active
+
+
+# ============================================================
+# 训练循环数值恢复
+# ============================================================
+
+
+def skip_step_with_scaler(scaler: Any) -> None:
+    """非有限损失/梯度步之后让 AMP GradScaler 走完一次更新。
+
+    训练循环每一步都会调用 ``scaler.unscale_(optimizer)``；当本步
+    因损失或梯度非有限而跳过优化器更新时，仍必须调用一次
+    ``scaler.update()``：它在检测到 inf/NaN 时把 loss scale 乘以
+    backoff_factor，并把该优化器的阶段复位。若直接跳过 update，下
+    一步的 ``unscale_()`` 会抛 "unscale_() has already been called on
+    this optimizer since the last update()"，训练在第二个非有限步就
+    崩溃，scale 也永不下调、溢出会无限重复。这里不调用
+    ``scaler.step``：梯度有限但损失非有限的步同样不应更新参数。
+
+    ``scaler`` 为 None（未启用混合精度）时不做任何事。
+    """
+    if scaler is None:
+        return
+    scaler.update()
