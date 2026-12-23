@@ -150,7 +150,7 @@ freeze:
 	@printf '%s\n' \
 		'# 完整环境锁文件（运行依赖 + 开发工具链 + 全部传递依赖），由 `make freeze` 生成。' \
 		'#' \
-		'# 用途：`requirements-ci.txt` 只 pin 直接依赖（numpy/torch/jsonschema），传递依赖' \
+		'# 用途：`requirements-ci.txt` 只 pin 直接依赖（numpy/scipy/torch/jsonschema），传递依赖' \
 		'#（sympy、networkx、fsspec 等）随时间漂移后，同一 commit 的实验结果可能' \
 		'# 因依赖行为差异而不可复现。本文件把「直接依赖 + 全部传递依赖 + 质量门' \
 		'# 工具链（pytest/pytest-cov/ruff/mypy/pre-commit/pip-audit/jsonschema）」' \

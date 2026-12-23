@@ -1,9 +1,12 @@
 # CI-only dependency set (CPU, Python 3.12).
 #
-# 运行依赖已在根目录 pyproject.toml 中声明为 numpy>=1.24、torch>=2.2；
-# experiment.py 的第三方依赖只有
+# 运行依赖已在根目录 pyproject.toml 中声明为 numpy>=1.24、scipy>=1.10、
+# torch>=2.2；experiment.py 的第三方依赖只有
 #   - torch（torch / torch.nn / torch.nn.functional，训练与自测都靠它）
 #   - numpy（随机种子状态存档、--self-test 的逐位复现校验会用到）
+#   - scipy（exp/_helpers.py 在其可用时用精确分布算 t 尾概率、
+#     Clopper-Pearson 与 Wilcoxon 精确检验，否则退回近似；装与不装
+#     会得到不同的 p 值/区间，必须与 requirements-lock.txt 保持一致）
 #
 # 质量门工具链不在本文件里（pytest 由 workflow 单独安装，ruff/mypy/
 # pre-commit/pip-audit 走 requirements-lock.txt），但**预注册 schema 门**
@@ -28,6 +31,7 @@
 #   python -m pip install -r requirements-lock.txt \
 #     --extra-index-url https://download.pytorch.org/whl/cpu
 numpy==2.5.4
+scipy==1.18.1
 torch==2.14.1
 attrs==26.1.0
 jsonschema==4.26.0
