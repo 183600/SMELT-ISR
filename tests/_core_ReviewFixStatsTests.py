@@ -113,6 +113,146 @@ class ReviewFixStatsTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             experiment._paired_cliffs_delta((1.0, -1.0))
 
+    # ------------------------------------------------------------------
+    # 2. 层级 FWER 汇总对混杂全因子效应的处理
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _hierarchy(factorial):
+        return experiment._hierarchical_multiplicity_report(
+            [],
+            [],
+            alignment=None,
+            registry=None,
+            factorial=factorial,
+            aggregates=[],
+            metric="val_loss",
+        )
+
+    def test_hierarchical_report_excludes_confounded_factorial_effects(self):
+        # annotate_factorial_confounds 降级后的真实形态：没有 confounded
+        # 键，只有 claim="confounded" 与 structural_confounded。
+        factorial = {
+            "effects": [
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "merge_main",
+                    "p_value": 0.001,
+                    "claim": "confounded",
+                    "structural_confounded": True,
+                    "controlled_variables_ok": False,
+                },
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "balance_main",
+                    "p_value": 0.04,
+                    "claim": "supports_component",
+                },
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "legacy_flag",
+                    "p_value": 0.001,
+                    "confounded": True,
+                },
+            ]
+        }
+        report = self._hierarchy(factorial)
+        self.assertEqual(
+            [entry["label"] for entry in report["excluded"]],
+            ["A vs local_base/merge_main", "A vs local_base/legacy_flag"],
+        )
+        for entry in report["excluded"]:
+            self.assertEqual(entry["family"], "factorial")
+            self.assertEqual(entry["reason"], "confounded_unattributable")
+        secondary = report["layers"]["secondary"]
+        self.assertEqual(secondary["family_size"], 1)
+        self.assertEqual(
+            [entry["label"] for entry in secondary["entries"]],
+            ["A vs local_base/balance_main"],
+        )
+
+    def test_hierarchical_report_sees_annotate_factorial_confounds_output(self):
+        # 走真实的 annotate_factorial_confounds：受控变量违规与结构
+        # 混杂都会把效应降级为 confounded，层级汇总必须把它们排除。
+        factorial = {
+            "effects": [
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "merge_main",
+                    "delayed_mode": "A",
+                    "p_value": 0.001,
+                    "significant": True,
+                    "claim": "supports_component",
+                },
+                {
+                    "design": "B vs local_base",
+                    "effect_name": "merge_main",
+                    "delayed_mode": "B",
+                    "p_value": 0.20,
+                    "significant": False,
+                    "claim": "not_significant",
+                },
+            ]
+        }
+        experiment.annotate_factorial_confounds(factorial, {"ok": False}, {})
+        self.assertNotIn("confounded", factorial["effects"][0])
+        self.assertEqual(factorial["effects"][0]["claim"], "confounded")
+        factorial["effects"][1]["claim"] = "supports_component"
+        experiment.annotate_factorial_confounds(
+            factorial,
+            {"ok": True},
+            {"structural_confounds": [{"type": "k1_mismatch"}]},
+        )
+        self.assertTrue(factorial["effects"][1]["structural_confounded"])
+        report = self._hierarchy(factorial)
+        self.assertEqual(len(report["excluded"]), 2)
+        self.assertEqual(report["layers"]["secondary"]["family_size"], 0)
+
+    def test_hierarchical_report_uses_sign_flip_fallback_p_value(self):
+        # 退化样本：参数 p 为空，主校正（part_028）按符号翻转 p 判定；
+        # 层级汇总若只读 p_value 会把检验悄悄移出家族。
+        factorial = {
+            "effects": [
+                {
+                    "design": "A vs local_base",
+                    "effect_name": "merge_main",
+                    "p_value": None,
+                    # 7 个种子精确符号翻转的最小可达双侧 p = 2/2^7。
+                    "randomization_p_value": 0.015625,
+                }
+            ]
+        }
+        report = self._hierarchy(factorial)
+        secondary = report["layers"]["secondary"]
+        self.assertEqual(secondary["family_size"], 1)
+        self.assertAlmostEqual(secondary["entries"][0]["p_value"], 0.015625)
+        # 次要层 Holm α=0.025：符号翻转 p 在该口径下显著。
+        self.assertTrue(secondary["entries"][0]["significant"])
+
+    def test_hierarchical_report_contrast_uses_sign_flip_fallback_p_value(self):
+        # 零方差配对差：参数 t 无定义（p_value=None），factor_contrasts
+        # 的主校正按精确符号翻转 p=2/2^6=0.03125 判定显著；层级
+        # 汇总必须用同一 p 值，否则该对比会从家族里消失。
+        cells = [
+            _paired_cell("mode=local_base", "local_base", "val_loss", (2.0,) * 6),
+            _paired_cell("mode=A", "A", "val_loss", (1.5,) * 6),
+        ]
+        contrast = experiment.factor_contrasts(cells, ["mode"], "val_loss")[0]
+        self.assertIsNone(contrast["p_value"])
+        self.assertTrue(contrast["significant"])
+        self.assertEqual(contrast["p_value_source"], "randomization_sign_flip")
+        report = experiment._hierarchical_multiplicity_report(
+            [contrast],
+            [],
+            alignment=None,
+            registry=None,
+            factorial=None,
+            aggregates=cells,
+            metric="val_loss",
+        )
+        exploratory = report["layers"]["exploratory"]
+        self.assertEqual(exploratory["family_size"], 1)
+        self.assertAlmostEqual(exploratory["entries"][0]["p_value"], 0.03125)
+
 
 if __name__ == "__main__":
     unittest.main()

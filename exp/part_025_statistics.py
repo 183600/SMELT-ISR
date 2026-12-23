@@ -10,6 +10,7 @@ from .part_022_comparison_protocol import (
     _TARGET_POWER,
 )
 from .part_023_factorial_helpers import _two_sided_t_p_value
+from ._helpers import inference_p_value
 
 import numpy as np
 import sys
@@ -2304,6 +2305,21 @@ _HIERARCHICAL_LAYER_ALPHAS: Dict[str, float] = {
 }
 
 
+def _effect_confounded(effect: Dict[str, object]) -> bool:
+    """全因子效应是否已被标记为不可归因（混杂）。
+
+    ``annotate_factorial_confounds``（part_036）不写 ``confounded``：
+    受控变量违规时只把 ``claim`` 降级为 ``"confounded"``，消融
+    单元结构混杂时置 ``structural_confounded``。只看 ``confounded``
+    会把这些效应原样送进多重校正层级。
+    """
+    return bool(
+        effect.get("confounded")
+        or effect.get("claim") == "confounded"
+        or effect.get("structural_confounded")
+    )
+
+
 def _hierarchical_multiplicity_report(
     contrasts: Sequence[Dict[str, object]],
     reference: Sequence[Dict[str, object]],
@@ -2428,7 +2444,6 @@ def _hierarchical_multiplicity_report(
                 continue
             seen.add(key)
             label = f"{baseline}→{variant}"
-            p_value = _finite_probability(contrast.get("p_value"))
             layer = _contrast_layer(contrast)
             if layer is None:
                 report["excluded"].append(  # type: ignore[union-attr]
@@ -2440,6 +2455,10 @@ def _hierarchical_multiplicity_report(
                     }
                 )
                 continue
+            # 显著性基准与 part_028 主校正同口径（inference_p_value）：
+            # 零方差等退化样本下参数 p 为空、判定退回符号翻转 p；
+            # 这里若只读参数 p_value，会把这个对比悄悄移出家族。
+            p_value = _finite_probability(inference_p_value(contrast)[0])
             entry: Dict[str, object] = {
                 "label": label,
                 "family": family_name,
@@ -2459,7 +2478,7 @@ def _hierarchical_multiplicity_report(
         for effect in factorial.get("effects") or []:
             if not isinstance(effect, dict):
                 continue
-            if effect.get("confounded"):
+            if _effect_confounded(effect):
                 report["excluded"].append(  # type: ignore[union-attr]
                     {
                         "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
@@ -2469,7 +2488,10 @@ def _hierarchical_multiplicity_report(
                     }
                 )
                 continue
-            p_value = _finite_probability(effect.get("p_value"))
+            # 与 part_028 主校正同口径：退化样本下参数检验没有定义时
+            # 退回配对符号翻转 p，不能让这里读到一个空的 p_value 而
+            # 静默把效应从层级里丢掉。
+            p_value = _finite_probability(inference_p_value(effect)[0])
             layers["secondary"]["entries"].append(  # type: ignore[union-attr]
                 {
                     "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
