@@ -907,6 +907,111 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertIn("不足", report["reason"])
         self.assertTrue(any("不可用" in line for line in format_pcurve_summary(report)))
 
+    # ------------------------------------------------------------------
+    # 11. 显式对比家族：显著性按声明的校正方式判定
+    # ------------------------------------------------------------------
+    def setUp(self):
+        experiment.reset_family_registry()
+
+    def tearDown(self):
+        experiment.reset_family_registry()
+
+    @staticmethod
+    def _family_members(p_values, **extra):
+        return [
+            {
+                "baseline": "local_base",
+                "variant": f"mode=A{index}",
+                "cells": ["mode=local_base", f"mode=A{index}"],
+                "factor": "mode",
+                "p_value": p,
+                "significant": p <= 0.05,
+                **extra,
+            }
+            for index, p in enumerate(p_values)
+        ]
+
+    def test_family_correction_bh_decides_by_bh_adjusted_p(self):
+        # p = [0.02, 0.024, 0.03, 0.5]：Holm 校正 [0.08, 0.08, 0.08, 0.5]
+        # 全部不显著；BH 校正 [0.04, 0.04, 0.04, 0.5] 前三个显著。
+        members = self._family_members([0.02, 0.024, 0.03, 0.5])
+        bh_family = experiment.declare_comparison_family("bh", members, correction="bh")
+        corrected = experiment.apply_family_correction(bh_family)["corrected"]
+        self.assertEqual(
+            [bool(member["significant"]) for member in corrected],
+            [True, True, True, False],
+        )
+        self.assertTrue(all(member["family_correction"] == "bh" for member in corrected))
+        # Holm 校正值仍然随成员落盘，两种口径都可追溯。
+        self.assertAlmostEqual(corrected[0]["p_value_holm"], 0.08)
+        self.assertAlmostEqual(corrected[1]["p_value_holm"], 0.08)
+        self.assertAlmostEqual(corrected[1]["p_value_bh"], 0.04)
+
+        holm_family = experiment.declare_comparison_family("holm", members)
+        holm_corrected = experiment.apply_family_correction(holm_family)["corrected"]
+        self.assertEqual(
+            [bool(member["significant"]) for member in holm_corrected],
+            [False, False, False, False],
+        )
+
+    def test_family_correction_uses_declared_alpha(self):
+        members = self._family_members([0.01, 0.03, 0.04, 0.5])
+        strict = experiment.declare_comparison_family("strict", members, alpha=0.01)
+        corrected = experiment.apply_family_correction(strict)["corrected"]
+        # Holm 校正后的最小 p 是 0.04 > 0.01（默认 0.05 下第 1 个显著）。
+        self.assertFalse(any(member["significant"] for member in corrected))
+
+    def test_family_power_follows_declared_alpha(self):
+        members = self._family_members(
+            [0.01, 0.03, 0.04, 0.5],
+            delta=-0.2,
+            se=0.05,
+            df=7.0,
+            n_pairs=8,
+            test="paired_t",
+            mean_baseline=2.0,
+            equivalence_margin_abs=0.02,
+        )
+        family = experiment.declare_comparison_family("a01", members, alpha=0.01)
+        corrected = experiment.apply_family_correction(family)["corrected"][0]
+        self.assertAlmostEqual(corrected["alpha_bonferroni"], 0.01 / 4)
+        self.assertAlmostEqual(
+            corrected["mde_80_bonferroni"],
+            experiment._minimum_detectable_effect(0.05, 7.0, alpha=0.01 / 4),
+        )
+        self.assertAlmostEqual(
+            corrected["equivalence_margin_needed_bonferroni"],
+            0.2 + experiment._t_critical(7.0, 2.0 * 0.01 / 4) * 0.05,
+        )
+        # 默认 alpha 的家族仍走 part_026 的 _attach_family_power。
+        default = experiment.declare_comparison_family("a05", members)
+        default_corrected = experiment.apply_family_correction(default)["corrected"][0]
+        self.assertAlmostEqual(
+            default_corrected["mde_80_bonferroni"],
+            experiment._minimum_detectable_effect(0.05, 7.0, alpha=0.05 / 4),
+        )
+        self.assertGreater(
+            corrected["mde_80_bonferroni"], default_corrected["mde_80_bonferroni"]
+        )
+
+    def test_family_correction_skips_invalid_p_values(self):
+        members = self._family_members([0.01, float("nan"), 1.5, 0.5])
+        family = experiment.declare_comparison_family("mixed", members)
+        self.assertEqual(family["n_eligible"], 2)
+        corrected = experiment.apply_family_correction(family)["corrected"]
+        self.assertEqual([member["variant"] for member in corrected], ["mode=A0", "mode=A3"])
+        self.assertTrue(all(member["family_size"] == 2 for member in corrected))
+
+    def test_report_comparison_family_bounds_round_trip(self):
+        self.addCleanup(experiment.reset_family_registry)
+        report = experiment.report_comparison_family_bounds(
+            self._family_members([0.01, 0.03, 0.04, 0.5]),
+            "bounds",
+        )
+        self.assertEqual(report["family"]["correction"], "holm")
+        self.assertEqual(report["family"]["n_eligible"], 4)
+        self.assertEqual(len(report["contrasts"]), 4)
+
 
 if __name__ == "__main__":
     unittest.main()
