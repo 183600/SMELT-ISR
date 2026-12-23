@@ -502,6 +502,115 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertEqual(result["p_value"], 1.0)
         self.assertFalse(result["significant"])
 
+    # ------------------------------------------------------------------
+    # 6. 方向混合：文案给出真实计数；与脆弱并存时同时按脆弱报告
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _paired_loss_contrast(differences):
+        """基线每个种子 val_loss=10.0，变体 = 10.0 + 逐种子差值。"""
+        cells = [
+            _paired_cell("mode=local_base", "local_base", "val_loss", (10.0,) * len(differences)),
+            _paired_cell(
+                "mode=A",
+                "A",
+                "val_loss",
+                tuple(10.0 + difference for difference in differences),
+            ),
+        ]
+        return experiment.factor_contrasts(cells, ["mode"], "val_loss")[0]
+
+    @staticmethod
+    def _advisory(summary, needle):
+        return next(message for message in summary["advisories"] if needle in message)
+
+    def test_direction_mixed_seven_to_one_keeps_verdict_and_reports_counts(self):
+        # 固定口径：7 个 +5、1 个 −1 仍是 direction_mixed——删 3 个
+        # 种子后仍显著，不脆弱。但文案不能说「并非多数种子同向」：
+        # 8 个种子里 7 个同向。
+        report = experiment._paired_result_fragility([5.0] * 7 + [-1.0], alpha=0.05)
+        self.assertEqual(report["verdict"], "direction_mixed")
+        self.assertFalse(report["fragile_by_deletion"])
+        self.assertEqual(
+            experiment._direction_mix_text(report),
+            "7 个种子同向，但 1 个方向相反（正/负=7/1）",
+        )
+        contrast = self._paired_loss_contrast([5.0] * 7 + [-1.0])
+        self.assertEqual(contrast["fragility"]["verdict"], "direction_mixed")
+        summary = experiment._fragility_summary([contrast])
+        advisory = self._advisory(summary, "配对差值方向不一致")
+        self.assertIn("7 个种子同向，但 1 个方向相反（正/负=7/1）", advisory)
+        self.assertNotIn("并非多数种子同向", advisory)
+        self.assertNotIn("同时脆弱", advisory)
+        self.assertEqual(summary["direction_mixed_fragile"], [])
+        self.assertFalse(
+            any(message.startswith("以下显著对比在删除少量种子后") for message in summary["advisories"])
+        )
+        # 只混合不脆弱：裁决词汇不变，但理由里带上方向混合的事实。
+        verdict = experiment._result_verdict(contrast)
+        self.assertEqual(verdict["verdict"], "significant")
+        self.assertTrue(
+            any(
+                "方向不一致（7 个种子同向，但 1 个方向相反（正/负=7/1））" in reason
+                for reason in verdict["reasons"]
+            )
+        )
+        display = experiment._contrast_display(contrast, "val_loss")
+        self.assertIn("方向混合：7 个种子同向，但 1 个方向相反（正/负=7/1）", display)
+        self.assertNotIn("并非多数同向", display)
+
+    def test_direction_mixed_and_fragile_is_reported_as_fragile(self):
+        # 5 个 +1、1 个 −0.6：均值显著（p≈0.040），删掉 1 个 +1
+        # 种子后 p≈0.10。verdict 仍是 direction_mixed（既有口径），
+        # 但它同时是脆弱的：汇总 advisory 与裁决都必须按脆弱报告。
+        differences = [1.0] * 5 + [-0.6]
+        report = experiment._paired_result_fragility(differences, alpha=0.05)
+        self.assertEqual(report["verdict"], "direction_mixed")
+        self.assertTrue(report["fragile_by_deletion"])
+        self.assertEqual(report["min_seed_deletions_to_lose_significance"], 1)
+
+        contrast = self._paired_loss_contrast(differences)
+        self.assertEqual(contrast["fragility"]["verdict"], "direction_mixed")
+        summary = experiment._fragility_summary([contrast])
+        self.assertEqual(summary["verdict_counts"], {"direction_mixed": 1})
+        self.assertEqual(
+            [entry["verdict"] for entry in summary["direction_mixed_fragile"]],
+            ["direction_mixed"],
+        )
+        fragile_advisory = self._advisory(summary, "以下显著对比在删除少量种子后不再显著")
+        self.assertIn("删 1 个种子后", fragile_advisory)
+        self.assertIn("同时差值方向混合", fragile_advisory)
+        mixed_advisory = self._advisory(summary, "配对差值方向不一致")
+        self.assertIn("5 个种子同向，但 1 个方向相反（正/负=5/1）", mixed_advisory)
+        self.assertIn("同时脆弱", mixed_advisory)
+
+        verdict = experiment._result_verdict(contrast)
+        self.assertEqual(verdict["verdict"], "inconclusive_fragile")
+        self.assertEqual(verdict["action"], "add_seeds")
+        self.assertTrue(
+            any("删除少量随机种子后显著性即消失" in reason for reason in verdict["reasons"])
+        )
+        self.assertTrue(any("方向不一致" in reason for reason in verdict["reasons"]))
+
+        display = experiment._contrast_display(contrast, "val_loss")
+        self.assertIn("5 个种子同向，但 1 个方向相反（正/负=5/1）", display)
+        self.assertIn("同时脆弱：删除 1 个种子后", display)
+
+    def test_fragile_by_deletion_flag_tracks_deletion_sensitivity(self):
+        # 同向且脆弱 → True；不显著 / n=3 不可判定 → False。
+        fragile = experiment._paired_result_fragility([1.0, 1.0, 1.0, 1.0, 3.0], alpha=0.05)
+        self.assertEqual(fragile["verdict"], "fragile")
+        self.assertTrue(fragile["fragile_by_deletion"])
+        stable = experiment._paired_result_fragility([1.0, 1.0, 1.0, 1.0, 1.2], alpha=0.05)
+        self.assertFalse(stable["fragile_by_deletion"])
+        not_significant = experiment._paired_result_fragility(
+            [1.0, 1.0, 1.0, 1.0, -0.5], alpha=0.001
+        )
+        self.assertEqual(not_significant["verdict"], "not_significant")
+        self.assertFalse(not_significant["fragile_by_deletion"])
+        not_evaluable = experiment._paired_result_fragility([1.0, 1.1, 0.9], alpha=0.05)
+        self.assertEqual(not_evaluable["verdict"], "not_evaluable")
+        self.assertFalse(not_evaluable["fragile_by_deletion"])
+
 
 if __name__ == "__main__":
     unittest.main()

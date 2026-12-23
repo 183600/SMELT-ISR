@@ -113,6 +113,9 @@ def _fragility_summary(
             "n": fragility.get("n"),
             "n_positive": fragility.get("n_positive"),
             "n_negative": fragility.get("n_negative"),
+            # 删除少量种子即失去显著性，与差值方向是否一致无关：
+            # direction_mixed 的对比也可能为 True。
+            "fragile_by_deletion": bool(fragility.get("fragile_by_deletion")),
             "sign_test_p_value": (_as_dict(fragility.get("sign_test")).get("p_value")),
             "max_leave_one_out_p_value": fragility.get("max_leave_one_out_p_value"),
             "alpha": fragility.get("alpha"),
@@ -209,15 +212,27 @@ def _fragility_summary(
     ]
     direction_mixed = [entry for entry in entries if entry.get("verdict") == "direction_mixed"]
     not_evaluable = [entry for entry in entries if entry.get("verdict") == "not_evaluable"]
+    # verdict 的 direction_mixed 优先于 fragile：其中删除少量种子即
+    # 失去显著性的对比同样是脆弱的，必须一并按脆弱报告，不能让
+    # 「方向混合」把脆弱性遮住。
+    mixed_fragile = [
+        entry for entry in direction_mixed if entry.get("fragile_by_deletion")
+    ]
+    fragile_reported = fragile + mixed_fragile
     advisories: List[str] = []
-    if fragile:
+    if fragile_reported:
         advisories.append(
             "以下显著对比在删除少量种子后不再显著（结论由"
             "少数运行驱动，不能作为稳健结论）；需要更多独立"
             "种子或先调查这些种子的异常来源："
             + "; ".join(
                 f"{entry['baseline']}→{entry['variant']}"
-                f"（删 {entry['fragility_index']} 个种子后"
+                f"（"
+                + (
+                    f"删 {entry['fragility_index']} 个种子后"
+                    if isinstance(entry.get("fragility_index"), int)
+                    else "删除单个种子后效应方向翻转"
+                )
                 + (
                     f"p={float(entry['fragility_index_p_value']):.4f}"
                     if isinstance(
@@ -232,10 +247,16 @@ def _fragility_summary(
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
-                + f"，等需种子≈{entry.get('equivalence_blocker', 'N/A')}）："
+                + f"，等需种子≈{entry.get('equivalence_blocker', 'N/A')}"
+                + (
+                    "；同时差值方向混合，见方向不一致提示"
+                    if entry.get("verdict") == "direction_mixed"
+                    else ""
+                )
+                + "）："
                 "少量种子删除即丧失显著性，表明结论高度依赖少数运行；"
                 "若效应已超出等价界，则需要更多数据而非仅仅更多种子。"
-                for entry in fragile
+                for entry in fragile_reported
             )
         )
     if not_evaluable:
@@ -259,19 +280,22 @@ def _fragility_summary(
         )
     if direction_mixed:
         advisories.append(
-            "以下显著对比的配对差值方向不一致（均值显著，但"
-            "并非多数种子同向；精确符号检验与 t 检验口径"
-            "不同）："
+            "以下显著对比的配对差值方向不一致（均值显著，但并非"
+            "全部种子同向；精确符号检验与 t 检验口径不同）："
             + "; ".join(
                 f"{entry['baseline']}→{entry['variant']}"
-                f"（正/负={entry['n_positive']}/"
-                f"{entry['n_negative']}"
+                f"（{_direction_mix_text(entry)}"
                 + (
                     f"，主张等价所需等价界≈{entry.get('equivalence_margin_needed', '?')}"
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
-                + ")："
+                + (
+                    "；同时脆弱：删除少量种子后显著性消失"
+                    if entry.get("fragile_by_deletion")
+                    else ""
+                )
+                + "）："
                 "效应方向在种子间不一致，结论不稳健；"
                 "建议增加种子数或检查种子异常来源。"
                 for entry in direction_mixed
@@ -290,6 +314,7 @@ def _fragility_summary(
         "verdict_counts": verdict_counts,
         "fragile": fragile,
         "direction_mixed": direction_mixed,
+        "direction_mixed_fragile": mixed_fragile,
         "not_evaluable": not_evaluable,
         "advisories": advisories,
     }
@@ -3210,7 +3235,8 @@ def _result_verdict(
 
     1. 混杂对比（同时改了多个因子）→ ``confounded``：先统一协议
        再重跑，任何统计量都不能归因；
-    2. 显著但脆弱（删掉少量种子即失效）→ ``inconclusive_fragile``；
+    2. 显著但脆弱（删掉少量种子即失效；含差值方向混合但删除
+       少量种子即失效的对比）→ ``inconclusive_fragile``；
     3. 显著但缺失/失败运行的极端赋值可改变方向 →
        ``inconclusive_attrition``；
     4. 显著但功效低于目标 → ``significant_underpowered``；
@@ -3252,7 +3278,13 @@ def _result_verdict(
         verdict = "significant"
         fragility_verdict = str(fragility.get("verdict") or "")
         attrition_verdict = str(attrition.get("verdict") or "")
-        if fragility_verdict == "fragile":
+        # 差值方向混合（direction_mixed）的判定优先级高于 fragile：
+        # 其中删除少量种子即失去显著性的对比同样脆弱，裁决必须
+        # 降级，不能只因为标签是 direction_mixed 就当作稳健。
+        mixed_direction = fragility_verdict == "direction_mixed"
+        if fragility_verdict == "fragile" or (
+            mixed_direction and fragility.get("fragile_by_deletion")
+        ):
             verdict = "inconclusive_fragile"
             action = "add_seeds"
             reasons.append("删除少量随机种子后显著性即消失：结论依赖个别种子")
@@ -3273,6 +3305,11 @@ def _result_verdict(
             )
         else:
             reasons.append("Holm 校正后显著，且未触发脆弱性/缺失/低功效标记")
+        if mixed_direction:
+            reasons.append(
+                f"配对差值方向不一致（{_direction_mix_text(fragility)}）："
+                "均值显著可能由少数大幅差值驱动，结论不稳健"
+            )
     elif equivalent:
         verdict = "equivalent"
         reasons.append("TOST 通过：支持两臂无实质差异")

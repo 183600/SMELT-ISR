@@ -512,14 +512,31 @@ def _contrast_display(
                 caveat += "（脆弱：删除单个种子后效应方向翻转；不能作为稳健结论）"
         elif fragility_verdict == "direction_mixed" and contrast.get("significant"):
             sign_test = _as_dict(fragility.get("sign_test"))
-            caveat += (
-                "（方向混合：配对差值并非多数同向，"
-                "符号检验 p="
-                f"{_format_finite(sign_test.get('p_value'))}"
-                if isinstance(sign_test.get("p_value"), (int, float))
-                else "（方向混合：配对差值并非多数同向"
-            )
-            caveat += "，均值显著可能由少数大幅差值驱动）"
+            alpha_value = fragility.get("alpha")
+            # 多数种子同向时不能写成「并非多数同向」：给出真实的
+            # 正/负种子数。
+            mix_text = f"方向混合：{_direction_mix_text(fragility)}"
+            if isinstance(sign_test.get("p_value"), (int, float)):
+                caveat += f"（{mix_text}，符号检验 p={_format_finite(sign_test.get('p_value'))}"
+            else:
+                caveat += f"（{mix_text}"
+            caveat += "，均值显著可能由少数大幅差值驱动"
+            if fragility.get("fragile_by_deletion"):
+                # 方向混合且删除少量种子即失去显著性：同样按脆弱
+                # 提示，不能只报「方向混合」。
+                deleted = fragility.get("min_seed_deletions_to_lose_significance")
+                deleted_p = fragility.get("min_seed_deletions_p_value")
+                if isinstance(deleted, int) and isinstance(deleted_p, (int, float)):
+                    caveat += (
+                        f"；同时脆弱：删除 {deleted} 个种子后 "
+                        f"p={_format_finite(deleted_p)} > alpha={_format_finite(alpha_value)}"
+                        "，显著性消失，不能作为稳健结论"
+                    )
+                elif isinstance(deleted, int):
+                    caveat += f"；同时脆弱：删除 {deleted} 个种子后显著性消失，不能作为稳健结论"
+                else:
+                    caveat += "；同时脆弱：删除单个种子后效应方向翻转，不能作为稳健结论"
+            caveat += "）"
 
     if (
         contrast.get("randomization_method") == "exact"
