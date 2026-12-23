@@ -80,11 +80,13 @@ def run_sensitivity_analysis(
     hyperparams = hyperparameters or list(TRAINING_HYPERPARAMETERS)
     factors = perturbation_factors or [0.5, 0.75, 1.0, 1.25, 1.5]
 
-    base_values = {k: base_config.get(k) for k in hyperparams}
+    # 报告里的基线取值只保留本次实际扰动的超参数（base_config 里
+    # 其它键是运行目录等非超参字段）。
+    base_values = {k: v for k, v in base_config.items() if k in hyperparams}
 
     report: Dict[str, object] = {
         "metric": metric,
-        "base_config": {k: v for k, v in base_config.items() if k in hyperparams},
+        "base_config": base_values,
         "hyperparameters": {},
         "summary": {},
         "advisories": [],

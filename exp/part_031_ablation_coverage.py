@@ -1302,6 +1302,13 @@ def _baseline_tuning_axis_error(
     return None
 
 
+def _gap_cell_label(cell: object) -> str:
+    """把 per_cell_seed_counts 的键（(mode, level) 元组或字符串）转成标签。"""
+    if isinstance(cell, (list, tuple)):
+        return "/".join(str(part) for part in cell)
+    return str(cell)
+
+
 def ablation_gap_fill_plan(
     coverage_report: Dict[str, object],
     *,
@@ -1466,6 +1473,27 @@ def ablation_gap_fill_plan(
                 f"{mode} 的 2×2 消融共同种子只有 {int(n_common)} 个（"
                 f"< {_MIN_SEEDS_FOR_STATS}）：无法做配对检验。"
             )
+
+    # 3b. 低复制单元格进入补跑计划：逐格计数换算出的种子缺口汇总成
+    #     一个条目；覆盖报告里没有逐格计数的「种子不足」提示
+    #     （机制对照配对、未记录 balance_coef、全因子共同种子）
+    #     原样转入 advisories。此前 low_replicate 读出后从未使用，
+    #     这些提示在补跑计划里消失。
+    # 单元格键自带模式（(mode, level) 或 "mode/b=level"）。
+    low_replicate_cells = sorted({_gap_cell_label(gap["cell"]) for gap in seed_gaps})
+    if low_replicate_cells:
+        plan.append(
+            {
+                "kind": "low_replicate_cells",
+                "cells": low_replicate_cells,
+                "action": (
+                    "以下消融单元格的随机种子不足，按 seed_gaps 补跑随机"
+                    "种子：" + ", ".join(low_replicate_cells)
+                    + f"（建议每个单元格 {target_seeds} 个，下限 {min_seeds} 个）"
+                ),
+            }
+        )
+    advisories.extend(str(message) for message in low_replicate)
 
     # 4. 机制对照缺格：建议开启 --ablation-mechanism-controls 并补齐缺层。
     if mechanism_missing:

@@ -595,7 +595,7 @@ def build_sweep_execution(
     同一份计划，事后无法把顺序/臂集合改成更有利的版本。
     """
     # Load default ablation scales from paper config
-    from .part_000_config import PAPER_SCALES, paper_cell
+    from .part_000_config import PAPER_SCALES
     from .part_053_multi_scale_ablation import DEFAULT_ABLATION_SCALES
 
     # 清洗消融：处理单元是清洗开关本身，与 mode/balance 消融
@@ -634,7 +634,8 @@ def build_sweep_execution(
         for name in scale_names:
             # Try to get config from paper cell (smelt architecture)
             try:
-                cell = paper_cell(name, 95, "smelt")  # 95% sparsity as default
+                # paper_preset 内部同样经过 paper_cell 校验（单元不存在时
+                # 抛 ValueError 并落入下面的默认档位），这里只取 preset。
                 preset = paper_preset(name, 95, "smelt")
                 config = preset["config"]
                 ablation_scales.append(

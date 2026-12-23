@@ -5,6 +5,7 @@ import codecs
 import datetime
 import hashlib
 import json
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -406,13 +407,44 @@ def _readiness_data_gate(
         )
     val_fraction = getattr(args, "val_fraction", None)
     test_fraction = getattr(args, "test_fraction", None)
+    # 切分比例与训练入口同一口径（--val-fraction 落在 (0, 1)、
+    # --test-fraction 落在 [0, 1)、两者之和小于 1）。这项校验不在
+    # data_protocol_cli_setup 里，就绪度预检不核对就会对注定被
+    # 训练入口拒绝的比例给出 pass。
     fractions_ok = (
         isinstance(val_fraction, (int, float))
+        and not isinstance(val_fraction, bool)
         and isinstance(test_fraction, (int, float))
+        and not isinstance(test_fraction, bool)
+        and math.isfinite(float(val_fraction))
+        and math.isfinite(float(test_fraction))
         and 0.0 < float(val_fraction) < 1.0
         and 0.0 <= float(test_fraction) < 1.0
         and float(val_fraction) + float(test_fraction) < 1.0
     )
+    if (
+        (val_fraction is not None or test_fraction is not None)
+        and not fractions_ok
+    ):
+        return _readiness_gate(
+            "data",
+            "数据准备",
+            _READINESS_FAIL,
+            "切分比例不满足训练入口要求：--val-fraction 必须是 (0, 1) "
+            "内的有限数、--test-fraction 必须是 [0, 1) 内的有限数，"
+            "且两者之和小于 1"
+            f"（当前 val_fraction={val_fraction!r}, test_fraction={test_fraction!r}）",
+            details={
+                "provided": True,
+                "path": str(corpus),
+                "val_fraction": val_fraction,
+                "test_fraction": test_fraction,
+            },
+            actions=[
+                "按训练入口同一口径修正 --val-fraction / --test-fraction "
+                "后重新预检"
+            ],
+        )
     corpus_sha256 = _readiness_sha256_file(corpus)
     size_bytes: Optional[int] = None
     try:

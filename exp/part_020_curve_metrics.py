@@ -962,6 +962,12 @@ def numerical_failure_report(
     一个训练到 NaN/Inf 或触发数值停止的运行，其最终 val 指标
     可能来自 fallback checkpoint，甚至已被跳过；把它与正常
     运行一起求均值/做 t 检验，相当于把故障当成方法效应。
+
+    ``unknown`` 只收录「训练期数值检查适用、但 final 记录没留
+    完整性字段」的运行（旧版本训练运行）。确定性统计基线
+    （ngram）没有优化器与训练循环，检查不适用：compare_runs 把
+    它记为 ``ok`` 并置 ``numerical_integrity_applicable=False``，
+    这里单独列进 ``not_applicable``，不混进「缺记录」名单。
     """
     failed = [
         {
@@ -978,6 +984,12 @@ def numerical_failure_report(
         if row.get("numerical_status") == "failed"
     ]
     unknown = [str(row.get("run")) for row in rows if row.get("numerical_status") == "unknown"]
+    not_applicable = [
+        str(row.get("run"))
+        for row in rows
+        if row.get("numerical_status") == "ok"
+        and row.get("numerical_integrity_applicable") is False
+    ]
     mode_counts: Dict[str, Dict[str, object]] = {}
     for row in rows:
         mode = str(row.get("mode"))
@@ -1011,6 +1023,7 @@ def numerical_failure_report(
         "failed": failed,
         "excluded_run_count": len(failed),
         "unknown": unknown,
+        "not_applicable": not_applicable,
         "by_mode": by_mode,
         "mode_failure_rates_imbalanced": imbalanced,
         "advisory": None,
@@ -1060,6 +1073,11 @@ def failure_rate_report(
     重试规则：本仓库不自动重试。用同一个 seed 重跑成功路径会
     产生伪重复（独立种子数不增加）；失败后应换新 seed 或修复
     数值问题后整批重跑，并在报告中保留失败目录。
+
+    失败标记早于更晚完成记录的运行（``stale_sweep_failure``，见
+    ``compare_runs``）按已完成计入 ``success_runs``；这里单独
+    点名它们，避免目录里残留的 ``sweep_failure.json`` 与
+    ``run_order.json`` 的失败状态被静默读成两种口径。
     """
     groups: Dict[str, Dict[str, object]] = {}
     for row in rows:
@@ -1117,9 +1135,22 @@ def failure_rate_report(
                 ),
             }
 
+    stale_failure_markers = [
+        str(row.get("run")) for row in rows if row.get("stale_sweep_failure")
+    ]
     return {
         "arms": arms,
         "differential_failure": differential,
+        "stale_failure_markers": stale_failure_markers,
+        "stale_failure_advisory": (
+            "以下运行目录残留旧的 sweep_failure.json，但已有更晚的 final "
+            "完成记录：按已完成运行计入，不计入失败率与脱落界；"
+            "请删除该标记并核对 run_order.json 的状态，"
+            "不能让目录里的失败标记与报告口径长期不一致: "
+            + ", ".join(stale_failure_markers)
+            if stale_failure_markers
+            else None
+        ),
         "retry_policy": (
             "不自动重试；同一 seed 重跑成功路径属于伪重复，"
             "不增加独立种子数。失败后换新 seed 或修复数值问题"
@@ -1208,122 +1239,11 @@ def curve_diagnostics_report(
     }
 
 
-# ============================================================
-# Pareto frontier analysis for compute-efficiency tradeoffs
-# ============================================================
-
-def _is_dominated(loss1: float, flops1: float, loss2: float, flops2: float) -> bool:
-    """Check if point 2 dominates point 1 (lower loss + lower FLOPs is better)."""
-    # Dominated if point2 has strictly better or equal on both axes and strictly better on one
-    return (loss2 <= loss1 and flops2 <= flops1 and (loss2 < loss1 or flops2 < flops1))
-
-def pareto_frontier_analysis(
-    records: List[Dict[str, object]],
-    flops_key: str = "flops_per_forward",
-    loss_key: str = "val_loss",
-) -> Dict[str, object]:
-    """Compute Pareto frontier for cost-efficiency tradeoff.
-
-    Given a list of run records with FLOPs and validation loss, identify the
-    Pareto-optimal set: runs where no other run achieves equal or better loss
-    with strictly fewer FLOPs (or vice versa).
-
-    Returns:
-    - pareto_indices: indices of Pareto-optimal runs in the input list
-    - dominated_indices: indices of dominated runs
-    - hv: hypervolume indicator (relative to reference point)
-    - frontier_records: the actual Pareto-optimal run records
-    """
-    if not records:
-        return {
-            "available": False,
-            "reason": "no_records",
-            "pareto_indices": [],
-            "dominated_indices": [],
-            "hv": None,
-            "frontier_records": [],
-        }
-
-    # Extract (loss, flops) pairs
-    points = []
-    for i, rec in enumerate(records):
-        loss = _finite_float(rec.get(loss_key))
-        flops = _finite_float(rec.get(flops_key))
-        if loss is not None and flops is not None and math.isfinite(loss) and math.isfinite(flops):
-            points.append((float(loss), float(flops), i))
-        else:
-            # Records with non-finite values cannot be compared
-            points.append((float("inf"), float("inf"), i))
-
-    # Sort by loss ascending, then FLOPs ascending
-    points.sort(key=lambda p: (p[0], p[1]))
-
-    # Pareto 前沿（双目标最小化）：沿 loss 升序扫描，点成为前沿点
-    # 当且仅当它的 FLOPs 严格小于所有 loss 更优（或同 loss 更早）
-    # 点的最小 FLOPs。支配关系由「更优 loss」一侧决定，因此必须
-    # 正向扫描；此前反向（worst loss 先行）扫描会把更差 loss 点的
-    # FLOPs 累积进 min_flops_seen，产生假阴性（漏掉真前沿点）与
-    # 假阳性（把被支配点误入前沿）。
-    pareto_indices_set = set()
-    min_flops_seen = float("inf")
-
-    for loss, flops, idx in points:
-        if flops < min_flops_seen:
-            pareto_indices_set.add(idx)
-            min_flops_seen = flops
-
-    pareto_indices = sorted(pareto_indices_set)
-    dominated_indices = [i for i in range(len(records)) if i not in pareto_indices_set]
-
-    frontier_records = [records[i] for i in pareto_indices]
-
-    # Hypervolume indicator: area under the Pareto frontier
-    # Reference point: worst loss + worst FLOPs (we want to minimize both)
-    # HV = integral of (ref_loss - loss) d(flops) along the frontier
-    # For a discrete set, we approximate by summing trapezoids.
-    ref_loss = max(p[0] for p in points)  # worst loss
-    ref_flops = max(p[1] for p in points)  # worst FLOPs
-
-    hv = 0.0
-    if len(pareto_indices) >= 2:
-        # Sort frontier by FLOPs ascending for HV computation
-        frontier_sorted = sorted(
-            [(records[i].get(loss_key), records[i].get(flops_key)) for i in pareto_indices],
-            key=lambda p: p[1],
-        )
-        # Add reference point at the end
-        all_points = list(frontier_sorted) + [(ref_loss, ref_flops)]
-        for i in range(len(all_points) - 1):
-            loss_a, flops_a = all_points[i]
-            loss_b, flops_b = all_points[i + 1]
-            if flops_b > flops_a and loss_a < ref_loss and loss_b < ref_loss:
-                # Trapezoid area: (ref_loss - loss_avg) * delta_flops
-                # Actually HV for 2D minimization: sum of (loss_i - loss_{i+1}) * flops_{i+1}
-                # Let's use the standard definition: HV = area dominated by frontier
-                # reference = (ref_loss, ref_flops), want area where loss <= ref_loss AND flops <= ref_flops
-                # Pareto front gives us decreasing loss as flops increase
-                # HV = integral of (ref_loss - loss) d(flops)
-                # Using discrete approximation:
-                width = flops_b - flops_a
-                if width > 0:
-                    # average loss height from the frontier
-                    loss_height = (ref_loss - loss_a + ref_loss - loss_b) / 2.0 if i < len(frontier_sorted) - 1 else ref_loss - loss_a
-                    hv += loss_height * width
-
-    return {
-        "available": True,
-        "n_total": len(records),
-        "n_pareto": len(pareto_indices),
-        "n_dominated": len(dominated_indices),
-        "pareto_indices": pareto_indices,
-        "dominated_indices": dominated_indices,
-        "hypervolume": float(hv) if math.isfinite(hv) else None,
-        "frontier_record_indices": pareto_indices,
-        "reference_point": [float(ref_loss), float(ref_flops)],
-    }
-
-
 __all__ = [
     # existing exports...
+    # pareto_frontier_analysis 的有效定义在 part_053_pareto.py：exec
+    # 组合命名空间里后执行的 part 会覆盖同名定义。本文件曾有一份
+    # 签名完全不同（records/flops_key/loss_key）的死副本，运行期
+    # 从未生效，已删除；不要再加回来。
     "pareto_frontier_analysis",
 ]

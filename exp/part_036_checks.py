@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import datetime
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from ._helpers import _finite_float, _mean, _write_json_atomically
 from exp.part_019_diagnostics import _CURVE_MEAN_METRIC, _common_step_metric_base
@@ -1138,6 +1138,26 @@ def resolve_preregistered_baseline(
 
 _BLINDING_MAPPING_SCHEMA = "smelt-isr/blinding-mapping/v1"
 
+# 映射没有盐可用时，映射之外的模式名所用的中性占位标签。
+_UNMAPPED_BLIND_MODE = "mode_unmapped"
+
+
+def _blind_mode_label(salt: object, mode: object) -> Optional[str]:
+    """
+    把模式名哈希成盲模式标签（``mode_<8hex>``）；盐缺失时返回 None。
+
+    :func:`blind_analysis_plan` 建表与 :func:`apply_blind_labels`
+    给映射之外的模式名补标签共用同一公式：同一模式名在同一盐下
+    得到同一标签，建表时登记的模式与事后补标签的模式不会出现
+    两套编号。
+    """
+    import hashlib as _hashlib
+
+    if not isinstance(salt, str) or not salt:
+        return None
+    mode_key = mode if mode is not None else ""
+    return "mode_" + _hashlib.sha256(f"{salt}:{mode_key}".encode("utf-8")).hexdigest()[:8]
+
 
 def _blinding_mapping_digest(payload: Dict[str, object]) -> str:
     """
@@ -1188,7 +1208,6 @@ def blind_analysis_plan(
     映射文件的完整性摘要（``file_sha256``）覆盖分配关系与盐；
     冻结后改动分配关系会被 :func:`load_blind_mapping` 拒绝。
     """
-    import hashlib as _hashlib
     import secrets as _secrets
 
     paths = [str(Path(path)) for path in run_paths]
@@ -1216,8 +1235,7 @@ def blind_analysis_plan(
                     mode = raw_mode
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             mode = None
-        mode_key = mode if mode is not None else ""
-        blind_mode = "mode_" + _hashlib.sha256(f"{salt}:{mode_key}".encode("utf-8")).hexdigest()[:8]
+        blind_mode = _blind_mode_label(salt, mode) or ""
         assignments.append(
             {
                 "run": run,
@@ -1311,18 +1329,45 @@ def apply_blind_labels(
     或 ``mode == 'ngram'``）固化到盲行上，保证伪重复折叠、
     确定性冲突检测等逻辑在盲分析下行为不变。
 
-    只匿名化 ``run`` / ``mode`` 两个字段：``hypothesis`` 等自由
-    文本若包含方案名，仍会在报告里泄露身份——这类措辞应在
-    预注册阶段固定为不指名方案的写法（见 ``blinding_status_report``
-    的提示）。映射里没有的运行会抛 ``ValueError``，不允许
-    「部分盲」的分析。
+    结构化字段只匿名化 ``run`` / ``mode`` 与下面列出的模式名
+    字段：``hypothesis`` 等自由文本若包含方案名，仍会在报告里
+    泄露身份——这类措辞应在预注册阶段固定为不指名方案的写法
+    （见 ``blinding_status_report`` 的提示）。映射里没有的运行
+    会抛 ``ValueError``，不允许「部分盲」的分析。
+
+    除 ``mode`` 之外，行上还有以模式名为值的字段：预注册的对照
+    基线 ``hypothesis_baseline``（``--hypothesis-baseline``）与协议
+    里的 ``mode`` / ``mechanism_control_mode``。它们会原样进入
+    ``[baseline-preregistration]`` / ``[baseline]`` 小节的文字，或
+    在收窄 ``--compare-factors`` 后作为受控变量的取值被打印；只换
+    ``mode`` 等于把真实基线名写在盲标签旁边。这些字段一并换成
+    该模式的盲标签；模式不在映射里（基线的运行没有加入对比）
+    时，用映射的盐按同一公式补一个不可反推的盲标签——没有盐
+    才退回中性占位符 ``mode_unmapped``。
     """
     mapping = load_blind_mapping(mapping_path)
-    by_run = {
-        str(entry.get("run")): entry
-        for entry in mapping.get("assignments") or []
-        if isinstance(entry, dict)
-    }
+    assignments = [
+        entry for entry in mapping.get("assignments") or [] if isinstance(entry, dict)
+    ]
+    by_run = {str(entry.get("run")): entry for entry in assignments}
+    mode_labels: Dict[str, str] = {}
+    for entry in assignments:
+        mode = entry.get("mode")
+        blind_mode = entry.get("blind_mode")
+        if isinstance(mode, str) and mode and isinstance(blind_mode, str) and blind_mode:
+            mode_labels[mode] = blind_mode
+    salt = mapping.get("salt")
+
+    def _blind_mode(value: object) -> object:
+        # 非字符串/空值（旧运行的 None、损坏记录）原样保留：
+        # 消费方只把非空字符串当成模式名。
+        if not isinstance(value, str) or not value:
+            return value
+        label = mode_labels.get(value)
+        if label is None:
+            label = _blind_mode_label(salt, value) or _UNMAPPED_BLIND_MODE
+        return label
+
     blinded: List[Dict[str, object]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -1337,6 +1382,16 @@ def apply_blind_labels(
         blind_row = dict(row)
         blind_row["run"] = str(entry.get("blind_run_id"))
         blind_row["mode"] = str(entry.get("blind_mode"))
+        if "hypothesis_baseline" in blind_row:
+            blind_row["hypothesis_baseline"] = _blind_mode(row.get("hypothesis_baseline"))
+        protocol = row.get("protocol")
+        if isinstance(protocol, dict):
+            # 浅拷贝后再改：传入的行及其嵌套协议不能被改动。
+            blind_protocol = dict(protocol)
+            for protocol_key in ("mode", "mechanism_control_mode"):
+                if protocol_key in blind_protocol:
+                    blind_protocol[protocol_key] = _blind_mode(protocol.get(protocol_key))
+            blind_row["protocol"] = blind_protocol
         deterministic = bool(row.get("deterministic")) or (str(row.get("mode")) == "ngram")
         blind_row["deterministic"] = deterministic
         blind_row["blinding"] = {
@@ -1612,8 +1667,9 @@ def write_comparison_report_file(
         import logging as _logging
 
         _logging.warning(
-            "Suppressed exception in part_036_checks.py:1404 "
-            "(Markdown summary write failed; JSON report is unaffected): %s",
+            "Markdown 摘要写入失败，已跳过（JSON 报告已完整落盘，不受影响）"
+            ": %s: %s",
+            type(_exc).__name__,
             _exc,
         )
     # 负结果注册表：把未显著且未等价的对比追加写入
@@ -1625,11 +1681,38 @@ def write_comparison_report_file(
         import logging as _logging
 
         _logging.warning(
-            "Suppressed exception in part_036_checks.py:1411 "
-            "(Null results registry write failed; main report is unaffected): %s",
+            "零结果登记表 null_results_registry.jsonl 追加失败，已跳过"
+            "（主报告不受影响，但本轮零结果未登记）: %s: %s",
+            type(_exc).__name__,
             _exc,
         )
     return path
+
+
+def _contrast_arm_labels(contrast: Dict[str, object]) -> Tuple[object, object]:
+    """对比两端（对照臂 / 变体臂）的展示标签。
+
+    单因子检验与基线直接对比都带 ``baseline`` / ``variant``；
+    ``factor_contrasts`` 对同时改变多个因子、无法归因的混杂配对
+    不做检验，条目上只写 ``cells``（两个实验单元标签）。展示层
+    统一先取 ``baseline`` / ``variant``，缺失时退回 ``cells`` 两
+    端，避免混杂对比在摘要、零结果登记与控制台里显示成
+    「None→None」。
+    """
+    baseline = contrast.get("baseline")
+    variant = contrast.get("variant")
+    cells = contrast.get("cells")
+    if isinstance(cells, (list, tuple)):
+        if baseline is None and len(cells) >= 1:
+            baseline = cells[0]
+        if variant is None and len(cells) >= 2:
+            variant = cells[-1]
+    return baseline, variant
+
+
+def _contrast_display_label(contrast: Dict[str, object]) -> str:
+    baseline, variant = _contrast_arm_labels(contrast)
+    return f"{baseline}→{variant}"
 
 
 def _null_result_reason(contrast: Dict[str, object], alpha: float = 0.05) -> str:
@@ -1677,10 +1760,7 @@ def _comparison_null_result_rows(
                 continue
             rows.append(
                 {
-                    "label": "{}→{}".format(
-                        contrast.get("baseline"),
-                        contrast.get("variant"),
-                    ),
+                    "label": _contrast_display_label(contrast),
                     "delta": contrast.get("delta"),
                     "p_value_holm": contrast.get("p_value_holm"),
                     "power_at_effect": contrast.get("power_at_effect"),
@@ -1719,14 +1799,17 @@ def _write_null_results_registry(out_dir: Path, analysis: Dict[str, object]) -> 
         equivalent = bool(c.get("equivalent"))
         if significant or equivalent:
             continue
+        registry_baseline, registry_variant = _contrast_arm_labels(c)
         rows.append(
             {
                 "registry_id": str(uuid.uuid4()),
                 "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
                 "metric": c.get("metric"),
                 "family": c.get("family"),
-                "baseline": c.get("baseline"),
-                "variant": c.get("variant"),
+                # 混杂配对没有 baseline/variant：退回实验单元标签，
+                # 登记行才能说明是哪两个单元的对比。
+                "baseline": registry_baseline,
+                "variant": registry_variant,
                 "effect": c.get("effect") if c.get("effect") is not None else c.get("delta"),
                 "significant": significant,
                 "equivalent": equivalent,
@@ -1862,9 +1945,9 @@ def write_comparison_report_markdown(
             if not isinstance(contrast, dict):
                 continue
             if contrast.get("confounded"):
+                # 混杂配对只带 cells：显示两个实验单元的标签。
                 lines.append(
-                    f"| {label} {contrast.get('baseline')}→"
-                    f"{contrast.get('variant')} | - | - | 混杂 | - | - "
+                    f"| {label} {_contrast_display_label(contrast)} | - | - | 混杂 | - | - "
                     "| - | confounded | fix_protocol |"
                 )
                 continue

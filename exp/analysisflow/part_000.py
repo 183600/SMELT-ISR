@@ -430,8 +430,22 @@ def _PA_part_000():
             "  [note] 以下运行缺少数值完整性记录（旧运行），无法确认是否发生过 NaN/Inf: "
             + ", ".join(numerical_failures["unknown"])
         )
+    elif numerical_failures.get("not_applicable"):
+        print(
+            "  OK：训练运行都记录了数值完整性且未发现失败"
+            "（确定性基线的数值检查不适用，见下）"
+        )
     else:
         print("  OK：所有运行都记录了数值完整性且未发现失败")
+    if numerical_failures.get("not_applicable"):
+        # 确定性统计基线（ngram）没有优化器与训练循环，final 记录
+        # 从不带完整性字段：按 ok 计入而不是列进「缺记录的旧运行」，
+        # 但依据必须写明，不能读成「它也做过 NaN/Inf 检查」。
+        print(
+            "  [note] 以下运行是确定性统计基线（无优化器与训练循环），"
+            "训练期数值完整性检查不适用，按 ok 计入失败率与聚合: "
+            + ", ".join(numerical_failures["not_applicable"])
+        )
     print()
     print(
         "[failure] 失败率与成功条件性能：只比较成功运行会掩盖稳定性成本，失败率必须与成功条件指标一起报告"
@@ -444,6 +458,11 @@ def _PA_part_000():
         )
     if failure_rates["differential_failure"]:
         print("  [warn] " + str(failure_rates["differential_failure"]["note"]))
+    if failure_rates.get("stale_failure_markers"):
+        # 失败标记早于更晚的完成记录：按完成运行计入上面的
+        # success，但必须点名，否则目录里的 sweep_failure.json 与
+        # run_order.json 仍写着失败，两份口径长期不一致而无人察觉。
+        print("  [stale-failure-marker] [warn] " + str(failure_rates["stale_failure_advisory"]))
     print("  [note] " + str(failure_rates["retry_policy"]))
     if scale_guard_report["prototype_runs"]:
         print(
@@ -1318,7 +1337,23 @@ def _PA_part_001():
                 "  OK：基线在主指标上强于无上下文 unigram 参考（核对依据：各运行 config.json 的 reference_baselines）"
             )
         if adequacy.get("baseline_mode") == "ngram":
-            print("  OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优（简单基线已充分调参）")
+            # 统计基线的「已充分调参」只对 (order, alpha) 实际选优
+            # 所用的指标成立：调参口径与当前判定指标不一致时，
+            # 无条件 OK 会把一个未在当前口径上调强的简单基线
+            # 说成已调好。可用基线行为空/缺指标时 adequacy 提前
+            # 返回（tuned 不是 True），结论由下面的 [straw-man] 给出。
+            ngram_mismatches = adequacy.get("ngram_tuning_metric_mismatch") or []
+            if ngram_mismatches:
+                print(
+                    f"  [warn] 统计基线在 val 上做过 阶数 × 平滑系数 网格调优，"
+                    f"但 (order, alpha) 不是在当前对比指标 {metric} 上选出的"
+                    f"（{len(ngram_mismatches)} 个运行的调参口径与当前指标不一致）"
+                    "：不能证明基线在当前指标上被调强；"
+                    f"请用 --ngram-tuning-metric {metric} --statistical-baseline 重跑，"
+                    "或改用与调参口径一致的对比指标"
+                )
+            elif adequacy.get("tuned") is True:
+                print("  OK：统计基线在 val 上做过 阶数 × 平滑系数 网格调优（简单基线已充分调参）")
         elif adequacy.get("tuned") and (not adequacy.get("tuning_metric_mismatch")):
             tuned_runs = adequacy.get("tuned_runs") or []
             details = "; ".join(
@@ -2053,10 +2088,13 @@ def _PA_part_002():
             continue
         if null_contrast.get("significant") or null_contrast.get("equivalent"):
             continue
+        # 混杂配对只带 cells（没有 baseline/variant）：显示实验
+        # 单元标签，与 Markdown 摘要、零结果登记表同一口径。
+        null_baseline, null_variant = _contrast_arm_labels(null_contrast)
         null_result_entries.append(
             {
-                "baseline": null_contrast.get("baseline"),
-                "variant": null_contrast.get("variant"),
+                "baseline": null_baseline,
+                "variant": null_variant,
                 "delta": null_contrast.get("delta"),
                 "p_value_holm": null_contrast.get("p_value_holm"),
                 "power_at_effect": null_contrast.get("power_at_effect"),

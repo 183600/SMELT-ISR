@@ -222,6 +222,7 @@ from _core_BugFixRegressionTests import (
     SwiGLUMixedFreezeTests,
     TrajectoryEffectTests,
 )
+from _core_ReviewFixCompareTests import ReviewFixCompareTests
 from _core_LoopDepthAblationTests import LoopDepthAblationTests
 from _core_ReviewFixDataTests import ReviewFixDataTests
 from _core_AnalysisMethodologyTests import (
@@ -371,6 +372,7 @@ __all__ = [
     "ReproducibilityTests",
     "ResultVerdictTests",
     "ResultsAnalysisDiagnosticsTests",
+    "ReviewFixCompareTests",
     "ReviewFixDataTests",
     "ReviewFixDocumentMaskTests",
     "ReviewFixRoutingTests",

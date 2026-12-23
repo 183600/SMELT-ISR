@@ -263,8 +263,9 @@ def pareto_frontier_analysis(
             import logging as _logging
 
             _logging.warning(
-                "Suppressed exception in part_053_pareto.py:240 "
-                "(CSV write failed; main flow continues): %s",
+                "帕累托前沿 CSV 写入失败，已跳过（前沿结果仍随报告"
+                "返回，主流程继续）: %s: %s",
+                type(_exc).__name__,
                 _exc,
             )
 
