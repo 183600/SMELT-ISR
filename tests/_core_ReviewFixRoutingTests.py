@@ -112,8 +112,6 @@ class ReviewFixRoutingTests(unittest.TestCase):
                 split="val",
             )
             for block in range(single.middle_start, single.middle_end):
-                metrics = single_report["per_block"][str(block)][
-                    "expert_overlap_branch_level"
-                ]
+                metrics = single_report["per_block"][str(block)]["expert_overlap_branch_level"]
                 self.assertIsNotNone(metrics)
                 self.assertTrue(0.0 <= metrics["second_round_jaccard_mean"] <= 1.0)

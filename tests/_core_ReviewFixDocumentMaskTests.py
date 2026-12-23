@@ -58,8 +58,7 @@ def _review_corpus(path: Path, n_documents: int = 120) -> None:
     rng = random.Random(1234)
     words = [f"w{index}" for index in range(4000)]
     documents = [
-        " ".join(rng.choice(words) for _ in range(rng.randint(40, 90)))
-        for _ in range(n_documents)
+        " ".join(rng.choice(words) for _ in range(rng.randint(40, 90))) for _ in range(n_documents)
     ]
     path.write_text("\n\n".join(documents) + "\n\n", encoding="utf-8")
 
@@ -127,9 +126,7 @@ class ReviewFixDocumentMaskTests(unittest.TestCase):
                 payload["comparison_protocol"]["document_separator"],
                 [10, 10],
             )
-            self.assertTrue(
-                payload["paper_fidelity"]["protocol_checks"]["protocol_document_masks"]
-            )
+            self.assertTrue(payload["paper_fidelity"]["protocol_checks"]["protocol_document_masks"])
 
     def test_cli_rejects_document_masks_without_separator(self):
         root = Path(__file__).resolve().parents[1]
