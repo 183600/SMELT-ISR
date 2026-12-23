@@ -392,7 +392,6 @@ class RoutingProbe:
         a = first["indices"].to(torch.int64)
         b = second["indices"].to(torch.int64)
         shape_first = list(first["input_shape"])
-        shape_second = list(second["input_shape"])
 
         result: Dict[str, object] = {
             "branch_level": None,
