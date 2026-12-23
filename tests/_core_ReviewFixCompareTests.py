@@ -732,3 +732,111 @@ class ReviewFixCompareTests(unittest.TestCase):
         self.assertFalse(analysis["baseline_adequacy"]["ok"])
         self.assertNotIn("OK：统计基线在 val 上做过", section)
         self.assertIn("[straw-man]", section)
+
+    # ---- 确定性统计基线的数值完整性口径 ----
+
+    def _integrity_run(self, root: Path, name: str, *, deterministic: bool = False, **final):
+        """写出一个带 final 记录的运行；``final`` 里不放完整性字段即为旧记录。"""
+        config = {"config": {"mode": "ngram" if deterministic else "A"}, "args": {"seed": 1}}
+        if deterministic:
+            config["deterministic"] = True
+        return _write_run(root, name, config=config, records=[{"step": "final", **final}])
+
+    def _integrity_rows(self) -> list:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ngram = self._integrity_run(
+                root, "ngram_seed1", deterministic=True, val_loss=2.5, model="ngram"
+            )
+            neural = self._integrity_run(
+                root,
+                "A_seed1",
+                val_loss=3.0,
+                numerical_integrity_ok=True,
+                nonfinite_events=0,
+                numerical_stop=False,
+                numerical_polluted=False,
+                prior_numerical_stop=False,
+            )
+            # 旧版本训练运行：final 记录没有完整性字段。
+            old = self._integrity_run(root, "old_seed1", val_loss=3.1)
+            return experiment.compare_runs([str(path) for path in (ngram, neural, old)])
+
+    def test_deterministic_baseline_integrity_is_ok_but_marked_not_applicable(self):
+        ngram, neural, old = self._integrity_rows()
+        self.assertEqual(ngram["numerical_status"], "ok")
+        self.assertIs(ngram["numerical_integrity_ok"], True)
+        # 显式标记：没有做过训练期数值检查，不能读成「也检查过」。
+        self.assertIs(ngram["numerical_integrity_applicable"], False)
+        # 有训练循环的运行口径不变：有记录为 ok，旧运行缺记录为 unknown。
+        self.assertEqual(neural["numerical_status"], "ok")
+        self.assertIs(neural["numerical_integrity_applicable"], True)
+        self.assertEqual(old["numerical_status"], "unknown")
+        self.assertIsNone(old["numerical_integrity_ok"])
+        self.assertIs(old["numerical_integrity_applicable"], True)
+
+    def test_other_deterministic_runs_without_training_loop_follow_the_same_rule(self):
+        # config.json 的 deterministic=true 是通用声明（未来其它确定性
+        # 基线也用它），不依赖模式名是不是 ngram。
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_dir = _write_run(
+                root,
+                "uniform_seed1",
+                config={
+                    "config": {"mode": "uniform"},
+                    "args": {"seed": 1, "mode": "uniform"},
+                    "deterministic": True,
+                },
+                records=[{"step": "final", "val_loss": 4.0}],
+            )
+            row = experiment.compare_runs([str(run_dir)])[0]
+        self.assertEqual(row["numerical_status"], "ok")
+        self.assertIs(row["numerical_integrity_applicable"], False)
+
+    def test_deterministic_baseline_without_final_record_stays_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = _write_run(
+                Path(tmp),
+                "ngram_seed1",
+                config={
+                    "config": {"mode": "ngram"},
+                    "args": {"seed": 1, "mode": "ngram"},
+                    "deterministic": True,
+                },
+            )
+            row = experiment.compare_runs([str(run_dir)])[0]
+        self.assertEqual(row["numerical_status"], "unknown")
+        self.assertIsNone(row["numerical_integrity_ok"])
+        self.assertIs(row["numerical_integrity_applicable"], True)
+
+    def test_failure_rate_counts_deterministic_baseline_as_success(self):
+        rows = self._integrity_rows()
+        arms = {arm["mode"]: arm for arm in experiment.failure_rate_report(rows)["arms"]}
+        self.assertEqual(arms["ngram"]["unknown_runs"], 0)
+        self.assertEqual(arms["ngram"]["failed_runs"], 0)
+        self.assertEqual(arms["ngram"]["success_runs"], 1)
+        self.assertEqual(arms["A"]["unknown_runs"], 1)
+        self.assertEqual(arms["A"]["success_runs"], 1)
+
+    def test_numerical_failure_report_does_not_call_baseline_an_old_run(self):
+        report = experiment.numerical_failure_report(self._integrity_rows())
+        self.assertEqual(report["unknown"], ["old_seed1"])
+        self.assertEqual(report["not_applicable"], ["ngram_seed1"])
+        self.assertEqual(report["failed"], [])
+
+    def test_compare_report_numerical_section_explains_deterministic_baseline(self):
+        rows = self._integrity_rows()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            analysis = experiment.print_comparison_analysis(rows, factors=["mode"])
+        numerical = output.getvalue().split("[numerical]")[1].split("[failure]")[0]
+        self.assertNotIn("ngram_seed1", numerical.split("不适用")[0])
+        self.assertIn(
+            "确定性统计基线（无优化器与训练循环），训练期数值完整性检查不适用",
+            numerical,
+        )
+        self.assertIn("ngram_seed1", numerical)
+        self.assertEqual(analysis["numerical_failures"]["not_applicable"], ["ngram_seed1"])
+        failure = output.getvalue().split("[failure]")[1].split("[hypothesis]")[0]
+        self.assertIn("ngram: planned=1 failed=0 unknown=0 success=1", failure)

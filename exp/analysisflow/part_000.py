@@ -430,8 +430,19 @@ def _PA_part_000():
             "  [note] 以下运行缺少数值完整性记录（旧运行），无法确认是否发生过 NaN/Inf: "
             + ", ".join(numerical_failures["unknown"])
         )
+    elif numerical_failures.get("not_applicable"):
+        print("  OK：训练运行都记录了数值完整性且未发现失败（确定性基线的数值检查不适用，见下）")
     else:
         print("  OK：所有运行都记录了数值完整性且未发现失败")
+    if numerical_failures.get("not_applicable"):
+        # 确定性统计基线（ngram）没有优化器与训练循环，final 记录
+        # 从不带完整性字段：按 ok 计入而不是列进「缺记录的旧运行」，
+        # 但依据必须写明，不能读成「它也做过 NaN/Inf 检查」。
+        print(
+            "  [note] 以下运行是确定性统计基线（无优化器与训练循环），"
+            "训练期数值完整性检查不适用，按 ok 计入失败率与聚合: "
+            + ", ".join(numerical_failures["not_applicable"])
+        )
     print()
     print(
         "[failure] 失败率与成功条件性能：只比较成功运行会掩盖稳定性成本，失败率必须与成功条件指标一起报告"

@@ -962,6 +962,12 @@ def numerical_failure_report(
     一个训练到 NaN/Inf 或触发数值停止的运行，其最终 val 指标
     可能来自 fallback checkpoint，甚至已被跳过；把它与正常
     运行一起求均值/做 t 检验，相当于把故障当成方法效应。
+
+    ``unknown`` 只收录「训练期数值检查适用、但 final 记录没留
+    完整性字段」的运行（旧版本训练运行）。确定性统计基线
+    （ngram）没有优化器与训练循环，检查不适用：compare_runs 把
+    它记为 ``ok`` 并置 ``numerical_integrity_applicable=False``，
+    这里单独列进 ``not_applicable``，不混进「缺记录」名单。
     """
     failed = [
         {
@@ -978,6 +984,12 @@ def numerical_failure_report(
         if row.get("numerical_status") == "failed"
     ]
     unknown = [str(row.get("run")) for row in rows if row.get("numerical_status") == "unknown"]
+    not_applicable = [
+        str(row.get("run"))
+        for row in rows
+        if row.get("numerical_status") == "ok"
+        and row.get("numerical_integrity_applicable") is False
+    ]
     mode_counts: Dict[str, Dict[str, object]] = {}
     for row in rows:
         mode = str(row.get("mode"))
@@ -1011,6 +1023,7 @@ def numerical_failure_report(
         "failed": failed,
         "excluded_run_count": len(failed),
         "unknown": unknown,
+        "not_applicable": not_applicable,
         "by_mode": by_mode,
         "mode_failure_rates_imbalanced": imbalanced,
         "advisory": None,

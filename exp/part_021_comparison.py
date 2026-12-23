@@ -10,7 +10,13 @@ from typing import Dict, List, Optional, Tuple
 
 from ._helpers import _finite_float, _json_safe, _safe_count
 from .part_016_curve_analysis import _BAD_CASE_CATEGORIES
-from .part_019_diagnostics import _as_dict, _format_finite, _COMMON_STEP_METRICS, _CURVE_MEAN_METRIC
+from .part_019_diagnostics import (
+    _as_dict,
+    _format_finite,
+    _is_deterministic_run,
+    _COMMON_STEP_METRICS,
+    _CURVE_MEAN_METRIC,
+)
 from .part_020_curve_metrics import _CURVE_ROW_FIELDS, _BAD_CASE_ROW_FIELDS
 
 from .part_041_run_records import read_metrics_records
@@ -728,10 +734,25 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
                 and nonfinite_events > 0
             )
         )
+        # 数值完整性标记的适用性：训练期数值检查（NaN/Inf 事件、
+        # 数值停止、污染检查点、发散）只对有优化器与训练循环的
+        # 运行有意义。
+        integrity_applicable = True
         if integrity is False or failed:
             row["numerical_status"] = "failed"
         elif integrity is True:
             row["numerical_status"] = "ok"
+        elif final_record is not None and _is_deterministic_run(row):
+            # 确定性统计基线（ngram / config.json 的 deterministic=true）
+            # 没有优化器与训练循环，final 记录从不带
+            # numerical_integrity_ok / nonfinite_events：缺字段不是
+            # 「旧运行没留记录」，而是检查不适用。若停在 unknown，
+            # failure_rate_report 会把已完成的基线算成
+            # failed=0 unknown=N success=0，[numerical] 还把它列进
+            # 「缺少数值完整性记录的旧运行」。这里按 ok 记录，并用
+            # numerical_integrity_applicable=False 显式标注依据。
+            row["numerical_status"] = "ok"
+            integrity_applicable = False
         else:
             row["numerical_status"] = "unknown"
         row["numerical_integrity_ok"] = (
@@ -739,6 +760,7 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             if row["numerical_status"] == "failed"
             else (True if row["numerical_status"] == "ok" else None)
         )
+        row["numerical_integrity_applicable"] = integrity_applicable
         if sweep_failure and not stale_failure:
             # 进程非零退出与数值失败在分析上同等处理：都不能
             # 进入均值/检验，但必须计入失败率与脱落界。另保留
