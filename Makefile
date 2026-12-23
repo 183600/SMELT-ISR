@@ -48,8 +48,12 @@ check: lint typecheck test-cov self-test security preregistration-validate prere
 lint:
 	$(PYTHON) -m ruff check .
 
+# --force-exclude：显式传参的两个生成式 manifest（exp/_manifest.py、
+# selfcheck/_manifest.py）在 pyproject [tool.ruff] extend-exclude 里，
+# 与 pre-commit 的 ruff-format 钩子同一口径；不加时显式传参会绕过
+# exclude，每跑一次 make format 就把生成文件整体重排一遍。
 format:
-	$(PYTHON) -m ruff format tests/ experiment.py scripts/ exp/_helpers.py \
+	$(PYTHON) -m ruff format --force-exclude tests/ experiment.py scripts/ exp/_helpers.py \
 		selfcheck/__init__.py selfcheck/_manifest.py \
 		exp/__init__.py exp/_manifest.py exp/_runner.py \
 		exp/analysis/
