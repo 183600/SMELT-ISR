@@ -271,6 +271,93 @@ class ReviewFixDataTests(unittest.TestCase):
                         report["protocol"]["protocol_sha256"], real["protocol_sha256"]
                     )
 
+    def test_progressive_steps_mirror_bytedataset_single_flag(self):
+        # 每个清洗步骤都按「只开这一个开关真实构建 ByteDataset」的
+        # 同一口径规划：本步删除字节与协议快照逐项相等。此前近重复
+        # 与共享块两步传空对照区间（近重复还是只读审计），任何
+        # 语料上都删 0 字节，快照里的有效训练集指纹随之失真。
+        grouped_steps = (
+            "drop_train_corrupt_groups",
+            "drop_train_degenerate_groups",
+            "drop_train_near_duplicate_groups",
+            "drop_train_shared_chunks",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(self._overlap_corpus())
+            for seq_len in (16, 64):
+                common = {
+                    "seq_len": seq_len,
+                    "val_fraction": 0.2,
+                    "test_fraction": 0.1,
+                    "group_separator": b"\n",
+                    "near_duplicate_threshold": 0.9,
+                    "near_duplicate_shingle_bytes": 12,
+                }
+                base = experiment.ByteDataset(str(path), **common)
+                for step in grouped_steps:
+                    with self.subTest(seq_len=seq_len, step=step):
+                        report = experiment.progressive_cleaning_workflow(base, steps=[step])[0]
+                        real = experiment.ByteDataset(str(path), **common, **{step: True})
+                        real_record = experiment.build_data_processing_record(real)
+                        real_dropped = real.train_cleaning["dropped_bytes"]
+                        self.assertEqual(report["dropped_bytes"], real_dropped)
+                        self.assertEqual(report["dropped_bytes_total"], real_dropped)
+                        self.assertEqual(
+                            report["retained_train_bytes"], real.effective_train_bytes
+                        )
+                        snapshot = report["protocol"]
+                        self.assertEqual(snapshot["protocol_sha256"], real_record["protocol_sha256"])
+                        self.assertEqual(snapshot["protocol"], real_record["protocol"])
+                        self.assertEqual(snapshot["deletion_bias"], real_record["deletion_bias"])
+                        self.assertEqual(
+                            snapshot["split_representativeness"],
+                            real_record["split_representativeness"],
+                        )
+                        if step in ("drop_train_near_duplicate_groups", "drop_train_shared_chunks"):
+                            self.assertGreater(real_dropped, 0)
+                            # 参数取数据集自己的口径，而不是写死的 32B / 8。
+                            expected = (
+                                max(experiment._AUDIT_CHUNK_MIN_BYTES, seq_len + 1)
+                                if "shared" in step
+                                else 12
+                            )
+                            stats_key = "min_chunk_bytes" if "shared" in step else "shingle_bytes"
+                            self.assertEqual(report["step_stats"][stats_key], expected)
+
+    def test_progressive_cross_split_steps_follow_cleaning_scope(self):
+        # 与 ByteDataset.__init__ 的 cleaning_eval_ranges 同一规则：
+        # 默认只对照 val；数据集显式放行 test 内容参与清洗时才纳入。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(self._overlap_corpus(test_only_chunk=True))
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+            }
+            val_only = experiment.ByteDataset(str(path), **common)
+            report = experiment.progressive_cleaning_workflow(
+                val_only, steps=["drop_train_shared_chunks"]
+            )[0]
+            self.assertEqual(report["dropped_bytes"], 0)
+            # 放行 test 内容参与清洗需要同时启用一种跨 split 清洗。
+            allowed = experiment.ByteDataset(
+                str(path),
+                deduplicate_train_groups=True,
+                clean_train_against_test=True,
+                **common,
+            )
+            report = experiment.progressive_cleaning_workflow(
+                allowed, steps=["drop_train_shared_chunks"]
+            )[0]
+            real = experiment.ByteDataset(
+                str(path), drop_train_shared_chunks=True, clean_train_against_test=True, **common
+            )
+            self.assertGreater(report["dropped_bytes"], 0)
+            self.assertEqual(report["dropped_bytes"], real.train_cleaning["dropped_bytes"])
+
     # ---------------------------------------------------------------
     # 2. 数据处理位级复现性检查
     # ---------------------------------------------------------------

@@ -2428,8 +2428,14 @@ def _progressive_plan_step(
     规划单个清洗步骤：返回 (新增排除区间, 步骤统计)。
 
     与 ByteDataset.__init__ 的清洗口径一致：整组剔除保持
-    val/test 字节与切分位置完全不变；近重复/共享块规划默认只
-    对照 val（评估口径而非删除），test 不参与。
+    val/test 字节与切分位置完全不变；对照区间按
+    ``_cleaning_eval_ranges``（默认只对照 val，数据集显式放行
+    test 内容参与清洗时才纳入 test），近重复的阈值 / shingle 与
+    共享块的分块窗口都取数据集自己的参数，近重复按清洗模式
+    规划（返回删除区间）。此前近重复与共享块两步传的是空对照
+    区间 ``{"val": (0, 0)}``、近重复还是只读审计（恒返回空
+    区间）：这两步在任何语料上都删 0 字节，快照与真实清洗
+    对不上。
     """
     if step_name in _PROGRESSIVE_STEPS_NEED_SEPARATOR and dataset.group_separator is None:
         raise ValueError(
@@ -2468,20 +2474,21 @@ def _progressive_plan_step(
             dataset._raw_buffer,
             dataset.group_separator,
             n_train,
-            {"val": (0, 0)},
+            _cleaning_eval_ranges(dataset),
             list(cumulative_excluded),
-            threshold=0.8,
-            shingle_bytes=8,
-            apply_cleaning=False,
+            threshold=dataset.near_duplicate_threshold,
+            shingle_bytes=dataset.near_duplicate_shingle_bytes,
+            apply_cleaning=True,
         )
     if step_name == "drop_train_shared_chunks":
+        shared_min_chunk, shared_max_chunk = _shared_chunk_bounds(dataset.seq_len)
         return _plan_train_shared_chunk_cleaning(
             dataset._raw_buffer,
             dataset.group_separator,
             n_train,
-            {"val": (0, 0), "test": (0, 0)},
-            _AUDIT_CHUNK_MIN_BYTES,
-            _AUDIT_CHUNK_MAX_BYTES,
+            _cleaning_eval_ranges(dataset),
+            shared_min_chunk,
+            shared_max_chunk,
             list(cumulative_excluded),
         )
     raise ValueError(f"未知的清洗步骤: {step_name}")
@@ -2607,17 +2614,30 @@ def progressive_cleaning_workflow(
         cumulative_excluded = merged
         cumulative_bytes = total_bytes
         step_kinds = list(_PROGRESSIVE_STEP_KINDS[step_name])
+        step_cleaning: Dict[str, object] = {
+            "enabled": True,
+            "cleaning_kinds": step_kinds,
+            "dropped_bytes": total_bytes,
+            "post_clean_train_bytes": n_train - total_bytes,
+            "reason_stats": {},
+            # 与 ByteDataset 的 combined_stats 同口径：对照了哪些
+            # split、test 是否参与。此前写死 False，数据集显式放行
+            # test 内容参与清洗时快照与真实记录相互矛盾。
+            "cleaning_eval_splits": sorted(_cleaning_eval_ranges(dataset)),
+            "test_used_for_cleaning": bool(getattr(dataset, "clean_train_against_test", False)),
+        }
+        if cumulative_excluded:
+            # 删除偏差随清洗记录一起给出（ByteDataset.__init__ 的同一
+            # 实现）；快照缺它时协议快照里的 deletion_bias 恒为 None。
+            step_cleaning["deletion_bias"] = _deletion_bias_record(
+                dataset._raw,
+                n_train,
+                cumulative_excluded,
+            )
         frozen = _freeze_dataset_state(
             dataset,
             train_excluded_spans=cumulative_excluded,
-            train_cleaning={
-                "enabled": True,
-                "cleaning_kinds": step_kinds,
-                "dropped_bytes": total_bytes,
-                "post_clean_train_bytes": n_train - total_bytes,
-                "reason_stats": {},
-                "test_used_for_cleaning": False,
-            },
+            train_cleaning=step_cleaning,
         )
         reports.append(
             {
