@@ -2341,10 +2341,16 @@ def _freeze_dataset_state(
     的数据处理协议记录。
 
     覆盖 ``build_data_processing_record``（与
-    ``_effective_edge_histogram``）读取的全部属性：train/val
-    张量、split_bounds/split_sha256、eval_content_access、
+    ``_effective_edge_histogram`` 及其数据质量 / 切分代表性 /
+    数据溯源子段）读取的全部属性：train/val/test 张量、
+    split_bounds/split_sha256/split_fractions、eval_content_access、
     train_cleaning、train_excluded_spans、_raw，以及按同一实现
     重算的 effective_train_bytes 与 effective_train_sha256。
+    ``test_fraction`` / ``test`` / ``split_fractions`` 不能省：
+    切分代表性段按 ``has_test and test_fraction > 0`` 决定是否
+    读取 test 张量，数据溯源段读取 ``split_fractions``；此前
+    快照缺这三项，含 test split 的数据集一进快照就
+    AttributeError，无 test 时溯源段则悄悄少报切分占比。
     """
     merged = _merge_byte_intervals(list(train_excluded_spans))
     n_train = int(dataset.split_bounds["train"][1])
@@ -2352,10 +2358,13 @@ def _freeze_dataset_state(
     snapshot = types.SimpleNamespace()
     snapshot.train = dataset.train
     snapshot.val = dataset.val
+    snapshot.test = dataset.test
+    snapshot.test_fraction = dataset.test_fraction
     snapshot.seq_len = dataset.seq_len
     snapshot.group_separator = dataset.group_separator
     snapshot.split_bounds = dataset.split_bounds
     snapshot.split_sha256 = dict(dataset.split_sha256)
+    snapshot.split_fractions = dataset.split_fractions
     snapshot.eval_content_access = dict(dataset.eval_content_access)
     snapshot.train_cleaning = train_cleaning
     snapshot.train_excluded_spans = merged

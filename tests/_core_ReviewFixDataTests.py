@@ -176,3 +176,61 @@ class ReviewFixDataTests(unittest.TestCase):
         self.assertTrue(any("val 未见标签占比" in warning for warning in report["warnings"]))
         # test 段没有未见字节。
         self.assertEqual(report["results"]["test"]["unseen_label_share"], 0.0)
+
+    # ---------------------------------------------------------------
+    # 4. 渐进清洗工作流
+    # ---------------------------------------------------------------
+
+    @staticmethod
+    def _grouped_corpus(path: Path, *, corrupt: bool = True) -> bytes:
+        """40 个 240B 群组，每 8 个一组带损坏字节（可选）。"""
+        docs = []
+        for index in range(40):
+            if corrupt and index % 8 == 0:
+                docs.append(b"\x00" + _iid_bytes(random.Random(100 + index), 239))
+            else:
+                docs.append(_iid_bytes(random.Random(100 + index), 240))
+        return b"\n".join(docs) + b"\n"
+
+    def test_progressive_workflow_handles_dataset_with_test_split(self):
+        # 快照缺 test_fraction / test 属性：任何非空 test split 的
+        # 数据集在第一步的协议快照处 AttributeError。
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(self._grouped_corpus(path))
+            dataset = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.2,
+                test_fraction=0.1,
+                group_separator=b"\n",
+            )
+            self.assertTrue(dataset.has_test)
+            steps = ["drop_train_corrupt_groups", "drop_train_degenerate_groups"]
+            reports = experiment.progressive_cleaning_workflow(dataset, steps=steps)
+            self.assertEqual(
+                [report["enabled_flags"] for report in reports],
+                [[step] for step in steps],
+            )
+            for report in reports:
+                results = report["protocol"]["split_representativeness"]["results"]
+                self.assertIn("test", results)
+                self.assertEqual(
+                    report["protocol"]["data_provenance"]["split_fractions"],
+                    dataset.split_fractions,
+                )
+            # 与「同开关真实构建」的记录一致：test 段确实被纳入代表性段。
+            real = experiment.ByteDataset(
+                str(path),
+                seq_len=16,
+                val_fraction=0.2,
+                test_fraction=0.1,
+                group_separator=b"\n",
+                drop_train_corrupt_groups=True,
+            )
+            self.assertEqual(
+                reports[0]["protocol"]["split_representativeness"],
+                experiment.build_data_processing_record(real)[
+                    "split_representativeness"
+                ],
+            )
