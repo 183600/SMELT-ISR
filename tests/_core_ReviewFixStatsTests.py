@@ -760,11 +760,20 @@ class ReviewFixStatsTests(unittest.TestCase):
         )
 
     @staticmethod
-    def _sequential_rows(structural_mismatch=False):
-        """local_base × A × balance × 6 种子的 2×2 全因子行。"""
+    def _sequential_rows(
+        structural_mismatch=False,
+        metric="val_loss",
+        baseline=3.0,
+        shift=-0.4,
+        noise=0.004,
+    ):
+        """local_base × A × balance × 6 种子的 2×2 全因子行。
+
+        A 的每个单元格 = local_base + ``shift``；``noise`` 给出单元格
+        之间不同的种子噪声模式。"""
         rows = []
         cell_index = 0
-        for mode, base in (("local_base", 3.0), ("A", 2.6)):
+        for mode, base in (("local_base", baseline), ("A", baseline + shift)):
             for balance in (0.0, 0.01):
                 cell_index += 1
                 for seed in range(1, 7):
@@ -776,7 +785,7 @@ class ReviewFixStatsTests(unittest.TestCase):
                             "seed": seed,
                             # 每个单元格噪声模式不同：主效应的线性组合
                             # 才有非零方差（配对 t 才有定义）。
-                            "val_loss": base + 0.004 * ((seed % 3) - 1) * (1.0 + 0.37 * cell_index),
+                            metric: base + noise * ((seed % 3) - 1) * (1.0 + 0.37 * cell_index),
                             "k1": 4 if (structural_mismatch and mode == "A") else 2,
                             "k2": 2,
                             "top_k": 2,
@@ -785,7 +794,7 @@ class ReviewFixStatsTests(unittest.TestCase):
                     )
         return rows
 
-    def _sequential_look(self, rows):
+    def _sequential_look(self, rows, metric="val_loss", equivalence_margin=0.01):
         boundary = experiment.compute_sequential_boundaries(1, alpha=0.05, shape="obrien_fleming")[0]
         return experiment.analyze_sequential_look(
             rows=rows,
@@ -793,10 +802,10 @@ class ReviewFixStatsTests(unittest.TestCase):
             total_looks=1,
             alpha=0.05,
             beta=0.2,
-            equivalence_margin=0.01,
+            equivalence_margin=equivalence_margin,
             boundary=boundary,
             boundary_type="obrien_fleming",
-            metric="val_loss",
+            metric=metric,
             ablation_modes=["A"],
             controlled_variables={"ok": True, "violations": []},
         )
@@ -906,6 +915,59 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertEqual(report["verdict"], "not_evaluable")
         self.assertIn("不足", report["reason"])
         self.assertTrue(any("不可用" in line for line in format_pcurve_summary(report)))
+
+    # ------------------------------------------------------------------
+    # 12. 序贯查看：相对等价界必须换算成绝对界
+    # ------------------------------------------------------------------
+    def test_sequential_look_tost_uses_absolute_margin_on_loss_scale(self):
+        # val_loss 基线≈3：1% 相对界 = 0.03。主效应 0.02 落在界内
+        # 且精度足够 → TOST 通过。把相对界 0.01 当绝对界时会被判
+        # 「不等价」（界被收紧 3 倍）。
+        rows = self._sequential_rows(shift=0.02, noise=0.0003)
+        aggregates = experiment.aggregate_runs(rows, ["mode", "balance_coef"])
+        effect = experiment.factorial_effects(aggregates, ["mode", "balance_coef"], "val_loss", 0.01)[
+            "effects"
+        ][0]
+        self.assertAlmostEqual(effect["mean_baseline"], 3.0)
+        self.assertAlmostEqual(effect["equivalence_margin_abs"], 0.03)
+        look = self._sequential_look(rows)
+        component = look["components"]["delayed_merge_main"]
+        self.assertAlmostEqual(component["equivalence_margin_abs"], 0.03)
+        self.assertTrue(component["equivalence_check"])
+        # TOST p 与 part_026 对同一效应、同一绝对界算出的一致。
+        self.assertAlmostEqual(component["tost_p_value"], float(effect["tost_p_value"]))
+        self.assertTrue(look["stop_for_equivalence"])
+
+    def test_sequential_look_tost_uses_absolute_margin_on_unit_scale(self):
+        # accuracy 基线≈0.5：1% 相对界 = 0.005。主效应 0.008 已超出
+        # 界 → 不等价。把相对界 0.01 当绝对界会误判为等价（界被放宽
+        # 2 倍）。
+        rows = self._sequential_rows(
+            metric="val_token_accuracy",
+            baseline=0.5,
+            shift=0.008,
+            noise=0.0003,
+        )
+        look = self._sequential_look(rows, metric="val_token_accuracy")
+        component = look["components"]["delayed_merge_main"]
+        self.assertAlmostEqual(component["equivalence_margin_abs"], 0.005)
+        self.assertFalse(component["equivalence_check"])
+
+    def test_sequential_look_skips_tost_without_absolute_margin(self):
+        # 未声明等价界（或基线均值为 0 使相对界无定义）时效应上没有
+        # equivalence_margin_abs：不做 TOST，不触发等价停机。
+        rows = self._sequential_rows(shift=0.02, noise=0.0003)
+        look = self._sequential_look(rows, equivalence_margin=None)
+        for component in look["components"].values():
+            self.assertNotIn("equivalence_check", component)
+        self.assertFalse(look["stop_for_equivalence"])
+
+        zero_baseline = self._sequential_rows(baseline=0.0, shift=0.02, noise=0.0)
+        aggregates = experiment.aggregate_runs(zero_baseline, ["mode", "balance_coef"])
+        main_effect = experiment.factorial_effects(aggregates, ["mode", "balance_coef"], "val_loss", 0.01)[
+            "effects"
+        ][0]
+        self.assertIsNone(main_effect.get("equivalence_margin_abs"))
 
     # ------------------------------------------------------------------
     # 11. 显式对比家族：显著性按声明的校正方式判定

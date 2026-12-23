@@ -106,7 +106,9 @@ def run_sequential_ablation(
     - alpha: Type I error rate (spent across looks)
     - beta: Type II error rate (for power)
     - boundary: Sequential boundary type (pocock, obrien_fleming, wang_tsiatis)
-    - equivalence_margin: For TOST equivalence testing
+    - equivalence_margin: For TOST equivalence testing; a proportion of the
+      reference (baseline) cell mean, converted to an absolute margin per
+      effect exactly like ``--equivalence-margin`` in ``factorial_effects``
     - futility_threshold: Stop if effect size < threshold with high confidence
     """
     from pathlib import Path
@@ -484,9 +486,19 @@ def analyze_sequential_look(
                         "conditional_power": cp,
                         "verdict": "futility",
                     }
+            # ``equivalence_margin`` 是相对参考单元（基线）均值的比例
+            # （见 part_026 _attach_power_equivalence / factor_contrasts）：
+            # TOST 需要绝对界 = 相对界 × |基线均值|，即 factorial_effects
+            # 经 _attach_power_equivalence 写到效应上的
+            # equivalence_margin_abs。直接把相对界当绝对界用，会在
+            # val_loss≈3 时把界收紧 3 倍、在 accuracy≈0.5 时放宽 2 倍。
+            # 基线均值为 0 或效应缺参考均值时绝对界无定义，不做 TOST。
+            margin_abs = _finite_float(effect.get("equivalence_margin_abs"))
             if (
                 equivalence_margin is not None
                 and equivalence_margin > 0
+                and margin_abs is not None
+                and margin_abs > 0.0
                 and mean_effect is not None
                 and se is not None
                 and df is not None
@@ -496,17 +508,18 @@ def analyze_sequential_look(
                     mean_effect,
                     se,
                     df,
-                    float(equivalence_margin),
+                    margin_abs,
                     family_alpha,
                 )
                 tost_p = _finite_float(tost.get("tost_p_value")) if isinstance(tost, dict) else None
                 entry = result["components"].setdefault(comp_name, {})
+                entry["equivalence_margin_abs"] = margin_abs
                 entry["equivalence_check"] = bool(tost_p is not None and tost_p <= family_alpha)
                 if tost_p is not None:
                     entry["tost_p_value"] = tost_p
                 if (
                     entry["equivalence_check"]
-                    and abs(mean_effect) < equivalence_margin
+                    and abs(mean_effect) < margin_abs
                     and not protocol_violations
                     and not effect_confounds
                 ):
