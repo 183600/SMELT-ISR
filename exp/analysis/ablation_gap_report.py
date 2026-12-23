@@ -18,16 +18,92 @@
 
 from __future__ import annotations
 
+import ast
 import re
 from typing import Dict, List, Optional, Tuple
 
-from exp._helpers import _finite_float, _stable_factor_key, _row_factor_value
+from exp._helpers import _finite_float, _row_factor_value, _stable_factor_key
+from exp.part_022_comparison_protocol import _MIN_SEEDS_FOR_STATS
 from exp.part_031_ablation_coverage import ablation_coverage
 from exp.part_030_factorial import _DELAYED_MERGE_MODES
 
 # 消融全因子的两轴。
 _MODES: Tuple[str, ...] = ("local_base", *_DELAYED_MERGE_MODES)
 _BALANCE_LEVELS: Tuple[str, ...] = ("off", "on")
+
+# ablation_coverage 的单元格标签形态：``mode/b=level``。
+_CELL_LABEL_RE = re.compile(r"^([^/]+)/b=(off|on)$")
+
+
+def _parse_cell_label(entry: object) -> Optional[Tuple[str, str]]:
+    """把 ``mode/b=level`` 单元格标签解析成 ``(mode, level)``；其它形态返回 None。"""
+    if not isinstance(entry, str):
+        return None
+    match = _CELL_LABEL_RE.match(entry)
+    return (match.group(1), match.group(2)) if match else None
+
+
+def _normalize_cell_key(key: object) -> Optional[Tuple[str, str]]:
+    """``per_cell_seed_counts`` 的键归一化为 ``(mode, level)``。
+
+    进程内该键是 ``(mode, level)`` 元组；报告经 JSON 往返后变成
+    ``"('A', 'off')"`` 字符串（或列表）。两种形态都要能读，否则
+    落盘后再读取的报告取不到任何种子数。
+    """
+    if isinstance(key, (tuple, list)) and len(key) == 2:
+        return (str(key[0]), str(key[1]))
+    parsed = _parse_cell_label(key)
+    if parsed is not None:
+        return parsed
+    if isinstance(key, str) and key.startswith("("):
+        try:
+            literal = ast.literal_eval(key)
+        except (ValueError, SyntaxError):
+            return None
+        if isinstance(literal, tuple) and len(literal) == 2:
+            return (str(literal[0]), str(literal[1]))
+    return None
+
+
+def _cell_seed_counts(coverage_report: Dict[str, object]) -> Dict[Tuple[str, str], int]:
+    """各单元格的运行数，取自 ``seed_alignment[*].per_cell_seed_counts``。"""
+    counts: Dict[Tuple[str, str], int] = {}
+    for entry in coverage_report.get("seed_alignment") or []:
+        if not isinstance(entry, dict):
+            continue
+        per_cell = entry.get("per_cell_seed_counts")
+        if not isinstance(per_cell, dict):
+            continue
+        for key, value in per_cell.items():
+            cell = _normalize_cell_key(key)
+            if cell is None or isinstance(value, bool) or not isinstance(value, int):
+                continue
+            counts[cell] = max(counts.get(cell, 0), value)
+    return counts
+
+
+def _as_int(value: object) -> int:
+    """计数字段窄化：bool / 非整数 / 负数一律按 0 处理。"""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
+
+
+def _cell_common_seeds(coverage_report: Dict[str, object]) -> Dict[Tuple[str, str], int]:
+    """各单元格所属 2×2 消融的共同种子数（``seed_alignment[*].cells``）。"""
+    common: Dict[Tuple[str, str], int] = {}
+    for entry in coverage_report.get("seed_alignment") or []:
+        if not isinstance(entry, dict):
+            continue
+        labels = entry.get("cells")
+        if not isinstance(labels, (list, tuple)):
+            continue
+        n_common = _as_int(entry.get("n_common_seeds"))
+        for label in labels:
+            parsed = _parse_cell_label(label)
+            if parsed is not None:
+                common[parsed] = n_common
+    return common
 
 
 def build_gap_matrix(
@@ -51,14 +127,8 @@ def build_gap_matrix(
 
     # 把 missing_cells / expected_cells 中的 "mode/b=level" 字符串
     # 解析为 (mode, balance) 元组；忽略非该模式的长文本条目。
-    _cell_re = re.compile(r"^([^/]+)/b=(off|on)$")
-
     def _parse_cell(entry) -> Optional[Tuple[str, str]]:
-        if isinstance(entry, str):
-            m = _cell_re.match(entry)
-            if m:
-                return (m.group(1), m.group(2))
-        return None
+        return _parse_cell_label(entry)
 
     missing_set: set = set()
     for entry in missing:
@@ -72,17 +142,18 @@ def build_gap_matrix(
         if parsed is not None:
             expected_set.add(parsed)
 
-    # 低复制单元：只记录名称，缺乏结构化字段时按 mode/balance 解析。
-    low_set: set = set()
+    # 低复制单元：ablation_coverage 在 seed_alignment 里记录了每个
+    # 方案 2×2 消融的共同种子数；共同种子不足时这四格都无法做配对
+    # 推断。low_replicate_cells 是给人读的自由文本提示，不是
+    # "mode/b=level" 标签——此前只按标签解析它，任何单元格都不会
+    # 被标成 insufficient_seed。
+    low_set: set = {
+        cell
+        for cell, n_common in _cell_common_seeds(coverage_report).items()
+        if n_common < _MIN_SEEDS_FOR_STATS
+    }
     for entry in low_replicate:
-        if isinstance(entry, str):
-            parts = entry.split("/")
-            if len(parts) == 2:
-                mode_part = parts[0]
-                bal_part = parts[1]
-                if bal_part.startswith("b="):
-                    low_set.add((mode_part, bal_part[2:]))
-        elif isinstance(entry, dict):
+        if isinstance(entry, dict):
             mode = entry.get("mode")
             level = entry.get("balance_level") or entry.get("level")
             if mode is not None and level is not None:
@@ -187,6 +258,43 @@ def structural_drift_matrix(
     }
 
 
+def _mechanism_alignment_status(
+    entry: Dict[str, object],
+    delayed_mode: str,
+    control_mode: str,
+) -> Tuple[str, List[str], List[str]]:
+    """从 ``mechanism_controls`` 条目的真实字段推导对照臂状态。
+
+    返回 ``(status, blockers, warnings)``。对照臂的完整性由
+    ``seed_alignment``（逐档的共同种子数、是否对齐）描述；
+    ``ablation_coverage`` 不写 ``status`` 字段。
+    """
+    blockers: List[str] = []
+    warnings: List[str] = []
+    alignment = [item for item in (entry.get("seed_alignment") or []) if isinstance(item, dict)]
+    if not alignment:
+        blockers.append(f"{delayed_mode} 对照臂 {control_mode} 没有可用运行")
+        return "insufficient_data", blockers, warnings
+    status = "supported"
+    for item in alignment:
+        level = str(item.get("level"))
+        n_common = _as_int(item.get("n_common_seeds"))
+        if n_common < _MIN_SEEDS_FOR_STATS:
+            status = "insufficient_seeds"
+            blockers.append(
+                f"{control_mode}/b={level} 与 {delayed_mode}/b={level} 的共同种子"
+                f"只有 {n_common} 个（< {_MIN_SEEDS_FOR_STATS}），单因素对比无法配对"
+            )
+        elif not item.get("aligned"):
+            # 种子集合不一致但共同种子足够：只在共同子集上可配对，
+            # 是提示而不是阻断。
+            warnings.append(
+                f"{control_mode}/b={level} 与 {delayed_mode}/b={level} 的种子集合"
+                f"不一致：只在 {n_common} 个共同种子上可配对"
+            )
+    return status, blockers, warnings
+
+
 def mechanism_gap(
     coverage_report: Dict[str, object],
 ) -> Dict[str, object]:
@@ -215,41 +323,69 @@ def mechanism_gap(
                 entry = item
                 break
 
-        missing_cells_for_mode = [
-            c
-            for c in mechanism_missing
-            if isinstance(c, dict) and str(c.get("delayed_mode")) == delayed_mode
-        ]
+        # mechanism_missing_cells 是 "control/b=level" 字符串标签（兼容
+        # 旧的字典形态）；此前只接受字典，缺失的对照档从未被报告。
+        missing_cells_for_mode: List[Dict[str, object]] = []
+        for missing in mechanism_missing:
+            level: object = None
+            if isinstance(missing, dict):
+                related = (
+                    str(missing.get("delayed_mode")) == delayed_mode
+                    or str(missing.get("control_mode")) == control_mode
+                )
+                if not related:
+                    continue
+                level = missing.get("balance_level") or missing.get("level")
+            else:
+                parsed = _parse_cell_label(missing)
+                if parsed is None or parsed[0] != control_mode:
+                    continue
+                level = parsed[1]
+            missing_cells_for_mode.append(
+                {
+                    "cell": f"{control_mode}/b={level}",
+                    "control_mode": control_mode,
+                    "balance_level": level,
+                }
+            )
 
         status = "missing_control"
         blockers: List[str] = []
+        warnings: List[str] = []
         if entry is None:
             status = "no_control_defined"
             blockers.append(f"未登记 {delayed_mode} 的机制对照 {control_mode}")
         else:
-            entry_status = str(entry.get("status", "unknown"))
+            entry_status = str(entry.get("status") or "")
             if entry_status == "confounded":
                 status = "confounded"
                 blockers.append(f"{delayed_mode} 与 {control_mode} 除 mode 外仍有协议项差异")
             elif entry_status == "unverifiable":
                 status = "unverifiable"
                 blockers.append(f"{delayed_mode} 与 {control_mode} 一侧缺协议记录，无法核对单因素")
-            elif entry_status in ("supported", "partial", "not_supported"):
-                status = entry_status
             else:
-                status = "insufficient_data"
-                blockers.append(f"{delayed_mode} 对照臂没有可用运行")
+                # ablation_coverage 不写 status：对照臂的完整性由
+                # missing_control_levels 与 seed_alignment（逐档的共同
+                # 种子数、是否对齐）描述。此前读不到 status 就一律
+                # 判成「对照臂没有可用运行」，完整的对照臂也被阻断。
+                (
+                    status,
+                    alignment_blockers,
+                    alignment_warnings,
+                ) = _mechanism_alignment_status(entry, delayed_mode, control_mode)
+                blockers.extend(alignment_blockers)
+                warnings.extend(alignment_warnings)
 
         if missing_cells_for_mode:
             status = "missing_levels"
             for mc in missing_cells_for_mode:
-                level = mc.get("balance_level") or mc.get("level")
-                blockers.append(f"{control_mode}/balance={level} 缺失")
+                blockers.append(f"{control_mode}/balance={mc.get('balance_level')} 缺失")
 
         report[delayed_mode] = {
             "control_mode": control_mode,
             "status": status,
             "blockers": blockers,
+            "warnings": warnings,
             "blocked": bool(blockers),
             "missing_cells": missing_cells_for_mode,
         }
@@ -267,12 +403,16 @@ def required_runs(
     gap_matrix: Dict[str, object],
     coverage_report: Dict[str, object],
     min_seeds_per_cell: int = 3,
+    structural_drift: Optional[Dict[str, object]] = None,
 ) -> List[Dict[str, object]]:
     """生成可操作的补跑清单。
 
     对每个 missing/insufficient 单元格，给出需要补跑的模式、balance
     档、建议补跑种子数（达到 min_seeds_per_cell）。若结构混杂，
     还需统一结构键后重跑。
+
+    ``structural_drift`` 是 :func:`structural_drift_matrix` 的输出；
+    给出时，单元格内结构键不一致的单元格会带上对应的原因。
 
     返回:
         按优先级排序的补跑条目列表，每个条目包含 mode、balance、
@@ -286,6 +426,20 @@ def required_runs(
             cell = item.get("cell")
             if isinstance(cell, (list, tuple)) and len(cell) >= 2:
                 confounded_cells.add((str(cell[0]), str(cell[1])))
+    # ablation_coverage 的 structural_confounds 是整段文字提示，不带
+    # 单元格；逐单元格的结构漂移由 structural_drift_matrix 给出。
+    for item in (structural_drift or {}).get("inconsistent_cells") or []:
+        if isinstance(item, dict):
+            cell = _normalize_cell_key(item.get("cell"))
+            if cell is not None:
+                confounded_cells.add(cell)
+
+    # 各单元格的运行数：seed_alignment[*].per_cell_seed_counts（键是
+    # (mode, level) 单元格）。此前按 delayed_mode / balance_level 逐条
+    # 匹配 seed_alignment 条目，而条目是按方案（一次四个单元格）记录
+    # 的，current_seeds 恒为 0。
+    seed_counts = _cell_seed_counts(coverage_report)
+    common_seeds = _cell_common_seeds(coverage_report)
 
     entries: List[Dict[str, object]] = []
     for mode in _MODES:
@@ -294,22 +448,22 @@ def required_runs(
             status = cell.get("status")
             if status == "present":
                 continue
-            current_seeds = 0
-            # 从 coverage 的 seed_alignment 里尝试取当前种子数。
-            for sa in coverage_report.get("seed_alignment") or []:
-                if isinstance(sa, dict):
-                    sm = str(sa.get("delayed_mode") or sa.get("mode"))
-                    sl = str(sa.get("balance_level") or sa.get("level"))
-                    if sm == mode and sl == level:
-                        current_seeds = int(sa.get("n_common_seeds") or sa.get("n_seeds") or 0)
-                        break
+            reason: List[str] = []
+            if status == "insufficient_seed" and (mode, level) in common_seeds:
+                # 种子不足的判定依据是 2×2 消融的共同种子数，不是该格
+                # 自己的运行数（后者可以多于共同种子数）。
+                current_seeds = common_seeds[(mode, level)]
+                reason.append(
+                    f"2×2 消融的共同种子只有 {current_seeds} 个，需 ≥ {min_seeds_per_cell}"
+                )
+            else:
+                current_seeds = seed_counts.get((mode, level), 0)
+                if status == "insufficient_seed":
+                    reason.append(f"仅 {current_seeds} 个种子，需 ≥ {min_seeds_per_cell}")
 
             needed = max(0, min_seeds_per_cell - current_seeds)
-            reason: List[str] = []
             if status == "missing":
                 reason.append("单元格无任何运行")
-            elif status == "insufficient_seed":
-                reason.append(f"仅 {current_seeds} 个共同种子，需 ≥ {min_seeds_per_cell}")
             if (mode, level) in confounded_cells:
                 reason.append("结构键不一致（k1/k2/top_k/residual_scale 漂移）")
 
@@ -342,6 +496,7 @@ def blocked_claims(
     coverage_report: Dict[str, object],
     gap_matrix: Dict[str, object],
     mechanism: Dict[str, object],
+    structural_drift: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     """汇总因缺失、混杂、种子不足而被阻断的组件主张。
 
@@ -378,6 +533,17 @@ def blocked_claims(
                 and str(item["cell"][0]) == mode
             ):
                 blocked_reasons.append(f"结构混杂于 {item['cell'][1]} 档：{item.get('reason', '')}")
+        # 逐单元格的结构键漂移（structural_drift_matrix 的输出）：
+        # 单元格内 k1/k2/top_k/residual_scale 不一致时，该方案在
+        # 这一档的主效应混入了结构差异。
+        for item in (structural_drift or {}).get("inconsistent_cells") or []:
+            if not isinstance(item, dict):
+                continue
+            cell = _normalize_cell_key(item.get("cell"))
+            if cell is not None and cell[0] == mode:
+                blocked_reasons.append(
+                    f"结构键 {item.get('key')} 在 {cell[0]}/b={cell[1]} 单元格内不一致"
+                )
 
         if mech.get("blocked") or missing_levels:
             status = "blocked"
@@ -433,8 +599,13 @@ def ablation_gap_report(
     gap = build_gap_matrix(coverage)
     structural = structural_drift_matrix(coverage, rows)
     mechanism = mechanism_gap(coverage)
-    required = required_runs(gap, coverage, min_seeds_per_cell=min_seeds_per_cell)
-    blocked = blocked_claims(coverage, gap, mechanism)
+    required = required_runs(
+        gap,
+        coverage,
+        min_seeds_per_cell=min_seeds_per_cell,
+        structural_drift=structural,
+    )
+    blocked = blocked_claims(coverage, gap, mechanism, structural_drift=structural)
 
     return {
         "coverage": coverage,

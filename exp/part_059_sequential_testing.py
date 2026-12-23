@@ -691,6 +691,13 @@ def analyze_final_sequential(
             effect["claim"] = "harms_component"
         else:
             effect["claim"] = "not_significant"
+        # 显著但 TOST 判定落在等价界内的效应没有预注册意义上的
+        # 实际效应：factorial_effects 已把这类 claim 降级为
+        # not_practically_significant，序贯重判时按方向重新赋值
+        # 会把它写回 supports_component。与 part_029 的同一段
+        # 判定保持同一口径。
+        if effect["claim"] == "supports_component" and effect.get("equivalent"):
+            effect["claim"] = "not_practically_significant"
 
     verdicts = None
     if factorial.get("applicable"):

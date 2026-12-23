@@ -210,7 +210,6 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
     p_values = [float(_member_p_value(m)) for m in eligible]
     holm_values = _holm_bonferroni(p_values)
     bh_values = _benjamini_hochberg(p_values)
-    holm_thresholds = _holm_rank_thresholds(p_values)
 
     correction = str(family.get("correction") or "holm")
     if correction not in ("holm", "bh"):
@@ -218,6 +217,10 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
     family_alpha = _finite_float(family.get("alpha"))
     if family_alpha is None or not 0.0 < family_alpha < 1.0:
         raise ValueError(f"家族 alpha 必须在 (0, 1) 之间，得到: {family.get('alpha')!r}")
+    # Holm 逐步阈值必须按家族自己声明的 alpha 计算：沿用全局默认
+    # 0.05 会把 alpha=0.01 家族的阈值记成 0.05/m，下方按该阈值
+    # 重算的脆弱性判定（_sync_family_dependent_verdicts）也随之偏松。
+    holm_thresholds = _holm_rank_thresholds(p_values, alpha=family_alpha)
 
     corrected_members = []
     for member, holm_p, bh_p, holm_threshold in zip(

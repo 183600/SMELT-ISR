@@ -2929,9 +2929,35 @@ def _MAIN_part_002():
             for line in format_bootstrap_adequacy_summary(bootstrap_adequacy_report):
                 print(line)
         if enabled_extensions["trajectory_analysis"]:
+            # 轨迹分析逐运行读取 metrics.jsonl 的验证曲线，需要带
+            # mode/path/seed 的 compare_rows；此前传入的是对比条目
+            # compare_contrasts，它没有这些字段，函数恒报「不足两个
+            # 不同的模式」。指标跟随 --compare-metric（非逐周期写出
+            # 的派生指标会如实报曲线点不足，而不是悄悄改用 val_loss）。
+            # 模式对优先取分析基线（--compare-baseline 或预注册基线）
+            # 与首个其它模式；基线不在本次运行集合里时交给函数自选。
+            trajectory_baseline_info = compare_analysis.get("baseline_preregistration")
+            if not isinstance(trajectory_baseline_info, dict):
+                trajectory_baseline_info = {}
+            trajectory_baseline = trajectory_baseline_info.get("baseline_mode")
+            trajectory_modes = [
+                str(row.get("mode")) for row in compare_rows if row.get("mode") is not None
+            ]
+            trajectory_pair: Dict[str, str] = {}
+            if trajectory_baseline in trajectory_modes:
+                trajectory_variant = next(
+                    (mode for mode in trajectory_modes if mode != trajectory_baseline), None
+                )
+                if trajectory_variant is not None:
+                    trajectory_pair = {
+                        "pair_baseline": str(trajectory_baseline),
+                        "pair_variant": trajectory_variant,
+                    }
             trajectory_report = run_trajectory_analysis(
-                compare_contrasts,
+                compare_rows,
+                metric=str(args.compare_metric),
                 alpha=float(getattr(args, "trajectory_alpha", 0.05) or 0.05),
+                **trajectory_pair,
             )
             compare_analysis["trajectory_analysis"] = trajectory_report
             for line in format_trajectory_summary(trajectory_report):

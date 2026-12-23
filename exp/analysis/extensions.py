@@ -569,7 +569,10 @@ def run_negative_controls(
                 "全局重排假设所有运行值可交换，在随机化区组设计下会被"
                 "种子效应破坏；应以受限置换（配对符号翻转）口径为准"
             )
-    elif paired.get("unresolved"):
+    # 未覆盖的对比无论受限置换整体是否可用都要提示：部分对比可
+    # 配对、部分不可时，未覆盖的对比此前只留在 JSON 里，终端摘要
+    # 看不到它们没有受限置换证据。
+    if paired.get("unresolved"):
         advisories.append(
             "种子区组受限置换未覆盖全部对比："
             + "；".join(

@@ -583,9 +583,12 @@ def print_design_simulation_summary(
                 + "），经验MDE="
                 + mde_text
             )
+    # 顶层 warnings 描述的是模拟本身的执行情况（如 n_simulations
+    # 超出上限被截断），与「模拟是否与解析口径一致」无关：一致时
+    # 也必须打印，否则这类提示只留在 JSON 报告里。
+    for warning in list(simulation.get("warnings") or []):
+        print(f"[design][simulate][warn] {warning}")
     if not simulation.get("simulation_consistent"):
-        for warning in list(simulation.get("warnings") or []):
-            print(f"[design][simulate][warn] {warning}")
         nested = simulation.get("contrast_simulation")
         if isinstance(nested, dict):
             for entry in nested.values():
