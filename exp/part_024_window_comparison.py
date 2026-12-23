@@ -3,6 +3,8 @@ import numpy as np
 
 import itertools
 
+from ._helpers import _safe_count
+
 
 def paired_window_comparison(
     payload_a: Dict[str, object],
@@ -965,7 +967,12 @@ def _paired_result_fragility(
       几个种子后不再显著（在 ``deletions_tested`` 范围内）；
     - ``verdict``：``stable`` / ``fragile`` /
       ``direction_mixed`` / ``not_significant`` /
-      ``insufficient_seeds`` / ``not_evaluable``；
+      ``insufficient_seeds`` / ``not_evaluable``；差值方向不一致
+      时 ``direction_mixed`` 的优先级高于 ``fragile``；
+    - ``fragile_by_deletion``：在测试的删除范围内，删除少量种子
+      后显著性消失（或单删后效应方向翻转）。它不看差值方向是否
+      一致，因此 ``direction_mixed`` 的对比仍可能为 True——此时
+      结论既脆弱又方向混合，不能只按「方向混合」报告；
     - ``sign_test``：精确符号检验，单独回答「多数种子方向是否
       与均值效应一致」。
 
@@ -1120,7 +1127,9 @@ def _paired_result_fragility(
     # directions (majority vs minority), it's direction_mixed regardless
     # of whether min_deletions was found. This handles cases like
     # [5.0]*7 + [-1.0] where the overall effect is driven by a majority
-    # but a minority of seeds have opposite sign.
+    # but a minority of seeds have opposite sign. 该优先级只决定
+    # verdict 标签；删除种子后显著性是否消失另行记录在
+    # fragile_by_deletion，避免「方向混合」把脆弱性遮住。
     elif not direction_consistent:
         verdict = "direction_mixed"
     elif min_deletions is not None:
@@ -1130,9 +1139,16 @@ def _paired_result_fragility(
     else:
         verdict = "stable"
 
+    # 删除少量种子后显著性消失（或单删后效应方向翻转）：与差值方向
+    # 是否一致无关。未显著 / 不可判定时删除枚举本身没有意义。
+    fragile_by_deletion = bool(
+        significant and leave_one_out_evaluable and (min_deletions is not None or sign_flip_loo)
+    )
+
     return {
         "available": True,
         "verdict": verdict,
+        "fragile_by_deletion": fragile_by_deletion,
         "alpha": alpha_value,
         "p_value_source": p_source,
         "n": n,
@@ -1169,3 +1185,20 @@ def _paired_result_fragility(
             + (" 组合数超过上限，只检查了部分删除组合。" if not exhaustive else "")
         ),
     }
+
+
+def _direction_mix_text(fragility: Dict[str, object]) -> str:
+    """差值方向混合的可读描述：给出真实的正/负种子数。
+
+    例如 ``7 个种子同向，但 1 个方向相反（正/负=7/1）``。多数
+    种子同向时不能笼统写成「并非多数种子同向」——那只在负种子
+    占多数时才成立，对 7:1 这类对比是错误的陈述。
+    """
+    n_positive = _safe_count(fragility.get("n_positive"))
+    n_negative = _safe_count(fragility.get("n_negative"))
+    majority = max(n_positive, n_negative)
+    minority = min(n_positive, n_negative)
+    return (
+        f"{majority} 个种子同向，但 {minority} 个方向相反"
+        f"（正/负={n_positive}/{n_negative}）"
+    )

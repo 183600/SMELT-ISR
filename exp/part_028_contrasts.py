@@ -4,18 +4,28 @@ import numpy as np
 from ._helpers import inference_p_value
 
 
-def _paired_cliffs_delta(differences: list[float]) -> float | None:
+def _paired_cliffs_delta(
+    differences: list[float],
+    *,
+    higher_is_better: bool,
+) -> float | None:
     """Paired Cliff's delta: proportion of positive differences minus negative.
 
     Positive = variant tends to be better; negative = baseline tends to be better;
     0 = no systematic difference.  Non-parametric, does not assume normality.
+
+    ``differences`` are ``variant - baseline`` in the metric's raw units
+    (``_contrast_test``), so the sign is flipped for lower-is-better metrics
+    (e.g. ``val_loss``) to keep the documented meaning; without the flip a
+    positive value would mean the variant is *worse* on a loss metric.
     """
     n = len(differences)
     if n == 0:
         return None
     pos = sum(1 for d in differences if d > 0)
     neg = sum(1 for d in differences if d < 0)
-    return (pos - neg) / n
+    raw = (pos - neg) / n
+    return raw if higher_is_better else -raw
 
 
 def _cost_comparison(
@@ -957,9 +967,12 @@ def factor_contrasts(
                     "cliffs_delta_ci95": test.get("cliffs_delta_ci95"),
                     "variance_diagnostics": test.get("variance_diagnostics"),
                     # 配对 Cliff's delta：基于配对差分计算，非参数效应量。
-                    # 正值表示变体倾向更好，负值表示基线倾向更好，0 表示无系统差异。
+                    # 差值是「变体 − 基线」的原始指标单位，按指标方向
+                    # 折算：正值表示变体倾向更好，负值表示基线倾向更好，
+                    # 0 表示无系统差异。
                     "paired_cliffs_delta": _paired_cliffs_delta(
-                        test.get("paired_differences") or []
+                        test.get("paired_differences") or [],
+                        higher_is_better=higher_is_better,
                     ),
                     "test": test.get("test"),
                     "t": test.get("t"),

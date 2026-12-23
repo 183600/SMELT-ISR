@@ -10,6 +10,7 @@ from .part_022_comparison_protocol import (
     _TARGET_POWER,
 )
 from .part_023_factorial_helpers import _two_sided_t_p_value
+from ._helpers import inference_p_value
 
 import numpy as np
 import sys
@@ -112,11 +113,14 @@ def _fragility_summary(
             "n": fragility.get("n"),
             "n_positive": fragility.get("n_positive"),
             "n_negative": fragility.get("n_negative"),
+            # 删除少量种子即失去显著性，与差值方向是否一致无关：
+            # direction_mixed 的对比也可能为 True。
+            "fragile_by_deletion": bool(fragility.get("fragile_by_deletion")),
             "sign_test_p_value": (_as_dict(fragility.get("sign_test")).get("p_value")),
             "max_leave_one_out_p_value": fragility.get("max_leave_one_out_p_value"),
             "alpha": fragility.get("alpha"),
         }
-        # 附加 MDE 与 TOST 信息，帮助阅读者判定「脆弱性」是由
+        # 附加等价界与 TOST 信息，帮助阅读者判定「脆弱性」是由
         # 样本量不足还是效应真实超出等价界。
         se = contrast.get("se")
         df = contrast.get("df")
@@ -128,12 +132,31 @@ def _fragility_summary(
                 bl_abs = float(abs(baseline_mean))
                 if se_v > 0 and bl_abs > 0:
                     alpha = _SIGNIFICANCE_LEVEL
-                    t_crit = _t_critical(df_v, alpha)
+                    # 主张等价所需的最小对称界：TOST 通过当且仅当
+                    # (1-2α) 置信区间整体落在 ±margin 内，即
+                    # |Δ̂| + t_{1-α}(df)·se。_t_critical 的 alpha 是
+                    # 双侧口径，必须传 2α 取单侧 t_{1-α}（与 part_026
+                    # _attach_power_equivalence 的同名公式一致）；
+                    # 传 α 会取到双侧 t_{1-α/2}，小 df 时界被系统性
+                    # 放宽 40%+。
+                    t_crit = _t_critical(df_v, 2.0 * alpha)
                     if t_crit is not None:
                         contrast_mag = abs(float(baseline_mean))
                         equivalence_margin_needed = contrast_mag + t_crit * se_v
-                        entry["equivalence_margin_needed"] = equivalence_margin_needed
-                        margin_rel = 0.01  # default 1%
+                        # 极大但有限的 se/Δ 相加仍可能越过 float 上限：
+                        # 无法表示时按缺失处理，不把 inf 写进报告。
+                        entry["equivalence_margin_needed"] = (
+                            equivalence_margin_needed
+                            if math.isfinite(equivalence_margin_needed)
+                            else None
+                        )
+                        # 等价界取对比自身声明的相对界（part_026 写入的
+                        # equivalence_margin，相对基线均值），必须与 TOST
+                        # 判定同一口径；未声明等价界的旧/手工记录退回
+                        # 默认界。
+                        margin_rel = _finite_float(contrast.get("equivalence_margin"))
+                        if margin_rel is None or margin_rel <= 0.0:
+                            margin_rel = _DEFAULT_EQUIVALENCE_MARGIN
                         # 相对等价界按「基线均值」取基准（与
                         # _attach_power_equivalence 的 TOST 口径
                         # 一致）；缺失基线字段的对比（如全因子
@@ -189,15 +212,27 @@ def _fragility_summary(
     ]
     direction_mixed = [entry for entry in entries if entry.get("verdict") == "direction_mixed"]
     not_evaluable = [entry for entry in entries if entry.get("verdict") == "not_evaluable"]
+    # verdict 的 direction_mixed 优先于 fragile：其中删除少量种子即
+    # 失去显著性的对比同样是脆弱的，必须一并按脆弱报告，不能让
+    # 「方向混合」把脆弱性遮住。
+    mixed_fragile = [
+        entry for entry in direction_mixed if entry.get("fragile_by_deletion")
+    ]
+    fragile_reported = fragile + mixed_fragile
     advisories: List[str] = []
-    if fragile:
+    if fragile_reported:
         advisories.append(
             "以下显著对比在删除少量种子后不再显著（结论由"
             "少数运行驱动，不能作为稳健结论）；需要更多独立"
             "种子或先调查这些种子的异常来源："
             + "; ".join(
                 f"{entry['baseline']}→{entry['variant']}"
-                f"（删 {entry['fragility_index']} 个种子后"
+                f"（"
+                + (
+                    f"删 {entry['fragility_index']} 个种子后"
+                    if isinstance(entry.get("fragility_index"), int)
+                    else "删除单个种子后效应方向翻转"
+                )
                 + (
                     f"p={float(entry['fragility_index_p_value']):.4f}"
                     if isinstance(
@@ -208,14 +243,20 @@ def _fragility_summary(
                 )
                 + f"，alpha={float(entry['alpha']):.3f}"
                 + (
-                    f"，MDE={float(entry.get('equivalence_margin_needed', 0)):.4f}"
+                    f"，主张等价所需等价界≈{float(entry['equivalence_margin_needed']):.4f}"
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
-                + f"，等需种子≈{entry.get('equivalence_blocker', 'N/A')}）："
+                + f"，等需种子≈{entry.get('equivalence_blocker', 'N/A')}"
+                + (
+                    "；同时差值方向混合，见方向不一致提示"
+                    if entry.get("verdict") == "direction_mixed"
+                    else ""
+                )
+                + "）："
                 "少量种子删除即丧失显著性，表明结论高度依赖少数运行；"
                 "若效应已超出等价界，则需要更多数据而非仅仅更多种子。"
-                for entry in fragile
+                for entry in fragile_reported
             )
         )
     if not_evaluable:
@@ -227,7 +268,7 @@ def _fragility_summary(
                 f"{entry['baseline']}→{entry['variant']}"
                 f"（n={entry.get('n')}"
                 + (
-                    f", MDE≈{entry.get('equivalence_margin_needed', '?')}"
+                    f"，主张等价所需等价界≈{entry.get('equivalence_margin_needed', '?')}"
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
@@ -239,19 +280,22 @@ def _fragility_summary(
         )
     if direction_mixed:
         advisories.append(
-            "以下显著对比的配对差值方向不一致（均值显著，但"
-            "并非多数种子同向；精确符号检验与 t 检验口径"
-            "不同）："
+            "以下显著对比的配对差值方向不一致（均值显著，但并非"
+            "全部种子同向；精确符号检验与 t 检验口径不同）："
             + "; ".join(
                 f"{entry['baseline']}→{entry['variant']}"
-                f"（正/负={entry['n_positive']}/"
-                f"{entry['n_negative']}"
+                f"（{_direction_mix_text(entry)}"
                 + (
-                    f"，MDE≈{entry.get('equivalence_margin_needed', '?')}"
+                    f"，主张等价所需等价界≈{entry.get('equivalence_margin_needed', '?')}"
                     if entry.get("equivalence_margin_needed") is not None
                     else ""
                 )
-                + ")："
+                + (
+                    "；同时脆弱：删除少量种子后显著性消失"
+                    if entry.get("fragile_by_deletion")
+                    else ""
+                )
+                + "）："
                 "效应方向在种子间不一致，结论不稳健；"
                 "建议增加种子数或检查种子异常来源。"
                 for entry in direction_mixed
@@ -270,6 +314,7 @@ def _fragility_summary(
         "verdict_counts": verdict_counts,
         "fragile": fragile,
         "direction_mixed": direction_mixed,
+        "direction_mixed_fragile": mixed_fragile,
         "not_evaluable": not_evaluable,
         "advisories": advisories,
     }
@@ -1053,7 +1098,6 @@ def _t_power_small_df_large_scale(
         if intervals % 2:
             intervals += 1
         step = (w_max - 1.0) / max(intervals, 1)  # guard against zero intervals
-        log_w_max = math.log(max(w_max, 1e-12))
         for index in range(intervals + 1):
             w = 1.0 + index * step
             if index == 0 or index == intervals:
@@ -2304,6 +2348,21 @@ _HIERARCHICAL_LAYER_ALPHAS: Dict[str, float] = {
 }
 
 
+def _effect_confounded(effect: Dict[str, object]) -> bool:
+    """全因子效应是否已被标记为不可归因（混杂）。
+
+    ``annotate_factorial_confounds``（part_036）不写 ``confounded``：
+    受控变量违规时只把 ``claim`` 降级为 ``"confounded"``，消融
+    单元结构混杂时置 ``structural_confounded``。只看 ``confounded``
+    会把这些效应原样送进多重校正层级。
+    """
+    return bool(
+        effect.get("confounded")
+        or effect.get("claim") == "confounded"
+        or effect.get("structural_confounded")
+    )
+
+
 def _hierarchical_multiplicity_report(
     contrasts: Sequence[Dict[str, object]],
     reference: Sequence[Dict[str, object]],
@@ -2428,7 +2487,6 @@ def _hierarchical_multiplicity_report(
                 continue
             seen.add(key)
             label = f"{baseline}→{variant}"
-            p_value = _finite_probability(contrast.get("p_value"))
             layer = _contrast_layer(contrast)
             if layer is None:
                 report["excluded"].append(  # type: ignore[union-attr]
@@ -2440,6 +2498,10 @@ def _hierarchical_multiplicity_report(
                     }
                 )
                 continue
+            # 显著性基准与 part_028 主校正同口径（inference_p_value）：
+            # 零方差等退化样本下参数 p 为空、判定退回符号翻转 p；
+            # 这里若只读参数 p_value，会把这个对比悄悄移出家族。
+            p_value = _finite_probability(inference_p_value(contrast)[0])
             entry: Dict[str, object] = {
                 "label": label,
                 "family": family_name,
@@ -2459,7 +2521,7 @@ def _hierarchical_multiplicity_report(
         for effect in factorial.get("effects") or []:
             if not isinstance(effect, dict):
                 continue
-            if effect.get("confounded"):
+            if _effect_confounded(effect):
                 report["excluded"].append(  # type: ignore[union-attr]
                     {
                         "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
@@ -2469,7 +2531,10 @@ def _hierarchical_multiplicity_report(
                     }
                 )
                 continue
-            p_value = _finite_probability(effect.get("p_value"))
+            # 与 part_028 主校正同口径：退化样本下参数检验没有定义时
+            # 退回配对符号翻转 p，不能让这里读到一个空的 p_value 而
+            # 静默把效应从层级里丢掉。
+            p_value = _finite_probability(inference_p_value(effect)[0])
             layers["secondary"]["entries"].append(  # type: ignore[union-attr]
                 {
                     "label": (f"{effect.get('design')}/{effect.get('effect_name')}"),
@@ -3092,13 +3157,21 @@ def _cross_metric_consistency_report(
         if not isinstance(family, dict):
             continue
         family_directions[str(family.get("family"))] = str(family.get("improvement_direction"))
+    # 有显著证据的族：族内至少一个指标的检验显著。没有显著条目
+    # 的族，其 improvement_direction 只是族内 Cliff's δ 中位数的符号
+    # （描述性点估计），不是「证据」。
+    evidenced_families = {
+        str(entry.get("family"))
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("significant")
+    }
 
     # 分歧只看「有显著证据」的族：没有显著证据的族方向只是噪声，
     # 拿它判定分歧会把正常的无效应指标误报成结论冲突。
     informative = {
         name: direction
         for name, direction in family_directions.items()
-        if direction in ("improves", "degrades", "mixed")
+        if name in evidenced_families and direction in ("improves", "degrades", "mixed")
     }
     divergent = bool(
         "mixed" in informative.values()
@@ -3118,14 +3191,15 @@ def _cross_metric_consistency_report(
     iqr = None
     if len(family_cliffs) >= 2:
         ordered = sorted(family_cliffs)
-        middle = len(ordered) // 2
-        if len(ordered) % 2 == 1:
-            low = ordered[middle]
-            high = ordered[middle]
-        else:
-            low = ordered[middle - 1]
-            high = ordered[middle]
-        iqr = high - low
+        # 族级 Cliff's δ 中位数的真实四分位差（Q3−Q1，线性插值，
+        # numpy 默认口径，纯 Python 实现）。旧实现在奇数个族时取
+        # low=high=中间序统计量，IQR 恒为 0；偶数个族时取的是中间
+        # 两个的中点间隙，也不是 IQR。
+        lower = _percentile(ordered, 0.25)
+        upper = _percentile(ordered, 0.75)
+        if lower is not None and upper is not None:
+            spread = upper - lower
+            iqr = spread if math.isfinite(spread) else None
 
     return {
         "available": bool(entries),
@@ -3161,7 +3235,8 @@ def _result_verdict(
 
     1. 混杂对比（同时改了多个因子）→ ``confounded``：先统一协议
        再重跑，任何统计量都不能归因；
-    2. 显著但脆弱（删掉少量种子即失效）→ ``inconclusive_fragile``；
+    2. 显著但脆弱（删掉少量种子即失效；含差值方向混合但删除
+       少量种子即失效的对比）→ ``inconclusive_fragile``；
     3. 显著但缺失/失败运行的极端赋值可改变方向 →
        ``inconclusive_attrition``；
     4. 显著但功效低于目标 → ``significant_underpowered``；
@@ -3203,7 +3278,13 @@ def _result_verdict(
         verdict = "significant"
         fragility_verdict = str(fragility.get("verdict") or "")
         attrition_verdict = str(attrition.get("verdict") or "")
-        if fragility_verdict == "fragile":
+        # 差值方向混合（direction_mixed）的判定优先级高于 fragile：
+        # 其中删除少量种子即失去显著性的对比同样脆弱，裁决必须
+        # 降级，不能只因为标签是 direction_mixed 就当作稳健。
+        mixed_direction = fragility_verdict == "direction_mixed"
+        if fragility_verdict == "fragile" or (
+            mixed_direction and fragility.get("fragile_by_deletion")
+        ):
             verdict = "inconclusive_fragile"
             action = "add_seeds"
             reasons.append("删除少量随机种子后显著性即消失：结论依赖个别种子")
@@ -3224,6 +3305,11 @@ def _result_verdict(
             )
         else:
             reasons.append("Holm 校正后显著，且未触发脆弱性/缺失/低功效标记")
+        if mixed_direction:
+            reasons.append(
+                f"配对差值方向不一致（{_direction_mix_text(fragility)}）："
+                "均值显著可能由少数大幅差值驱动，结论不稳健"
+            )
     elif equivalent:
         verdict = "equivalent"
         reasons.append("TOST 通过：支持两臂无实质差异")
@@ -3624,53 +3710,11 @@ def paired_t_test(
 # Hierarchical FWER control for multi-level hypothesis testing
 # ============================================================
 
-def _holm_bonferroni(p_values: List[float]) -> List[float]:
-    """Holm-Bonferroni 多重比较校正。
-
-    参数:
-        p_values: p 值列表
-
-    返回:
-        校正后的 p 值列表，未校正的保持不变
-    """
-    import math
-    n = len(p_values)
-    if n == 0:
-        return []
-    sorted_p = sorted(enumerate(p_values), key=lambda x: x[1])
-    adjusted = [0.0] * n
-    # Holm step-down：单调化必须沿 p 值升序做 running max（第 i 小的
-    # 校正 p 不小于更小 p 的校正 p）。若沿原始索引序做 min，会把大 p
-    # 值错误压小（例如 p=[0.5, 0.01] 会把 0.5 校正成 0.02）。
-    running = 0.0
-    for rank0, (orig_idx, p) in enumerate(sorted_p):
-        candidate = min(p * (n - rank0), 1.0)
-        running = max(running, candidate)
-        adjusted[orig_idx] = running
-    return adjusted
-
-
-
-
-
-def _holm_rank_thresholds(
-    p_values: List[float],
-    alpha: float = 0.05,
-) -> List[Optional[float]]:
-    """Holm 逐步下调显著性阈值。
-
-    返回每个已排序比较的 alpha 阈值：α/(m - rank + 1)
-    """
-    import math
-    n = len(p_values)
-    if n == 0:
-        return []
-    thresholds = []
-    for rank in range(1, n + 1):
-        threshold = alpha / (n - rank + 1)
-        thresholds.append(threshold)
-    return thresholds
-
+# ``_holm_bonferroni`` / ``_holm_rank_thresholds`` / ``_benjamini_hochberg``
+# 的权威实现在 part_026_equivalence（None p 原样保留、阈值按原始位置
+# 回填，全部调用方与 self-test 都依赖该语义）。这里不再重复定义：
+# exec 组合时后定义的 part_026 版本会静默覆盖本文件的副本；旧副本
+# 对无效 p 没有防护（None/NaN/越界值直接参与排序与缩放）。
 
 def _hierarchical_fwer(
     contrasts: List[Dict[str, object]],
@@ -3760,7 +3804,9 @@ def _hierarchical_fwer(
             adjusted_p_values[idx] = holm_main[k]
             hierarchy_level[idx] = "main"
             hierarchy_alpha[idx] = alpha_main
-            significant[idx] = holm_main[k] <= alpha_main
+            # part_026 的 Holm 对损坏/越界 p 原样返回 None：
+            # 不能拿 None 与 alpha 比较（TypeError），按不显著处理。
+            significant[idx] = holm_main[k] is not None and holm_main[k] <= alpha_main
 
     # 2. 次要假设层：Holm 校正，α = alpha_secondary
     secondary_valid = [(idx, c) for idx, c in secondary_contrasts if c.get("p_value") is not None]
@@ -3771,7 +3817,9 @@ def _hierarchical_fwer(
             adjusted_p_values[idx] = holm_secondary[k]
             hierarchy_level[idx] = "secondary"
             hierarchy_alpha[idx] = alpha_secondary
-            significant[idx] = holm_secondary[k] <= alpha_secondary
+            significant[idx] = (
+                holm_secondary[k] is not None and holm_secondary[k] <= alpha_secondary
+            )
 
     # 3. 探索层：BH-FDR 校正，α = alpha_exploratory
     exploratory_valid = [(idx, c) for idx, c in exploratory_contrasts if c.get("p_value") is not None]

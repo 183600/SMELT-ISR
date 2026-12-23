@@ -195,6 +195,7 @@ from _core_ResearchLedgerTests import (
     PeekLedgerTests,
     SeedSetGuardTests,
 )
+from _core_ReviewFixStatsTests import ReviewFixStatsTests
 from _core_BugFixRegressionTests import (
     BcaAccelerationSignTests,
     BinomUpperBoundTests,
@@ -372,6 +373,7 @@ __all__ = [
     "ReviewFixDocumentMaskTests",
     "ReviewFixRoutingTests",
     "ReviewFixScalerTests",
+    "ReviewFixStatsTests",
     "RobustLocationEstimatorTests",
     "RoutingSetBoolTests",
     "RoutingSpecializationFdrTests",

@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from typing import Dict, List, Optional, Tuple
 
-from ._helpers import _json_safe, inference_p_value
+from ._helpers import _finite_float, _json_safe, inference_p_value
 from .part_022_comparison_protocol import _SIGNIFICANCE_LEVEL
+from .part_026_equivalence import _finite_probability
 
 _FAMILY_REGISTRY: Dict[str, Dict[str, object]] = {}
 
@@ -27,9 +29,77 @@ def _family_id(members: List[Dict[str, object]]) -> str:
 
 
 def _member_p_value(member: Dict[str, object]) -> Optional[float]:
-    """成员的判定用 p 值：参数检验不可用时退回符号翻转检验口径。"""
+    """成员的判定用 p 值：参数检验不可用时退回符号翻转检验口径。
+
+    与 ``_apply_multiple_comparison_correction`` 同口径：推断 p 值还
+    必须有限且落在 [0, 1]，损坏/越界的记录不算可校正检验，也不
+    计入家族规模。
+    """
     value, _source = inference_p_value(member)
-    return value
+    return _finite_probability(value)
+
+
+def _attach_family_power_at_alpha(
+    contrast: Dict[str, object],
+    family_size: int,
+    alpha: float,
+) -> None:
+    """按家族自己的 alpha 重算 Bonferroni 口径的功效量（原地更新）。
+
+    part_026 的 ``_attach_family_power`` 把基准 alpha 固定为全局
+    ``_SIGNIFICANCE_LEVEL``；家族声明了别的 alpha 时，``significant``
+    按家族 alpha 判定，而 ``mde_80_bonferroni`` 等仍按 0.05/m 计算，
+    报告会一边用较严的判定、一边用较松的功效。这里只在家族 alpha
+    与全局不同时使用，公式与 part_026 完全一致，只替换基准 alpha。
+    更干净的做法是给 part_026 的函数加 alpha 参数。
+    """
+    from .part_025_statistics import _minimum_detectable_effect, _seeds_to_detect, _t_critical
+    from .part_025_statistics import _t_power
+    from .part_026_equivalence import _observed_seed_sd
+
+    size = int(family_size)
+    alpha_family = alpha / max(size, 1) if size > 1 else alpha
+    contrast["significance_family_size"] = size
+    contrast["alpha_bonferroni"] = alpha_family
+
+    se_value = _finite_float(contrast.get("se"))
+    df_value = _finite_float(contrast.get("df"))
+    if se_value is None or df_value is None or se_value <= 0.0 or df_value <= 0.0:
+        return
+
+    mde = _minimum_detectable_effect(se_value, df_value, alpha=alpha_family)
+    if mde is not None:
+        contrast["mde_80_bonferroni"] = mde
+
+    delta_value = _finite_float(contrast.get("delta"))
+    if delta_value is None:
+        return
+    delta_value = abs(delta_value)
+    power = _t_power(delta_value, se_value, df_value, alpha_family)
+    if power is not None:
+        contrast["power_at_effect_bonferroni"] = power
+    sd_observed = _observed_seed_sd(contrast, se_value)
+    if sd_observed is not None and delta_value > 0.0:
+        design = "welch" if contrast.get("test") == "welch_t" else "paired"
+        seeds_needed = _seeds_to_detect(delta_value, sd_observed, alpha=alpha_family, design=design)
+        if seeds_needed is not None:
+            contrast["seeds_to_detect_bonferroni"] = seeds_needed
+            contrast["seeds_to_detect_design"] = design
+
+    if contrast.get("equivalence_margin_abs") is None:
+        return
+    critical = _t_critical(df_value, 2.0 * alpha_family)
+    if critical is None:
+        return
+    margin_needed = delta_value + critical * se_value
+    if not math.isfinite(margin_needed):
+        return
+    contrast["equivalence_margin_needed_bonferroni"] = margin_needed
+    baseline_mean = _finite_float(contrast.get("mean_baseline"))
+    if baseline_mean is not None and abs(baseline_mean) > 0.0:
+        relative_needed = margin_needed / abs(baseline_mean)
+        if math.isfinite(relative_needed):
+            contrast["equivalence_margin_needed_bonferroni_relative"] = relative_needed
 
 
 def declare_comparison_family(
@@ -109,10 +179,12 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
     family_name / family_size / holm_alpha_threshold 写回每个成员。
 
     行为与 _apply_multiple_comparison_correction 一致：仅对 p_value
-    非空的成员校正；校正后的 significant 以 Holm 为准，保留
+    非空的成员校正；校正后的 ``significant`` 按家族声明的校正方式
+    判定——``holm`` 用 Holm 校正 p（FWER），``bh`` 用 BH 校正 p
+    （FDR，alpha 即 q 水平）——两种校正值都随成员落盘，保留
     significant_raw 供追溯；把 family_size 记为本家族的合格检验数，
     供功效/MDE 补算使用，避免「一边用校正后判定、一边用未校正
-    功效」高估可判定性。
+    功效」高估可判定性；功效量按家族自己的 alpha 计算。
     """
     from .part_026_equivalence import _holm_bonferroni, _benjamini_hochberg, _holm_rank_thresholds
     from .part_025_statistics import _attach_family_power
@@ -128,6 +200,13 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
     bh_values = _benjamini_hochberg(p_values)
     holm_thresholds = _holm_rank_thresholds(p_values)
 
+    correction = str(family.get("correction") or "holm")
+    if correction not in ("holm", "bh"):
+        raise ValueError(f"不支持的多重比较校正方式: {correction!r}，可用: holm / bh")
+    family_alpha = _finite_float(family.get("alpha"))
+    if family_alpha is None or not 0.0 < family_alpha < 1.0:
+        raise ValueError(f"家族 alpha 必须在 (0, 1) 之间，得到: {family.get('alpha')!r}")
+
     corrected_members = []
     for member, holm_p, bh_p, holm_threshold in zip(
         eligible, holm_values, bh_values, holm_thresholds
@@ -136,17 +215,22 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
         corrected_member["family_name"] = str(family.get("name"))
         corrected_member["family_id"] = fid
         corrected_member["family_size"] = len(eligible)
-        corrected_member["family_correction"] = str(family.get("correction"))
+        corrected_member["family_correction"] = correction
         corrected_member["holm_alpha_threshold"] = holm_threshold
         if "significant_raw" not in corrected_member:
             corrected_member["significant_raw"] = bool(corrected_member.get("significant"))
-        is_corrected = bool(
-            holm_p is not None and float(holm_p) <= float(family.get("alpha", _SIGNIFICANCE_LEVEL))
+        # 显著性按家族选定的校正方式判定：声明 "bh" 的家族不能仍以
+        # Holm 校正 p 为准，否则 correction="bh" 只是记录、不起作用。
+        selected_p = bh_p if correction == "bh" else holm_p
+        corrected_member["significant"] = bool(
+            selected_p is not None and float(selected_p) <= family_alpha
         )
-        corrected_member["significant"] = is_corrected
         corrected_member["p_value_holm"] = holm_p
         corrected_member["p_value_bh"] = bh_p
-        _attach_family_power(corrected_member, len(eligible))
+        if abs(family_alpha - _SIGNIFICANCE_LEVEL) > 0.0:
+            _attach_family_power_at_alpha(corrected_member, len(eligible), family_alpha)
+        else:
+            _attach_family_power(corrected_member, len(eligible))
         corrected_members.append(corrected_member)
 
     family_copy = _json_safe(dict(family))

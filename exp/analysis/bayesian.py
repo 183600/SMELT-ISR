@@ -86,7 +86,12 @@ def _bf_evidence_label(log_bf: float | None) -> str:
 
 
 def _posterior_prob_label(prob: float | None) -> str:
-    """把 P(H1|D) 映射成概率带标签（描述性）。"""
+    """把 P(H1|D) 映射成概率带标签（描述性）。
+
+    只适用于以 0 为无信息点的模型层面概率：P(H1|D) 越大，支持
+    「存在效应」的证据越强。方向概率 P(δ>0|D) 以 0.5 为无信息点，
+    必须用 ``_direction_prob_label``。
+    """
     if prob is None:
         return _FALLBACK_NONE
     if prob < _POST_WEAK:
@@ -98,6 +103,34 @@ def _posterior_prob_label(prob: float | None) -> str:
     if prob < _POST_VERY_STRONG:
         return "very_strong"
     return "decisive"
+
+
+def _direction_prob_label(prob: float | None) -> str:
+    """把方向概率 P(δ>0|D) 映射成「强度_方向」标签（描述性）。
+
+    方向概率以 0.5 为无信息点：0.01 与 0.99 是同等决定性的证据，
+    只是方向相反；拿 P(H1|D) 的标签带去套会把 0.01（决定性的
+    负效应证据）归入「weak」。这里把同一组阈值（0.75/0.90/0.95/
+    0.99）作用在离 0.5 的距离 max(p, 1−p) 上，再按 p 在 0.5 的哪一
+    侧标注正/负方向（δ 的符号，不是「更好/更差」）。
+    """
+    if prob is None:
+        return _FALLBACK_NONE
+    if prob == 0.5:
+        return "undetermined"
+    confidence = max(prob, 1.0 - prob)
+    if confidence < _POST_WEAK:
+        strength = "weak"
+    elif confidence < _POST_MODERATE:
+        strength = "moderate"
+    elif confidence < _POST_STRONG:
+        strength = "strong"
+    elif confidence < _POST_VERY_STRONG:
+        strength = "very_strong"
+    else:
+        strength = "decisive"
+    direction = "positive" if prob > 0.5 else "negative"
+    return f"{strength}_{direction}"
 
 
 def _contrast_bayesian(
@@ -204,7 +237,9 @@ def run_bayesian_analysis(
 
     - ``entries``：逐对比的贝叶斯记录（BF10、后验概率、后验区间等）；
     - ``evidence_distribution``：BF10 证据标签的计数分布；
-    - ``posterior_direction_distribution``：P(δ>0|D) 概率带的计数分布；
+    - ``posterior_direction_distribution``：P(δ>0|D) 的方向带计数分布，
+      标签为「强度_正/负」（如 ``decisive_negative``，见
+      ``_direction_prob_label``；δ 的符号，不是「更好/更差」）；
     - ``verdict_counts``：逐对比裁决的计数分布；
     - ``max_bf10`` / ``max_posterior_prob_alternative``：极值，供快速浏览；
     - ``n_evaluable`` / ``n_contrasts`` / ``available``。
@@ -261,12 +296,14 @@ def run_bayesian_analysis(
             prob_values.append(float(prob_alt))
         # 方向分布按 P(δ>0|D)（posterior_prob_superior）分带，与
         # 字段名与文档口径一致；P(H1|D) 是模型层面概率，已由逐条
-        # posterior_prob_alternative_label 覆盖。
+        # posterior_prob_alternative_label 覆盖。方向概率以 0.5 为
+        # 无信息点，必须用 _direction_prob_label：_posterior_prob_label
+        # 会把 P(δ>0|D)=0.01（决定性的负效应证据）归入「weak」。
         prob_sup = entry.get("posterior_prob_superior")
         if isinstance(prob_sup, (int, float)):
             count_labels(
                 posterior_direction_distribution,
-                _posterior_prob_label(float(prob_sup)),
+                _direction_prob_label(float(prob_sup)),
             )
         log_bf = entry.get("log_bayes_factor_10")
         if isinstance(log_bf, (int, float)):
