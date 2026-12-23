@@ -256,7 +256,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 --routing-in
 | `--paper-protocol` | 标志 | 否 | 套用 3.1 节协议（WSD 调度、全局 batch 256、稳定期 196075 步、4096 packed context 文档级 segment attention mask、六个分支点） |
 | `--paper-arch` | `smelt\|base` | 未指定（沿用 `--mode`；`--mode` 非 base/smelt 时为 `smelt`） | 论文架构 |
 | `--n-kv-heads` | int | `n_heads` (MHA) | GQA KV 头数，非整除时按 floor(i·n_kv/n_heads) 均匀映射 |
-| `--document-masks` | 标志 | 否 | 4096 packed context 的文档级 segment attention mask（由 `--group-separator` 标注文档边界） |
+| `--document-masks` | 标志 | 否 | 4096 packed context 的文档级 segment attention mask（由 `--group-separator` 标注文档边界；必须同时提供 `--group-separator`，否则启动时拒绝，不会静默退化成普通因果掩码） |
 | `--wsd-stable-steps` | int | 无 | WSD 稳定期步数（分支点续跑） |
 | `--wsd-final-lr-ratio` | float | 0.1 | WSD 衰减终点相对峰值学习率的比例（与历史 cosine 调度的 10% 终点一致；论文未披露衰减终点，属于 undisclosed 量） |
 | `--save-at-steps` | 步数列表 | 无 | 在这些绝对步数额外保存 `step_<STEP>.pt` 检查点，供 WSD 的余弦衰减分支从同一条稳定期轨迹分叉；`--paper-protocol` 默认使用论文的 10k/20k/50k/100k/150k/196075 |
