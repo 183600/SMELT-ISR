@@ -390,10 +390,15 @@ def write_run_config(
 
     try:
         os.chmod(config_path, previous_mode)
-    except OSError:
+    except OSError as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in part_041_run_records.py:481")
+        _logging.warning(
+            "config.json 已原子写入，但恢复原有文件权限失败"
+            "（文件保持临时文件的默认权限）: %s: %s",
+            type(error).__name__,
+            error,
+        )
 
 
 def update_run_config(out_dir: Path, key: str, value) -> None:
@@ -458,10 +463,15 @@ def update_run_config(out_dir: Path, key: str, value) -> None:
 
     try:
         os.chmod(path, previous_mode)
-    except OSError:
+    except OSError as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in part_041_run_records.py:554")
+        _logging.warning(
+            "config.json 的单键更新已原子写入，但恢复原有文件权限"
+            "失败（文件保持临时文件的默认权限）: %s: %s",
+            type(error).__name__,
+            error,
+        )
 
 
 def write_jsonl_record(
@@ -1132,10 +1142,18 @@ def print_final_test_comparison(
         config: Dict[str, object] = {}
         try:
             config = json.loads((path / "config.json").read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
             import logging as _logging
 
-            _logging.warning("Suppressed exception in part_041_run_records.py:1255")
+            # 该候选仍要出现在汇总里（不报告跑通的那个之外的结果
+            # 属于选择性报告），只是身份字段为空。
+            _logging.warning(
+                "读取运行目录 %s 的 config.json 失败，该候选按无配置"
+                "汇总（身份字段为空）: %s: %s",
+                run_dir,
+                type(error).__name__,
+                error,
+            )
         if not isinstance(config, dict):
             config = {}
         record = _read_test_records(path)

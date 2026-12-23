@@ -1667,8 +1667,9 @@ def write_comparison_report_file(
         import logging as _logging
 
         _logging.warning(
-            "Suppressed exception in part_036_checks.py:1404 "
-            "(Markdown summary write failed; JSON report is unaffected): %s",
+            "Markdown 摘要写入失败，已跳过（JSON 报告已完整落盘，不受影响）"
+            ": %s: %s",
+            type(_exc).__name__,
             _exc,
         )
     # 负结果注册表：把未显著且未等价的对比追加写入
@@ -1680,8 +1681,9 @@ def write_comparison_report_file(
         import logging as _logging
 
         _logging.warning(
-            "Suppressed exception in part_036_checks.py:1411 "
-            "(Null results registry write failed; main report is unaffected): %s",
+            "零结果登记表 null_results_registry.jsonl 追加失败，已跳过"
+            "（主报告不受影响，但本轮零结果未登记）: %s: %s",
+            type(_exc).__name__,
             _exc,
         )
     return path

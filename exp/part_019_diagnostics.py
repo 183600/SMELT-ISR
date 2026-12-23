@@ -156,10 +156,17 @@ def diagnose_non_finite(
             if probe_logits is not None:
                 logits = probe_logits
                 probe_source = "diagnostic forward probe"
-        except Exception:
+        except Exception as error:
             import logging as _logging
 
-            _logging.warning("Suppressed exception in part_019_diagnostics.py:175")
+            # 探针只用于补充前向数值证据：失败时 NaN 诊断继续
+            # 使用训练结果里已有的数据，不中断数值失败处理。
+            _logging.warning(
+                "NaN 诊断的前向探针失败，跳过 logits 复查"
+                "（诊断继续使用训练结果里已有的证据）: %s: %s",
+                type(error).__name__,
+                error,
+            )
         finally:
             model.train(was_training)
 
@@ -554,10 +561,15 @@ def _process_peak_rss_mb() -> Optional[float]:
                         int(line.split()[1]) / 1024.0,
                         3,
                     )
-    except (OSError, ValueError, IndexError):
+    except (OSError, ValueError, IndexError) as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in part_019_diagnostics.py:650")
+        _logging.warning(
+            "读取 /proc/self/status 的 VmHWM 失败，进程峰值内存"
+            "改用 resource.getrusage 估计: %s: %s",
+            type(error).__name__,
+            error,
+        )
 
     try:
         import resource

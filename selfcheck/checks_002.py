@@ -48,10 +48,19 @@ def _selfcheck_body_60201_0075():
     assert all(("test_loss" not in row for row in analysis_rows)), "对比行不允许携带 test 指标"
     try:
         print_comparison_analysis(analysis_rows, factors=factors, metric="test_loss")
-    except ValueError:
+    except ValueError as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in checks_002.py:24")
+        # 校验消息会列出全部可用指标（很长）：日志只保留开头，
+        # 自检输出里能看出是哪条拒绝即可。
+        _detail = str(error)
+        _logging.warning(
+            "自检：test_loss 作为对比指标已按预期被拒绝"
+            "（测试集不参与跨运行对比）: %s: %s%s",
+            type(error).__name__,
+            _detail[:160],
+            "…" if len(_detail) > 160 else "",
+        )
     else:
         raise AssertionError("test_loss 必须被拒绝作为对比指标（测试集不参与跨运行选择）")
     display = _contrast_display(contrast, "val_loss")
@@ -3274,10 +3283,17 @@ def _selfcheck_body_65099_0112():
     )
     try:
         load_baseline_tuning(bogus_source)
-    except ValueError:
+    except ValueError as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in checks_002.py:load_baseline_tuning_bogus")
+        _detail = str(error)
+        _logging.warning(
+            "自检：缺少 winner 的调参报告已按预期被拒绝"
+            "（不能当作基线已调参的证据）: %s: %s%s",
+            type(error).__name__,
+            _detail[:160],
+            "…" if len(_detail) > 160 else "",
+        )
     else:
         raise AssertionError("缺少 winner 的调参报告必须被拒绝")
     tuned_row = next((row for row in compare_runs([smelt_path]) if row.get("run") == "smelt_seed1"))
@@ -3866,11 +3882,17 @@ def _selfcheck_top_65866_0122():
     for unknown_spec in ("", "mode,not_a_factor", "selection_metric", "model_selection"):
         try:
             parse_factor_spec(unknown_spec)
-        except ValueError:
+        except ValueError as error:
             import logging as _logging
 
+            # 校验消息会列出全部可用因子（很长）：日志只保留开头。
+            _detail = str(error)
             _logging.warning(
-                f"Suppressed exception in checks_002.py:parse_factor_spec({unknown_spec!r})"
+                "自检：非法对比因子 %r 已按预期被拒绝: %s: %s%s",
+                unknown_spec,
+                type(error).__name__,
+                _detail[:160],
+                "…" if len(_detail) > 160 else "",
             )
         else:
             raise AssertionError("非法对比因子必须被拒绝: " + repr(unknown_spec))

@@ -955,3 +955,87 @@ class ReviewFixCompareTests(unittest.TestCase):
         self.assertIn("perf_metric", inspect.signature(effective).parameters)
         self.assertIn("cost_metric", inspect.signature(effective).parameters)
         self.assertIn("pareto_frontier_analysis", exp_package.__all__)
+
+    # ---- 被抑制异常的日志消息 ----
+
+    # 机械拆分遗留的占位日志：每个被吞掉的异常都必须说明「在做什么、
+    # 什么被跳过/降级、捕获到了什么」。
+    _LOG_MESSAGE_FILES = (
+        "exp/part_019_diagnostics.py",
+        "exp/part_036_checks.py",
+        "exp/part_037_environment_probe.py",
+        "exp/part_041_run_records.py",
+        "exp/part_053_pareto.py",
+        "exp/part_057_scaling_laws.py",
+        "selfcheck/checks_002.py",
+    )
+
+    def _repo_root(self) -> Path:
+        import exp as exp_package
+
+        return Path(exp_package.__file__).resolve().parent
+
+    def test_no_placeholder_suppressed_exception_messages(self):
+        root = self._repo_root()
+        for relative in self._LOG_MESSAGE_FILES:
+            with self.subTest(file=relative):
+                text = (root / relative).read_text(encoding="utf-8")
+                self.assertNotIn("Suppressed exception", text)
+
+    def test_proc_read_failures_log_what_degrades_with_the_error(self):
+        import builtins
+
+        import exp as exp_package
+
+        real_open = builtins.open
+
+        def fake_open(file, *args, **kwargs):
+            if isinstance(file, str) and file.startswith("/proc/"):
+                raise OSError("proc unreadable")
+            return real_open(file, *args, **kwargs)
+
+        with (
+            mock.patch("builtins.open", side_effect=fake_open),
+            self.assertLogs(level="WARNING") as logs,
+        ):
+            exp_package._process_peak_rss_mb()
+            exp_package._cpu_model_name()
+            exp_package._cpu_flags_digest()
+        text = "\n".join(logs.output)
+        self.assertEqual(len(logs.output), 3)
+        self.assertNotIn("Suppressed exception", text)
+        self.assertIn("VmHWM", text)
+        self.assertIn("CPU 型号", text)
+        self.assertIn("CPU 指令集", text)
+        self.assertEqual(text.count("proc unreadable"), 3)
+
+    def test_report_side_output_failures_log_which_part_is_skipped(self):
+        import exp as exp_package
+
+        analysis = {"metric": "val_loss", "contrasts": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "comparison_analysis.json"
+            output = io.StringIO()
+            with (
+                mock.patch.object(
+                    exp_package,
+                    "write_comparison_report_markdown",
+                    side_effect=OSError("disk full"),
+                ),
+                mock.patch.object(
+                    exp_package,
+                    "_write_null_results_registry",
+                    side_effect=OSError("registry unwritable"),
+                ),
+                self.assertLogs(level="WARNING") as logs,
+                contextlib.redirect_stdout(output),
+            ):
+                written = exp_package.write_comparison_report_file(path, analysis)
+            self.assertTrue(written.is_file())
+        text = "\n".join(logs.output)
+        self.assertNotIn("Suppressed exception", text)
+        self.assertIn("Markdown 摘要写入失败", text)
+        self.assertIn("JSON 报告", text)
+        self.assertIn("disk full", text)
+        self.assertIn("零结果登记表", text)
+        self.assertIn("registry unwritable", text)

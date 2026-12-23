@@ -1176,10 +1176,15 @@ def _cpu_model_name() -> Optional[str]:
                     _key, _sep, _value = line.partition(":")
                     if _sep:
                         return _value.strip()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError) as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in part_037_environment_probe.py:1326")
+        _logging.warning(
+            "读取 /proc/cpuinfo 的 CPU 型号失败，回退到 platform 的"
+            "型号信息（环境快照里的 CPU 型号可能不精确）: %s: %s",
+            type(error).__name__,
+            error,
+        )
 
     return platform.processor() or platform.machine() or None
 
@@ -1294,10 +1299,16 @@ def _cpu_flags_digest() -> Dict[str, object]:
                     _, _, value = line.partition(":")
                     flags.update(value.split())
                     break
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError) as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in part_037_environment_probe.py:1444")
+        _logging.warning(
+            "读取 /proc/cpuinfo 的 CPU 指令集失败，环境快照不含"
+            "CPU 指令集指纹（无法核对影响 PyTorch 内核选择的差异）"
+            ": %s: %s",
+            type(error).__name__,
+            error,
+        )
 
     if not flags:
         return {
@@ -1319,16 +1330,27 @@ def _torch_environment() -> Dict[str, object]:
     parallel_info = None
     try:
         config_text = str(torch.__config__.show())
-    except Exception:
+    except Exception as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in part_037_environment_probe.py:1468")
+        _logging.warning(
+            "读取 torch.__config__.show() 失败，环境快照缺 PyTorch "
+            "编译选项（torch_config）：跨环境差异无法据此核对: %s: %s",
+            type(error).__name__,
+            error,
+        )
     try:
         parallel_info = str(torch.__config__.parallel_info())
-    except Exception:
+    except Exception as error:
         import logging as _logging
 
-        _logging.warning("Suppressed exception in part_037_environment_probe.py:1472")
+        _logging.warning(
+            "读取 torch.__config__.parallel_info() 失败，环境快照缺 "
+            "PyTorch 并行后端信息：跨环境的线程/后端差异无法核对"
+            ": %s: %s",
+            type(error).__name__,
+            error,
+        )
     return {
         "version": str(torch.__version__),
         "git_version": getattr(torch.version, "git_version", None),
@@ -1372,10 +1394,15 @@ def _environment_device_info(
                     "multi_processor_count": getattr(properties, "multi_processor_count", None),
                 }
             )
-        except (AssertionError, RuntimeError, ValueError):
+        except (AssertionError, RuntimeError, ValueError) as error:
             import logging as _logging
 
-            _logging.warning("Suppressed exception in part_037_environment_probe.py:1532")
+            _logging.warning(
+                "读取 CUDA 设备属性失败，设备快照缺 GPU 型号/显存/"
+                "算力信息，只保留设备类型与序号: %s: %s",
+                type(error).__name__,
+                error,
+            )
     elif device.type == "mps":
         info["name"] = "mps"
     else:

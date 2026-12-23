@@ -65,9 +65,10 @@ def run_compute_matched_scaling_experiment(
             import logging as _logging
 
             _logging.warning(
-                "Suppressed exception in part_057_scaling_laws.py:64 "
-                "(Failed to load reference config for scale %s): %s",
+                "读取规模 %s 的参考配置（paper_preset）失败，该规模"
+                "不参与等计算量缩放实验: %s: %s",
                 scale,
+                type(_exc).__name__,
                 _exc,
             )
 
@@ -320,10 +321,12 @@ def analyze_scaling_results(
                         import logging as _logging
 
                         _logging.warning(
-                            "Suppressed exception in part_057_scaling_laws.py:266 "
-                            "(Failed to profile mode %s at scale %s): %s",
-                            mode,
+                            "计算规模 %s 下 mode %s 的解析 FLOPs 失败，"
+                            "该实验单元不标注计算量是否与参考匹配"
+                            "（compute_ratio / matched 缺失）: %s: %s",
                             scale,
+                            mode,
+                            type(_exc).__name__,
                             _exc,
                         )
 
