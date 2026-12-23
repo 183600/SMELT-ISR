@@ -33,14 +33,22 @@ from pathlib import Path
 import sys
 from typing import Any
 
+# matplotlib 是可选依赖。不能在 except 分支里直接写 ``plt = None``：
+# mypy 会报「None 赋给 Module」，而补 ``# type: ignore[assignment]``
+# 又会在未安装 matplotlib 的环境里因 ``warn_unused_ignores`` 报未使用
+# 的忽略。这里先保留顶层导入，再经一个 Any 类型的元组重新绑定，
+# 两种环境下 ``make typecheck`` 都通过。
 try:
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
+    _MATPLOTLIB: tuple[Any, Any] = (matplotlib, plt)
 except ImportError:
-    matplotlib = None
-    plt = None
+    _MATPLOTLIB = (None, None)
+
+matplotlib, plt = _MATPLOTLIB
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

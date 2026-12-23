@@ -112,7 +112,12 @@ def main() -> int:
     if not source.is_file():
         print(f"[error] 找不到输入文件: {source}", file=sys.stderr)
         return 2
-    analysis = json.loads(source.read_text(encoding="utf-8"))
+    try:
+        analysis: Any = json.loads(source.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as decode_error:
+        # 损坏/不可读的输入按约定以退出码 2 结束，而不是抛出异常栈。
+        print(f"[error] 输入文件无法解析为 JSON: {decode_error}", file=sys.stderr)
+        return 2
     if not isinstance(analysis, dict):
         print("[error] 输入不是 JSON 对象", file=sys.stderr)
         return 2
