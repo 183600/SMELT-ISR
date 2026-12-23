@@ -1569,6 +1569,12 @@ def _mechanism_entry_for_mode(
     return None
 
 
+# ablation_coverage 的 compute_parity 条目所用的计算量字段（缺
+# FLOPs 记录时按 n_params 回退）。只有 FLOPs 条目的未匹配倍率会
+# 被等训练计算量指标吸收；n_params 条目属于容量对齐，不吸收。
+_COMPUTE_PARITY_FLOPS_FIELDS: Tuple[str, ...] = ("flops_per_forward",)
+
+
 def ablation_component_verdicts(
     factorial: Dict[str, object],
     coverage: Dict[str, object],
@@ -1585,7 +1591,9 @@ def ablation_component_verdicts(
     - 主效应（跨均衡开关加权）支持该组件；
     - 简单效应没有显著变差或混杂；
     - 消融组合完整、结构/计算量/同种子随机性/数值失败率
-      没有阻塞；
+      没有阻塞；其中 FLOPs 倍率只在非等计算量指标上构成
+      阻塞——``val_loss_at_matched_flops`` 已在共同计算量处
+      取值，参数量（容量）倍率在该指标上仍然阻塞；
     - 全因子各格共享同一组随机种子（否则不同组件是在不同
       种子子集上比较）；
     - 当前分析指标与训练前预注册的主指标一致（否则在多个
@@ -1836,9 +1844,20 @@ def ablation_component_verdicts(
             blockers.append(
                 f"{entry.get('delayed_mode')} 与 local_base 的参数量不匹配" + ratio_text
             )
+    # 等训练计算量指标（val_loss_at_matched_flops）在共同计算量
+    # 处取值：方案与 local_base 的 FLOPs 倍率已经被该口径对齐，
+    # 未匹配的 FLOPs 记录不能再当阻塞条件（否则在该指标上复核
+    # 永远无法解除「计算量混入」）。analysisflow 给
+    # annotate_factorial_confounds 传的也是去掉 compute_parity 的
+    # 覆盖报告；这里必须用同一口径。缺 FLOPs 记录时
+    # compute_parity 按 n_params 回退（field=n_params），那是
+    # 容量对齐问题，等计算量指标消除不了，仍然阻塞。
+    compute_matched_metric = factorial.get("metric") == _COMPUTE_MATCHED_METRIC
     parity_entries = coverage.get("compute_parity") or []
     for entry in parity_entries:
         if not entry.get("matched"):
+            if compute_matched_metric and str(entry.get("field")) in _COMPUTE_PARITY_FLOPS_FIELDS:
+                continue
             ratio = entry.get("ratio")
             ratio_text = (
                 f"（{float(ratio):.2f}×）"
@@ -1849,7 +1868,7 @@ def ablation_component_verdicts(
                 f"{entry.get('delayed_mode')} 与 local_base 的"
                 f" {entry.get('field')} 不匹配" + ratio_text
             )
-    if factorial.get("metric") != _COMPUTE_MATCHED_METRIC:
+    if not compute_matched_metric:
         if not parity_entries:
             blockers.append("所有运行都缺 FLOPs/参数量记录：计算量对齐未核对，不能把差异归因到组件")
         else:

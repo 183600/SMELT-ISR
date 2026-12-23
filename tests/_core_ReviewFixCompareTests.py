@@ -312,3 +312,167 @@ class ReviewFixCompareTests(unittest.TestCase):
         self.assertEqual(analysis["failure_rates"]["stale_failure_markers"], ["A_seed7"])
         # 已完成的运行不再被列进数值失败名单。
         self.assertEqual(analysis["numerical_failures"]["failed"], [])
+
+    # ---- 等计算量指标下的 FLOPs 对齐阻塞 ----
+
+    def _supported_factorial(self, metric: str) -> dict:
+        def effect(name):
+            # 均衡损失主效应的「改善」方向与 loss 相反：该效应度量
+            # 的是开启均衡后的损失，变差才支持「均衡损失存在」。
+            return {
+                "effect_name": name,
+                "delayed_mode": "A",
+                "claim": "supports_component",
+                "mean_effect": 0.2 if name.startswith("balance_loss") else -0.2,
+                "p_value_holm": 0.01,
+                "significant": True,
+                "equivalent": False,
+                "n_pairs": 6,
+                "fragility": {"verdict": "stable"},
+                "attrition_bounds": {"verdict": "complete_cases"},
+            }
+
+        return {
+            "applicable": True,
+            "metric": metric,
+            "effects": [
+                effect("delayed_merge_main"),
+                effect("delayed_merge_at_balance_off"),
+                effect("delayed_merge_at_balance_on"),
+                effect("balance_loss_main"),
+                effect("balance_loss_at_local_base"),
+                effect("balance_loss_at_delayed_merge"),
+            ],
+            "incomplete_designs": [],
+            "confounded_designs": [],
+            "controlled_variables_ok": True,
+        }
+
+    def _parity_coverage(self, **extra) -> dict:
+        coverage = {
+            "expected_delayed_modes": ["A"],
+            "project_delayed_modes": ["A"],
+            "common_step_sensitivity": {"applicable": False},
+        }
+        coverage.update(extra)
+        return coverage
+
+    def _unmatched_parity(self, field: str) -> dict:
+        return {
+            "delayed_mode": "A",
+            "field": field,
+            "baseline_value": 1.0e9,
+            "variant_value": 2.0e9,
+            "ratio": 2.0,
+            "matched": False,
+        }
+
+    def test_unmatched_flops_blocks_component_verdict_on_val_loss(self):
+        # 普通 val_loss 上 FLOPs 倍率未对齐：差异混入计算量，必须阻塞。
+        verdicts = experiment.ablation_component_verdicts(
+            self._supported_factorial("val_loss"),
+            self._parity_coverage(compute_parity=[self._unmatched_parity("flops_per_forward")]),
+        )
+        self.assertIn("A 与 local_base 的 flops_per_forward 不匹配（2.00×）", verdicts["blockers"])
+        self.assertFalse(verdicts["all_components_supported"])
+
+    def test_unmatched_flops_does_not_block_compute_matched_metric(self):
+        # val_loss_at_matched_flops 已在共同计算量处取值：同一个
+        # 未匹配的 FLOPs 记录不能继续阻塞组件级联合判定。
+        verdicts = experiment.ablation_component_verdicts(
+            self._supported_factorial("val_loss_at_matched_flops"),
+            self._parity_coverage(compute_parity=[self._unmatched_parity("flops_per_forward")]),
+        )
+        self.assertEqual(verdicts["blockers"], [])
+        self.assertEqual(
+            verdicts["statuses"],
+            {"delayed_merge_A": "supported", "balance_loss": "supported"},
+        )
+        # 没有 mechanism 时不会全绿（机制对照是独立阻塞）；这里
+        # 只核对 FLOPs 条目不再是阻塞，且带机制对照时可以全绿。
+        mechanism = {
+            "applicable": True,
+            "family_size": 2,
+            "schemes": {
+                "A": {
+                    "delayed_mode": "A",
+                    "control_mode": "local_base_k2",
+                    "status": "supported",
+                    "reason": "A 相对机制对照 local_base_k2 的单因素对比显著改善",
+                    "contrasts": [],
+                    "n_contrasts": 2,
+                }
+            },
+            "advisories": [],
+        }
+        full = experiment.ablation_component_verdicts(
+            self._supported_factorial("val_loss_at_matched_flops"),
+            self._parity_coverage(compute_parity=[self._unmatched_parity("flops_per_forward")]),
+            mechanism=mechanism,
+        )
+        self.assertEqual(full["blockers"], [])
+        self.assertTrue(full["all_components_supported"])
+
+    def test_capacity_parity_still_blocks_compute_matched_metric(self):
+        # 等计算量不等于等容量：参数量倍率未对齐时仍然阻塞。
+        verdicts = experiment.ablation_component_verdicts(
+            self._supported_factorial("val_loss_at_matched_flops"),
+            self._parity_coverage(
+                compute_parity=[self._unmatched_parity("flops_per_forward")],
+                capacity_parity=[self._unmatched_parity("n_params")],
+            ),
+        )
+        self.assertEqual(
+            verdicts["blockers"],
+            ["A 与 local_base 的参数量不匹配（2.00×）"],
+        )
+        self.assertFalse(verdicts["all_components_supported"])
+
+    def test_compute_parity_fallback_on_params_still_blocks_compute_matched_metric(self):
+        # 缺 FLOPs 记录时 compute_parity 按 n_params 回退：这是
+        # 容量对齐问题，等计算量指标消除不了。
+        verdicts = experiment.ablation_component_verdicts(
+            self._supported_factorial("val_loss_at_matched_flops"),
+            self._parity_coverage(compute_parity=[self._unmatched_parity("n_params")]),
+        )
+        self.assertEqual(verdicts["blockers"], ["A 与 local_base 的 n_params 不匹配（2.00×）"])
+
+    def test_compare_report_verdicts_follow_metric_for_flops_parity(self):
+        # 端到端：同一批 FLOPs 不同的运行，[ablation-verdict] 只在
+        # 非等计算量指标上列出 FLOPs 不匹配的阻塞。
+        rows = []
+        for mode, loss, flops in (("local_base", 3.0, 1.0e9), ("A", 2.5, 2.0e9)):
+            for balance in (0.0, 0.01):
+                for seed in (41, 42, 43, 44):
+                    rows.append(
+                        {
+                            "run": f"{mode}_{balance}_{seed}",
+                            "mode": mode,
+                            "balance_coef": balance,
+                            "seed": seed,
+                            "val_loss": loss + 0.001 * seed,
+                            "val_loss_at_matched_flops": loss + 0.002 * seed,
+                            "flops_per_forward": flops,
+                            "n_params": 1.0e6,
+                            "numerical_status": "ok",
+                        }
+                    )
+        blockers = {}
+        for metric in ("val_loss", "val_loss_at_matched_flops"):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                analysis = experiment.print_comparison_analysis(
+                    rows, factors=["mode", "balance_coef"], metric=metric
+                )
+            self.assertTrue(analysis["ablation_component_verdicts"]["applicable"])
+            blockers[metric] = [
+                blocker
+                for blocker in analysis["ablation_component_verdicts"]["blockers"]
+                if "flops_per_forward" in blocker
+            ]
+            self.assertEqual(
+                "[blocked] A 与 local_base 的 flops_per_forward 不匹配" in output.getvalue(),
+                metric == "val_loss",
+            )
+        self.assertEqual(len(blockers["val_loss"]), 1)
+        self.assertEqual(blockers["val_loss_at_matched_flops"], [])
