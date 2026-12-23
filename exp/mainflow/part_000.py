@@ -4331,6 +4331,28 @@ def _MAIN_part_004():
         if cuda_rng_state is not None and torch.cuda.is_available():
             torch.cuda.set_rng_state_all([state.cpu() for state in cuda_rng_state])
         _restore_numpy_rng_state(rng_payload.get("numpy_rng_state"))
+        # 本仓库写出的检查点总是带全部随机数状态；旧版或外部生成的
+        # 检查点可能缺其中几项。缺失时上面各分支静默跳过，续跑沿用
+        # 当前播种的随机流，轨迹与不中断的同参数运行不同——而 step /
+        # scheduler 缺失都有提示，逐位续跑所依赖的 RNG 状态缺失却
+        # 没有任何说明。（cuda_rng_state 在 CPU 上合法为空，不计入。）
+        missing_rng_states = [
+            key
+            for key in (
+                "train_generator_state",
+                "torch_rng_state",
+                "python_rng_state",
+                "numpy_rng_state",
+            )
+            if rng_payload.get(key) is None
+        ]
+        if missing_rng_states:
+            print(
+                "[repro] [warn] 检查点缺少随机数状态 "
+                + ", ".join(missing_rng_states)
+                + "：续跑将从当前播种的随机流继续，训练轨迹不保证与不中断的"
+                "同参数运行逐位一致，该续跑段不能作为逐位复现证据"
+            )
     else:
         train_generator_state = None
     if rng_payload is not None:
