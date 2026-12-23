@@ -1060,6 +1060,11 @@ def failure_rate_report(
     重试规则：本仓库不自动重试。用同一个 seed 重跑成功路径会
     产生伪重复（独立种子数不增加）；失败后应换新 seed 或修复
     数值问题后整批重跑，并在报告中保留失败目录。
+
+    失败标记早于更晚完成记录的运行（``stale_sweep_failure``，见
+    ``compare_runs``）按已完成计入 ``success_runs``；这里单独
+    点名它们，避免目录里残留的 ``sweep_failure.json`` 与
+    ``run_order.json`` 的失败状态被静默读成两种口径。
     """
     groups: Dict[str, Dict[str, object]] = {}
     for row in rows:
@@ -1117,9 +1122,22 @@ def failure_rate_report(
                 ),
             }
 
+    stale_failure_markers = [
+        str(row.get("run")) for row in rows if row.get("stale_sweep_failure")
+    ]
     return {
         "arms": arms,
         "differential_failure": differential,
+        "stale_failure_markers": stale_failure_markers,
+        "stale_failure_advisory": (
+            "以下运行目录残留旧的 sweep_failure.json，但已有更晚的 final "
+            "完成记录：按已完成运行计入，不计入失败率与脱落界；"
+            "请删除该标记并核对 run_order.json 的状态，"
+            "不能让目录里的失败标记与报告口径长期不一致: "
+            + ", ".join(stale_failure_markers)
+            if stale_failure_markers
+            else None
+        ),
         "retry_policy": (
             "不自动重试；同一 seed 重跑成功路径属于伪重复，"
             "不增加独立种子数。失败后换新 seed 或修复数值问题"

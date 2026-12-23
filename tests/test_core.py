@@ -218,6 +218,7 @@ from _core_BugFixRegressionTests import (
     SwiGLUMixedFreezeTests,
     TrajectoryEffectTests,
 )
+from _core_ReviewFixCompareTests import ReviewFixCompareTests
 from _core_LoopDepthAblationTests import LoopDepthAblationTests
 from _core_AnalysisMethodologyTests import (
     PseudoreplicationDetectionTests,

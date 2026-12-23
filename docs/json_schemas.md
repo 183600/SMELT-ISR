@@ -27,7 +27,7 @@
 | `budget_match_report` | 对象 | `--budget-match` 完整计算图预算核对：解析与实测 FLOPs、比例、k1/k2 网格搜索建议 |
 | `routing_analysis` | 对象 | RQ3/RQ4：第二轮 Jaccard（含 `jaccard_chance_uniform`/`jaccard_chance_marginal`/`jaccard_lift_over_*`/`jaccard_adjusted_*`）、slot 复用、分支自复用、负载熵与路由熵、死专家数、分支余弦、`branch_semantics` |
 | `routing_interventions` | 对象 | `--routing-interventions` 结果：`routing_shuffle`/`expert_drop` Δloss、配对 bootstrap 区间、`specialization_fdr`、`importance_cv` |
-| `failure_rate_report` | 对象 | 按模式 `planned_runs/failed_runs/unknown_runs/success_runs/failure_rate`、`differential_failure` |
+| `failure_rate_report` | 对象 | 按模式 `planned_runs/failed_runs/unknown_runs/success_runs/failure_rate`、`differential_failure`；`stale_failure_markers`（失败标记早于更晚 `final` 完成记录、已按完成计入的运行）与 `stale_failure_advisory` |
 | `attrition_bounds` | 对象 | 部分识别界：`effect_min`/`effect_max`、`crosses_zero`/`unbounded` |
 | `scale_guard` | 对象 | `tokens_seen`、`tokens/param`、`epochs`、`seq_len`、`scale_tier`，原型级警告 |
 | `paper_fidelity` | 对象 | `--paper-cell/--paper-protocol` 复现保真度：`architecture_faithful`、`protocol_faithful`、`is_full_reproduction`、`numerical_reproduction`、`budget_audit`、`undisclosed` |
@@ -313,6 +313,7 @@ JSON Lines，每行：`{data_sha256, test_split_sha256, test_fraction, candidate
 | `mode` / `seed` / `balance_coef` | 各类型 | 计划身份，供 `--compare` 归入正确臂并计入失败率 |
 | `exit_code` | int | 退出码 |
 | `failure_reason` | 字符串 | 失败原因 |
+| `finished_utc` | 字符串 | 子进程退出、标记写出的 UTC 时刻；`--compare` 用它判断该标记是否早于目录里更晚的 `final` 完成记录（见 `design_preparation.md` 3.2 节） |
 | `status` | 字符串 | `planned`/`running`/`completed`/`failed` |
 
 ## 14. run_order.json — 运行顺序记录

@@ -444,6 +444,11 @@ def _PA_part_000():
         )
     if failure_rates["differential_failure"]:
         print("  [warn] " + str(failure_rates["differential_failure"]["note"]))
+    if failure_rates.get("stale_failure_markers"):
+        # 失败标记早于更晚的完成记录：按完成运行计入上面的
+        # success，但必须点名，否则目录里的 sweep_failure.json 与
+        # run_order.json 仍写着失败，两份口径长期不一致而无人察觉。
+        print("  [stale-failure-marker] [warn] " + str(failure_rates["stale_failure_advisory"]))
     print("  [note] " + str(failure_rates["retry_policy"]))
     if scale_guard_report["prototype_runs"]:
         print(

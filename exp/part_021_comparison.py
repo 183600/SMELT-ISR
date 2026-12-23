@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import datetime
 import json
 import math
+import os
 
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -14,6 +16,11 @@ from .part_020_curve_metrics import _CURVE_ROW_FIELDS, _BAD_CASE_ROW_FIELDS
 from .part_041_run_records import read_metrics_records
 
 _SWEEP_FAILURE_FILENAME = "sweep_failure.json"
+# 退回文件修改时间判断失败标记是否已过期时，final 所在文件至少
+# 要比标记文件晚这么多秒：目录被整体复制/解包会在毫秒内把全部
+# 文件的修改时间重置成同一时刻，那样的「更晚」不能推翻失败标记。
+# 手工续跑至少要重新启动一次训练进程，1 秒远小于真实续跑耗时。
+_SWEEP_FAILURE_MTIME_TOLERANCE_SECONDS = 1.0
 
 # 共同步数派生指标的常量（后缀、基础指标集合、曲线均值指标名）
 # 由 part_019_diagnostics 唯一定义；这里直接复用共享命名空间，
@@ -247,6 +254,73 @@ def bad_case_comparison_report(
     }
 
 
+def _utc_timestamp(value: object) -> Optional[float]:
+    """把 ISO-8601 时间字符串解析成 epoch 秒；缺失或不可解析时返回 None。
+
+    套件父进程的失败标记与训练进程的 final 记录写出的都是带
+    时区偏移的时间（``datetime.now(timezone.utc).isoformat()``）；
+    只有手工/旧版记录可能不带时区，这里按 UTC 解释。
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    try:
+        return parsed.timestamp()
+    except (OverflowError, OSError, ValueError):
+        # 极端年份在部分平台上的 epoch 换算会溢出；无法换算的
+        # 时间戳按缺失处理，调用方会退回其它排序依据。
+        return None
+
+
+def _file_mtime(path: Path) -> Optional[float]:
+    """返回文件修改时间（epoch 秒）；文件不可访问时返回 None。"""
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return None
+
+
+def _sweep_failure_superseded(
+    final_record: Optional[Dict[str, object]],
+    sweep_failure: Dict[str, object],
+    failure_path: Path,
+    metrics_path: Path,
+) -> bool:
+    """判断 ``sweep_failure.json`` 是否已被更晚的完成记录取代。
+
+    套件子进程崩溃后父进程写入失败标记；用户随后用 ``--resume``
+    手工把同一目录跑完时，没有任何套件循环来删除该标记（删除
+    只发生在套件自己的循环里，见 ``_execute_sweep_plan``）。此时
+    metrics.jsonl 里已有完整的 final 记录，且其完成时间晚于标记
+    时间：该运行应按已完成处理，不能继续被当成失败运行而排除
+    在均值与检验之外。
+
+    先后依据优先用双方自带的时间戳（标记的 ``finished_utc``、
+    final 记录的 ``run_completed_utc``）；任一方没有可解析的时间
+    戳时退回两个文件的修改时间，并要求 final 所在文件比标记
+    至少晚 ``_SWEEP_FAILURE_MTIME_TOLERANCE_SECONDS``：目录被整体
+    复制时各文件修改时间会在毫秒内被重置成同一时刻，不能据此
+    推翻失败标记。两边都无法确定先后时保持标记权威（返回
+    False）。
+    """
+    if final_record is None:
+        return False
+    marker_time = _utc_timestamp(sweep_failure.get("finished_utc"))
+    final_time = _utc_timestamp(final_record.get("run_completed_utc"))
+    if marker_time is not None and final_time is not None:
+        return final_time > marker_time
+    marker_mtime = _file_mtime(failure_path)
+    final_mtime = _file_mtime(metrics_path)
+    if marker_mtime is None or final_mtime is None:
+        return False
+    return (final_mtime - marker_mtime) > _SWEEP_FAILURE_MTIME_TOLERANCE_SECONDS
+
+
 def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
     """
     汇总多个运行目录的 config 与最终指标。
@@ -270,7 +344,9 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         # 套件父进程在子运行非零退出后写入的失败标记。后续
         # --compare 必须仍能把该目录识别为失败：只看 final
         # 记录会把训练期崩溃误标成 unknown，甚至让失败运行
-        # 以缺失值进入聚合。
+        # 以缺失值进入聚合。唯一的例外是标记之后该目录又被
+        # 跑完（手工 --resume，见 _sweep_failure_superseded）：
+        # 那时按完成运行处理，并在行上标注标记已过期。
         sweep_failure: Dict[str, object] = {}
         failure_path = run_dir / _SWEEP_FAILURE_FILENAME
         try:
@@ -545,7 +621,8 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             )
         )
 
-        records = read_metrics_records(run_dir / "metrics.jsonl")
+        metrics_path = run_dir / "metrics.jsonl"
+        records = read_metrics_records(metrics_path)
         final_record = None
         curve_record = None
         bad_case_record = None
@@ -560,6 +637,10 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
                 # 只取 val：test 坏案例同样受尘封协议保护，
                 # 不进入跨运行比较。
                 bad_case_record = record
+
+        stale_failure = bool(sweep_failure) and _sweep_failure_superseded(
+            final_record, sweep_failure, failure_path, metrics_path
+        )
 
         row["val_loss"] = _final_metric(final_record, "val_loss")
         row["val_ppl"] = _final_metric(final_record, "val_ppl")
@@ -658,12 +739,21 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
             if row["numerical_status"] == "failed"
             else (True if row["numerical_status"] == "ok" else None)
         )
-        if sweep_failure:
+        if sweep_failure and not stale_failure:
             # 进程非零退出与数值失败在分析上同等处理：都不能
             # 进入均值/检验，但必须计入失败率与脱落界。另保留
             # execution_status 区分「训练期崩溃」与「NaN/发散」。
             row["numerical_status"] = "failed"
             row["numerical_integrity_ok"] = False
+        elif stale_failure:
+            # 失败标记早于更晚的完成记录（目录在崩溃后被手工
+            # --resume 跑完）：按没有标记的运行处理，数值状态只
+            # 由 final 记录决定。标记内容保留在行里供审计，并
+            # 显式标注它已过期，不能读成「从未失败过」。
+            row["execution_status"] = "completed"
+            row.pop("execution_returncode", None)
+            row.pop("execution_failure_reason", None)
+            row["stale_sweep_failure"] = True
         row["early_stopped"] = _final_metric(final_record, "early_stopped")
         # 实际有效训练长度与选型结果：受控变量检查必须核对
         # 「实际训练了多久」而不只是计划步数，且 final/test
