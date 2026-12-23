@@ -610,6 +610,7 @@ def _observed_seed_sd(
 def _attach_family_power(
     contrast: Dict[str, object],
     family_size: int,
+    alpha: float = _SIGNIFICANCE_LEVEL,
 ) -> None:
     """
     把家族校正口径下的功效量挂到对比记录上（原地更新）。
@@ -635,10 +636,16 @@ def _attach_family_power(
       alpha/m 主张等价所需的最小对称界。
 
     家族规模为 1 时这些量与未校正口径相同，报告不会因此变长。
+
+    ``alpha`` 是判定量（Holm 校正 p）所用的显著性水平：声明了
+    别的 alpha 的对比家族（``declare_comparison_family``）必须把
+    家族 alpha 传进来，否则判定按较严的家族 alpha、功效量却按
+    全局 0.05 计算，报告会一边严判、一边高估可判定性。不传时
+    用全局 ``_SIGNIFICANCE_LEVEL``。
     """
     contrast["significance_family_size"] = int(family_size)
     size = int(family_size)
-    alpha_family = _SIGNIFICANCE_LEVEL / max(size, 1) if size > 1 else _SIGNIFICANCE_LEVEL
+    alpha_family = alpha / max(size, 1) if size > 1 else alpha
     contrast["alpha_bonferroni"] = alpha_family
 
     se = contrast.get("se")

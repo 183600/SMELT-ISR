@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from typing import Dict, List, Optional, Tuple
 
 from ._helpers import _finite_float, _json_safe, inference_p_value
@@ -37,69 +36,6 @@ def _member_p_value(member: Dict[str, object]) -> Optional[float]:
     """
     value, _source = inference_p_value(member)
     return _finite_probability(value)
-
-
-def _attach_family_power_at_alpha(
-    contrast: Dict[str, object],
-    family_size: int,
-    alpha: float,
-) -> None:
-    """按家族自己的 alpha 重算 Bonferroni 口径的功效量（原地更新）。
-
-    part_026 的 ``_attach_family_power`` 把基准 alpha 固定为全局
-    ``_SIGNIFICANCE_LEVEL``；家族声明了别的 alpha 时，``significant``
-    按家族 alpha 判定，而 ``mde_80_bonferroni`` 等仍按 0.05/m 计算，
-    报告会一边用较严的判定、一边用较松的功效。这里只在家族 alpha
-    与全局不同时使用，公式与 part_026 完全一致，只替换基准 alpha。
-    更干净的做法是给 part_026 的函数加 alpha 参数。
-    """
-    from .part_025_statistics import _minimum_detectable_effect, _seeds_to_detect, _t_critical
-    from .part_025_statistics import _t_power
-    from .part_026_equivalence import _observed_seed_sd
-
-    size = int(family_size)
-    alpha_family = alpha / max(size, 1) if size > 1 else alpha
-    contrast["significance_family_size"] = size
-    contrast["alpha_bonferroni"] = alpha_family
-
-    se_value = _finite_float(contrast.get("se"))
-    df_value = _finite_float(contrast.get("df"))
-    if se_value is None or df_value is None or se_value <= 0.0 or df_value <= 0.0:
-        return
-
-    mde = _minimum_detectable_effect(se_value, df_value, alpha=alpha_family)
-    if mde is not None:
-        contrast["mde_80_bonferroni"] = mde
-
-    delta_value = _finite_float(contrast.get("delta"))
-    if delta_value is None:
-        return
-    delta_value = abs(delta_value)
-    power = _t_power(delta_value, se_value, df_value, alpha_family)
-    if power is not None:
-        contrast["power_at_effect_bonferroni"] = power
-    sd_observed = _observed_seed_sd(contrast, se_value)
-    if sd_observed is not None and delta_value > 0.0:
-        design = "welch" if contrast.get("test") == "welch_t" else "paired"
-        seeds_needed = _seeds_to_detect(delta_value, sd_observed, alpha=alpha_family, design=design)
-        if seeds_needed is not None:
-            contrast["seeds_to_detect_bonferroni"] = seeds_needed
-            contrast["seeds_to_detect_design"] = design
-
-    if contrast.get("equivalence_margin_abs") is None:
-        return
-    critical = _t_critical(df_value, 2.0 * alpha_family)
-    if critical is None:
-        return
-    margin_needed = delta_value + critical * se_value
-    if not math.isfinite(margin_needed):
-        return
-    contrast["equivalence_margin_needed_bonferroni"] = margin_needed
-    baseline_mean = _finite_float(contrast.get("mean_baseline"))
-    if baseline_mean is not None and abs(baseline_mean) > 0.0:
-        relative_needed = margin_needed / abs(baseline_mean)
-        if math.isfinite(relative_needed):
-            contrast["equivalence_margin_needed_bonferroni_relative"] = relative_needed
 
 
 def declare_comparison_family(
@@ -227,10 +163,9 @@ def apply_family_correction(family: Dict[str, object]) -> Dict[str, object]:
         )
         corrected_member["p_value_holm"] = holm_p
         corrected_member["p_value_bh"] = bh_p
-        if abs(family_alpha - _SIGNIFICANCE_LEVEL) > 0.0:
-            _attach_family_power_at_alpha(corrected_member, len(eligible), family_alpha)
-        else:
-            _attach_family_power(corrected_member, len(eligible))
+        # 功效量（MDE/功效/所需种子数/所需等价界）按家族自己的
+        # alpha 计算，与上面的判定同口径。
+        _attach_family_power(corrected_member, len(eligible), family_alpha)
         corrected_members.append(corrected_member)
 
     family_copy = _json_safe(dict(family))

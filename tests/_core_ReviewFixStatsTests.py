@@ -623,6 +623,34 @@ class ReviewFixStatsTests(unittest.TestCase):
         self.assertEqual(not_evaluable["verdict"], "not_evaluable")
         self.assertFalse(not_evaluable["fragile_by_deletion"])
 
+    def test_conclusion_card_treats_mixed_and_fragile_as_fragile(self):
+        # verdict=direction_mixed 且 fragile_by_deletion=True：显著性
+        # 同样依赖个别种子，结论卡片不能给 supported。
+        def card(verdict: str, deletion_fragile: bool) -> Tuple[str, str, List[str]]:
+            contrast = {
+                "baseline": "base",
+                "variant": "smelt",
+                "significant": True,
+                "equivalent": False,
+                "fragility": {
+                    "verdict": verdict,
+                    "fragile_by_deletion": deletion_fragile,
+                },
+            }
+            return experiment._card_verdict(contrast)
+
+        code, _text, caveats = card("direction_mixed", True)
+        self.assertEqual(code, "significant_but_fragile")
+        self.assertTrue(any("fragile_by_deletion" in caveat for caveat in caveats))
+
+        code, _text, caveats = card("fragile", True)
+        self.assertEqual(code, "significant_but_fragile")
+        self.assertTrue(any("fragility=fragile" in caveat for caveat in caveats))
+
+        # 只方向混合、删除种子不改变显著性：仍按原判定。
+        self.assertEqual(card("direction_mixed", False)[0], "supported")
+        self.assertEqual(card("stable", False)[0], "supported")
+
     # ------------------------------------------------------------------
     # 7. 综合秩效应量的 IQR 必须是真实四分位差
     # ------------------------------------------------------------------

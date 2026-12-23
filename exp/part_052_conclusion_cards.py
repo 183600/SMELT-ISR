@@ -58,6 +58,11 @@ def _card_verdict(
         if isinstance(fragility, dict) and fragility.get("verdict")
         else None
     )
+    # 删除少量种子即失去显著性（fragile_by_deletion）与差值方向
+    # 是否一致无关：direction_mixed 且脆弱的对比 verdict 不是
+    # "fragile"，只看 verdict 会把它当成「未见脆弱性」的
+    # supported 卡片。
+    deletion_fragile = bool(isinstance(fragility, dict) and fragility.get("fragile_by_deletion"))
     cost_verdict = contrast.get("cost_verdict")
     if contrast.get("differential_missingness"):
         caveats.append("两臂缺失运行数不同：完整案例分析建立在不同运行子集上")
@@ -65,8 +70,16 @@ def _card_verdict(
     if isinstance(power, (int, float)) and float(power) < 0.5:
         caveats.append(f"观测效应量自身的功效仅 {_format_finite(power, '.0%')}，结论对种子波动敏感")
     if significant:
-        if fragility_verdict == "fragile":
-            caveats.append("删除个别种子后显著性消失（fragility=fragile）")
+        if fragility_verdict == "fragile" or deletion_fragile:
+            # 删除种子后显著性消失：verdict 为 fragile，或 verdict 为
+            # direction_mixed 但 fragile_by_deletion 为真（两者都
+            # 说明结论依赖个别种子）。
+            caveat_text = (
+                "删除少量种子后显著性消失（fragility=fragile）"
+                if fragility_verdict == "fragile"
+                else "删除少量种子后显著性消失（方向混合且脆弱：fragile_by_deletion）"
+            )
+            caveats.append(caveat_text)
             return (
                 "significant_but_fragile",
                 "统计显著但结论脆弱：显著性依赖个别随机种子，"
