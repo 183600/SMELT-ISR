@@ -18,6 +18,7 @@
 
 from tests._core_support import *
 
+import ast
 import itertools
 import random
 import tempfile
@@ -714,6 +715,45 @@ class ReviewFixDataTests(unittest.TestCase):
                         # 不读 val/test 的单因子臂：范围修饰符保持关闭。
                         self.assertEqual(kinds, {"corrupt"})
                         self.assertFalse(used_test)
+
+    # ---------------------------------------------------------------
+    # 9. 死局部变量
+    # ---------------------------------------------------------------
+
+    def test_reviewed_functions_have_no_dead_locals(self):
+        # exp/part_*.py 对静态检查整体豁免（名字跨 part 解析），
+        # ruff F841 抓不到拆分文件里的死局部变量；这里按函数
+        # 显式核对，防止同类残留再次出现。
+        def dead_locals(path: Path, function_name: str) -> set[str]:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            function = next(
+                (
+                    node
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.FunctionDef) and node.name == function_name
+                ),
+                None,
+            )
+            self.assertIsNotNone(function, f"{path.name} 中找不到函数 {function_name}")
+            stored: set[str] = set()
+            loaded: set[str] = set()
+            for child in ast.walk(function):
+                if isinstance(child, ast.Name):
+                    if isinstance(child.ctx, ast.Store):
+                        stored.add(child.id)
+                    else:
+                        loaded.add(child.id)
+            return stored - loaded
+
+        package = Path(experiment.__file__).resolve().parent / "exp"
+        self.assertEqual(
+            dead_locals(package / "part_006_dataset.py", "_plan_train_group_health_audit"),
+            set(),
+        )
+        self.assertEqual(
+            dead_locals(package / "part_007_data_pipeline.py", "quantify_cleaning_statistical_impact"),
+            set(),
+        )
 
     # ---------------------------------------------------------------
     # 2. 数据处理位级复现性检查

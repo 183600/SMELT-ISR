@@ -2134,9 +2134,10 @@ def _plan_train_group_health_audit(
     """
     群组健康诊断：统计群组长度分布、最大/最小、中位数、均值与分位数，
     以及 max_over_median 比率警告。
+
+    只返回统计；``already_excluded`` 里的群组不进入扫描计数。
     """
     excluded_set = set(already_excluded)
-    excluded: List[Tuple[int, int]] = []
     stats: Dict[str, object] = {
         "available": True,
         "policy": "group health audit; val/test untouched",

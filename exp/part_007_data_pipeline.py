@@ -1241,9 +1241,13 @@ def quantify_cleaning_statistical_impact(
     数增加。
 
     参数：
-        dataset：已构建的 ByteDataset（需包含 train_cleaning 记录）。
+        dataset：已构建的 ByteDataset（未清洗时各清洗统计取 0 / 恒等值）。
         seed_sd_relative：种子间标准差相对基线均值的比例（如 0.005 = 0.5%）。
             未提供时取 0.005 作为保守默认值（与预注册示例一致）。
+
+    删除字节按 ``effective_train_bytes`` 这一统一口径计算（清洗与
+    未清洗运行同一公式，见 docs/effective_train_data.md），不读
+    ``train_cleaning`` 记录里的汇总值。
 
     返回：
         - ``cleaning``：清洗统计（drop_fraction, kept_fraction, dropped_bytes, kept_bytes）。
@@ -1255,7 +1259,6 @@ def quantify_cleaning_statistical_impact(
         - ``extra_seeds_due_to_cleaning``：清洗导致的额外所需种子数。
         - ``warnings``：当 drop_fraction 较大或 MDE 膨胀显著时的提示。
     """
-    cleaning = dataset.train_cleaning if isinstance(dataset.train_cleaning, dict) else {}
     raw_train_bytes = int(len(dataset.train))
     effective_train_bytes = int(dataset.effective_train_bytes)
     dropped_bytes = max(raw_train_bytes - effective_train_bytes, 0)
