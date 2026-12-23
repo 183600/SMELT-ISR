@@ -1191,3 +1191,31 @@ class ReviewFixCompareTests(unittest.TestCase):
                 )
             self.assertEqual(valid["status"], "pass")
             self.assertEqual(zero_test["status"], "pass")
+
+    def test_scorecard_counts_label_noise_violations_as_hard_gate(self):
+        # hard_gate_violations 的文档口径是「泄露/标签噪声等硬门违规
+        # 计数」：严格审计的 violations（含标签噪声）必须计入，
+        # 泄露消息同时出现在两个列表时只计一次。
+        import exp as exp_package
+
+        def scorecard(**lists):
+            report = {"violations": [], "leakage_violations": [], "evaluation_violations": []}
+            report.update(lists)
+            return exp_package.build_data_quality_scorecard(report)
+
+        self.assertEqual(scorecard()["hard_gate_violations"], 0)
+        label_noise = ["val: 检测到 3 个越界 token"]
+        self.assertEqual(scorecard(violations=label_noise)["hard_gate_violations"], 1)
+        leakage = ["train_val: 检测到 5 个重复窗口内容（跨 split 泄露风险）"]
+        both = scorecard(violations=leakage, leakage_violations=leakage)
+        self.assertEqual(both["hard_gate_violations"], 1)
+        # 审计报告只填了 leakage_violations 时同样计入。
+        self.assertEqual(scorecard(leakage_violations=leakage)["hard_gate_violations"], 1)
+        # 泄露不重复计入泄露维度以外的标签噪声分：只影响计数。
+        full = scorecard(
+            violations=[*leakage, *label_noise],
+            leakage_violations=leakage,
+            evaluation_violations=["val: 2 个完全重复的评估群组"],
+        )
+        self.assertEqual(full["hard_gate_violations"], 3)
+        self.assertFalse(full["overall_passed"])

@@ -67,10 +67,13 @@ def _dim_score(
 
 
 def _leakage_score(report: Dict[str, object]) -> Tuple[float, bool, List[str]]:
-    """泄露维度：跨 split 窗口/群组/内容分块重复；硬门未通过 = 不通过。"""
+    """泄露维度：跨 split 窗口/群组/内容分块重复；硬门未通过 = 不通过。
+
+    只看 ``leakage_violations``：总 ``violations`` 里还混有越界
+    token / UTF-8 损坏等标签噪声，那部分由标签噪声维度计分。
+    """
     reasons: List[str] = []
     leakage = report.get("leakage_violations") or []
-    violations = report.get("violations") or []
     # 窗口签名扫描非穷尽时，零发现只是抽样范围内的负结果，记为 advisory
     # 而非扣分（证据边界已在 leakage_scan_coverage 段交代）。
     coverage = report.get("leakage_scan_coverage") or {}
@@ -461,11 +464,16 @@ def build_data_quality_scorecard(
     )
     overall_passed = all(d["passed"] for d in dimensions)
 
-    # 硬门违规计数（与 enforce_*_gate 口径对齐）。
+    # 硬门违规计数（与 enforce_*_gate 口径对齐）：严格审计的
+    # ``violations``（跨 split 泄露 + 标签噪声）与评估集重复门
+    # 的 ``evaluation_violations``。泄露消息同时出现在两个列表里，
+    # 只计一次；审计报告若只填了 leakage_violations 也不漏计。
     leakage_violations = report.get("leakage_violations") or []
     evaluation_violations = report.get("evaluation_violations") or []
     violations = report.get("violations") or []
-    hard_gate_violations = len(leakage_violations) + len(evaluation_violations)
+    hard_gate_violations = len(violations) + len(
+        [item for item in leakage_violations if item not in violations]
+    ) + len(evaluation_violations)
 
     # 可行动建议（按严重度：硬门 > 高权重维度 > 提示性维度）。
     recommendations: List[str] = []
