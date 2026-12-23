@@ -1056,7 +1056,9 @@ def print_baseline_tuning_report(
         print(
             "  [推荐配置] "
             + ", ".join(
-                f"--{_axis_cli_flag(name)} {_axis_value_text(value)}"
+                # _axis_cli_flag 已经带 "--" 前缀，不能再加一次
+                # （此前打印成 "----lr"，复制到命令行无法执行）。
+                f"{_axis_cli_flag(name)} {_axis_value_text(value)}"
                 for name, value in recommended.items()
             )
             + (

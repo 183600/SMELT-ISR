@@ -215,9 +215,11 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
     if balance and balance.get("available") is True:
         if balance.get("balanced") is False:
             warnings.append("顺序平衡审计 balanced=False：区组内位置/相邻处理对失衡")
-        malformed = balance.get("malformed")
-        if isinstance(malformed, int) and malformed > 0:
-            warnings.append(f"顺序平衡审计发现 {malformed} 个畸形条目（位置重复/跳号）")
+        # 生产方（part_043 的顺序平衡报告）把位置重复/跳号等畸形条目
+        # 折算进 complete_blocks，并没有单独的 malformed 计数；此前读取
+        # 不存在的 ``malformed`` 键，这条告警永远不会触发。
+        if balance.get("complete_blocks") is False:
+            warnings.append("顺序平衡审计发现不完整的区组（位置重复/跳号或处理缺失）")
     elif balance:
         reason = _fmt(balance.get("reason"))
         warnings.append(f"顺序平衡审计不可用：{reason}")
@@ -445,11 +447,10 @@ def render_design_summary(
     lines.append("")
     if balance and balance.get("available") is True:
         lines.append(f"- 位置/相邻处理对平衡：{_check(balance.get('balanced'))}")
-        lines.append(f"- 畸形条目：{_fmt(balance.get('malformed'))}")
-        extremes = _as_dict(balance.get("max_imbalance"))
-        if extremes:
-            rendered = "、".join(f"{key}={_fmt(value)}" for key, value in sorted(extremes.items()))
-            lines.append(f"- 位置最大失衡：{rendered}")
+        lines.append(f"- 区组完整（无位置重复/跳号）：{_check(balance.get('complete_blocks'))}")
+        max_position_imbalance = balance.get("max_position_imbalance")
+        if max_position_imbalance is not None:
+            lines.append(f"- 位置最大失衡：{_fmt(max_position_imbalance)}")
         note = balance.get("note")
         if isinstance(note, str) and note.strip():
             lines.append(f"> {note}")
@@ -517,8 +518,8 @@ def render_design_summary(
         wall_clock = _as_dict(budget.get("wall_clock"))
         if wall_clock and wall_clock.get("available") is True:
             lines.append(
-                f"- 墙钟外推：{_fmt(wall_clock.get('total_hours'))} 小时"
-                f"（依据：{_fmt(wall_clock.get('source'))}）"
+                f"- 墙钟外推：{_fmt(wall_clock.get('estimated_total_training_hours'))} 小时"
+                f"（依据：{_fmt(wall_clock.get('basis'))}）"
             )
     else:
         lines.append("未记录训练预算（training_budget 缺失）。")

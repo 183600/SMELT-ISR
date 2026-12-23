@@ -94,9 +94,10 @@ def _reject_placeholder_commit(commit: str) -> None:
     """全零/全同字符的 frozen_commit 是「还没冻结」的占位符，
     预注册 schema 会拒绝，盖章同样拒绝——锚点不能为占位协议背书。"""
     digits = [char for char in commit if char.isdigit()]
-    if digits and set(digits) == {"0"}:
+    uniform = len(commit) > 1 and len(set(commit)) == 1
+    if (digits and set(digits) == {"0"}) or uniform:
         raise _InputError(
-            "frozen_commit 是全零占位符：请先冻结代码（git rev-parse "
+            "frozen_commit 是全零/全同字符占位符：请先冻结代码（git rev-parse "
             "HEAD）并写入真实提交，再生成注册锚点"
         )
 
@@ -159,10 +160,12 @@ def _stamp_integrity_problems(
     """锚点自身完整性：anchor_id 指纹复算 + 外部归档锚点比对。"""
     problems: list[dict[str, object]] = []
     anchor_id = registry.get("anchor_id")
+    # build_stamp 总会写入 anchor_id：缺失或为空意味着锚点指纹被删除，
+    # 不能因此跳过复算（否则删除 anchor_id 即可让任意改写通过核对）。
     if (
-        isinstance(anchor_id, str)
-        and anchor_id
-        and hashlib.sha256(
+        not isinstance(anchor_id, str)
+        or not anchor_id
+        or hashlib.sha256(
             _canonical_json(
                 {key: value for key, value in registry.items() if key != "anchor_id"}
             ).encode("utf-8")
@@ -197,7 +200,13 @@ def _stamp_content_problems(
         # 盖章时文件是有效 JSON；现在解析失败说明文件在盖章后被
         # 改动或损坏——按核对失败处理（退出码 1），而不是输入错误。
         problems.append({"reason": "file_changed_since_stamp", "detail": str(error)})
-    current_sha = hashlib.sha256(preregistration_path.read_bytes()).hexdigest()
+    try:
+        current_sha = hashlib.sha256(preregistration_path.read_bytes()).hexdigest()
+    except OSError:
+        # 文件缺失或不可读：不能让 read_bytes 抛出未处理异常，核对
+        # 必须以结构化报告结束；current_sha 为 None 时下面的哈希比对
+        # 会把问题记录下来。
+        current_sha = None
     stamped_sha = registry.get("file_sha256")
     if not isinstance(stamped_sha, str) or current_sha != stamped_sha:
         problems.append(

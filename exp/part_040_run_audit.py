@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 
-from ._helpers import _AUDIT_CONFLICT_FLAGS, _active_flags
+from ._helpers import _AUDIT_CONFLICT_FLAGS, _active_flags, _sha256_text
 
 
 def audit_run_directory(
@@ -115,6 +115,31 @@ def audit_run_directory(
             "metrics.jsonl 脱离 config 后无法核对协议是否一致",
         )
         protocol_sha = None
+    # 协议指纹必须由 config 内的协议本体重算得出：只核对格式与
+    # metrics 记录是否携带同一字符串时，改写 comparison_protocol 里的
+    # 超参数（--compare 的受控变量检查读取的正是这一块）不会留下任何
+    # 痕迹。重算配方与 write_run_config 完全相同。
+    recorded_protocol = config.get("comparison_protocol")
+    if isinstance(recorded_protocol, dict) and protocol_sha is not None:
+        try:
+            recomputed_protocol_sha = _sha256_text(
+                json.dumps(
+                    _json_safe(recorded_protocol),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            )
+        except (TypeError, ValueError):
+            recomputed_protocol_sha = None
+        if recomputed_protocol_sha != protocol_sha:
+            add_error(
+                "protocol_digest_mismatch",
+                "comparison_protocol 与 comparison_protocol_sha256 不一致："
+                "受控变量集合在写入后被改写",
+                expected=protocol_sha,
+                actual=recomputed_protocol_sha,
+            )
 
     # 续跑会重写 run_metadata；复现身份必须取最初运行快照。
     metadata = config.get("original_run_metadata")

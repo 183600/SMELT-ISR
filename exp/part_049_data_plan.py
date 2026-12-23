@@ -917,15 +917,9 @@ def data_plan_differences(
                             ),
                         }
                     )
-    elif isinstance(expected_processing, dict):
-        differences.append(
-            {
-                "field": "data.processing",
-                "declared": None,
-                "expected": expected_processing,
-                "reason": ("预注册缺少数据处理协议：无法核对清洗后的有效训练内容与样本选择依赖"),
-            }
-        )
+    # 预注册未声明 data.processing 时训练入口（preregistration_data_error）
+    # 不做核对；这里同样不报告差异，否则每一份最小化预注册都会得到
+    # ok=False，并触发下方「两套口径不一致」的提示。
 
     # 方法论扩展冻结口径：与训练入口
     # preregistration_methodology_extensions_error 同一口径——

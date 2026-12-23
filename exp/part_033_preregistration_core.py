@@ -730,6 +730,9 @@ def preregistration_power_plan(
                 "binding_contrast": scaled_binding,
                 "required_seeds_for_t": scaled_entry["required_seeds_for_t"],
                 "required_seeds_with_attrition": scaled_entry["required_seeds_with_attrition"],
+                # 该 sd 缩放下、按计划种子数实际达到的功效：设计摘要的
+                # 功效敏感性表读取这一列。
+                "achieved_power_at_min_effect": scaled_entry.get("achieved_power_at_min_effect"),
                 "superiority_adequate_at_planned_seeds": scaled_superiority,
                 "equivalence_adequate_at_planned_seeds": scaled_equivalence,
                 "adequate_at_planned_seeds": (

@@ -919,13 +919,17 @@
         }
       },
       "then": {
-        "required": [
-          "subgroup_definitions"
-        ],
         "properties": {
-          "subgroup_definitions": {
-            "type": "array",
-            "minItems": 1
+          "analysis_degrees_of_freedom": {
+            "required": [
+              "subgroup_definitions"
+            ],
+            "properties": {
+              "subgroup_definitions": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
           }
         }
       }

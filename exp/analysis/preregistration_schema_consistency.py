@@ -289,8 +289,27 @@ def _sample_payloads(
     stopping["boundary_shape"] = "linear"
     bad_boundary["stopping_rules"] = stopping
 
+    # 子组定义位于 analysis_degrees_of_freedom 内部（与 Python 校验器
+    # 同口径）；schema 的条件规则曾误把它要求在顶层。
+    subgroup_declared = copy.deepcopy(base)
+    adof = dict(subgroup_declared.get("analysis_degrees_of_freedom") or {})
+    adof["subgroup_analysis"] = True
+    adof["subgroup_definitions"] = ["long_documents"]
+    subgroup_declared["analysis_degrees_of_freedom"] = adof
+
+    subgroup_missing = copy.deepcopy(subgroup_declared)
+    adof = dict(subgroup_missing["analysis_degrees_of_freedom"])
+    adof["subgroup_definitions"] = []
+    subgroup_missing["analysis_degrees_of_freedom"] = adof
+
     return [
         ("power 缺少 alpha", missing_alpha, False),
+        (
+            "subgroup_analysis=true 且在 analysis_degrees_of_freedom 内声明子组",
+            subgroup_declared,
+            True,
+        ),
+        ("subgroup_analysis=true 但 subgroup_definitions 为空", subgroup_missing, False),
         (
             "power.plan_equivalence=true 但顶层缺 equivalence_margin",
             equivalence_without_margin,

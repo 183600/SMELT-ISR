@@ -707,7 +707,17 @@ def _readiness_design_gate(
                 len(unique_seeds),
                 int(planned_comparisons),
                 contrast_types=list(planned_contrasts),
-                equivalence_margin=prereg_payload.get("equivalence_margin"),
+                # 结构检查允许等价界声明在顶层或 power 块。
+                equivalence_margin=prereg_payload.get(
+                    "equivalence_margin", power.get("equivalence_margin")
+                ),
+            )
+            # 与设计计划/训练入口同口径：预注册声明的家族规模小于
+            # 计划实际展开的规模时，设计计划会把家族扩到计划规模
+            # 再判定功效；预检若仍按声明值判定，就会出现「预检
+            # 就绪、训练入口拒绝」的矛盾结论。
+            power_plan = _design_power_for_family(
+                power_plan, int(planned_comparisons), list(planned_contrasts)
             )
         except (KeyError, TypeError, ValueError, OverflowError) as error:
             power_status = "recompute_failed"
@@ -727,6 +737,7 @@ def _readiness_design_gate(
         details["power_adequate"] = power_plan.get("adequate")
         details["required_seeds"] = power_plan.get("required_seeds")
         details["required_seeds_with_attrition"] = power_plan.get("required_seeds_with_attrition")
+        details["target_power"] = power.get("target_power")
         details["binding_contrast"] = power_plan.get("binding_contrast_label")
         details["achieved_power_at_min_effect"] = power_plan.get("achieved_power_at_min_effect")
         report_state["power_plan"] = power_plan
@@ -1168,6 +1179,8 @@ def build_design_readiness_report(
             "n_seeds",
             "binding_contrast",
             "power_adequate",
+            "required_seeds_with_attrition",
+            "target_power",
         ):
             if key in design_details:
                 report_state[key] = design_details[key]
@@ -1211,6 +1224,8 @@ def build_design_readiness_report(
             "planned_comparisons": report_state.get("planned_comparisons"),
             "binding_contrast": report_state.get("binding_contrast"),
             "power_adequate": report_state.get("power_adequate"),
+            "required_seeds_with_attrition": report_state.get("required_seeds_with_attrition"),
+            "target_power": report_state.get("target_power"),
         },
         "note": (
             "设计就绪度预检是只读诊断：fail 表示按当前参数启动"
@@ -1256,10 +1271,26 @@ def _format_power_recommendations(
             "planned_seeds 等字段，并确保与实际计划家族规模一致"
         )
     if power_status == "declared" and not power_adequate and binding_contrast:
+        # 所需种子数来自功效计划（最吃种子的对比，含脱落折算）；
+        # planned_comparisons 是家族规模，不是种子数。目标功效取
+        # 预注册声明的 target_power，未声明时按默认的 0.8 表述。
+        required_raw = context.get("required_seeds_with_attrition")
+        required_seeds = (
+            required_raw
+            if isinstance(required_raw, (int, float)) and not isinstance(required_raw, bool)
+            else None
+        )
+        target_raw = context.get("target_power")
+        target_power = (
+            float(target_raw)
+            if isinstance(target_raw, (int, float)) and not isinstance(target_raw, bool)
+            else 0.8
+        )
+        required_text = f"需要至少 {required_seeds:g} 个启动种子" if required_seeds is not None else "需要增加启动种子"
         recommendations.append(
             f"先验功效不足：最吃种子的对比类型为 {binding_contrast}，"
-            f"需要至少 {planned_comparisons} 个启动种子（考虑脱落折算后）"
-            "方可达到 80% 功效"
+            f"{required_text}（考虑脱落折算后）"
+            f"方可达到 {target_power:.0%} 功效"
         )
     if power_adequate is True:
         recommendations.append(

@@ -134,7 +134,13 @@ def _research_ledger_verify_records(
         recorded_hash = str(record.get("record_sha256", ""))
         if not recorded_hash or _research_ledger_record_sha256(record) != recorded_hash:
             issues.append(f"记录 {position}: record_sha256 与记录内容不符（内容被篡改）")
-        if int(record.get("index", -1)) != position:
+        recorded_index = record.get("index", -1)
+        try:
+            # bool 是 int 的子类，但 true/false 不是合法的行号。
+            index_matches = not isinstance(recorded_index, bool) and int(recorded_index) == position
+        except (TypeError, ValueError):
+            index_matches = False
+        if not index_matches:
             issues.append(f"记录 {position}: index 与行号不符")
         if check_refs:
             for ref in record.get("refs") or []:

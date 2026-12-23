@@ -293,14 +293,20 @@ def preregistration_schema_error(
             len(normalized_seeds),
             len(comparisons),
             contrast_types=_normalize_contrast_types(planned_contrasts),
+            # 结构检查允许等价界写在顶层或 power 块；重算必须读取
+            # 同一处的值，否则只声明在 power 块里的界会得到「等价界
+            # ±0」的误导性拒绝。
             equivalence_margin=(
                 None
                 if payload.get(
                     "equivalence_margin",
-                    _PREREGISTRATION_MISSING,
+                    power.get("equivalence_margin", _PREREGISTRATION_MISSING),
                 )
                 is _PREREGISTRATION_MISSING
-                else payload.get("equivalence_margin")
+                else payload.get(
+                    "equivalence_margin",
+                    power.get("equivalence_margin"),
+                )
             ),
         )
         if (

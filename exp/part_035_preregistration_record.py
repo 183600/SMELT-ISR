@@ -217,7 +217,16 @@ def preregistration_record(
             float(payload["min_effect"]),  # type: ignore[arg-type]
             len(payload["seeds"]),  # type: ignore[arg-type]
             len(payload["comparisons"]),  # type: ignore[arg-type]
-            equivalence_margin=payload.get("equivalence_margin"),
+            # 与结构检查同口径：等价界可声明在顶层或 power 块。
+            equivalence_margin=(
+                payload.get("equivalence_margin")
+                if payload.get("equivalence_margin") is not None
+                else (
+                    declared_power.get("equivalence_margin")
+                    if isinstance(declared_power, dict)
+                    else None
+                )
+            ),
         )
         # 重算只覆盖功效数值；试点校准策略和置信水平也是
         # 预注册声明，必须随记录落盘，否则后续设计计划会退回
@@ -1565,7 +1574,11 @@ def preregistration_analysis_coverage(
             "被事后移动"
         )
 
+    # 与结构检查同口径：等价界可声明在顶层或 power 块。
+    _declared_power_block = payload.get("power")
     declared_margin = payload.get("equivalence_margin")
+    if declared_margin is None and isinstance(_declared_power_block, dict):
+        declared_margin = _declared_power_block.get("equivalence_margin")
     margin_check = {
         "declared": declared_margin,
         "analyzed": equivalence_margin,
