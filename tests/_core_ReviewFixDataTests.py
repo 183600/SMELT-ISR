@@ -270,3 +270,99 @@ class ReviewFixDataTests(unittest.TestCase):
                     self.assertEqual(
                         report["protocol"]["protocol_sha256"], real["protocol_sha256"]
                     )
+
+    # ---------------------------------------------------------------
+    # 2. 数据处理位级复现性检查
+    # ---------------------------------------------------------------
+
+    def test_reproducibility_check_compares_real_fingerprints(self):
+        # 此前比较协议记录顶层的两个键（指纹在 protocol 子记录里），
+        # 两侧恒为 None 且由同一对象构建：任何数据集都恒「一致」。
+        rng = random.Random(9)
+        duplicate = _iid_bytes(rng, 400)
+        docs = [duplicate if index % 7 == 0 else _iid_bytes(rng, 300) for index in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            path.write_bytes(b"\n".join(docs) + b"\n")
+            for extra in ({}, {"group_separator": b"\n", "deduplicate_train_groups": True}):
+                with self.subTest(extra=tuple(extra)):
+                    dataset = experiment.ByteDataset(
+                        str(path), seq_len=16, val_fraction=0.2, test_fraction=0.1, **extra
+                    )
+                    if extra:
+                        self.assertTrue(dataset.train_excluded_spans)
+                    report = experiment.verify_data_processing_reproducibility(dataset)
+                    self.assertTrue(report["reproducible"])
+                    self.assertEqual(report["mismatch_fields"], [])
+                    record = experiment.build_data_processing_record(dataset)
+                    for run in (report["run_1"], report["run_2"]):
+                        self.assertEqual(run["effective_train_sha256"], dataset.effective_train_sha256)
+                        self.assertEqual(run["split_sha256"], dataset.split_sha256)
+                        self.assertEqual(run["protocol_sha256"], record["protocol_sha256"])
+                        self.assertEqual(run["raw_train_bytes"], len(dataset.train))
+                        self.assertEqual(run["effective_train_bytes"], dataset.effective_train_bytes)
+                        for value in run.values():
+                            self.assertIsNotNone(value)
+                    self.assertEqual(report["missing_fields"], [])
+                    audit = experiment.audit_data_splits(dataset)
+                    self.assertTrue(
+                        audit["data_processing_reproducibility"]["reproducible"]
+                    )
+
+    def test_reproducibility_check_detects_tampered_dataset(self):
+        rng = random.Random(10)
+        duplicate = _iid_bytes(rng, 400)
+        docs = [duplicate if index % 7 == 0 else _iid_bytes(rng, 300) for index in range(60)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "groups.bin"
+            body = b"\n".join(docs) + b"\n"
+            common = {
+                "seq_len": 16,
+                "val_fraction": 0.2,
+                "test_fraction": 0.1,
+                "group_separator": b"\n",
+                "deduplicate_train_groups": True,
+            }
+
+            def tampered(key, mutate):
+                path.write_bytes(body)
+                dataset = experiment.ByteDataset(str(path), **common)
+                mutate(dataset)
+                report = experiment.verify_data_processing_reproducibility(dataset)
+                self.assertFalse(report["reproducible"])
+                self.assertIn(key, report["mismatch_fields"])
+                return report
+
+            def drop_cached_effective_sha(dataset):
+                dataset.effective_train_sha256 = "0" * 64
+
+            def corrupt_cached_val_sha(dataset):
+                dataset.split_sha256["val"] = "0" * 64
+
+            def rewrite_raw_bytes(dataset):
+                # 写穿原始缓冲区：tensor / memoryview 与缓存指纹脱节
+                dataset._raw_buffer[len(dataset.train) // 2] ^= 0x5A
+
+            def drop_an_excluded_span(dataset):
+                dataset.train_excluded_spans = dataset.train_excluded_spans[1:]
+
+            def erase_effective_sha(dataset):
+                dataset.effective_train_sha256 = None
+
+            report = tampered("effective_train_sha256", drop_cached_effective_sha)
+            self.assertEqual(
+                report["mismatch_fields"], ["effective_train_sha256", "protocol_sha256"]
+            )
+            report = tampered("split_sha256", corrupt_cached_val_sha)
+            self.assertIn("protocol_sha256", report["mismatch_fields"])
+            tampered("split_sha256", rewrite_raw_bytes)
+            # 清洗区间被改：两侧字节计数同源于被改的区间表，缓存指纹
+            # 却是按原区间算的——由指纹差异暴露。
+            report = tampered("effective_train_sha256", drop_an_excluded_span)
+            self.assertEqual(
+                report["mismatch_fields"], ["effective_train_sha256", "protocol_sha256"]
+            )
+            # 缺失不能当作「相等」：按未通过处理并点名缺失字段。
+            report = tampered("effective_train_sha256", erase_effective_sha)
+            self.assertEqual(report["missing_fields"], ["effective_train_sha256"])
+            self.assertTrue(any("字段缺失" in warning for warning in report["warnings"]))
