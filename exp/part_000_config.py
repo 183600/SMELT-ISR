@@ -314,12 +314,29 @@ class Config:
         constraints are checked here first.
         """
         self._validate_loop_depth()
-        for name in ("d_model", "n_heads", "vocab_size", "seq_len", "n_layers",
-                       "n_experts", "expert_hidden", "top_k", "k1", "k2"):
-            if not isinstance(getattr(self, name), int):
+        integer_fields = (
+            "d_model", "n_heads", "vocab_size", "seq_len", "n_layers",
+            "n_experts", "expert_hidden", "top_k", "k1", "k2",
+        )
+        for name in integer_fields:
+            value = getattr(self, name)
+            # bool subclasses int in Python, but is never a valid dimension,
+            # count, or routing parameter.
+            if isinstance(value, bool) or not isinstance(value, int):
                 raise ValueError(f"{name} must be an integer")
-        if self.n_kv_heads is not None and not isinstance(self.n_kv_heads, int):
+        if self.n_kv_heads is not None and (
+            isinstance(self.n_kv_heads, bool)
+            or not isinstance(self.n_kv_heads, int)
+        ):
             raise ValueError("n_kv_heads must be an integer or None")
+
+        # Check divisors before using modulo; otherwise n_heads=0 leaks a
+        # ZeroDivisionError instead of the configuration-level ValueError.
+        _check_positive_int("d_model", self.d_model)
+        _check_positive_int("n_heads", self.n_heads)
+        if self.n_kv_heads is not None:
+            _check_positive_int("n_kv_heads", self.n_kv_heads)
+
         if self.d_model % self.n_heads != 0:
             raise ValueError("d_model must be divisible by n_heads")
         if self.effective_n_kv_heads > self.n_heads:

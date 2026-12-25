@@ -38,3 +38,6 @@ jobs:
 
       - name: Run pytest
         run: python -m pytest tests/ -x -q
+
+      - name: Run project self-check
+        run: python experiment.py --self-test

@@ -1,6 +1,7 @@
 from tests._core_support import *
 from tests._core_support import _load_experiment, _tiny_config
 
+import copy
 # Reproducibility: Set random seeds
 import random
 import numpy as np
@@ -19,6 +20,81 @@ except ImportError:
 
 
 class CoreModelTests(unittest.TestCase):
+    def test_config_rejects_invalid_integer_dimensions_at_construction(self):
+        # Invalid dimensions must fail as configuration errors, not leak
+        # ZeroDivisionError or accept bool as an integer.
+        for kwargs in (
+            {"n_heads": 0},
+            {"n_heads": True},
+            {"d_model": 0},
+            {"n_kv_heads": True},
+            {"n_kv_heads": 0},
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    experiment.Config(**kwargs)
+
+    def test_dispatch_overflow_matches_reference_forward_and_gradients(self):
+        cfg = _tiny_config(n_experts=4, top_k=2)
+        dispatched = experiment.SparseMoE(cfg)
+        reference = copy.deepcopy(dispatched)
+
+        # 40 assignments: experts 0 and 1 each receive 15, exceeding the
+        # computed capacity (14); experts 2 and 3 receive the remaining 5.
+        top_indices = torch.tensor(
+            [[0, 1]] * 15 + [[2, 3]] * 5,
+            dtype=torch.long,
+        )
+        flat_dispatch = torch.randn(20, cfg.d_model, requires_grad=True)
+        flat_reference = flat_dispatch.detach().clone().requires_grad_(True)
+        counts = torch.bincount(
+            top_indices.reshape(-1),
+            minlength=cfg.n_experts,
+        )
+
+        actual = dispatched.dispatch(flat_dispatch, top_indices, counts)
+        expected = torch.stack(
+            [
+                torch.stack(
+                    [
+                        reference.experts[int(top_indices[token, slot])](
+                            flat_reference[token]
+                        )
+                        for slot in range(top_indices.size(1))
+                    ],
+                    dim=0,
+                )
+                for token in range(top_indices.size(0))
+            ],
+            dim=0,
+        )
+        torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-6)
+
+        grad = torch.randn_like(actual)
+        actual.backward(grad)
+        expected.backward(grad)
+        torch.testing.assert_close(
+            flat_dispatch.grad,
+            flat_reference.grad,
+            rtol=1e-5,
+            atol=1e-6,
+        )
+        for index, (actual_expert, expected_expert) in enumerate(
+            zip(dispatched.experts, reference.experts)
+        ):
+            for (actual_name, actual_param), (expected_name, expected_param) in zip(
+                actual_expert.named_parameters(),
+                expected_expert.named_parameters(),
+            ):
+                self.assertEqual(actual_name, expected_name)
+                torch.testing.assert_close(
+                    actual_param.grad,
+                    expected_param.grad,
+                    rtol=1e-5,
+                    atol=1e-6,
+                    msg=f"expert={index}, parameter={actual_name}",
+                )
+
     def test_all_modes_forward_backward(self):
         for mode in (
             "base",
