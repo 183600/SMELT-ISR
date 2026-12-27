@@ -50,6 +50,7 @@ from _core_DataQualityScorecardTests import (
     DataQualityScorecardUnitTests,
 )
 from _core_DocWeightingTests import DocWeightingTests, TestLedgerEnvironmentTests
+from _core_DockerEnvironmentTests import DockerEnvironmentTests, DockerGpuEntrypointTests
 from _core_ProcessTests import ProcessTests
 from _core_PreregistrationTests import PreregistrationCoverageTests, PreregistrationTests
 from _core_AnalysisImprovementTests import (
@@ -382,6 +383,8 @@ __all__ = [
     "DeviceAllocationTests",
     "DeviceAllocationVerifyTests",
     "DocWeightingTests",
+    "DockerEnvironmentTests",
+    "DockerGpuEntrypointTests",
     "DomainManifestNegativeIdTests",
     "EdgeCaseRegressionTests",
     "EdgeCaseRegressionTestsPart2",
