@@ -45,7 +45,7 @@
 | `exp/part_000_config.py` Config 字段 | `config_defaults.md`、预注册 schema、默认值文档 |
 | `exp/part_0xx_*.py` 训练/评估逻辑 | `docs/cli_reference.md`、测试用例、self-test |
 | `schemas/*.json` | `preregestation.example.json`、验证脚本 |
-| 依赖版本 | `requirements-lock.txt`（`make freeze` 重新生成）、Dockerfile |
+| 依赖版本 | `requirements-lock.txt`（`make freeze` 重新生成）、`requirements-lock-gpu.txt`（`make freeze-gpu` 重新生成）、Dockerfile |
 | CLI 参数 | `docs/cli_reference.md`、`README.md`（如涉及用户可见行为） |
 
 ## 5. 审查清单

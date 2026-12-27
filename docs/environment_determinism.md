@@ -33,16 +33,37 @@
 | 文件 | 用途 |
 |---|---|
 | `pyproject.toml` | 运行依赖声明（`pip install -e .` 安装 numpy/torch） |
-| `requirements-lock.txt` | 完整环境锁文件（直接依赖 + 全部传递依赖 + 质量门工具链，`make freeze` 重新生成）；**复跑实验产出请用它重建环境** |
+| `requirements-lock.txt` | 完整环境锁文件（直接依赖 + 全部传递依赖 + 质量门工具链，`make freeze` 重新生成）；**复跑实验产出请用它重建环境**；torch 钉在 `+cpu` 构建，是逐位复现基线 |
+| `requirements-lock-gpu.txt` | GPU 环境锁文件：`requirements-lock.txt` 只把 torch 换成同版本的 CUDA 构建（`torch==2.14.1+cu126`），并钉死该构建自带的 CUDA 运行库；`make freeze-gpu` 重新生成（CPU 锁更新后必须跟着重跑，`tests/_core_DockerEnvironmentTests.py` 核对两份锁一致） |
 | `requirements-ci.txt` | CI 预热的直接依赖 pin（numpy/torch/jsonschema 精确版本，不是完整锁）；`requirements/` 目录下的 `ci.txt`/`dev.txt`/`lock.txt` 是指向根目录规范文件的符号链接，不是副本 |
-| `Dockerfile` | 容器化构建模板 |
+| `Dockerfile` | 容器化构建模板：默认构建目标是 CPU 镜像，`--target gpu` 构建 GPU 镜像 |
 
 ### 2.1 容器构建
 
+CPU 镜像（默认目标；与 `requirements-lock.txt` 逐包一致，torch 为 `+cpu` 构建，
+是逐位复现基线）：
+
 ```bash
 docker build -t smelt-isr:repro-2026-11-29 -f Dockerfile .
-docker run --gpus all -v $(pwd):/workspace smelt-isr:repro-2026-11-29
+docker run -v $(pwd):/workspace smelt-isr:repro-2026-11-29
 ```
+
+GPU 镜像（与 `requirements-lock-gpu.txt` 逐包一致，torch 为 CUDA 构建）。基础
+镜像必须与 torch 的 CUDA 构建同主次版本（`12.6.3` ↔ `+cu126`），构建期自检会
+核对；宿主机需要 nvidia-container-toolkit 与 NVIDIA 驱动（CUDA 12.x 构建：
+>= 525.60.13）。镜像的 ENTRYPOINT 在容器内 CUDA 不可用时直接报错退出，不会
+让实验入口静默退回 CPU：
+
+```bash
+docker build --target gpu --build-arg BASE_IMAGE=nvidia/cuda:12.6.3-devel-ubuntu22.04 \
+  -t smelt-isr:gpu -f Dockerfile .
+docker run --gpus all --shm-size=8g -v $(pwd):/workspace smelt-isr:gpu
+```
+
+两个构建都有 Makefile 入口：`make docker-build` / `make docker-run`（CPU）与
+`make docker-build-gpu` / `make docker-run-gpu`（GPU）。V100 等 Volta 及更早的
+GPU 不受 CUDA 13 构建支持，需要 CUDA 12.6 构建；换其他 CUDA 变体见
+`requirements-lock-gpu.txt` 头注释。
 
 ### 2.2 非容器构建
 
@@ -52,9 +73,16 @@ uv venv --python 3.12
 source .venv/bin/activate
 uv pip install -e .
 # 逐位复现实验产出：用完整锁文件重建环境（torch 的 +cpu 本地版本号
-# 需要带 CPU wheel 源，见 requirements-lock.txt 头注释）
+# 需要带 CPU wheel 源，见 requirements-lock.txt 头注释）。
+# --index-strategy 不能省：uv 默认的 first-index 策略在第一个含该包名的源上
+# 停下，而 PyTorch 源上有旧版 certifi 等镜像包，锁文件会解析失败。
 uv pip install -r requirements-lock.txt \
-  --extra-index-url https://download.pytorch.org/whl/cpu
+  --extra-index-url https://download.pytorch.org/whl/cpu \
+  --index-strategy unsafe-best-match
+# GPU 环境（Linux x86_64）：同一份锁，torch 换成 CUDA 构建
+uv pip install -r requirements-lock-gpu.txt \
+  --extra-index-url https://download.pytorch.org/whl/cu126 \
+  --index-strategy unsafe-best-match
 ```
 
 ## 3. 硬件因素的可选纳录

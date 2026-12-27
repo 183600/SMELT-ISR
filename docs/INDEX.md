@@ -69,6 +69,12 @@ docs/ 下的说明文档按「写下的时间 + 主题」累积，数量多且�
   `python3 -m ruff` / `python3 -m mypy`，不单独锁 rev。
 - 复跑实验产出请用完整锁文件重建环境（用法见锁文件头注释），
   `requirements-ci.txt` 只保证 CI 的直接依赖（numpy/torch/jsonschema）。
+- **GPU 环境有独立的锁**：`requirements-lock-gpu.txt` = `requirements-lock.txt`
+  把 torch 换成同版本的 CUDA 构建（+cu126）并钉死其自带的 CUDA 运行库，
+  由 `make freeze-gpu` 生成；CPU 锁 `make freeze` 之后必须跟着重新生成，
+  `tests/_core_DockerEnvironmentTests.py` 核对两份锁逐包一致。Dockerfile 的
+  默认构建目标是 CPU 镜像，`make docker-build-gpu` 才构建 GPU 镜像
+  （基础镜像与 torch 的 CUDA 版本必须同主次版本，构建期自检会核对）。
 - **`requirements/` 目录组织依赖层级**（三个文件都是指向根目录规范文件的
   薄别名，避免同一份依赖出现第二份手抄副本后漂移）：
   - `requirements/ci.txt` → 指向根目录 `requirements-ci.txt`

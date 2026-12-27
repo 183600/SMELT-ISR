@@ -70,6 +70,7 @@ KNOWN_ROOT_FILES = (
     "preregistration.example.json",
     "pyproject.toml",
     "requirements-ci.txt",
+    "requirements-lock-gpu.txt",
     "requirements-lock.txt",
 )
 
