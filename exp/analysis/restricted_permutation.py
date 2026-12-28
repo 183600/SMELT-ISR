@@ -143,18 +143,31 @@ def _exact_sign_flip_p_value(deltas: Sequence[float]) -> tuple[float, int]:
     """精确枚举 2^n 个翻转模式的两侧 p 值（无随机数）。"""
     n = len(deltas)
     total = 1 << n
-    observed = abs(math.fsum(deltas))
+    # p 值对整体尺度不变：先把差值的最大绝对值归一化，再按观测
+    # 统计量的相对精度比较。固定 1e-12 绝对容差会把 1e-15 量级的
+    # 真实差异全部判成「并列」，把 p 值错误地压成 1。
+    scaled = _scale_deltas(deltas)
+    observed = abs(math.fsum(scaled))
+    tolerance = 1e-12 * observed
     count = 0
     for pattern in range(total):
         statistic = 0.0
-        for index, delta in enumerate(deltas):
+        for index, delta in enumerate(scaled):
             if pattern >> index & 1:
                 statistic -= delta
             else:
                 statistic += delta
-        if abs(statistic) >= observed - 1e-12:
+        if abs(statistic) >= observed - tolerance:
             count += 1
     return count / total, total
+
+
+def _scale_deltas(deltas: Sequence[float]) -> list[float]:
+    """按最大绝对值缩放差值；全零/非有限时保持原值。"""
+    max_abs = max((abs(delta) for delta in deltas), default=0.0)
+    if max_abs > 0.0 and math.isfinite(max_abs):
+        return [delta / max_abs for delta in deltas]
+    return list(deltas)
 
 
 def _monte_carlo_sign_flip_p_value(
@@ -164,15 +177,17 @@ def _monte_carlo_sign_flip_p_value(
 ) -> tuple[float, int]:
     """种子化蒙特卡洛符号翻转 p 值（保守 (k+1)/(R+1) 约定）。"""
     n = len(deltas)
-    observed = abs(math.fsum(deltas))
+    scaled = _scale_deltas(deltas)
+    observed = abs(math.fsum(scaled))
+    tolerance = 1e-12 * observed
     rng = random.Random(int(seed))
     count = 0
     for _ in range(int(n_permutations)):
         bits = rng.getrandbits(n)
         statistic = math.fsum(
-            -delta if bits >> index & 1 else delta for index, delta in enumerate(deltas)
+            -delta if bits >> index & 1 else delta for index, delta in enumerate(scaled)
         )
-        if abs(statistic) >= observed - 1e-12:
+        if abs(statistic) >= observed - tolerance:
             count += 1
     return (count + 1) / (int(n_permutations) + 1), int(n_permutations)
 

@@ -388,6 +388,16 @@ class RestrictedPermutationTests(unittest.TestCase):
         # 6 个配对全部同号：精确 p = 2 / 2^6 量级（恒等翻转计入）。
         self.assertLessEqual(entry["p_value"], 2 / 64 + 1e-12)
 
+    def test_tiny_effect_scale_does_not_collapse_to_p_one(self):
+        # 4 个同号极小差值：2^4 个翻转中只有恒等与全反号两个模式
+        # 达到观测统计量，精确 p 应为 2/16=0.125；固定的 1e-12
+        # 绝对容差会把所有模式都算成达到观测值，错误返回 1.0。
+        from exp.analysis.restricted_permutation import _exact_sign_flip_p_value
+
+        p_value, total = _exact_sign_flip_p_value([1e-15, 1e-15, 1e-15, 1e-15])
+        self.assertEqual(total, 16)
+        self.assertAlmostEqual(p_value, 0.125)
+
     def test_zero_effect_data_is_not_significant(self):
         # 差值关于 0 对称（按种子奇偶正负各半）→ p 值应该很大。
         rows = _paired_rows(effect=0.0)
