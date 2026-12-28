@@ -69,6 +69,14 @@ def _canonical_json(payload: object) -> str:
     )
 
 
+def _optional_text(value: str | None) -> str | None:
+    """把仅空白字符的可选文本视作未提供（与 _require_field 的 strip 口径一致）。"""
+    if value is None:
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
 def _load_json_object(path: Path) -> dict[str, object]:
     try:
         raw = path.read_bytes()
@@ -118,6 +126,8 @@ def build_stamp(
     url: str | None,
     note: str | None,
 ) -> dict[str, object]:
+    identifier = _optional_text(identifier)
+    url = _optional_text(url)
     payload = _load_json_object(preregistration_path)
     study_id = _require_field(payload, "study_id")
     frozen_commit = _require_field(payload, "frozen_commit")

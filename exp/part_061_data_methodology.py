@@ -59,6 +59,12 @@ _NEAR_DUP_MAX_EXAMPLES = 20
 # 结果里标注召回口径（短片段嵌在长文档里的配对可能漏检）。
 _NEAR_DUP_CONTAINMENT_MAX_EVAL_HASHES = 32_000_000
 
+# 精确候选计数时单次展开 (train 哈希, 评估群组) 命中对的上限：
+# 同一 shingle 哈希可能被多个评估群组共享（近重复/重复群组），
+# 按命中区间展开计数时分块处理，避免病态重复语料把临时索引数组
+# 撑到与评估侧哈希数同量级的内存尖峰。
+_NEAR_DUP_CONTAINMENT_CHUNK_HITS = 1 << 20
+
 # 群组长度不均衡的告警线：max/median 超过该值时，等字节
 # 策略（窗口、分块、bootstrap）会由少数超长文档主导。
 _GROUP_LENGTH_IMBALANCE_WARN = 100.0
@@ -836,18 +842,57 @@ def collect_near_duplicate_pair_scores(
             skipped_short += 1
             continue
         candidates: set = set()
-        if exact_candidates:
-            # 每个 train 哈希在评估侧排序数组里二分查找，累计每个评估
-            # 群组的精确交集大小；交集已达到包含度下限的群组才做
-            # 精确复核（复核仍同时给出 Jaccard 与 containment）。
-            positions = np.searchsorted(eval_keys, train_values)
-            np.minimum(positions, eval_keys.size - 1, out=positions)
-            matched = eval_keys[positions] == train_values
-            hits = np.bincount(
-                eval_owners[positions[matched]],
-                minlength=len(eval_groups),
-            )
-            for index in np.flatnonzero(hits + 1e-9 >= score_floor * eval_size_array):
+        if exact_candidates and isinstance(train_values, np.ndarray) and eval_size_array is not None:
+            # 每个 train 哈希在评估侧排序数组里定位其全部相等键区间
+            # [left, right)：同一 shingle 哈希可能同时出现在多个评估
+            # 群组（近重复/完全重复评估群组共享 shingle），只取最左
+            # 出现会把命中全部记到最早的群组、漏掉其余群组。这里按
+            # 区间展开精确统计每个评估群组的交集大小，再与
+            # min(|train|, |eval_g|) 比较——包含度分母是较小一侧；
+            # 只用 |eval_g| 做门槛会在「短 train 片段嵌入长 eval 文
+            # 档」时系统性漏检（正是包含度审计的目标场景）。
+            left = np.searchsorted(eval_keys, train_values, side="left")
+            right = np.searchsorted(eval_keys, train_values, side="right")
+            lengths = right - left
+            hits = np.zeros(len(eval_groups), dtype=np.int64)
+            matched_keys = np.flatnonzero(lengths > 0)
+            if matched_keys.size:
+                matched_left = left[matched_keys]
+                matched_lengths = lengths[matched_keys]
+                cumulative = np.cumsum(matched_lengths)
+                total_hits = int(cumulative[-1])
+                if total_hits <= _NEAR_DUP_CONTAINMENT_CHUNK_HITS:
+                    chunk_starts = [0]
+                else:
+                    boundaries = np.searchsorted(
+                        cumulative,
+                        np.arange(
+                            _NEAR_DUP_CONTAINMENT_CHUNK_HITS,
+                            total_hits,
+                            _NEAR_DUP_CONTAINMENT_CHUNK_HITS,
+                        ),
+                        side="right",
+                    )
+                    chunk_starts = [0]
+                    for boundary in boundaries.tolist():
+                        index = int(boundary)
+                        if 0 < index < int(matched_keys.size) and index > chunk_starts[-1]:
+                            chunk_starts.append(index)
+                chunk_starts.append(int(matched_keys.size))
+                for start, stop in zip(chunk_starts, chunk_starts[1:]):
+                    chunk_lengths = matched_lengths[start:stop]
+                    acc = int(chunk_lengths.sum())
+                    offsets = np.arange(acc, dtype=np.int64) - np.repeat(
+                        np.cumsum(chunk_lengths) - chunk_lengths,
+                        chunk_lengths,
+                    )
+                    positions = np.repeat(matched_left[start:stop], chunk_lengths) + offsets
+                    hits += np.bincount(
+                        eval_owners[positions],
+                        minlength=len(eval_groups),
+                    )
+            min_sizes = np.minimum(float(train_size), eval_size_array)
+            for index in np.flatnonzero(hits + 1e-9 >= score_floor * min_sizes):
                 candidates.add(int(index))
         else:
             # 回退：train 的 bottom-k 与评估群组的 bottom-k 共享值才

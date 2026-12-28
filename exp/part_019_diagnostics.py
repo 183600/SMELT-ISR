@@ -1065,7 +1065,19 @@ _CURVE_MEAN_METRIC = "val_loss_curve_mean_to_common_step"
 # 字面量注释）。
 _TIME_TO_QUALITY_METRIC = "steps_to_quality_target"
 
-_CURVE_DERIVED_METRICS: Tuple[str, ...] = (_CURVE_MEAN_METRIC,)
+# 分析期从验证曲线派生的指标：它们既不是周期评估直接写出的 final
+# 指标，也不能作为训练期选型/基线调参目标。time-to-quality 的
+# 首达步数同样只在 --compare 分析期由 run_time_to_quality_analysis
+# 写入行级字段，必须与曲线时均损失一起排除出选型/调参候选；否则
+# --selection-metric 会接受一个训练期永不产出的指标并静默退回最后
+# 一步，selection_bias_report 也会误把它当作选型后的 final 指标。
+_CURVE_DERIVED_METRICS: Tuple[str, ...] = (_CURVE_MEAN_METRIC, _TIME_TO_QUALITY_METRIC)
+
+# 周期验证实际写出的指标集合（共同步数派生口径的原始指标）：
+# 时间-质量（首达步）目标只能声明在这些指标上，分析期派生指标
+# （steps_to_quality_target / *_at_common_step / 曲线时均 /
+# val_loss_at_matched_flops）没有逐周期观测可比。
+_PERIODIC_VALIDATION_METRICS: Tuple[str, ...] = _COMMON_STEP_BASE_METRICS
 
 
 def _common_step_metric_name(base_metric: str) -> Optional[str]:

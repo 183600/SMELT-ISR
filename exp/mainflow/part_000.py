@@ -2667,17 +2667,18 @@ def _MAIN_part_002():
             # 目标声明的底层指标：默认跟随判定指标；判定指标已经
             # 是派生的首达步指标时必须显式指定底层指标，否则
             # 「对首达步再设目标」没有定义。
-            time_to_quality_metric = str(
-                getattr(args, "time_to_quality_metric", None) or args.compare_metric
-            )
-            if time_to_quality_metric == "steps_to_quality_target":
-                parser.error(
-                    "--time-to-quality-metric 必须显式给出底层指标：--compare-metric 已是 steps_to_quality_target，目标要声明在它之前的原始指标（如 val_loss）上"
+            time_to_quality_metric, time_to_quality_metric_error = (
+                resolve_time_to_quality_metric(
+                    args.compare_metric,
+                    getattr(args, "time_to_quality_metric", None),
                 )
+            )
+            if time_to_quality_metric_error is not None:
+                parser.error(time_to_quality_metric_error)
             try:
                 time_to_quality_report = run_time_to_quality_analysis(
                     compare_rows,
-                    metric=time_to_quality_metric,
+                    metric=str(time_to_quality_metric),
                     target=(
                         float(args.time_to_quality)
                         if getattr(args, "time_to_quality", None) is not None

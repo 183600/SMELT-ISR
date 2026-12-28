@@ -179,11 +179,14 @@ def _assign_blocks(
     return assignments
 
 
+def _mode_label(entry: dict[str, object]) -> str:
+    """运行条目的模式标签（缺失模式归为 ``?``，与计数矩阵同口径）。"""
+    mode = entry.get("mode")
+    return str(mode) if mode is not None else "?"
+
+
 def _mode_counts(runs: list[dict[str, object]]) -> dict[str, int]:
-    counts: Counter[str] = Counter()
-    for entry in runs:
-        mode = entry.get("mode")
-        counts[str(mode) if mode is not None else "?"] += 1
+    counts: Counter[str] = Counter(_mode_label(entry) for entry in runs)
     return dict(sorted(counts.items()))
 
 
@@ -284,13 +287,17 @@ def build_allocation(
     # 极差 ≤1 是否因区组粒度天然不可达：逐设备运行数只能是若干区组
     # 大小之和，穷举最小可达极差作为下界；超过穷举上限时如实标注
     # 「未计算」。避免把「数学上不可均衡」误读成「分配做得差」。
-    mode_block_counts: Counter[str] = Counter()
+    # 逐模式收集「每个含该模式的区组里有多少个该模式运行」作为分配
+    # 权重：同一区组可能有多个同模式运行（调参/清洗消融轴），下界必须
+    # 按区组权重计算，只数含该模式的区组个数会低估任何分配都躲不开的
+    # 模式失衡。
+    mode_block_sizes: dict[str, list[int]] = {}
     for block in blocks:
-        modes_in_block = {
-            str(run_by_label[label].get("mode")) for label in cast("list[str]", block["labels"])
-        }
-        for mode in modes_in_block:
-            mode_block_counts[mode] += 1
+        block_mode_counts: Counter[str] = Counter(
+            _mode_label(run_by_label[label]) for label in cast("list[str]", block["labels"])
+        )
+        for mode, count in block_mode_counts.items():
+            mode_block_sizes.setdefault(mode, []).append(count)
     computed = len(blocks) <= _BRUTE_FORCE_MAX_BLOCKS
     divisibility = {
         "computed": computed,
@@ -301,8 +308,7 @@ def build_allocation(
         if computed
         else None,
         "mode_imbalance_lower_bound": {
-            mode: _min_partition_spread([1] * mode_block_counts[mode], len(devices))
-            for mode in all_modes
+            mode: _min_partition_spread(mode_block_sizes[mode], len(devices)) for mode in all_modes
         }
         if computed
         else None,

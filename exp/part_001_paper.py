@@ -288,9 +288,41 @@ def _preset_summary(preset: Dict[str, object]) -> str:
     )
 
 
-def _argv_has_flag(flag: str) -> bool:
+def _argv_has_flag(flag: str, parser=None) -> bool:
+    """Check whether ``flag`` was explicitly passed on the command line.
+
+    When ``parser`` is an ``argparse.ArgumentParser``, unambiguous long-option
+    abbreviations accepted by argparse (e.g. ``--d-mod 64`` for
+    ``--d-model 64``) are resolved to their canonical option string. Without
+    this, an explicitly passed conflicting flag could bypass the
+    ``--paper-cell`` conflict checks and be silently overwritten by the
+    preset, or a ``--paper-protocol`` default could overwrite an explicitly
+    abbreviated protocol flag. Parsers without ``_actions`` (test stubs)
+    fall back to exact option matching.
+    """
+    options = None
+    actions = getattr(parser, "_actions", None)
+    if isinstance(actions, (list, tuple)):
+        collected = {
+            str(option)
+            for action in actions
+            for option in (getattr(action, "option_strings", None) or ())
+            if option
+        }
+        options = collected or None
+
     for token in sys.argv[1:]:
         if token == flag or token.startswith(flag + "="):
+            return True
+        if options is None:
+            continue
+        name = token.split("=", 1)[0]
+        if not name.startswith("--") or name in options:
+            # An exact option name resolves to itself, never to a longer
+            # flag that merely shares its prefix.
+            continue
+        matches = [option for option in options if option.startswith(name)]
+        if len(matches) == 1 and matches[0] == flag:
             return True
     return False
 
@@ -324,7 +356,7 @@ def apply_paper_cli(args, parser=None) -> None:
             fail(f"--mode {args.mode} 与 --paper-arch {arch} 冲突")
         if args.mode not in PAPER_ARCHS and args.mode != "B":
             fail("--paper-cell 只支持 base / smelt 两种论文架构")
-        if args.mode == "B" and _argv_has_flag("--mode"):
+        if args.mode == "B" and _argv_has_flag("--mode", parser):
             fail("--paper-cell 与显式 --mode B（延迟合并）冲突；论文网格只有 base / smelt")
         try:
             preset = paper_preset(scale, sparsity, arch)
@@ -354,7 +386,7 @@ def apply_paper_cli(args, parser=None) -> None:
         }
         conflicts = []
         for key, flag in conflict_keys.items():
-            if not _argv_has_flag(flag):
+            if not _argv_has_flag(flag, parser):
                 continue
             current = getattr(args, key, None)
             expected = preset["config"][key]
@@ -403,13 +435,13 @@ def apply_paper_cli(args, parser=None) -> None:
         }
         for key, value in protocol_defaults.items():
             flag = "--" + key.replace("_", "-")
-            if _argv_has_flag(flag):
+            if _argv_has_flag(flag, parser):
                 continue
             setattr(args, key, value)
         if getattr(args, "wsd_stable_steps", None) is None:
             args.wsd_stable_steps = int(args.steps)
         if not getattr(args, "group_separator", None):
-            if not _argv_has_flag("--document-masks"):
+            if not _argv_has_flag("--document-masks", parser):
                 # 没有文档边界时无法构造 segment mask；不阻断
                 # 运行，但把 protocol_document_masks 记为偏离，
                 # 由 paper_fidelity 审计如实报告。
@@ -1109,12 +1141,16 @@ class RMSNorm(nn.Module):
             )
 
         input_dtype = x.dtype
-        y = x.float()
+        # 半精度输入（fp16/bf16）在 fp32 下累加以保持数值稳定；但
+        # fp64 输入必须留在 fp64，否则 model.double() / gradcheck /
+        # 高精度核对会被静默降级为 fp32（误差约 1e-7 而非 1e-16）。
+        compute_dtype = torch.promote_types(input_dtype, torch.float32)
+        y = x.to(compute_dtype)
         y = y * torch.rsqrt(y.square().mean(dim=-1, keepdim=True) + self.eps)
-        # 在 fp32 下乘权重后再转回输入 dtype，
+        # 在 compute dtype 下乘权重后再转回输入 dtype，
         # 与融合路径的输出 dtype 保持一致；
         # 否则 bf16 * fp32 权重会提升为 fp32 输出。
-        return (y * self.weight).to(input_dtype)
+        return (y * self.weight.to(compute_dtype)).to(input_dtype)
 
 
 class SegmentAttentionMask:

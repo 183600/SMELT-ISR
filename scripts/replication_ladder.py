@@ -286,6 +286,10 @@ def _check_meta_pooling(
 ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     """L4：跨轮合并只能走预注册 meta_analysis 声明的口径。"""
     problems: list[dict[str, object]] = []
+    # 上一阶段协议缺 study_id（不合规输入）时，空字符串是所有文本的
+    # 子串：不早退会把下一阶段的任意 notes 误判成「引用了上一阶段」。
+    if not prior_study_id:
+        return problems, []
     references = [
         fragment for fragment in _collect_text_fragments(next_payload) if prior_study_id in fragment
     ]

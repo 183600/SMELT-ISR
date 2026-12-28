@@ -1350,7 +1350,14 @@ def preregistration_apply(
     # 成冲突；未显式给出时由文件补齐（--compare 入口的覆盖
     # 核对按同一口径核对分析实际使用的形状）。
     declared_stopping = payload.get("stopping_rules")
-    if isinstance(declared_stopping, dict) and ("boundary_shape" in declared_stopping):
+    # 显式 null 与缺省同义（见 schema 的 stopping_rules.boundary_shape
+    # 描述与 preregistration_schema_error 的读取口径）：不能让一个
+    # 写死的 null 被当成「声明了 None」，否则显式 --sequential-boundary
+    # 会被误判为与预注册冲突，且 args 会被覆盖成 None。
+    if (
+        isinstance(declared_stopping, dict)
+        and declared_stopping.get("boundary_shape") is not None
+    ):
         error = assign(
             "sequential_boundary",
             "stopping_rules.boundary_shape",

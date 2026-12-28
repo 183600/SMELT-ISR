@@ -2240,7 +2240,9 @@ def build_byte_dataset(
             str(doc_weight_manifest_path),
             expected_groups=None,
         )
-        if doc_weight_manifest.get("violations"):
+        # 未使用字段只是告警（read_doc_weight_manifest 的 ok=True），
+        # 不能把告警当阻断性违规拒绝合法清单；只按 ok 判定。
+        if not doc_weight_manifest.get("ok", False):
             raise ValueError(
                 "--doc-weights 无效: "
                 + "; ".join(str(violation) for violation in (doc_weight_manifest["violations"]))

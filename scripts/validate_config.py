@@ -9,10 +9,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import sys
 
-sys.path.insert(0, ".")
-from exp.part_000_config import Config
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from exp.part_000_config import Config  # noqa: E402
 
 
 def build_config() -> Config:

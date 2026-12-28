@@ -154,14 +154,23 @@ def _split_conditional_distribution(
 def _group_length_distribution(
     dataset,
     split: str,
+    excluded_spans: Optional[list[tuple[int, int]]] = None,
 ) -> list[int]:
-    """返回 split 内各群组的长度列表（仅 group_separator 非 None 时有效）。"""
+    """返回 split 内各群组的长度列表（仅 group_separator 非 None 时有效）。
+
+    ``excluded_spans`` 为绝对语料坐标（train 的清洗剔除群组）；被清洗
+    剔除的群组不进入长度分布，与字节/二元组分布使用同一「有效训练
+    内容」口径，避免把模型不会看到的群组算进 train 代表性对比。
+    """
     separator = dataset.group_separator
     if separator is None:
         return []
     begin, end = dataset.split_bounds[split]
+    excluded = set(excluded_spans or [])
     lengths: list[int] = []
     for span_start, span_end in _iter_group_spans(dataset._raw_buffer, separator, begin, end):
+        if (span_start, span_end) in excluded:
+            continue
         if span_end > span_start:
             lengths.append(span_end - span_start)
     return lengths
@@ -285,8 +294,13 @@ def assess_split_representativeness(
             "unseen_label_exceeds_warn": unseen_share > _REPRESENTATIVENESS_UNSEEN_WARN,
         }
 
-        # 群组长度分布 TV（仅群组语料）。
-        train_lengths = _group_length_distribution(dataset, "train")
+        # 群组长度分布 TV（仅群组语料）：train 侧与字节/二元组分布
+        # 同一口径，扣除清洗剔除的群组。
+        train_lengths = _group_length_distribution(
+            dataset,
+            "train",
+            getattr(dataset, "train_excluded_spans", None),
+        )
         eval_lengths = _group_length_distribution(dataset, split)
         if train_lengths and eval_lengths:
             length_tv = _length_distribution_tv(train_lengths, eval_lengths)

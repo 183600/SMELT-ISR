@@ -56,6 +56,12 @@ _RUN_EXTRA_KEYS = (
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
+# 运行条目里只标识「哪一次运行」而非「哪个处理」的键。处理单元身份
+# 必须排除它们（与 exp/part_042_checkpoint_tracking.py 的
+# _PLAN_IDENTITY_KEYS 同口径）：调参/消融计划里同一种子下的多个不同
+# 配置是合法区组臂，不是伪重复；反过来真正缺臂的区组也必须能被查出来。
+_RUN_IDENTITY_KEYS = frozenset({"label", "seed", "order_index", "block", "position_in_block"})
+
 
 class _InputError(ValueError):
     """输入不可用（文件缺失/结构损坏），退出码 2。"""
@@ -87,6 +93,36 @@ def _check(value: object) -> str:
     if value is False:
         return "✗"
     return "—"
+
+
+def _treatment_key(item: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    """处理单元身份：去掉运行标签/种子/顺序等非处理轴后的稳定表示。"""
+    return tuple(
+        (
+            str(key),
+            json.dumps(
+                item.get(key),
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+        )
+        for key in sorted(item, key=str)
+        if str(key) not in _RUN_IDENTITY_KEYS
+    )
+
+
+def _treatment_label(item: dict[str, Any]) -> str:
+    """处理单元的可读标签（用于评审警告）。"""
+    preferred = ("mode", "balance_coef", *_RUN_EXTRA_KEYS)
+    keys = [key for key in preferred if key in item]
+    keys.extend(
+        sorted(
+            str(key) for key in item if str(key) not in _RUN_IDENTITY_KEYS and str(key) not in keys
+        )
+    )
+    rendered = [f"{key}={_fmt(item.get(key))}" for key in keys]
+    return ",".join(rendered) if rendered else _fmt(item.get("label"))
 
 
 def load_plan(path: Path) -> tuple[dict[str, Any], str]:
@@ -124,33 +160,47 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
 
     # 2) 区组完整性：同一区组必须覆盖同一组处理（臂），否则
     #    配对差值会跨处理单元不可用（design_preparation.md §3）。
-    block_treatments: dict[str, set[str]] = {}
+    #    处理单元由全部处理轴决定（mode/balance_coef/调参轴/清洗臂…），
+    #    只看 mode 会把同一模式下的不同调参配置当成同一臂，既漏报
+    #    缺臂区组，又误把合法配置当成重复。
+    block_treatments: dict[str, dict[tuple[tuple[str, str], ...], str]] = {}
     for item in (_as_dict(run) for run in runs):
         block = _fmt(item.get("block"))
-        treatment = _fmt(item.get("mode"))
-        block_treatments.setdefault(block, set()).add(treatment)
+        treatments = block_treatments.setdefault(block, {})
+        treatments.setdefault(_treatment_key(item), _treatment_label(item))
     if len(block_treatments) > 1:
-        reference = max(block_treatments.values(), key=len)
+        reference_block = max(block_treatments.values(), key=len)
+        reference = set(reference_block)
         for block, treatments in sorted(block_treatments.items()):
-            if treatments != reference:
-                missing = sorted(reference - treatments)
-                extra = sorted(treatments - reference)
+            observed = set(treatments)
+            if observed != reference:
+                missing = sorted(reference_block[key] for key in reference - observed)
+                extra = sorted(treatments[key] for key in observed - reference)
                 warnings.append(
                     f"区组 {block} 的处理集与主区组不一致"
                     f"（缺 {missing or '—'}，多 {extra or '—'}）："
                     "区组完整性受损，配对差值在该区组不可用"
                 )
 
-    # 3) (模式, 种子) 伪重复：同一种子重复出现在同一模式上是
+    # 3) (处理单元, 种子) 伪重复：同一处理在同一颗种子上重复出现是
     #    伪复制不是独立重复（DATA_PROCESSING_REVIEW_CHECKLIST.md §5）。
-    pair_counts: dict[tuple[str, str], int] = {}
+    #    同模式同种子但调参/消融配置不同的条目是合法区组臂。
+    pair_counts: dict[tuple[tuple[tuple[str, str], ...], str], int] = {}
+    pair_labels: dict[tuple[tuple[tuple[str, str], ...], str], str] = {}
     for item in (_as_dict(run) for run in runs):
-        pair = (_fmt(item.get("mode")), _fmt(item.get("seed")))
+        pair = (_treatment_key(item), _fmt(item.get("seed")))
         pair_counts[pair] = pair_counts.get(pair, 0) + 1
-    duplicated = sorted(pair for pair, count in pair_counts.items() if count > 1)
+        pair_labels.setdefault(pair, _treatment_label(item))
+    duplicated = sorted(
+        (pair for pair, count in pair_counts.items() if count > 1),
+        key=lambda pair: (pair_labels[pair], pair[1]),
+    )
     if duplicated:
-        rendered = "、".join(f"({mode}, seed={seed})" for mode, seed in duplicated)
-        warnings.append(f"重复的（模式, 种子）组合：{rendered}——同一种子是伪重复，不增加独立观测数")
+        rendered = "、".join(f"({pair_labels[pair]}, seed={pair[1]})" for pair in duplicated)
+        warnings.append(
+            f"重复的（处理单元, 种子）组合：{rendered}——"
+            "同一种子上的同一处理是伪重复，不增加独立观测数"
+        )
 
     # 4) 停止规则越界：计划运行数超过预注册 max_total_runs 时，
     #    write_design_plan 会拒绝冻结；此处按回显块独立复核，

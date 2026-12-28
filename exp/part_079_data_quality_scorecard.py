@@ -217,7 +217,7 @@ def _cleaning_impact_score(
 
 
 def _duplication_score(report: Dict[str, object]) -> Tuple[float, bool, List[str]]:
-    """重复维度：split 内部近重复群组、cross split 近重复、内容定义分块共享。"""
+    """重复维度：split 内部/跨 split 近重复群组、完全重复群组、内容定义分块共享。"""
     reasons: List[str] = []
     eval_near = report.get("evaluation_near_duplicates") or {}
     per_split = eval_near.get("per_split") or {}
@@ -241,7 +241,38 @@ def _duplication_score(report: Dict[str, object]) -> Tuple[float, bool, List[str
         if isinstance(info, dict):
             shared_chunks_total += int(info.get("shared_chunks", 0) or 0)
 
-    passed = total_within_pairs == 0 and total_cross_pairs == 0 and shared_chunks_total == 0
+    # 精确重复群组：内容级完全相同的群组与「近重复」是两类证据。
+    # 此前只统计近重复对与分块共享，val/test 内部完全重复群组（评估
+    # 重复硬门会拒绝运行）在重复维度上仍得 100 分且 passed=True，
+    # 评分卡会把已被硬门拦下的数据报成「重复维度通过」。
+    groups = report.get("groups") or {}
+    content_duplicates = groups.get("content_duplicates") if isinstance(groups, dict) else None
+    exact_within_duplicates = 0
+    exact_cross_duplicates = 0
+    if isinstance(content_duplicates, dict):
+        exact_per_split = content_duplicates.get("per_split") or {}
+        if isinstance(exact_per_split, dict):
+            for info in exact_per_split.values():
+                if isinstance(info, dict):
+                    exact_within_duplicates += int(info.get("within_split_duplicates", 0) or 0)
+        exact_cross = content_duplicates.get("cross_split") or {}
+        if isinstance(exact_cross, dict):
+            for info in exact_cross.values():
+                if isinstance(info, dict):
+                    exact_cross_duplicates += int(info.get("shared_groups", 0) or 0)
+    evaluation_violations = report.get("evaluation_violations") or []
+    evaluation_violation_count = (
+        len(evaluation_violations) if isinstance(evaluation_violations, list) else 0
+    )
+
+    passed = (
+        total_within_pairs == 0
+        and total_cross_pairs == 0
+        and shared_chunks_total == 0
+        and exact_within_duplicates == 0
+        and exact_cross_duplicates == 0
+        and evaluation_violation_count == 0
+    )
     extra = 0.0
     if total_within_pairs > 0:
         reasons.append(f"评估集内部近重复群组对 {total_within_pairs} 对")
@@ -252,6 +283,17 @@ def _duplication_score(report: Dict[str, object]) -> Tuple[float, bool, List[str
     if shared_chunks_total > 0:
         reasons.append(f"内容定义分块跨 split 共享 {shared_chunks_total} 个块")
         extra += min(10.0, shared_chunks_total)
+    if exact_within_duplicates > 0:
+        reasons.append(f"split 内部完全重复群组 {exact_within_duplicates} 个")
+        extra += min(10.0, exact_within_duplicates)
+    if exact_cross_duplicates > 0:
+        reasons.append(f"跨 split 完全重复群组 {exact_cross_duplicates} 个")
+        extra += min(10.0, exact_cross_duplicates)
+    if evaluation_violation_count > 0 and not (exact_within_duplicates or exact_cross_duplicates):
+        # 审计报告只带 evaluation_violations（未带 groups 明细）时
+        # 仍必须扣分：它对应评估集重复硬门。
+        reasons.append(f"评估集重复硬门违规 {evaluation_violation_count} 条")
+        extra += min(10.0, float(evaluation_violation_count))
 
     score = _dim_score(passed, _PENALTY_DUP_HIGH, extra)
     return score, passed, reasons
@@ -462,8 +504,6 @@ def build_data_quality_scorecard(
         sum(d["score"] * d["weight"] for d in dimensions) / max(total_weight, 1e-8),
         2,
     )
-    overall_passed = all(d["passed"] for d in dimensions)
-
     # 硬门违规计数（与 enforce_*_gate 口径对齐）：严格审计的
     # ``violations``（跨 split 泄露 + 标签噪声）与评估集重复门
     # 的 ``evaluation_violations``。泄露消息同时出现在两个列表里，
@@ -474,6 +514,10 @@ def build_data_quality_scorecard(
     hard_gate_violations = len(violations) + len(
         [item for item in leakage_violations if item not in violations]
     ) + len(evaluation_violations)
+    # 与 docstring 一致：overall_passed = 全部子维度通过且无硬门违规。
+    # 此前只看子维度，存在重复评估群组（硬门违规）但重复维度未计入时
+    # 会把整体通过标成 True。
+    overall_passed = all(d["passed"] for d in dimensions) and hard_gate_violations == 0
 
     # 可行动建议（按严重度：硬门 > 高权重维度 > 提示性维度）。
     recommendations: List[str] = []

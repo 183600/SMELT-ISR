@@ -709,7 +709,11 @@ def _readiness_design_gate(
                 float(prereg_payload["min_effect"]),
                 len(unique_seeds),
                 int(planned_comparisons),
-                contrast_types=list(planned_contrasts),
+                # 单臂/无跨臂对比的计划没有计划对比类型：
+                # preregistration_power_plan 不接受空列表，此时按
+                # 预注册 power 块声明的 planned_contrasts 计算，与
+                # 训练入口 _design_power_for_family 的口径一致。
+                contrast_types=list(planned_contrasts) or None,
                 # 结构检查允许等价界声明在顶层或 power 块。
                 equivalence_margin=prereg_payload.get(
                     "equivalence_margin", power.get("equivalence_margin")

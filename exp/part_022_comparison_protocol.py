@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import math
 
-from .part_019_diagnostics import _BALANCE_WIDTH_NORMALIZATION
+from .part_019_diagnostics import (
+    _BALANCE_WIDTH_NORMALIZATION,
+    _PERIODIC_VALIDATION_METRICS,
+    _TIME_TO_QUALITY_METRIC,
+)
 from .part_021_comparison import (
     COMPARISON_METRIC_KEYS,
     COMPARISON_PROTOCOL_KEYS,
@@ -102,6 +106,52 @@ def _periodic_auc_enabled(
     return bool(periodic_auc) or (
         isinstance(selection_metric, str) and selection_metric in _AUC_METRIC_KEYS
     )
+
+
+def resolve_time_to_quality_metric(
+    compare_metric: object,
+    explicit_metric: object = None,
+) -> tuple[str | None, str | None]:
+    """
+    决定时间-质量（首达步）目标声明在哪个指标上。
+
+    目标必须声明在周期验证实际写出的指标上（``_PERIODIC_VALIDATION_METRICS``）：
+    ``_val_step_curve_points`` 逐条读取 metrics.jsonl 中该指标的周期
+    记录，对 ``*_at_common_step`` / ``val_loss_curve_mean_*`` /
+    ``val_loss_at_matched_flops`` / ``steps_to_quality_target`` 等分析期
+    派生指标没有逐周期观测，沿用它们只会静默排除全部运行并给出
+    「没有周期验证曲线」的误导原因。
+
+    返回 ``(metric, error)``；``error`` 为 ``None`` 表示可用。
+    未显式给出 ``--time-to-quality-metric`` 时默认跟随判定指标，
+    但判定指标本身是分析期派生指标或路由诊断时必须显式指定底层
+    周期指标，避免把目标声明在永不存在的逐周期字段上。
+    """
+    periodic = set(_PERIODIC_VALIDATION_METRICS)
+    if explicit_metric is not None:
+        metric = str(explicit_metric)
+        if metric == _TIME_TO_QUALITY_METRIC or metric not in periodic:
+            return None, (
+                "--time-to-quality-metric 必须是周期验证实际计算的指标（"
+                + ", ".join(_PERIODIC_VALIDATION_METRICS)
+                + f"）；{metric} 没有逐周期观测，无法定义首达步"
+            )
+        return metric, None
+
+    compare = str(compare_metric)
+    if compare == _TIME_TO_QUALITY_METRIC:
+        return None, (
+            "--time-to-quality-metric 必须显式给出底层指标："
+            "--compare-metric 已是 steps_to_quality_target，"
+            "目标要声明在它之前的原始指标（如 val_loss）上"
+        )
+    if compare not in periodic:
+        return None, (
+            f"--compare-metric {compare} 不是周期验证实际计算的指标："
+            "--time-to-quality 的目标必须声明在逐周期观测上，"
+            "请显式传 --time-to-quality-metric（如 val_loss）"
+        )
+    return compare, None
 
 
 # 简单基线调参可用的目标指标：与对比指标同口径（含最终评估

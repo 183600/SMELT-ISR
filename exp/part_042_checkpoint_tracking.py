@@ -1283,7 +1283,14 @@ def _williams_order(
     randomized = list(reference)
     rng.shuffle(randomized)
     rows = _williams_design_rows(n_treatments)
-    start = rng.randrange(len(rows)) if rows else 0
+    if n_treatments % 2 == 1 and len(rows) > n_treatments:
+        # 奇数处理数由两个 n 行拉丁方组成。局部区组必须从某个
+        # 拉丁方边界开始：若在 2n 行里任取起点，跨方混取的行会
+        # 破坏位置平衡（n=5、B=5 时位置计数极差可被放大到 2，
+        # 从边界开始则为 0；B 在 (n, 2n) 内也从 2 降到 1）。
+        start = rng.randrange(2) * n_treatments if rows else 0
+    else:
+        start = rng.randrange(len(rows)) if rows else 0
 
     ordered: List[Dict[str, object]] = []
     for block_index, block_key in enumerate(block_keys):

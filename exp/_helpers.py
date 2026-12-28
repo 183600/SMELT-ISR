@@ -138,8 +138,22 @@ def _mean(values: list[float]) -> float | None:
     if not values:
         return None
     try:
+        # Constant input has an exact mean by definition.  The scaled sum
+        # path is not exact for all denominators (e.g. six copies of -0.5
+        # sum to -0.49999999999999994), which can make downstream zero-
+        # variance checks fail on perfectly degenerate samples.
+        if math.isfinite(values[0]) and all(value == values[0] for value in values):
+            return float(values[0])
         n = len(values)
-        m = sum(v / n for v in values)
+        try:
+            # math.fsum matches Python 3.12's compensated float sum and avoids
+            # the per-element division rounding that made _mean([3.0, 2.0, 1.0])
+            # return 1.9999999999999998 on Python 3.10/3.11.
+            m = math.fsum(values) / n
+        except OverflowError:
+            # Huge but finite values can overflow the intermediate fsum;
+            # the divided sum avoids that while preserving the old fallback.
+            m = sum(v / n for v in values)
         return m if math.isfinite(m) else None
     except (TypeError, ValueError, OverflowError):
         return None
@@ -157,8 +171,14 @@ def _sample_std(values: list[float]) -> float | None:
     if n < _MIN_SAMPLES:
         return None
     try:
+        # Same exactness guard as _mean: equal inputs must yield exactly
+        # zero spread, otherwise the tiny rounding residue is mistaken for
+        # real variance and the t-test produces a huge t / tiny p instead of
+        # reporting noise-free separation.
+        if math.isfinite(values[0]) and all(value == values[0] for value in values):
+            return 0.0
         mean = sum(v / n for v in values)
-    except OverflowError:
+    except (TypeError, ValueError, OverflowError):
         return None
     max_abs = max(abs(x - mean) for x in values)
     # 精确零检查：直接比较 max_abs 是否为 0.0，避免 np.isclose 的默认 atol=1e-8 误判

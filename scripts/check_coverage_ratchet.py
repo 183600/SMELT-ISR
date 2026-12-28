@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 from xml.etree import ElementTree
@@ -39,6 +40,8 @@ DEFAULT_BASELINE = REPO_ROOT / "docs" / "coverage_baseline.json"
 # 覆盖率测量噪声容差：同一份代码的两次测量可能有极小差异，
 # 棘轮比较留 0.05 个百分点的容差，避免因为舍入噪声误报回退。
 TOLERANCE_PERCENT = 0.05
+# 覆盖率百分比上界（0–100）。
+MAX_PERCENT = 100.0
 
 
 def read_coverage_percent(path: Path) -> float:
@@ -51,7 +54,23 @@ def read_coverage_percent(path: Path) -> float:
     covered = int(root.get("lines-covered") or 0)
     if total <= 0:
         raise ValueError(f"覆盖率报告没有可统计的行 ({path})")
+    if covered < 0 or covered > total:
+        raise ValueError(
+            f"覆盖率报告行数不自洽（lines-covered={covered}, lines-valid={total}） ({path})"
+        )
     return 100.0 * covered / total
+
+
+def _validated_percent(value: object, source: str) -> float:
+    """校验百分比数值：必须是 0–100 的有限数，拒绝 bool/NaN/Inf。"""
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or not 0.0 <= float(value) <= MAX_PERCENT
+    ):
+        raise ValueError(f"{source} 必须是 0–100 之间的有限数值（不能是布尔/NaN）")
+    return float(value)
 
 
 def read_baseline(path: Path) -> dict[str, object]:
@@ -86,36 +105,31 @@ def main(argv: list[str] | None = None) -> int:
     try:
         measured = read_coverage_percent(coverage_path)
         baseline = read_baseline(baseline_path)
+        baseline_percent = _validated_percent(
+            baseline.get("measured_percent"),
+            f"{baseline_path} 的 measured_percent",
+        )
+        target = _validated_percent(args.target, "--target")
     except (TypeError, ValueError) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 2
 
-    baseline_percent = baseline.get("measured_percent")
-    if not isinstance(baseline_percent, (int, float)):
-        print(
-            f"错误: {baseline_path} 缺少数值字段 measured_percent",
-            file=sys.stderr,
-        )
-        return 2
-
     print(
         f"覆盖率实测 {measured:.2f}%（{coverage_path}）；"
-        f"基线 {float(baseline_percent):.2f}%；"
-        f"目标 {args.target:.2f}%"
+        f"基线 {baseline_percent:.2f}%；"
+        f"目标 {target:.2f}%"
     )
 
-    if measured + TOLERANCE_PERCENT < float(baseline_percent):
+    if measured + TOLERANCE_PERCENT < baseline_percent:
         print(
-            f"失败: 覆盖率低于基线 {float(baseline_percent) - measured:.2f} 个百分点"
+            f"失败: 覆盖率低于基线 {baseline_percent - measured:.2f} 个百分点"
             "（覆盖率回退：请补回测试，或在补测试后重新抬高基线）",
             file=sys.stderr,
         )
         return 1
 
-    if measured + TOLERANCE_PERCENT < args.target:
-        message = (
-            f"尚未达到目标覆盖率 {args.target:.2f}%（还差 {args.target - measured:.2f} 个百分点）"
-        )
+    if measured + TOLERANCE_PERCENT < target:
+        message = f"尚未达到目标覆盖率 {target:.2f}%（还差 {target - measured:.2f} 个百分点）"
         if args.strict_target:
             print(f"失败: {message}", file=sys.stderr)
             return 1

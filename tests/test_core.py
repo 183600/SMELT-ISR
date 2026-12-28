@@ -269,6 +269,42 @@ from _core_AnalysisMethodologyTests import (
     PowerPlanningTests,
     AblationGapReportTests,
 )
+from _core_AuditCompareTests import (
+    AuditCompareTimeToQualityGuardrailTests,
+    AuditCompareTimeToQualityHypothesisTests,
+    AuditCompareTimeToQualityValidationTests,
+)
+from _core_AuditCoreTests import (
+    AuditCorePaperCliAbbrevTests,
+    AuditCoreRMSNormPrecisionTests,
+)
+from _core_AuditDataTests import (
+    AuditDataDocWeightManifestWarningTests,
+    AuditDataNearDupContainmentCandidateTests,
+    AuditDataScorecardExactDuplicateTests,
+    AuditDataSplitRepresentativenessExclusionTests,
+)
+from _core_AuditDesignTests import (
+    AuditDesignBoundaryNullApplyTests,
+    AuditDesignMemoryLoopDepthTests,
+    AuditDesignReadinessSingleArmPowerTests,
+    AuditDesignSummaryVarianceHintTests,
+    AuditDesignWilliamsOddOrderTests,
+)
+from _core_AuditInfraTests import (
+    AuditInfraCoverageRatchetTests,
+    AuditInfraDesignSummaryTests,
+    AuditInfraDeviceAllocationTests,
+    AuditInfraPlotCompareTests,
+    AuditInfraRegistryTests,
+    AuditInfraReplicationLadderTests,
+    AuditInfraSchemaGateTests,
+    AuditInfraValidationScriptTests,
+)
+from _core_AuditStatsTests import (
+    AuditStatsMetaAnalyzeInputTests,
+    AuditStatsSequentialBoundaryTests,
+)
 
 import importlib
 import inspect
@@ -323,6 +359,30 @@ __all__ = [
     "AnalysisPlanCoverageTests",
     "ApplyBlindLabelsTests",
     "ArtifactManifestTests",
+    "AuditCompareTimeToQualityGuardrailTests",
+    "AuditCompareTimeToQualityHypothesisTests",
+    "AuditCompareTimeToQualityValidationTests",
+    "AuditCorePaperCliAbbrevTests",
+    "AuditCoreRMSNormPrecisionTests",
+    "AuditDataDocWeightManifestWarningTests",
+    "AuditDataNearDupContainmentCandidateTests",
+    "AuditDataScorecardExactDuplicateTests",
+    "AuditDataSplitRepresentativenessExclusionTests",
+    "AuditDesignBoundaryNullApplyTests",
+    "AuditDesignMemoryLoopDepthTests",
+    "AuditDesignReadinessSingleArmPowerTests",
+    "AuditDesignSummaryVarianceHintTests",
+    "AuditDesignWilliamsOddOrderTests",
+    "AuditInfraCoverageRatchetTests",
+    "AuditInfraDesignSummaryTests",
+    "AuditInfraDeviceAllocationTests",
+    "AuditInfraPlotCompareTests",
+    "AuditInfraRegistryTests",
+    "AuditInfraReplicationLadderTests",
+    "AuditInfraSchemaGateTests",
+    "AuditInfraValidationScriptTests",
+    "AuditStatsMetaAnalyzeInputTests",
+    "AuditStatsSequentialBoundaryTests",
     "BcaAccelerationSignTests",
     "BcaBootstrapIntervalTests",
     "BcaContrastSensitivityTests",

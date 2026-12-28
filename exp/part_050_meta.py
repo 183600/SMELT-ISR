@@ -316,9 +316,17 @@ def meta_analyze(effects, variances, metric="val_loss"):
       - I² heterogeneity metric
       - Cochran's Q test statistic
       - 95% prediction interval (PI)
-      """
+    """
+    effect_list = list(effects)
+    variance_list = list(variances)
+    if len(effect_list) != len(variance_list):
+        raise ValueError(
+            f"effects 与 variances 长度必须一致（收到 {len(effect_list)} vs "
+            f"{len(variance_list)}）：长度不一致会让 zip 静默截断套件，"
+            "汇总结果与输入不一致"
+        )
     contrasts = []
-    for eff, var in zip(effects, variances):
+    for eff, var in zip(effect_list, variance_list, strict=True):
         c = {}
         if isinstance(eff, dict):
             if "mean_effect" in eff:

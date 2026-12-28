@@ -960,6 +960,15 @@ _HYPOTHESIS_METRIC_PATTERNS: Tuple[Tuple[str, str], ...] = (
         "convergence",
         r"收敛(?:速度|更快|曲线|轨迹)?|convergence|converge",
     ),
+    # 时间-质量（首达步）是收敛速度的独立口径；明确写出
+    # steps_to_quality_target / 首达步 / time-to-quality 时也要
+    # 识别出来，不能只靠泛化的「收敛」词。
+    (
+        "time_to_quality",
+        r"steps[\s_-]*to[\s_-]*quality[\s_-]*target"
+        r"|time[\s_-]*to[\s_-]*quality"
+        r"|首达(?:步数?|时间)?|时间[\s_-]*质量|达标步数",
+    ),
     # 类平衡似然：假设点名它时，判定口径必须与频率加权的
     # val_loss 区分开（不平衡场景下二者结论可能相反）。
     (
@@ -997,7 +1006,11 @@ _HYPOTHESIS_METRIC_SUPPORT: Dict[str, Tuple[str, ...]] = {
         "val_loss_at_matched_flops",
         _CURVE_MEAN_METRIC,
     ),
-    "convergence": (_CURVE_MEAN_METRIC,),
+    # 「收敛更快」既可以用共同窗口时均损失衡量，也可以用预注册
+    # 质量目标的首达步数（steps_to_quality_target）衡量；只登记前者
+    # 会让以首达步数为主指标的预注册无法与假设文本对齐。
+    "convergence": (_CURVE_MEAN_METRIC, _TIME_TO_QUALITY_METRIC),
+    "time_to_quality": (_TIME_TO_QUALITY_METRIC,),
     "macro_nll": ("val_macro_nll",),
     "ppl": ("val_ppl",),
     "bits_per_byte": ("val_bits_per_byte",),

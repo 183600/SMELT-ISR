@@ -81,9 +81,26 @@ def _finite(value: object) -> float | None:
     return number
 
 
+def _csv_truthy(value: object) -> bool:
+    """解析 CSV 布尔单元格（兼容 ``true``/``True`` 等写法）。
+
+    ``--compare-csv`` 的产出统一走 ``_comparison_csv_cell``：布尔写成
+    小写 ``true``/``false``。手写或旧版 CSV 也可能写 ``True``/``False``；
+    两种写法必须按同一语义解释，否则显著对比会被画成空心（不显著）。
+    """
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"true", "1", "yes"}
+
+
 def _plot_forest(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: int) -> None:
     usable = []
     for index, row in enumerate(rows):
+        # 混杂对比不进入森林图：它们同时改变了其它因子，没有可归因的
+        # 单因子效应（当前 CSV 产出方对混杂行只写身份列、delta 为空，
+        # 这里显式跳过，避免手工/旧版 CSV 把不可归因的差值画成证据）。
+        if _csv_truthy(row.get("confounded")):
+            continue
         delta = _finite(row.get("delta"))
         low = _finite(row.get("ci95_low"))
         high = _finite(row.get("ci95_high"))
@@ -93,7 +110,7 @@ def _plot_forest(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: i
         family = row.get("family") or "contrast"
         if low is None or high is None:
             low, high = delta, delta
-        usable.append((index, label, family, delta, low, high, row.get("significant") == "True"))
+        usable.append((index, label, family, delta, low, high, _csv_truthy(row.get("significant"))))
     if not usable:
         print("[plot] 对比表没有可绘制的效应估计（全部缺失 delta），跳过森林图")
         return

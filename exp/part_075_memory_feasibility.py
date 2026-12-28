@@ -70,6 +70,12 @@ def _memory_config_for_item(
         dense_hidden = getattr(args, "dense_fnn_hidden", None)
         if dense_hidden is None and mode == "dense":
             dense_hidden = int(getattr(args, "top_k", 1)) * int(getattr(args, "expert_hidden", 1))
+    # loop_depth 决定 smelt 的 middle 区域循环次数，直接进入
+    # mode_cost_profile 的 Attention/MoE 计算图；遗漏它会让
+    # --loop-depth != 2 的运行按默认 r=2 估算激活显存。
+    loop_depth = getattr(args, "loop_depth", 2)
+    if isinstance(loop_depth, bool) or not isinstance(loop_depth, int):
+        loop_depth = 2
     return Config(
         seq_len=int(getattr(args, "seq_len", 128)),
         d_model=int(getattr(args, "d_model", 128)),
@@ -81,6 +87,7 @@ def _memory_config_for_item(
         top_k=int(getattr(args, "top_k", 2)),
         k1=int(getattr(args, "k1", 2)),
         k2=int(getattr(args, "k2", 2)),
+        loop_depth=loop_depth,
         mode=mode,
         dense_fnn_hidden=dense_hidden,
         balance_coef=float(getattr(args, "balance_coef", 0.01)),

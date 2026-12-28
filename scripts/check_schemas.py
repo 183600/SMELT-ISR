@@ -8,9 +8,9 @@
 1. 解析为有效 JSON；
 2. 用 `jsonschema.Draft7Validator.check_schema()` 确认其自身是合法的 JSON Schema（Draft-07）；
 3. 校验 `$id` 全局唯一；
-4. 校验必需字段（`$schema`、`$id`、`title`、`type`）存在。
+4. 校验必需字段（`$schema`、`$id`、`title`、`type`）存在且 `$schema`/`$id`/`title` 非空。
 
-验证通过退出码 0，失败退出码 1 并打印错误详情。
+验证通过退出码 0，失败（含目录中没有任何 schema 文件）退出码 1 并打印错误详情。
 不依赖网络，仅本地校验；不修改任何文件。
 """
 
@@ -50,6 +50,11 @@ def check_one(path: Path, seen_ids: dict[str, Path]) -> list[str]:
     messages.extend(
         f"{path}:  缺少必需字段 {key!r}" for key in REQUIRED_TOP_KEYS if key not in schema
     )
+    messages.extend(
+        f"{path}:  必需字段 {key!r} 必须是非空字符串"
+        for key in ("$schema", "$id", "title")
+        if key in schema and (not isinstance(schema[key], str) or not schema[key].strip())
+    )
 
     # 2. $id 唯一性
     sid = schema.get("$id")
@@ -80,8 +85,10 @@ def main(argv: list[str] | None = None) -> int:
 
     json_files = sorted(schema_dir.glob("*.json"))
     if not json_files:
-        print(f"警告: {schema_dir} 下未发现 *.json 文件", file=sys.stderr)
-        return 0
+        # 一个 schema 都没校验就返回 0 会让 check-schemas 门静默失效；
+        # 目录为空/路径写错必须作为校验失败暴露出来。
+        print(f"错误: {schema_dir} 下未发现 *.json 文件，无 schema 可校验", file=sys.stderr)
+        return 1
 
     seen_ids: dict[str, Path] = {}
     all_errors: list[str] = []

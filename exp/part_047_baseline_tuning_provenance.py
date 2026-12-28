@@ -1022,7 +1022,12 @@ def print_design_summary(design: Dict[str, object]) -> None:
             print(f"[design][power] 各对比类型所需种子（binding={binding}）：" + ", ".join(parts))
             binding_entry = contrast_power.get(binding)
             if binding_entry is not None:
-                var_factor = binding_entry.get("contrast_variance_factor")
+                # 每个对比条目用 variance_factor 记录方差乘子；
+                # contrast_variance_factor 是顶层聚合字段，只作为
+                # 旧/手工记录的兼容回退。
+                var_factor = binding_entry.get("variance_factor")
+                if var_factor is None:
+                    var_factor = binding_entry.get("contrast_variance_factor")
                 if var_factor is not None:
                     print(
                         "[design][power] 敏感性提示：binding_contrast="

@@ -30,6 +30,7 @@ alpha 是双侧总显著性水平。
 """
 
 from collections.abc import Sequence
+import functools
 import math
 from typing import Any
 
@@ -55,6 +56,13 @@ _MIN_BOUNDARY = 0.05
 #: 相邻信息分数的最小间隔：过近时条件分布 σ→0，递归积分退化。
 _FRACTION_COLLAPSE = 1e-9
 
+#: 数值积分只覆盖标准正态型子密度有实际质量的区间。各次查看的
+#: 子密度是对称对数凹的截断正态卷积，|z| > 8 处质量 < 1.3e-15；
+#: 若把 Gauss–Legendre 节点铺到 [-60, 60]，128 个节点在 0 附近
+#: 间距达 ~0.36，会把标准正态尾部积分算成 2e-4 的假越界概率
+#: （真实值 < 1e-700），导致 α 花费边界求解把高界 60 当成根。
+_QUADRATURE_HALF_WIDTH = 8.0
+
 
 def _normal_sf(z: float) -> float:
     """标准正态上尾概率 P(Z > z)。"""
@@ -78,7 +86,7 @@ def _normal_quantile(probability: float) -> float:
 
 def _normal_pdf(x: np.ndarray) -> np.ndarray:
     """标准正态密度（向量化）。"""
-    return np.exp(-0.5 * np.square(x)) / math.sqrt(2.0 * math.pi)
+    return np.asarray(np.exp(-0.5 * np.square(x)) / math.sqrt(2.0 * math.pi), dtype=np.float64)
 
 
 def normalize_information_fractions(
@@ -162,10 +170,25 @@ def spending_function(name: str):
     raise ValueError("未知 α 花费函数: " + repr(name) + "，可用: " + " / ".join(SPENDING_FUNCTIONS))
 
 
-def _quadrature(bound: float, order: int) -> tuple[np.ndarray, np.ndarray]:
-    """[-bound, bound] 上的 Gauss–Legendre 节点与权重。"""
+@functools.lru_cache(maxsize=8)
+def _legendre_rule(order: int) -> tuple[np.ndarray, np.ndarray]:
+    """按阶缓存 Gauss–Legendre 节点与权重（二分求解会反复查同阶规则）。"""
     nodes, weights = np.polynomial.legendre.leggauss(order)
-    return bound * nodes, bound * weights
+    return nodes, weights
+
+
+def _quadrature(bound: float, order: int) -> tuple[np.ndarray, np.ndarray]:
+    """积分区间上的 Gauss–Legendre 节点与权重。
+
+    区间取 ``[-min(bound, _QUADRATURE_HALF_WIDTH), min(bound, ...)]``：
+    标准正态型子密度在 ±8 之外的质量可忽略，而把固定阶节点铺到
+    ±60 会让 0 附近完全欠分辨。真正的越界概率由
+    ``_conditional_exit_probability`` 用正态尾函数直接给出，不依赖
+    这里的节点覆盖到边界。
+    """
+    domain = min(float(bound), _QUADRATURE_HALF_WIDTH)
+    nodes, weights = _legendre_rule(order)
+    return domain * nodes, domain * weights
 
 
 def _validate_bounds(bounds: Sequence[float | None]) -> list[float]:
@@ -176,6 +199,60 @@ def _validate_bounds(bounds: Sequence[float | None]) -> list[float]:
             raise ValueError(f"临界 z 必须为正有限数（第 {index + 1} 次查看: {item!r}）")
         values.append(value)
     return values
+
+
+def _conditional_exit_probability(
+    bound: float,
+    rho: float,
+    sigma: float,
+    prev_nodes: np.ndarray,
+    prev_mass: np.ndarray,
+) -> float:
+    """给定上次查看未越界，下一次查看越出 ±bound 的条件概率。
+
+    直接对转移核的尾部做积分：
+
+        P(|Z_k| > b | Z_{k-1}=u) = sf((b − ρu)/σ) + sf((b + ρu)/σ)，
+
+    再以 ``prev_mass``（上次子密度 × 求积权重）加权求积。这比
+    ``continuation_prev − continuation`` 稳健得多：后者在边界较大时
+    是两个接近 1 的数相减，固定节点积分误差会产生 ~2e-4 的假越界；
+    直接尾积分在 b=60 时精确到 0，能正确解出极小 α 花费增量对应的
+    边界。
+    """
+    if sigma <= 0.0:
+        outside = np.abs(rho * prev_nodes) > bound
+        return float(np.sum(prev_mass[outside]))
+    tails = np.fromiter(
+        (
+            _normal_sf((bound - rho * u) / sigma) + _normal_sf((bound + rho * u) / sigma)
+            for u in prev_nodes
+        ),
+        dtype=float,
+        count=len(prev_nodes),
+    )
+    return max(0.0, float(np.dot(prev_mass, tails)))
+
+
+def _initial_state(
+    bound: float,
+    order: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
+    """第一次查看的节点、权重、子密度、越界概率与继续概率。
+
+    第一次查看没有前置条件，双侧边际越界概率直接用 ``2·sf(bound)``。
+    子密度按该继续概率精确归一化：``_quadrature`` 在 bound > 8 时
+    只覆盖 [-8, 8]，其积分比 1 小约 1e-15，不重新归一化会让后续
+    继续概率逐次漂移。
+    """
+    nodes, weights = _quadrature(bound, order)
+    density = _normal_pdf(nodes)
+    exit_probability = min(1.0, max(0.0, 2.0 * _normal_sf(bound)))
+    continuation = max(0.0, 1.0 - exit_probability)
+    mass = float(np.dot(weights, density))
+    if mass > 0.0:
+        density = density * (continuation / mass)
+    return nodes, weights, density, exit_probability, continuation
 
 
 def _recursion_trace(
@@ -193,20 +270,31 @@ def _recursion_trace(
     if len(bounds) != len(fractions):
         raise ValueError(f"边界数 {len(bounds)} 与信息分数个数 {len(fractions)} 不一致")
     exits: list[float] = []
-    nodes_prev, weights_prev = _quadrature(bounds[0], order)
-    density_prev = _normal_pdf(nodes_prev)
-    continuation_prev = float(np.dot(weights_prev, density_prev))
-    exits.append(max(0.0, 1.0 - continuation_prev))
+    nodes_prev, weights_prev, density_prev, first_exit, continuation_prev = _initial_state(
+        bounds[0], order
+    )
+    exits.append(first_exit)
     for index in range(1, len(bounds)):
         if fractions[index] - fractions[index - 1] < _FRACTION_COLLAPSE:
             raise ValueError("相邻信息分数过于接近，条件分布退化")
         rho = math.sqrt(fractions[index - 1] / fractions[index])
         sigma = math.sqrt(max(0.0, 1.0 - rho * rho))
+        prev_mass = density_prev * weights_prev
+        exit_probability = _conditional_exit_probability(
+            bounds[index], rho, sigma, nodes_prev, prev_mass
+        )
+        exit_probability = min(exit_probability, continuation_prev)
+        continuation = max(0.0, continuation_prev - exit_probability)
         nodes, weights = _quadrature(bounds[index], order)
-        transition = _normal_pdf((nodes[:, None] - rho * nodes_prev[None, :]) / sigma) / sigma
-        density = transition @ (density_prev * weights_prev)
-        continuation = float(np.dot(weights, density))
-        exits.append(max(0.0, continuation_prev - continuation))
+        if sigma <= 0.0:
+            density = np.zeros_like(nodes)
+        else:
+            transition = _normal_pdf((nodes[:, None] - rho * nodes_prev[None, :]) / sigma) / sigma
+            density = transition @ prev_mass
+        mass = float(np.dot(weights, density))
+        if mass > 0.0:
+            density = density * (continuation / mass)
+        exits.append(exit_probability)
         continuation_prev = continuation
         nodes_prev, weights_prev, density_prev = nodes, weights, density
     total = 1.0 - continuation_prev
@@ -310,26 +398,32 @@ def alpha_spending_boundaries(
     bounds: list[float] = []
     exits: list[float] = []
     # 第一次查看没有前置条件：条件花费就是双侧边际越界概率。
-    bound_0 = _normal_quantile(targets[0] / 2.0)
-    nodes_prev, weights_prev = _quadrature(bound_0, order)
-    density_prev = _normal_pdf(nodes_prev)
-    continuation = float(np.dot(weights_prev, density_prev))
-    exits.append(max(0.0, 1.0 - continuation))
+    # 极早信息分数下 O'Brien–Fleming 花费会下溢成 0；此时边界取
+    # 求积上限附近（越界概率数值上为 0），而不是让分位数函数对
+    # 概率 0 抛 ValueError。
+    bound_0 = _MAX_BOUNDARY if targets[0] <= 0.0 else _normal_quantile(targets[0] / 2.0)
+    nodes_prev, weights_prev, density_prev, exit_0, continuation = _initial_state(bound_0, order)
+    exits.append(exit_0)
     bounds.append(bound_0)
     for index in range(1, len(targets)):
         increment = targets[index] - targets[index - 1]
-        if increment <= 0.0:
+        if increment < 0.0:
             raise ValueError("α 花费函数必须随信息分数递增")
-        bound = _solve_spending_bound(
-            nodes_prev,
-            weights_prev,
-            density_prev,
-            fractions[index - 1],
-            fractions[index],
-            continuation,
-            increment,
-            order,
-        )
+        if increment == 0.0:
+            # 早期花费下溢为 0：条件花费目标为 0，边界取上限即可，
+            # 不因数值下溢中断整条边界序列。
+            bound = _MAX_BOUNDARY
+        else:
+            bound = _solve_spending_bound(
+                nodes_prev,
+                weights_prev,
+                density_prev,
+                fractions[index - 1],
+                fractions[index],
+                continuation,
+                increment,
+                order,
+            )
         nodes_prev, weights_prev, density_prev, exit_probability, continuation = _advance_state(
             nodes_prev,
             weights_prev,
@@ -369,11 +463,16 @@ def _advance_state(
     sigma = math.sqrt(max(0.0, 1.0 - rho * rho))
     if sigma <= 0.0:
         raise ValueError("相邻信息分数过于接近，条件分布退化")
+    prev_mass = density_prev * weights_prev
+    exit_probability = _conditional_exit_probability(bound, rho, sigma, nodes_prev, prev_mass)
+    exit_probability = min(exit_probability, continuation_prev)
+    continuation = max(0.0, continuation_prev - exit_probability)
     nodes, weights = _quadrature(bound, order)
     transition = _normal_pdf((nodes[:, None] - rho * nodes_prev[None, :]) / sigma) / sigma
-    density = transition @ (density_prev * weights_prev)
-    continuation = float(np.dot(weights, density))
-    exit_probability = max(0.0, continuation_prev - continuation)
+    density = transition @ prev_mass
+    mass = float(np.dot(weights, density))
+    if mass > 0.0:
+        density = density * (continuation / mass)
     return nodes, weights, density, exit_probability, continuation
 
 
@@ -391,16 +490,15 @@ def _solve_spending_bound(
 
     条件花费随边界单调递减，二分法必然收敛；相对容差 1e-10。
     """
+    rho = math.sqrt(from_fraction / to_fraction)
+    sigma = math.sqrt(max(0.0, 1.0 - rho * rho))
+    if sigma <= 0.0:
+        raise ValueError("相邻信息分数过于接近，条件分布退化")
+    prev_mass = density_prev * weights_prev
 
     def excess(bound: float) -> float:
-        _, _, _, exit_probability, _ = _advance_state(
-            nodes_prev,
-            weights_prev,
-            density_prev,
-            from_fraction,
-            to_fraction,
-            bound,
-            order,
+        exit_probability = min(
+            _conditional_exit_probability(bound, rho, sigma, nodes_prev, prev_mass),
             continuation_prev,
         )
         return exit_probability - increment
