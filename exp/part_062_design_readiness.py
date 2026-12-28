@@ -1007,7 +1007,12 @@ def _readiness_budget_gate(
             actions=actions,
         ), design
     compute = budget.get("compute_budget")
-    if isinstance(compute, dict) and compute.get("within_budget") is None:
+    # 预注册未声明 compute_budget.max_total_training_hours 时，
+    # write_design_plan 根本不会创建 training_budget.compute_budget；
+    # 只检查「存在但 within_budget 为 None」会让这个最常见的未声明
+    # 情形直接落到下面的 PASS 分支，把「未声明预算」误报成
+    # 「未超出预注册上限」。
+    if not isinstance(compute, dict) or compute.get("within_budget") is None:
         actions.append(
             "预注册未声明 compute_budget.max_total_training_hours："
             "排期前建议结合 --plan-design 的墙钟估计显式声明"

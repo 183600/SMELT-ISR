@@ -228,6 +228,42 @@ class AuditDesignReadinessSingleArmPowerTests(unittest.TestCase):
         self.assertNotIn("先验功效重算失败", gate["summary"])
         self.assertIsNotNone(plan)
 
+    def test_readiness_budget_gate_warns_when_compute_budget_was_not_declared(self):
+        args = argparse.Namespace(
+            run_order="randomized",
+            run_order_seed=7,
+            allow_over_compute_budget=False,
+            allow_over_memory_budget=False,
+            preregistration=None,
+            preregistration_record=None,
+        )
+        design = {
+            "plan_id": "preview",
+            "planned_runs": 2,
+            "order_scheme": "randomized",
+            "order_balance": {},
+            "failure_policy": {},
+            "training_budget": {
+                "total_tokens": 100,
+                "tokens_per_run": 50,
+                "data_file": "corpus.txt",
+                "wall_clock": {"available": True},
+            },
+            "budget_design": {
+                "available": False,
+                "unavailable_reason": "no_declared_budget",
+            },
+        }
+        with mock.patch.object(experiment, "write_design_plan", return_value=design):
+            gate, returned = experiment._readiness_budget_gate(
+                args,
+                {},
+                [{"mode": "A", "seed": 1}, {"mode": "B", "seed": 1}],
+            )
+        self.assertIs(returned, design)
+        self.assertEqual(gate["status"], "warn")
+        self.assertIn("未声明", gate["summary"])
+
 
 class AuditDesignSummaryVarianceHintTests(unittest.TestCase):
     """设计摘要的方差乘子敏感性提示必须读到逐对比条目的 variance_factor。"""
