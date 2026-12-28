@@ -229,6 +229,24 @@ class CurvePhenotypeTests(unittest.TestCase):
         self.assertIn("early_drop", shapes)
         self.assertIn("late_drop", shapes)
 
+    def test_threshold_is_fraction_of_max_merge_height_not_max_distance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = self._rows(tmp)
+            report = run_curve_phenotype_analysis(
+                rows,
+                grid_points=32,
+                cut_fraction=0.95,
+            )
+        # 切割高度 = 0.95 × 最后一次合并高度 < 最后一次合并高度，
+        # 因此早降/晚降仍应分开；若误用最大成对距离作分母，0.95 ×
+        # 最大距离可能越过最后一次合并，把两组静默并成一簇。
+        self.assertEqual(len(report["clusters"]), 2)
+        self.assertLess(report["max_merge_height"], report["distance_max"])
+        self.assertAlmostEqual(
+            report["cut_height"],
+            0.95 * report["max_merge_height"],
+        )
+
     def test_deterministic_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             rows = self._rows(tmp)

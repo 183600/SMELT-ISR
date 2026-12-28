@@ -203,6 +203,51 @@ def _average_linkage_cut(
     return clusters
 
 
+def _average_linkage_max_height(distance_matrix: Sequence[Sequence[float]]) -> float:
+    """平均连接层次聚类的最大合并高度（最后一次合并的高度）。
+
+    切割比例必须作用在合并树的高度上，而不是原始距离矩阵的最大
+    成对距离。两类距离在存在离群曲线时可以相差很大：用最大成对
+    距离作分母会把切割高度抬到整棵合并树之上，用户调高阈值时期
+    望得到的划分变化会被静默吞掉。这里按与 ``_average_linkage_cut``
+    完全相同的平均连接定义复算完整合并过程；平均连接满足
+    reducibility，合并高度单调不减，因此最后一次合并的高度也是
+    最大合并高度。
+    """
+    count = len(distance_matrix)
+    if count <= 1:
+        return 0.0
+    clusters: list[list[int]] = [[index] for index in range(count)]
+    max_height = 0.0
+
+    def linkage(left: Sequence[int], right: Sequence[int]) -> float:
+        total = 0.0
+        for i in left:
+            for j in right:
+                total += distance_matrix[i][j]
+        return total / (len(left) * len(right))
+
+    while len(clusters) > 1:
+        best_pair: tuple[int, int] | None = None
+        best_distance = math.inf
+        for left in range(len(clusters)):
+            for right in range(left + 1, len(clusters)):
+                distance = linkage(clusters[left], clusters[right])
+                if distance < best_distance:
+                    best_distance = distance
+                    best_pair = (left, right)
+        if best_pair is None:
+            break
+        max_height = max(max_height, best_distance)
+        left, right = best_pair
+        merged = sorted(clusters[left] + clusters[right])
+        del clusters[right]
+        del clusters[left]
+        clusters.append(merged)
+        clusters.sort(key=lambda members: members[0])
+    return max_height
+
+
 def _median_curve(members: Sequence[Sequence[float]]) -> list[float]:
     """逐点中位数轨迹（表型的代表曲线）。"""
     if not members:
@@ -392,11 +437,16 @@ def run_curve_phenotype_analysis(  # noqa: PLR0915
             )
             distance_matrix[i][j] = distance
             distance_matrix[j][i] = distance
-    max_merge = max(
+    max_pairwise_distance = max(
         (distance_matrix[i][j] for i in range(n) for j in range(i + 1, n)),
         default=0.0,
     )
-    cut_height = float(cut_fraction) * max_merge
+    # CLI/API 的切割比例定义在「最大合并高度」上（层次树的高度），
+    # 不是原始 DTW 距离矩阵的最大成对距离。后者可以显著更大（离
+    # 群曲线与其它曲线的距离），把切割高度抬过最后一次合并后，
+    # 调参阈值就不会改变任何划分。
+    max_merge_height = _average_linkage_max_height(distance_matrix)
+    cut_height = float(cut_fraction) * max_merge_height
     groups = _average_linkage_cut(distance_matrix, cut_height)
     # 表型编号稳定：按（成员数降序，最小行索引升序）排序后命名。
     ordered = sorted(
@@ -437,7 +487,8 @@ def run_curve_phenotype_analysis(  # noqa: PLR0915
     payload["n_clustered"] = n
     payload["clusters"] = clusters
     payload["mode_composition"] = mode_composition
-    payload["distance_max"] = max_merge
+    payload["distance_max"] = max_pairwise_distance
+    payload["max_merge_height"] = max_merge_height
     payload["cut_height"] = cut_height
     payload["dtw_band"] = window
     advisories: list[str] = payload["advisories"]
