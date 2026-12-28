@@ -78,6 +78,31 @@ def _write_environment(
     (run_dir / "environment.json").write_text(json.dumps(payload), encoding="utf-8")
 
 
+def _write_production_environment(
+    run_dir: Path,
+    *,
+    uuid: str,
+    hostname: str = "hostA",
+    device_name: str = "NVIDIA A100",
+) -> None:
+    """写生产路径的 environment 快照（无 UUID/hostname）+ config 身份记录。"""
+    environment = {
+        "schema": "smelt-isr/environment/v1",
+        "device": {"type": "cuda", "index": 0, "name": device_name},
+        "packages": {"all": []},
+    }
+    config = {
+        "run_metadata": {
+            "hostname": hostname,
+            "device_name": device_name,
+            "device_uuid": uuid,
+        }
+    }
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "environment.json").write_text(json.dumps(environment), encoding="utf-8")
+    (run_dir / "config.json").write_text(json.dumps(config), encoding="utf-8")
+
+
 class DeviceAllocationTests(unittest.TestCase):
     """allocate：区组完整性、确定性与均衡审计。"""
 
@@ -347,6 +372,38 @@ class DeviceAllocationVerifyTests(unittest.TestCase):
             self.assertTrue(report["ok"])
             self.assertEqual(report["problems"], [])
             self.assertEqual(report["verified_labels"], report["planned_labels"])
+
+    def test_verify_uses_config_metadata_for_production_environment_snapshots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            allocation, blocks = self._allocate(tmp)
+            uuids = {"gpu0": "GPU-aaa", "gpu1": "GPU-bbb"}
+            for block in blocks:
+                for label in block["labels"]:
+                    _write_production_environment(
+                        Path(tmp) / label,
+                        uuid=uuids[str(block["device"])],
+                    )
+            out = Path(tmp) / "verify.json"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(_DEVICE_ALLOCATION),
+                    "verify",
+                    "--allocation",
+                    str(allocation),
+                    "--runs",
+                    tmp,
+                    "--out",
+                    str(out),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=120,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            report = json.loads(out.read_text(encoding="utf-8"))
+            self.assertTrue(report["ok"], report["problems"])
 
     def test_verify_detects_misplaced_run(self):
         with tempfile.TemporaryDirectory() as tmp:

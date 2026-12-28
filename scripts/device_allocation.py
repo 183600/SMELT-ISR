@@ -408,6 +408,29 @@ def _run_identity(environment: dict[str, object]) -> tuple[str, ...] | None:
     return None
 
 
+def _run_identity_from_config(run_dir: Path) -> tuple[str, ...] | None:
+    """从 ``config.json`` 的运行元数据读取设备身份。
+
+    生产路径写出的 ``environment.json`` 是环境快照（``build_environment_snapshot``）：
+    设备信息嵌套在 ``device={type,index,name,...}`` 中，快照有意不含
+    UUID 与主机名。物理设备身份记录在 ``config.json`` 的
+    ``original_run_metadata`` / ``run_metadata`` 顶层（``device_uuid``、
+    ``hostname``、``device_name``）。若不回退到这份记录，所有真实运行
+    都会被判成 ``unidentifiable_device``，verify 门形同虚设。
+    """
+    config_path = run_dir / "config.json"
+    if not config_path.is_file():
+        return None
+    config = _load_json_object(config_path)
+    for key in ("original_run_metadata", "run_metadata"):
+        metadata = config.get(key)
+        if isinstance(metadata, dict):
+            identity = _run_identity(metadata)
+            if identity is not None:
+                return identity
+    return None
+
+
 def _allocation_label_map(blocks: object) -> dict[str, str]:
     """校验分配文件的 blocks 结构并展开成 label → 设备别名映射。"""
     if not isinstance(blocks, list) or not blocks:
@@ -434,7 +457,12 @@ def _allocation_label_map(blocks: object) -> dict[str, str]:
 def _observed_identities(
     run_dirs: list[Path],
 ) -> tuple[dict[str, tuple[str, ...]], list[dict[str, object]]]:
-    """逐运行目录读取 environment.json，收集物理设备身份与问题。"""
+    """逐运行目录收集物理设备身份与问题。
+
+    优先使用 ``environment.json`` 中的显式身份字段（兼容历史/手工
+    环境记录）；生产环境快照不含 UUID/hostname，此时回退到
+    ``config.json`` 的运行元数据。
+    """
     identity_by_label: dict[str, tuple[str, ...]] = {}
     problems: list[dict[str, object]] = []
     for path in run_dirs:
@@ -445,6 +473,8 @@ def _observed_identities(
             continue
         environment = _load_json_object(environment_path)
         identity = _run_identity(environment)
+        if identity is None:
+            identity = _run_identity_from_config(path)
         if identity is None:
             problems.append({"label": label, "reason": "unidentifiable_device"})
             continue
