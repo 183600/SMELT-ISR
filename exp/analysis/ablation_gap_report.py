@@ -89,6 +89,39 @@ def _as_int(value: object) -> int:
     return value
 
 
+def _failed_only_cells(coverage_report: Dict[str, object]) -> set:
+    """仅有数值失败运行、没有任何可用观测的消融单元格。
+
+    ``ablation_coverage`` 会把失败运行从覆盖计数中剔除，因此这类
+    单元格会同时出现在 ``missing_cells`` 里；仅看 missing 会把
+    「尝试过但全部数值失败」误报成「完全没有运行」。逐单元失败
+    计数保存在 ``numerical_attrition`` 中，这里据此还原真实原因。
+    """
+    failed: set = set()
+    for entry in coverage_report.get("numerical_attrition") or []:
+        if not isinstance(entry, dict):
+            continue
+        cell = _parse_cell_label(entry.get("cell"))
+        if cell is None:
+            mode = entry.get("mode")
+            level = entry.get("level") or entry.get("balance_level")
+            if mode is None or level not in ("off", "on"):
+                continue
+            cell = (str(mode), str(level))
+        failed_count = _as_int(entry.get("failed_runs"))
+        if failed_count <= 0:
+            continue
+        usable = entry.get("usable_runs")
+        usable_count = (
+            _as_int(usable)
+            if usable is not None
+            else max(_as_int(entry.get("attempted_runs")) - failed_count, 0)
+        )
+        if usable_count == 0:
+            failed.add(cell)
+    return failed
+
+
 def _cell_common_seeds(coverage_report: Dict[str, object]) -> Dict[Tuple[str, str], int]:
     """各单元格所属 2×2 消融的共同种子数（``seed_alignment[*].cells``）。"""
     common: Dict[Tuple[str, str], int] = {}
@@ -124,6 +157,7 @@ def build_gap_matrix(
     missing = coverage_report.get("missing_cells") or []
     low_replicate = coverage_report.get("low_replicate_cells") or []
     failed_runs = coverage_report.get("failed_runs") or []
+    failed_set = _failed_only_cells(coverage_report)
 
     # 把 missing_cells / expected_cells 中的 "mode/b=level" 字符串
     # 解析为 (mode, balance) 元组；忽略非该模式的长文本条目。
@@ -164,7 +198,9 @@ def build_gap_matrix(
         row_map: Dict[str, Dict[str, object]] = {}
         for level in _BALANCE_LEVELS:
             cell = (mode, level)
-            if cell in missing_set:
+            if cell in failed_set:
+                status = "failed"
+            elif cell in missing_set:
                 status = "missing"
             elif cell in low_set:
                 status = "insufficient_seed"
@@ -179,6 +215,7 @@ def build_gap_matrix(
         matrix[mode] = row_map
 
     n_missing = sum(1 for m in matrix.values() for c in m.values() if c["status"] == "missing")
+    n_failed = sum(1 for m in matrix.values() for c in m.values() if c["status"] == "failed")
     n_insufficient = sum(
         1 for m in matrix.values() for c in m.values() if c["status"] == "insufficient_seed"
     )
@@ -189,6 +226,7 @@ def build_gap_matrix(
         "balance_levels": list(_BALANCE_LEVELS),
         "matrix": matrix,
         "n_missing": n_missing,
+        "n_failed": n_failed,
         "n_insufficient_seed": n_insufficient,
         "n_present": n_present,
         "total_expected": len(_MODES) * len(_BALANCE_LEVELS),
@@ -197,7 +235,8 @@ def build_gap_matrix(
             if (_MODES and _BALANCE_LEVELS)
             else 0.0
         ),
-        "missing_cells": sorted(missing_set),
+        "missing_cells": sorted(missing_set - failed_set),
+        "failed_cells": sorted(failed_set),
         "insufficient_cells": sorted(low_set),
         "failed_runs": [str(r) for r in failed_runs],
     }
@@ -407,7 +446,7 @@ def required_runs(
 ) -> List[Dict[str, object]]:
     """生成可操作的补跑清单。
 
-    对每个 missing/insufficient 单元格，给出需要补跑的模式、balance
+    对每个 missing/failed/insufficient 单元格，给出需要补跑的模式、balance
     档、建议补跑种子数（达到 min_seeds_per_cell）。若结构混杂，
     还需统一结构键后重跑。
 
@@ -464,6 +503,8 @@ def required_runs(
             needed = max(0, min_seeds_per_cell - current_seeds)
             if status == "missing":
                 reason.append("单元格无任何运行")
+            elif status == "failed":
+                reason.append("仅有数值失败运行，没有可用观测，需要排查失败原因后重跑")
             if (mode, level) in confounded_cells:
                 reason.append("结构键不一致（k1/k2/top_k/residual_scale 漂移）")
 
@@ -476,7 +517,7 @@ def required_runs(
                     "min_seeds_required": min_seeds_per_cell,
                     "additional_seeds_needed": needed,
                     "reason": "; ".join(reason),
-                    "priority": "high" if status == "missing" else "medium",
+                    "priority": "high" if status in ("missing", "failed") else "medium",
                 }
             )
 
@@ -518,10 +559,10 @@ def blocked_claims(
         missing_levels = [
             level
             for level, cell in mode_matrix.items()
-            if cell.get("status") in ("missing", "insufficient_seed")
+            if cell.get("status") in ("missing", "failed", "insufficient_seed")
         ]
         if missing_levels:
-            blocked_reasons.append(f"单元格缺失/种子不足: {', '.join(sorted(missing_levels))}")
+            blocked_reasons.append(f"单元格缺失/失败/种子不足: {', '.join(sorted(missing_levels))}")
 
         # 检查结构混杂。
         structural = coverage_report.get("structural_confounds") or []
@@ -619,6 +660,7 @@ def ablation_gap_report(
         "summary": {
             "coverage_ratio": gap["coverage_ratio"],
             "n_missing": gap["n_missing"],
+            "n_failed": gap["n_failed"],
             "n_insufficient_seed": gap["n_insufficient_seed"],
             "n_structural_drift": structural["n_inconsistent_cells"],
             "n_mechanism_blocked": mechanism["n_blocked"],
@@ -654,6 +696,7 @@ def format_gap_matrix_text(
     lines.append(
         f"\n覆盖率: {gap_matrix.get('coverage_ratio', 0):.0%}  "
         f"(缺失 {gap_matrix.get('n_missing', 0)} 格, "
+        f"失败 {gap_matrix.get('n_failed', 0)} 格, "
         f"种子不足 {gap_matrix.get('n_insufficient_seed', 0)} 格)"
     )
     return "\n".join(lines)

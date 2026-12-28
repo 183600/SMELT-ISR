@@ -259,6 +259,25 @@ class AblationGapReportTests(unittest.TestCase):
         self.assertLess(gap["coverage_ratio"], 1.0)
         self.assertTrue(any(c[0] == "B" and c[1] == "on" for c in gap["missing_cells"]))
 
+    def test_failed_only_cell_is_marked_failed_not_missing(self):
+        rows = self._ablation_rows()
+        for row in rows:
+            if row["mode"] == "B" and row["balance_coef"] == 0.01:
+                row["numerical_status"] = "failed"
+        coverage = ablation_coverage(
+            rows=rows,
+            factors=["mode", "balance_coef"],
+            ablation_modes=["A", "B"],
+        )
+        gap = build_gap_matrix(coverage)
+        self.assertEqual(gap["matrix"]["B"]["on"]["status"], "failed")
+        self.assertEqual(gap["n_failed"], 1)
+        self.assertNotIn(("B", "on"), gap["missing_cells"])
+        required = required_runs(gap, coverage)
+        entry = next(r for r in required if r["mode"] == "B" and r["balance"] == "on")
+        self.assertEqual(entry["status"], "failed")
+        self.assertIn("数值失败", entry["reason"])
+
     def test_structural_drift_matrix(self):
         rows = self._ablation_rows()
         # 在 local_base/off 单元格内制造 k1 漂移（放在 row 顶层，
