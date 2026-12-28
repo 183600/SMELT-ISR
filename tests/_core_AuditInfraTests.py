@@ -601,6 +601,35 @@ class AuditInfraDesignSummaryTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertIn("设计评审摘要", first)
 
+    def test_render_uses_actual_budget_and_pilot_ucb_field_names(self):
+        plan = {
+            "plan_id": "0" * 64,
+            "runs": self._tuning_runs(complete=True),
+            "budget_design": {
+                "available": True,
+                "feasible_within_budget": False,
+                "actions": ["raise budget"],
+            },
+            "pilot_evidence": {
+                "uncertainty": {
+                    "by_confidence_level": {
+                        "0.95": {
+                            "paired_sd_relative": 0.12,
+                            "attrition_rate": 0.4,
+                        }
+                    }
+                }
+            },
+        }
+        text = design_summary.render_design_summary(
+            plan,
+            Path("design_plan.json"),
+            "a" * 64,
+        )
+        self.assertIn("预算不足", text)
+        self.assertIn("raise budget", text)
+        self.assertIn("| 0.95 | 0.12 | 0.4 |", text)
+
 
 if __name__ == "__main__":
     unittest.main()

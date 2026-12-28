@@ -539,9 +539,13 @@ def render_design_summary(
             lines.append("|---|---|---|")
             for level, entry in sorted(by_conf.items()):
                 row = _as_dict(entry)
-                lines.append(
-                    f"| {_fmt(level)} | {_fmt(row.get('sd'))} | {_fmt(row.get('attrition'))} |"
-                )
+                sd_ucb = row.get("paired_sd_relative")
+                if sd_ucb is None:
+                    sd_ucb = row.get("sd")
+                attrition_ucb = row.get("attrition_rate")
+                if attrition_ucb is None:
+                    attrition_ucb = row.get("attrition")
+                lines.append(f"| {_fmt(level)} | {_fmt(sd_ucb)} | {_fmt(attrition_ucb)} |")
     else:
         lines.append("未提供试点证据（pilot_evidence）：功效输入完全来自先验声明。")
     if pilot_size:
@@ -576,10 +580,20 @@ def render_design_summary(
     if budget_design:
         lines.append("")
         if budget_design.get("available") is True:
-            lines.append(
-                f"- 预算-功效协商：{_fmt(budget_design.get('verdict'))}"
-                f"（建议：{_fmt(budget_design.get('recommendation'))}）"
+            feasible = budget_design.get("feasible_within_budget")
+            if feasible is True:
+                verdict_text = "预算内可行"
+            elif feasible is False:
+                verdict_text = "预算不足"
+            else:
+                verdict_text = _fmt(budget_design.get("verdict"))
+            actions = _as_list(budget_design.get("actions"))
+            recommendation = (
+                "；".join(str(action) for action in actions)
+                if actions
+                else budget_design.get("recommendation")
             )
+            lines.append(f"- 预算-功效协商：{verdict_text}（建议：{_fmt(recommendation)}）")
         else:
             lines.append(f"- 预算-功效协商不可用：{_fmt(budget_design.get('unavailable_reason'))}")
     if simulation:
