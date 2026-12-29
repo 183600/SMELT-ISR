@@ -274,6 +274,12 @@ def preregistration_record(
         "meta_analysis": payload.get("meta_analysis"),
         "meta_analyze_eligible": isinstance(payload.get("meta_analysis"), dict),
         "min_effect_justification": payload.get("min_effect_justification"),
+        # 时间-质量目标与研究者自由度登记同样属于训练前冻结的分析
+        # 口径：分析期（time_to_quality._preregistration_check）从每条
+        # 运行的 preregistration_record 读取声明目标/允许指标集合，
+        # 不落盘会让已冻结的声明在分析期永远看起来「未预注册」。
+        "time_to_quality": payload.get("time_to_quality"),
+        "analysis_degrees_of_freedom": payload.get("analysis_degrees_of_freedom"),
         "data": payload.get("data"),
         "applied_fields": list(applied_fields),
         "run_mode": getattr(args, "mode", None),
@@ -1649,6 +1655,130 @@ def preregistration_analysis_coverage(
             "序贯校正后的结论只能作为探索性证据"
         )
 
+    # 研究者自由度登记（analysis_degrees_of_freedom）：结构校验
+    # 只保证声明本身合法；分析期必须把可表达的声明落成核对。
+    # 当前可核对的是 declared_metrics（分析指标必须属于允许集合）
+    # 与 declared_comparisons（声明的确认性对比必须在 comparisons
+    # 中声明且分析集合覆盖其两臂）。window_policy /
+    # exclusion_policy / subgroup_analysis 尚无分析期执行点，
+    # 如实写入 not_enforced，不把「已声明」冒充成「已核对」。
+    adof = payload.get("analysis_degrees_of_freedom")
+    adof_check: Dict[str, object] = {
+        "declared": isinstance(adof, dict),
+        "declared_metrics": [],
+        "declared_comparisons": [],
+        "metric_declared": None,
+        "declared_comparisons_in_comparisons": None,
+        "declared_comparisons_missing_arms": [],
+        "analyzed_comparisons_not_declared": [],
+        "enforced": [],
+        "not_enforced": ["window_policy", "exclusion_policy", "subgroup_analysis"],
+    }
+    if isinstance(adof, dict):
+        raw_declared_metrics = adof.get("declared_metrics")
+        if isinstance(raw_declared_metrics, list):
+            declared_metrics = [
+                str(item)
+                for item in raw_declared_metrics
+                if isinstance(item, str) and item
+            ]
+            adof_check["declared_metrics"] = declared_metrics
+            if declared_metrics:
+                adof_check["enforced"].append("declared_metrics")
+                if metric is not None:
+                    metric_declared = str(metric) in set(declared_metrics)
+                    adof_check["metric_declared"] = metric_declared
+                    if not metric_declared:
+                        errors.append(
+                            f"分析指标 {metric} 不在预注册 "
+                            "analysis_degrees_of_freedom.declared_metrics="
+                            f"{declared_metrics} 中：超出声明集合的指标只能作"
+                            "探索性证据，不能作为确证判定指标"
+                        )
+        raw_declared_comparisons = adof.get("declared_comparisons")
+        if isinstance(raw_declared_comparisons, list):
+            declared_adof_pairs: List[List[str]] = []
+            malformed_pairs: List[object] = []
+            for pair in raw_declared_comparisons:
+                if (
+                    isinstance(pair, (list, tuple))
+                    and len(pair) == 2
+                    and all(isinstance(arm, str) and arm for arm in pair)
+                ):
+                    declared_adof_pairs.append([str(pair[0]), str(pair[1])])
+                else:
+                    malformed_pairs.append(pair)
+            adof_check["declared_comparisons"] = declared_adof_pairs
+            if malformed_pairs:
+                errors.append(
+                    "analysis_degrees_of_freedom.declared_comparisons 含"
+                    "格式非法的条目: " + repr(malformed_pairs)
+                )
+            if declared_adof_pairs:
+                adof_check["enforced"].append("declared_comparisons")
+                declared_pair_keys = {tuple(sorted(pair)) for pair in declared_pairs}
+                adof_pair_keys = {tuple(sorted(pair)) for pair in declared_adof_pairs}
+                declared_pair_display = {
+                    tuple(sorted(pair)): pair for pair in declared_pairs
+                }
+                adof_pair_display = {
+                    tuple(sorted(pair)): pair for pair in declared_adof_pairs
+                }
+                in_comparisons = adof_pair_keys <= declared_pair_keys
+                adof_check["declared_comparisons_in_comparisons"] = in_comparisons
+                if not in_comparisons:
+                    undeclared_pairs = sorted(adof_pair_keys - declared_pair_keys)
+                    undeclared_text = ", ".join(
+                        f"{adof_pair_display.get(key, key)[0]}→"
+                        f"{adof_pair_display.get(key, key)[1]}"
+                        for key in undeclared_pairs
+                    )
+                    errors.append(
+                        "预注册 analysis_degrees_of_freedom.declared_comparisons "
+                        "含未在 comparisons 中声明的对比: "
+                        + undeclared_text
+                    )
+                missing_pairs = [
+                    pair
+                    for pair in declared_adof_pairs
+                    if any(arm not in present_modes for arm in pair)
+                ]
+                adof_check["declared_comparisons_missing_arms"] = missing_pairs
+                if missing_pairs:
+                    errors.append(
+                        "分析集合缺少 analysis_degrees_of_freedom.declared_comparisons "
+                        "声明的确认性对比: "
+                        + ", ".join(f"{a}→{b}" for a, b in missing_pairs)
+                    )
+                # declared_comparisons 是确认性子集而非全部可能对比：
+                # 分析中额外出现的对比只能作为探索性证据，这里只给
+                # 提示，不把合法探索性对比判成覆盖失败。
+                analyzed_pair_keys = {
+                    tuple(sorted((str(first), str(second))))
+                    for first in present_modes
+                    for second in present_modes
+                    if first != second
+                } & {
+                    tuple(sorted((str(pair[0]), str(pair[1]))))
+                    for pair in declared_pairs
+                }
+                undeclared_analyzed = sorted(analyzed_pair_keys - adof_pair_keys)
+                adof_check["analyzed_comparisons_not_declared"] = [
+                    list(pair) for pair in undeclared_analyzed
+                ]
+                if undeclared_analyzed:
+                    analyzed_text = ", ".join(
+                        f"{declared_pair_display.get(key, key)[0]}→"
+                        f"{declared_pair_display.get(key, key)[1]}"
+                        for key in undeclared_analyzed
+                    )
+                    advisories.append(
+                        "分析包含未在 "
+                        "analysis_degrees_of_freedom.declared_comparisons 中"
+                        "列出的对比: " + analyzed_text
+                        + "；不在声明集合内的对比只能作为探索性证据"
+                    )
+
     failed_runs = sum(
         1
         for row, _mode, _seed, _deterministic in row_entries
@@ -1678,6 +1808,7 @@ def preregistration_analysis_coverage(
         "common_step_check": common_step_check,
         "equivalence_margin_check": margin_check,
         "sequential_boundary_check": boundary_check,
+        "analysis_degrees_of_freedom_check": adof_check,
         "ok": not errors,
         "errors": errors,
         "advisories": advisories,

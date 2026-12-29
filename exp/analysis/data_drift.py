@@ -123,6 +123,11 @@ def _sample_checkpoint_batches(
     确保多次采样获得不同的数据片段，从而使漂移检测能真正反映
     训练批与完整 split 之间的分布差异。
     """
+    if split == "test":
+        # test 必须保持尘封：ByteDataset.batch() 明确禁止 test，这里
+        # 显式提前拒绝，避免监控路径再去调用被禁止的 batch("test")；
+        # 调用方把该异常记录为 sampled=False 的降级条目。
+        raise ValueError("测试集在最终评估前必须尘封，不能通过 batch() 访问")
     generator = torch.Generator().manual_seed(seed)
     result: list[tuple[torch.Tensor, torch.Tensor]] = []
     for _ in range(batches):

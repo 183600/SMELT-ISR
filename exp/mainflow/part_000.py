@@ -4000,7 +4000,7 @@ def _MAIN_part_004():
         print(
             f"resume data split fractions changed (val {saved_data_val_fraction} -> {dataset.val_fraction}, test {saved_data_test_fraction} -> {dataset.test_fraction}); 采样轨迹与原运行不再一致"
         )
-    data_protocol_check = probe_data_pipeline(dataset, device)
+    data_protocol_check = probe_data_pipeline(dataset, device, args=args)
     if data_protocol_check["ok"]:
         print(
             "[data-protocol] 数据管线检查通过：训练批采样与固定评估窗口的 (x, y) 均与原始字节切片逐位一致"

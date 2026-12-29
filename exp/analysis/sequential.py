@@ -115,6 +115,8 @@ def normalize_information_fractions(
         if looks < 1:
             raise ValueError("序贯查看次数必须至少为 1")
         fractions = [float(index) / float(looks) for index in range(1, looks + 1)]
+    if not fractions:
+        raise ValueError("信息分数序列不能为空")
     for index in range(1, len(fractions)):
         if fractions[index] - fractions[index - 1] < _MIN_FRACTION_GAP:
             raise ValueError(

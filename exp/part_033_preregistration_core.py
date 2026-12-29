@@ -578,7 +578,13 @@ def preregistration_power_plan(
     acknowledged = bool(power.get("underpowered_acknowledged", False))
     plan_equivalence = bool(power.get("plan_equivalence", False))
     if equivalence_margin is None:
+        # 先读已计算记录里的 standard 字段；再兼容直接把预注册声明
+        # 的 power 块传进来的调用方（声明键是 equivalence_margin，
+        # 不带 _relative 后缀）。只认 _relative 会让声明式 power 块
+        # 的等价性设计被静默跳过。
         equivalence_margin = power.get("equivalence_margin_relative")
+    if equivalence_margin is None:
+        equivalence_margin = power.get("equivalence_margin")
     try:
         equivalence_margin_value = None if equivalence_margin is None else float(equivalence_margin)
     except (TypeError, ValueError, OverflowError):

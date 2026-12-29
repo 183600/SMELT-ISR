@@ -12,7 +12,7 @@
   "dateModified": "2026-11-20",
   "license": "https://spdx.org/licenses/MIT",
   "programmingLanguage": ["Python"],
-  "softwareRequirements": ["numpy>=1.24", "torch>=2.2"],
+  "softwareRequirements": ["numpy>=1.24", "scipy>=1.10", "torch>=2.2"],
   "applicationCategory": "Scientific computing",
   "applicationDomain": ["Sparse mixture-of-experts", "Transformer architecture", "MoE routing", "Reproducible research"],
   "keywords": ["sparse mixture-of-experts", "MoE routing", "transformer", "reproducibility", "delayed merge"],

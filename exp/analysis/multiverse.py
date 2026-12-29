@@ -154,7 +154,41 @@ def _sign(value: float | None) -> int:
     return 1 if number > 0.0 else -1
 
 
-def _metric_specs(contrast: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _metric_comparable_effect(
+    entry: Mapping[str, Any],
+    default_higher_is_better: bool,
+) -> tuple[float | None, str | None]:
+    """提取可跨指标比较的无量纲改善效应量。
+
+    优先 ``improvement_hedges_g``（已按改善方向折算），缺失时退回
+    ``improvement_cliffs_delta``，再退回按指标方向折算的
+    ``relative_delta``；三者均缺失时返回 ``(None, None)``，调用方
+    不得用原始 Δ 跨量纲构造 IQR 围栏。
+    """
+    hedges = as_finite_float(entry.get("improvement_hedges_g"))
+    if hedges is not None:
+        return hedges, "improvement_hedges_g"
+    cliffs = as_finite_float(entry.get("improvement_cliffs_delta"))
+    if cliffs is not None:
+        return cliffs, "improvement_cliffs_delta"
+    relative = as_finite_float(entry.get("relative_delta"))
+    if relative is not None:
+        higher_is_better = entry.get("higher_is_better")
+        if not isinstance(higher_is_better, bool):
+            higher_is_better = default_higher_is_better
+        # relative_delta 是原始 delta / |mean_baseline|；按改善方向折算。
+        return (
+            relative if higher_is_better else -relative,
+            "relative_delta",
+        )
+    return None, None
+
+
+def _metric_specs(
+    contrast: Mapping[str, Any],
+    *,
+    default_higher_is_better: bool = False,
+) -> list[dict[str, Any]]:
     """指标轴规范：复用 cross_metric 的逐指标条目，不重算。"""
     cross = as_mapping(contrast.get("cross_metric"))
     entries = as_sequence(cross.get("metrics"))
@@ -165,13 +199,22 @@ def _metric_specs(contrast: Mapping[str, Any]) -> list[dict[str, Any]]:
         improvement = as_finite_float(entry.get("improvement"))
         if improvement is None:
             continue
+        entry_higher_is_better = entry.get("higher_is_better")
+        if not isinstance(entry_higher_is_better, bool):
+            entry_higher_is_better = default_higher_is_better
+        comparable, measure = _metric_comparable_effect(entry, entry_higher_is_better)
         p_value = as_finite_float(entry.get("p_value"))
         specs.append(
             {
                 "axis": "metric",
                 "spec": str(entry.get("metric")),
                 "family": str(entry.get("family") or "other"),
+                # improvement 保留原始指标单位的 Δ，供展示与既有份额口径；
+                # 跨指标离群围栏只能使用 comparable_improvement（无量纲）。
                 "improvement": improvement,
+                "raw_improvement": improvement,
+                "comparable_improvement": comparable,
+                "comparable_measure": measure,
                 "p_value": p_value,
                 "significant": bool(entry.get("significant")) and p_value is not None,
             }
@@ -242,6 +285,111 @@ def _primary_improvement(contrast: Mapping[str, Any], *, higher_is_better: bool)
     return -delta if not higher_is_better else delta
 
 
+def _contrast_comparable_effect(
+    contrast: Mapping[str, Any],
+    *,
+    higher_is_better: bool,
+) -> tuple[float | None, str | None]:
+    """从对比自身字段回退无量纲改善效应量（Hedges g / Cliff's δ / relative Δ）。"""
+    primary = _primary_improvement(contrast, higher_is_better=higher_is_better)
+    if primary is None:
+        return None, None
+    hedges = as_finite_float(contrast.get("hedges_g"))
+    if hedges is not None and hedges != 0.0:
+        sign = 1.0 if primary > 0.0 else (-1.0 if primary < 0.0 else 0.0)
+        return sign * abs(hedges), "improvement_hedges_g"
+    cliffs = as_finite_float(contrast.get("cliffs_delta"))
+    if cliffs is not None:
+        return (
+            cliffs if not higher_is_better else -cliffs,
+            "improvement_cliffs_delta",
+        )
+    relative = as_finite_float(contrast.get("relative_delta"))
+    if relative is not None:
+        return (
+            relative if higher_is_better else -relative,
+            "relative_delta",
+        )
+    return None, None
+
+
+def _primary_comparable_effect(
+    contrast: Mapping[str, Any],
+    metric_entries: Sequence[Mapping[str, Any]],
+    metric: str,
+    *,
+    higher_is_better: bool,
+) -> tuple[float | None, str | None]:
+    """主口径指标的无量纲改善效应量（用于跨指标围栏）。
+
+    优先读 cross_metric 里主指标条目的 ``comparable_improvement``；
+    缺失时回退对比自身字段（Hedges g 只有幅度，用主口径改善方向
+    定符号；Cliff's δ 与 relative_delta 按指标方向折算）。全部缺失
+    时返回 ``(None, None)``，调用方应把围栏标为不可用，绝不能退回
+    原始 Δ 跨量纲比较。
+    """
+    for spec in metric_entries:
+        if str(spec.get("spec")) != str(metric):
+            continue
+        value = as_finite_float(spec.get("comparable_improvement"))
+        if value is not None:
+            return value, str(spec.get("comparable_measure") or "")
+    return _contrast_comparable_effect(contrast, higher_is_better=higher_is_better)
+
+
+def _attach_metric_outlier_fence(
+    payload: dict[str, Any],
+    *,
+    metric: str,
+    metric_entries: Sequence[Mapping[str, Any]],
+    primary: float | None,
+    primary_comparable: float | None,
+    primary_comparable_measure: str | None,
+    significant: bool,
+) -> None:
+    """用无量纲指标效应量计算主口径 IQR 离群围栏并写入 payload。"""
+    if primary is None or not significant:
+        return
+    other_metric_comparable = [
+        (spec, float(spec["comparable_improvement"]))
+        for spec in metric_entries
+        if spec.get("spec") != str(metric)
+        and as_finite_float(spec.get("comparable_improvement")) is not None
+    ]
+    fence_reason: str | None = None
+    if primary_comparable is None or not primary_comparable_measure:
+        fence_reason = "primary_metric_effect_size_missing"
+    else:
+        comparable_values = [
+            value
+            for spec, value in other_metric_comparable
+            if spec.get("comparable_measure") == primary_comparable_measure
+        ]
+        if len(comparable_values) < _MIN_SPECS_FOR_FENCE:
+            fence_reason = "insufficient_comparable_metric_effects"
+        else:
+            _, _, low_fence, high_fence = _iqr_fences(comparable_values)
+            payload["fences"] = {
+                "low": low_fence,
+                "high": high_fence,
+                "axis": "metric",
+                "measure": primary_comparable_measure,
+                "n_specs_in_fence": len(comparable_values),
+                "primary_comparable_improvement": primary_comparable,
+            }
+            payload["primary_spec_outlier"] = bool(
+                primary_comparable < low_fence or primary_comparable > high_fence
+            )
+    if fence_reason is not None:
+        payload["fence_unavailable_reason"] = fence_reason
+        payload["reasons"].append(
+            "指标轴离群围栏未计算（"
+            + fence_reason
+            + "）：缺少可跨指标比较的无量纲效应量，"
+            "不能用原始 Δ 直接比较不同量纲指标"
+        )
+
+
 def _iqr_fences(values: Sequence[float]) -> tuple[float, float, float, float]:
     """规范效应的四分位与 1.5×IQR 围栏（Tukey 离群判据）。"""
     ordered = sorted(values)
@@ -275,7 +423,16 @@ def _contrast_multiverse(
     variant = contrast.get("variant")
     label = f"{baseline}→{variant}"
     primary = _primary_improvement(contrast, higher_is_better=higher_is_better)
-    metric_entries = _metric_specs(contrast)
+    metric_entries = _metric_specs(
+        contrast,
+        default_higher_is_better=higher_is_better,
+    )
+    primary_comparable, primary_comparable_measure = _primary_comparable_effect(
+        contrast,
+        metric_entries,
+        metric,
+        higher_is_better=higher_is_better,
+    )
     estimator_entries = _estimator_specs(
         contrast,
         higher_is_better=higher_is_better,
@@ -289,6 +446,8 @@ def _contrast_multiverse(
         "variant": variant,
         "confounded": bool(contrast.get("confounded")),
         "primary_improvement": primary,
+        "primary_comparable_improvement": primary_comparable,
+        "primary_comparable_measure": primary_comparable_measure,
         "primary_significant": bool(contrast.get("significant")),
         "n_metric_specs": len(metric_entries),
         "n_estimator_specs": len(estimator_entries),
@@ -302,6 +461,7 @@ def _contrast_multiverse(
         "spec_median_improvement": None,
         "primary_spec_outlier": None,
         "fences": None,
+        "fence_unavailable_reason": None,
         "verdict": "not_evaluable",
         "reasons": [],
     }
@@ -337,30 +497,17 @@ def _contrast_multiverse(
         else None
     )
     payload["spec_median_improvement"] = statistics.median(improvements) if improvements else None
-    # 主口径离群判定：只在**指标轴**上做——估计量规范与主口径
-    # 共享同一批配对差值，不提供独立对照，把它们放进围栏会把
-    # 判据稀释成永不触发。分析指标自身的 cross_metric 条目就是
-    # 主口径本身，同样要排除。主口径显著、且其效应落在其余指标
-    # 规范的 1.5×IQR 围栏之外时预警——预注册口径挑中了多重宇宙
-    # 里最有利的角落。
-    other_metric_improvements = [
-        float(spec["improvement"])
-        for spec in metric_entries
-        if spec.get("spec") != str(metric) and as_finite_float(spec.get("improvement")) is not None
-    ]
-    if (
-        primary is not None
-        and bool(contrast.get("significant"))
-        and len(other_metric_improvements) >= _MIN_SPECS_FOR_FENCE
-    ):
-        _, _, low_fence, high_fence = _iqr_fences(other_metric_improvements)
-        payload["fences"] = {
-            "low": low_fence,
-            "high": high_fence,
-            "axis": "metric",
-            "n_specs_in_fence": len(other_metric_improvements),
-        }
-        payload["primary_spec_outlier"] = bool(primary < low_fence or primary > high_fence)
+    # 主口径离群判定只在指标轴做，且必须用无量纲效应量；缺少可比
+    # 效应量时不触发围栏并显式记录原因（详见 _attach_metric_outlier_fence）。
+    _attach_metric_outlier_fence(
+        payload,
+        metric=metric,
+        metric_entries=metric_entries,
+        primary=primary,
+        primary_comparable=primary_comparable,
+        primary_comparable_measure=primary_comparable_measure,
+        significant=bool(contrast.get("significant")),
+    )
     median_improvement = payload["spec_median_improvement"]
     primary_sign = _sign(primary)
     median_sign = _sign(median_improvement)

@@ -35,19 +35,49 @@ _FINGERPRINT_KEYS: Tuple[str, ...] = (
     "group_separator",
 )
 
+# 判定「同一数据切分」所必需的身份字段：任一缺失/为空即视为不可验证，
+# 不能用一个不完整指纹把两个运行错并成同一簇（保守口径）。
+_REQUIRED_FINGERPRINT_KEYS: Tuple[str, ...] = (
+    "split_sha256",
+    "effective_train_sha256",
+    "data_sha256",
+)
+
 
 def _run_fingerprint(row: Dict[str, object]) -> Optional[Tuple[object, ...]]:
-    """提取运行的数据切分指纹；任一关键字段缺失时返回 None。
+    """提取运行的数据切分指纹；关键身份字段缺失时返回 None。
 
-    缺失指纹的运行无法与其它运行判定同/异切分，单独成组并标记
-    ``unverifiable``，避免静默把不可验证的运行混入独立重复计数。
+    指纹优先取自 ``row["config"]``（``compare_runs`` 里保留的
+    config.json 切片），缺失字段回退 ``row["protocol"]``（对比协议
+    已记录 data_sha256 / split_sha256 / effective_train_sha256）。
+    ``split_sha256`` / ``effective_train_sha256`` / ``data_sha256``
+    三个切分身份字段必须全部存在且非空；任一缺失就返回 None，
+    由上层记入 ``unverifiable``。这不把「只填了部分字段」的运行
+    与其它运行误判为同一份数据切分，避免把不可验证的运行静默混入
+    独立重复计数。
     """
-    config = row.get("config") or {}
-    if not isinstance(config, dict):
+    sources = [
+        source
+        for source in (row.get("config"), row.get("protocol"))
+        if isinstance(source, dict)
+    ]
+    if not sources:
         return None
+
+    def _lookup(key: str) -> object:
+        for source in sources:
+            value = source.get(key)
+            if value is not None:
+                return value
+        return None
+
+    for key in _REQUIRED_FINGERPRINT_KEYS:
+        required = _lookup(key)
+        if required is None or (isinstance(required, str) and not required.strip()):
+            return None
     values: List[object] = []
     for key in _FINGERPRINT_KEYS:
-        values.append(config.get(key))
+        values.append(_lookup(key))
     if all(v is None for v in values):
         return None
     return tuple(_stable_factor_key(v) for v in values)
@@ -186,15 +216,20 @@ def collapse_by_split(
     seed_key: str = "seed",
     mode_key: str = "mode",
 ) -> Dict[str, object]:
-    """按数据切分折叠，给出每个独立切分上的代表性指标。
+    """按 (mode, 数据切分) 折叠，给出每个「臂 × 切分」的代表性指标。
 
-    对同一切分（相同 fingerprint）下的多种子运行，取该指标在簇内
-    的均值与标准误作为「该切分上的表现」，进而按切分（而非种子）
-    做跨切分的均值与标准误。这消除了伪重复对标准误的虚假压缩。
+    对同一模式、同一切分（相同 fingerprint）下的多种子运行，取该
+    指标在簇内的均值与标准误作为「该切分上的表现」，进而按
+    (mode, 切分) 单元（而非种子）做跨单元均值与标准误。必须同时按
+    mode 分层：正常配对设计里基线臂与变体臂共享同一数据切分，
+    若只按 fingerprint 折叠，会把不同臂的指标混成一个簇均值。
 
     返回:
-        与 ``aggregate_runs`` 类似的聚合结构，但分组单元是「数据切分」
-        而非「因子×种子」。
+        与 ``aggregate_runs`` 类似的聚合结构，但分组单元是
+        「mode × 数据切分」而非「因子×种子」；``split_means`` 每项
+        带 ``mode`` 与 ``fingerprint``，``n_clusters`` 为折叠单元数，
+        ``n_distinct_splits`` 为不同数据切分指纹数（多个 mode 共享
+        同一切分时仍只算 1 个切分）。
     """
     pr = detect_pseudoreplication(rows, seed_key=seed_key, mode_key=mode_key)
     cluster_means: List[float] = []
@@ -204,28 +239,43 @@ def collapse_by_split(
 
     for cluster in pr["clusters"]:
         fp = cluster["fingerprint"]
-        values = [_finite_float(row.get(metric)) for row in rows if _run_fingerprint(row) == fp]
-        values = [v for v in values if v is not None]
-        if not values:
-            continue
-
-        n = len(values)
-        mean = _mean(values)
-        std = _sample_std(values)
-        se = (std / (n**0.5)) if (std is not None and n > 0) else None
-        cluster_means.append(mean)  # type: ignore[arg-type]
-        cluster_details.append(
-            {
-                "fingerprint": fp,
-                "n_seeds": n,
-                "seeds": cluster["seeds"],
-                "runs": cluster["runs"],
-                "metric": metric,
-                "cluster_mean": mean,
-                "cluster_std": std,
-                "cluster_se": se,
-            }
-        )
+        members = [row for row in rows if _run_fingerprint(row) == fp]
+        by_mode: Dict[str, List[Dict[str, object]]] = {}
+        for row in members:
+            mode_value = row.get(mode_key)
+            mode_label = str(mode_value) if mode_value is not None else "unknown"
+            by_mode.setdefault(mode_label, []).append(row)
+        for mode_label, mode_rows in by_mode.items():
+            pairs = [
+                (row, _finite_float(row.get(metric)))
+                for row in mode_rows
+            ]
+            pairs = [(row, value) for row, value in pairs if value is not None]
+            if not pairs:
+                continue
+            values = [float(value) for _, value in pairs if value is not None]
+            n = len(values)
+            mean = _mean(values)
+            std = _sample_std(values)
+            se = (std / (n**0.5)) if (std is not None and n > 0) else None
+            cluster_means.append(mean)  # type: ignore[arg-type]
+            cluster_details.append(
+                {
+                    "fingerprint": fp,
+                    "mode": mode_label,
+                    "n_seeds": n,
+                    "seeds": sorted(
+                        str(row.get(seed_key))
+                        for row, _ in pairs
+                        if row.get(seed_key) is not None
+                    ),
+                    "runs": [str(row.get("run")) for row, _ in pairs],
+                    "metric": metric,
+                    "cluster_mean": mean,
+                    "cluster_std": std,
+                    "cluster_se": se,
+                }
+            )
 
     overall_mean = _mean(cluster_means)
     overall_std = _sample_std(cluster_means)
@@ -237,14 +287,16 @@ def collapse_by_split(
 
     return {
         "metric": metric,
-        "n_distinct_splits": len(cluster_means),
+        "n_distinct_splits": len({str(item["fingerprint"]) for item in cluster_details}),
+        "n_clusters": len(cluster_details),
+        "n_modes": len({str(item["mode"]) for item in cluster_details}),
         "total_seed_runs": sum(c["n_seeds"] for c in cluster_details),
         "split_means": cluster_details,
         "overall_mean_across_splits": overall_mean,
         "overall_std_across_splits": overall_std,
         "overall_se_across_splits": overall_se,
-        "note": "按数据切分（而非种子）聚合：同一切分下的多种子只算一个独立观测，"
-        "避免伪重复导致的标准误虚假压缩。",
+        "note": "按 (mode, 数据切分) 聚合：同一臂同一切分下的多种子只算一个独立观测，"
+        "避免伪重复导致的标准误虚假压缩；不同臂即使共享切分也分别保留。",
     }
 
 

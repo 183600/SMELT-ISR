@@ -992,6 +992,40 @@ def _readiness_budget_gate(
             details=details,
             actions=actions,
         ), design
+    if isinstance(memory, dict) and (
+        memory.get("within_budget") is False
+        or memory.get("acknowledged_over_memory_budget") is True
+    ):
+        # 与超墙钟预算分支对称：显存超限已被 --allow-over-memory-budget
+        # 显式豁免（否则上面的 memory_error 已返回 FAIL）。豁免不等于
+        # 按显存预算执行，不能落到下面的 PASS 分支声称设计已就绪。
+        if memory.get("acknowledged_over_memory_budget") is True:
+            actions.append(
+                "已显式启用 --allow-over-memory-budget：本轮不能称为按显存预算执行的设计，"
+                "报告中须保留超显存豁免记录，并说明提高显存声明属于新研究阶段"
+            )
+            summary = (
+                "设计计划可冻结，但已显式豁免超显存预算（显存峰值估计超出可用显存）："
+                "本轮不能称为按显存预算执行的设计"
+            )
+        else:
+            actions.append(
+                "显存峰值估计超出可用显存：请减小 batch-size/seq-len、开启 "
+                "--grad-checkpoint，或更新预注册 compute_budget.device_memory_gb"
+                "后重新冻结；显式豁免用 --allow-over-memory-budget（会随报告落盘）"
+            )
+            summary = (
+                "设计计划可冻结，但显存峰值估计超出可用显存："
+                "本轮不能称为按显存预算执行的设计"
+            )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_WARN,
+            summary,
+            details=details,
+            actions=actions,
+        ), design
     wall_clock = budget.get("wall_clock")
     if isinstance(wall_clock, dict) and not wall_clock.get("available"):
         actions.append(
@@ -1044,12 +1078,31 @@ def _readiness_budget_gate(
             details=details,
             actions=actions,
         ), design
+    if (
+        isinstance(budget_design, dict)
+        and budget_design.get("available")
+        and budget_design.get("feasible_within_budget") is False
+    ):
+        # 预算-功效协商判定申报预算不足：即使墙钟估计本身未超上限，
+        # 也不能裸 PASS 并把上面的协商 action 丢掉。
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_WARN,
+            "设计计划可冻结，但申报预算不足以支撑预注册功效需求："
+            f"预算最多支撑 {budget_design.get('affordable_seed_blocks')} 个"
+            "种子区组，功效需求 "
+            f"{budget_design.get('required_seed_blocks')} 个",
+            details=details,
+            actions=actions,
+        ), design
     return _readiness_gate(
         "compute_budget",
         "算力预算与设计计划",
         _READINESS_PASS,
         "设计计划可冻结，且墙钟估计（如可用）未超出预注册上限",
         details=details,
+        actions=actions,
     ), design
 
 

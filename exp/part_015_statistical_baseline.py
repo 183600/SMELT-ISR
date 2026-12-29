@@ -561,6 +561,7 @@ def run_statistical_baseline(
                 dataset,
                 torch.device("cpu"),
                 include_test=True,
+                args=args,
             )
             if not test_protocol_check["ok"]:
                 print("[test] 测试集数据管线检查未通过，拒绝解封（不写入 test 记录）：")

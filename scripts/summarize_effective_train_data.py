@@ -59,7 +59,7 @@ def _parse_args() -> argparse.Namespace:
         "--seeds",
         type=int,
         default=None,
-        help="当前每单元种子数；提供时同时给出维持同功效所需种子数",
+        help="当前每单元种子数（正整数）；提供时同时给出维持同功效所需种子数",
     )
     parser.add_argument(
         "--fail-below-unique-fraction",
@@ -87,17 +87,28 @@ def _load_data_audit(path: Path) -> tuple[dict[str, object] | None, str]:
     return data_audit, str(config_path)
 
 
+def _validate_seeds(seeds: int | None) -> str | None:
+    if seeds is not None and seeds < 1:
+        return f"--seeds 必须是正整数（当前 {seeds!r}）"
+    return None
+
+
+def _validate_threshold(threshold: float | None) -> str | None:
+    if threshold is not None and (not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0):
+        return f"--fail-below-unique-fraction 必须是 [0, 1] 内的有限数值（当前 {threshold!r}）"
+    return None
+
+
 def main() -> int:
     """脚本入口：逐运行推导 → 打印对照表 → 可选落盘与阈值门。"""
     args = _parse_args()
-    threshold = args.fail_below_unique_fraction
-    if threshold is not None and (not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0):
-        print(
-            "[error] --fail-below-unique-fraction 必须是 [0, 1] 内的有限数值"
-            f"（当前 {threshold!r}）",
-            file=sys.stderr,
-        )
+    option_error = _validate_seeds(args.seeds) or _validate_threshold(
+        args.fail_below_unique_fraction
+    )
+    if option_error is not None:
+        print(f"[error] {option_error}", file=sys.stderr)
         return 2
+    threshold = args.fail_below_unique_fraction
     entries: list[dict[str, object]] = []
     for raw in args.runs:
         path = Path(raw)

@@ -3321,26 +3321,34 @@ def _result_verdict(
        再重跑，任何统计量都不能归因；
     2. 显著但脆弱（删掉少量种子即失效；含差值方向混合但删除
        少量种子即失效的对比）→ ``inconclusive_fragile``；
-    3. 显著但缺失/失败运行的极端赋值可改变方向 →
+    3. 显著但删除种子的脆弱性不可评估（如剩余种子不足最小观测数、
+       删除子集退化为零方差）→ ``significant_fragility_not_evaluable``：
+       不能把「未检出脆弱性」读成稳健显著；
+    4. 显著但缺失/失败运行的极端赋值可改变方向 →
        ``inconclusive_attrition``；
-    4. 显著且方向与假设相反（``verdict=regression``）→
+    5. 显著但精确符号翻转检验未达显著（``randomization_significant``
+       为 False 且设计上仍有达到显著的可能）→
+       ``significant_assumption_dependent``：显著性依赖配对差值对称性
+       假设，与 ``_card_verdict`` 同口径；
+    6. 显著且方向与假设相反（``verdict=regression``）→
        ``significant_opposite_direction``：该对比反驳而非支持假设；
-    5. 显著但 TOST 判定落在预注册等价界内 →
+    7. 显著但 TOST 判定落在预注册等价界内 →
        ``significant_but_equivalent``：统计显著不等于有实际意义；
-    6. 显著但功效低于目标 → ``significant_underpowered``；
-    7. 显著且稳健 → ``significant``；
-    8. TOST 通过 → ``equivalent``（支持无实质差异）；
-    9. 不显著且点估计已越出等价界 → ``reject_equivalence``
+    8. 显著但功效低于目标 → ``significant_underpowered``；
+    9. 显著且稳健 → ``significant``；
+    10. TOST 通过 → ``equivalent``（支持无实质差异）；
+    11. 不显著且点估计已越出等价界 → ``reject_equivalence``
        （确有差异，不能读成「无差异」）；
-    10. 不显著且卡在精度 → ``inconclusive_precision``（加种子，
+    12. 不显著且卡在精度 → ``inconclusive_precision``（加种子，
        不要事后放宽等价界）；
-    11. 不显著且功效不足 → ``underpowered``；
-    12. 其余 → ``not_significant``。
+    13. 不显著且功效不足 → ``underpowered``；
+    14. 其余 → ``not_significant``。
 
-    显著分支中方向/等价性与 ``_card_verdict`` 对齐：方向相反、
-    等价界的结论不能落回笼统的 ``significant``；二者均排在
-    ``significant_underpowered`` 之前，因为方向与等价性直接决定
-    主张是否成立，不能再被「功效不足」弱化。
+    显著分支中方向/等价性/分布假设/脆弱性可评估性与 ``_card_verdict``
+    对齐：方向相反、落在等价界内、符号翻转检验不显著、或脆弱性不可
+    评估的结论都不能落回笼统的 ``significant``；它们均排在
+    ``significant_underpowered`` 之前，因为方向、等价性与假设依赖
+    直接决定主张是否成立，不能再被「功效不足」弱化。
 
     ``recommended_action`` 给出可执行的下一步：``add_seeds`` /
     ``expand_eval_set`` / ``add_seeds_and_expand_eval_set`` /
@@ -3381,6 +3389,17 @@ def _result_verdict(
             verdict = "inconclusive_fragile"
             action = "add_seeds"
             reasons.append("删除少量随机种子后显著性即消失：结论依赖个别种子")
+        elif fragility_verdict == "not_evaluable":
+            # 脆弱性不可评估（剩余种子不足或删除子集零方差）时，
+            # 不能把「未检出脆弱性」读成稳健显著，也不能让 result
+            # 落回 significant / 让结论卡落回 supported。
+            verdict = "significant_fragility_not_evaluable"
+            action = "add_seeds"
+            reasons.append(
+                "Holm 校正后显著，但删除种子的脆弱性不可评估"
+                "（剩余种子不足或删除子集退化为零方差）：不能把"
+                "未检出脆弱性读成稳健显著"
+            )
         elif attrition_verdict in ("crosses_zero", "unbounded") or (
             attrition.get("sign_robust") is False
         ):
@@ -3388,6 +3407,18 @@ def _result_verdict(
             action = "complete_runs"
             reasons.append(
                 "缺失/失败运行的极端赋值可改变效应方向：显著结论可能由「哪些运行留下了」驱动"
+            )
+        elif (
+            contrast.get("significant_robust_possible", True) is not False
+            and contrast.get("randomization_significant") is False
+        ):
+            # 与 _card_verdict 同口径：t 检验显著但精确符号翻转
+            # 检验未达显著，结论依赖配对差值分布对称性假设。
+            verdict = "significant_assumption_dependent"
+            reasons.append(
+                "Holm 校正后显著，但精确符号翻转检验未达显著："
+                "显著性依赖配对差值关于 0 对称的分布假设，"
+                "不能当作稳健显著证据"
             )
         elif str(contrast.get("verdict") or "") == "regression":
             # 显著但方向与假设相反：t 检验显著不等于支持假设。
@@ -3966,22 +3997,33 @@ def _hierarchical_fwer(
     holm_adjusted = [None] * n
     fdr_adjusted = [None] * n
 
+    # 先为全部已分类对比写入层级与阈值（包括 p 值损坏/缺失的条目）：
+    # 报告读到的层级身份不应取决于该条 p 是否可校正；可校正条目再
+    # 覆盖 adjusted_p_values/significant。
+    for level, layer_entries, layer_alpha in (
+        ("main", main_contrasts, alpha_main),
+        ("secondary", secondary_contrasts, alpha_secondary),
+        ("exploratory", exploratory_contrasts, alpha_exploratory),
+    ):
+        for idx, _c in layer_entries:
+            hierarchy_level[idx] = level
+            hierarchy_alpha[idx] = layer_alpha
+
     # 1. 主假设层：Holm 校正，α = alpha_main
     # 过滤 p_value=None 的对比后必须同步按过滤后的下标回填；
     # 否则校正 p 会错位（p=None 的对比拿到别的对比的校正 p，
     # 甚至被误判显著）。
     main_valid = [
-        (idx, c)
+        (idx, p_value)
         for idx, c in main_contrasts
-        if isinstance(c, dict) and c.get("p_value") is not None
+        if isinstance(c, dict)
+        and (p_value := _finite_probability(c.get("p_value"))) is not None
     ]
     if main_valid:
-        holm_main = _holm_bonferroni([c["p_value"] for _, c in main_valid])
-        for k, (idx, c) in enumerate(main_valid):
+        holm_main = _holm_bonferroni([p_value for _, p_value in main_valid])
+        for k, (idx, _p_value) in enumerate(main_valid):
             holm_adjusted[idx] = holm_main[k]
             adjusted_p_values[idx] = holm_main[k]
-            hierarchy_level[idx] = "main"
-            hierarchy_alpha[idx] = alpha_main
             # part_026 的 Holm 对损坏/越界 p 原样返回 None：
             # 不能拿 None 与 alpha 比较（TypeError），按不显著处理。
             significant[idx] = bool(
@@ -3990,34 +4032,37 @@ def _hierarchical_fwer(
 
     # 2. 次要假设层：Holm 校正，α = alpha_secondary
     secondary_valid = [
-        (idx, c)
+        (idx, p_value)
         for idx, c in secondary_contrasts
-        if isinstance(c, dict) and c.get("p_value") is not None
+        if isinstance(c, dict)
+        and (p_value := _finite_probability(c.get("p_value"))) is not None
     ]
     if secondary_valid:
-        holm_secondary = _holm_bonferroni([c["p_value"] for _, c in secondary_valid])
-        for k, (idx, c) in enumerate(secondary_valid):
+        holm_secondary = _holm_bonferroni([p_value for _, p_value in secondary_valid])
+        for k, (idx, _p_value) in enumerate(secondary_valid):
             holm_adjusted[idx] = holm_secondary[k]
             adjusted_p_values[idx] = holm_secondary[k]
-            hierarchy_level[idx] = "secondary"
-            hierarchy_alpha[idx] = alpha_secondary
             significant[idx] = bool(
                 holm_secondary[k] is not None and holm_secondary[k] <= alpha_secondary
             )
 
     # 3. 探索层：BH-FDR 校正，α = alpha_exploratory
+    # 与主/次层同口径，先经 _finite_probability 过滤 NaN/字符串/越界 p，
+    # 否则 numpy BH 会把 NaN 原样写进 adjusted_p_values（严格 JSON
+    # 失败），字符串还会直接抛 ValueError。
     exploratory_valid = [
-        (idx, c)
+        (idx, p_value)
         for idx, c in exploratory_contrasts
-        if isinstance(c, dict) and c.get("p_value") is not None
+        if isinstance(c, dict)
+        and (p_value := _finite_probability(c.get("p_value"))) is not None
     ]
     if exploratory_valid:
-        fdr_qvalues, _ = _benjamini_hochberg_fdr([c["p_value"] for _, c in exploratory_valid])
-        for k, (idx, c) in enumerate(exploratory_valid):
+        fdr_qvalues, _ = _benjamini_hochberg_fdr(
+            [p_value for _, p_value in exploratory_valid]
+        )
+        for k, (idx, _p_value) in enumerate(exploratory_valid):
             fdr_adjusted[idx] = fdr_qvalues[k]
             adjusted_p_values[idx] = fdr_qvalues[k]
-            hierarchy_level[idx] = "exploratory"
-            hierarchy_alpha[idx] = alpha_exploratory
             # 统一返回原生 bool，保证报告可被标准 json.dumps 序列化。
             significant[idx] = bool(fdr_qvalues[k] <= alpha_exploratory)
 

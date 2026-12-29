@@ -689,15 +689,16 @@ def ablation_coverage(
         # 缺少 B，否则部分覆盖会被误当成完整消融。
         expected_delayed = list(_DELAYED_MERGE_MODES)
     else:
-        expected_delayed = [mode for mode in _DELAYED_MERGE_MODES if mode in modes_present]
-        if not expected_delayed:
-            # 没有任何存活的消融相关模式时，仍按「尝试过」的延迟合并
-            # 方案保留 expected 单元格：例如 B 的全部运行都数值失败时，
-            # expected_delayed 若为空，numerical_attrition 不会记录 B，
-            # 缺口报告会把「整模式尝试后全部失败」误报成「从未运行」。
-            expected_delayed = [
-                mode for mode in _DELAYED_MERGE_MODES if mode in attempted_ablation_modes
-            ]
+        # 存活模式与「尝试过但全部数值失败」的模式都必须保留为
+        # expected：只按存活模式推断时，若 A 存活而 B 全部失败，
+        # expected_delayed 非空，B 会从 expected_cells 与
+        # numerical_attrition 中消失，缺口报告仍把「整模式尝试后
+        # 全部失败」误报成「从未运行」或未声明方案。
+        expected_delayed = [
+            mode
+            for mode in _DELAYED_MERGE_MODES
+            if mode in modes_present or mode in attempted_ablation_modes
+        ]
 
     ablation_in_scope = any(mode in modes_present for mode in ablation_related)
     undeclared_project_modes = [

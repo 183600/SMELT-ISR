@@ -1400,6 +1400,36 @@ def analyze_routing_interventions(
     moe_modules = [
         block.moe for block in core.blocks if isinstance(getattr(block, "moe", None), SparseMoE)
     ]
+    # dense 基线没有 MoE 路由，也不存在可替换/屏蔽的专家；此时若仍执行
+    # E+2 次前向，干预与基线必然完全相同，报告会产出 loss_delta=0 与
+    # specialization="not_separated"，让读者误以为「dense 的专家没有专门化」
+    # 而不是「该模式不适用」。这与 RoutingProbe.build_report 的 dense 跳过
+    # 口径保持一致：直接返回不可用，不执行任何额外前向。
+    if str(cfg.mode).lower() == "dense" or not moe_modules:
+        reason = (
+            "dense 基线没有 MoE 路由，无 RQ4 干预对象"
+            if str(cfg.mode).lower() == "dense"
+            else "当前模型没有可干预的 MoE 模块，无 RQ4 干预对象"
+        )
+        return {
+            "mode": cfg.mode,
+            "split": "val",
+            "applicable": False,
+            "skipped": reason,
+            "reason": reason,
+            "batches_requested": batches,
+            "batches_evaluated": 0,
+            "batch_size": batch_size,
+            "n_experts": cfg.n_experts,
+            "interventions": {
+                "routing_shuffle": {},
+                "expert_drop": {},
+            },
+            "notes": [
+                "只使用验证集固定窗口；测试集不参与。",
+                "当前模式没有 MoE 路由，不执行 routing_shuffle/expert_drop 干预。",
+            ],
+        }
     baseline_eval = _intervention_eval(
         core,
         dataset,
@@ -1646,6 +1676,12 @@ def analyze_routing_interventions(
 
 def print_routing_interventions(report: Dict[str, object]) -> None:
     """打印 RQ4 干预实验摘要。"""
+    if report.get("skipped"):
+        print(
+            "[routing-intervention] 跳过: "
+            f"mode={report.get('mode')} {report.get('skipped')}"
+        )
+        return
     baseline = report.get("baseline") or {}
     if not baseline or "loss" not in baseline:
         return
@@ -1714,6 +1750,11 @@ def routing_intervention_comparison_report(
     for row in rows:
         payload = row.get("routing_interventions")
         if not isinstance(payload, dict):
+            continue
+        # dense/无 MoE 运行现在返回 applicable=False + skipped；它们没有
+        # 任何干预证据，不能作为“0 效应/not_separated”的 run 混入跨种子
+        # 聚合与警告计数。
+        if payload.get("applicable") is False or payload.get("skipped"):
             continue
         interventions = _as_dict(payload.get("interventions"))
         shuffle = _as_dict(interventions.get("routing_shuffle"))

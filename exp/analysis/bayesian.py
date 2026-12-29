@@ -258,6 +258,7 @@ def run_bayesian_analysis(
         "evidence_distribution": {},
         "posterior_direction_distribution": {},
         "max_bf10": None,
+        "max_bf10_saturated": False,
         "max_posterior_prob_alternative": None,
         "note": (
             "JZS 贝叶斯补充分析是描述性证据：不进入 Holm 家族、不改变"
@@ -316,9 +317,15 @@ def run_bayesian_analysis(
     if bf_values:
         # max_bf10 与条目级 bayes_factor_10 同为线性尺度（BF10 本身，
         # 不是 log BF10）；log 域取最大值后需指数化还原。log 值超过
-        # exp 溢出界时记为 inf，避免 OverflowError。
+        # exp 安全上界时与 _bayesian_contrast 同口径饱和到有限值，
+        # 并显式标记 saturated：写 inf 会破坏严格 JSON，也会让终端
+        # 摘要打印 "inf"。
         max_log_bf = max(bf_values)
-        payload["max_bf10"] = math.exp(max_log_bf) if max_log_bf < _MAX_SAFE_EXP else float("inf")
+        if max_log_bf >= _MAX_SAFE_EXP:
+            payload["max_bf10"] = math.exp(_MAX_SAFE_EXP)
+            payload["max_bf10_saturated"] = True
+        else:
+            payload["max_bf10"] = math.exp(max_log_bf)
     if prob_values:
         payload["max_posterior_prob_alternative"] = max(prob_values)
     payload["available"] = bool(entries)
@@ -357,7 +364,8 @@ def format_bayesian_summary(report: Mapping[str, Any]) -> list[str]:
         # max_bf10 已是线性尺度（BF10）；对数尺度仅作展示补充，线性
         # 值非正（下溢到 0）时不再取 log。
         if max_bf > 0.0:
-            lines.append(f"  最大 BF10: {max_bf:.3f}（log BF10={math.log(max_bf):.3f}）")
+            suffix = "，已饱和" if report.get("max_bf10_saturated") else ""
+            lines.append(f"  最大 BF10: {max_bf:.3g}（log BF10={math.log(max_bf):.3f}{suffix}）")
         else:
             lines.append(f"  最大 BF10: {max_bf:.3g}（log BF10=NA）")
     if max_post is not None:

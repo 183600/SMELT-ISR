@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import math
@@ -13,6 +14,54 @@ import torch.nn as nn
 # Define default near-duplicate threshold and shingle bytes used across the codebase.
 _NEAR_DUP_DEFAULT_THRESHOLD: float = 0.8
 _NEAR_DUP_DEFAULT_SHINGLE_BYTES: int = 8
+
+
+def _effective_start_support_intervals(
+    dataset: "ByteDataset",
+    total_starts: int,
+) -> List[Tuple[int, int]]:
+    """训练窗口起点的有效采样支持（半开区间，升序）。
+
+    口径与 ``_build_doc_weight_sampler`` 的 ``support`` 掩码一致：
+    先取清洗后的合法起点区间（闭区间转半开），再与
+    ``--train-scale`` 的前缀支持取交集。未启用清洗/缩放时返回
+    ``[(0, total_starts)]``。
+    """
+    intervals = dataset._train_start_intervals
+    if intervals is not None:
+        support = [(int(low), int(high) + 1) for low, high in intervals]
+    else:
+        support = [(0, int(total_starts))]
+    cut_start = dataset._train_scale_cut_start
+    if cut_start is not None:
+        limit = int(cut_start) + 1
+        support = [
+            (low, min(high, limit))
+            for low, high in support
+            if low < limit
+        ]
+    return [(low, high) for low, high in support if high > low]
+
+
+def _support_count_in_range(
+    support_starts: List[int],
+    support_ends: List[int],
+    support_prefix: List[int],
+    start: int,
+    end: int,
+) -> int:
+    """``[start, end)`` 内的有效起点数（支持区间互不重叠、按升序）。"""
+    if end <= start or not support_starts:
+        return 0
+
+    def _covered_before(position: int) -> int:
+        full = bisect.bisect_right(support_ends, position)
+        covered = support_prefix[full]
+        if full < len(support_starts) and support_starts[full] < position < support_ends[full]:
+            covered += position - support_starts[full]
+        return covered
+
+    return _covered_before(end) - _covered_before(start)
 
 
 class ByteDataset:
@@ -966,12 +1015,13 @@ class ByteDataset:
         """
         按目标领域配比反解逐群组采样权重（闭式解）。
 
-        求解口径：训练 split 内逐群组的可采样窗口起点数
+        求解口径：训练 split 内逐群组的**有效可采样**窗口起点数
         （起点 p 归属 max{i: group_start_i <= p} 的群组，与
-        加权采样器同口径）。清洗剔除与缩放截断的起点权重随后
-        由采样器掩码置 0——「实际达成的配比」在
-        ``_build_doc_weight_sampler`` 里按最终采样质量逐域聚合
-        并写进协议记录，声明与达成的差由证据披露。
+        加权采样器同口径；同时扣除清洗剔除区间与
+        ``--train-scale`` 截断点之后的起点）。目标领域在有效
+        支持内没有任何起点时，配比不可达成，构造期直接拒绝；
+        「实际达成的配比」在 ``_build_doc_weight_sampler`` 里
+        按最终采样质量逐域聚合并写进协议记录。
         """
         spec = self.mixture_spec or {}
         targets = dict(spec.get("target_proportions") or {})
@@ -1000,12 +1050,13 @@ class ByteDataset:
         counts = [0] * corpus_groups
         # 与加权采样器同一归属口径（_build_doc_weight_sampler）：
         # 起点归属 train 内每个非空群组「自己起点 → 下一群组起点」
-        # 的半开区间——群组间分隔符字节并入前一群组，前导分隔符经
-        # clamp 并入第一群组，末群组延伸到 total_starts。此前只数
-        # [span_start, span_end) 内容区间，分隔符起点被漏计，多字
-        # 节分隔符时每个群组边界系统性少 len(separator) 个起点，
-        # 解出的权重带有与声明配比同量级的偏差。清洗/缩放掩码的
-        # 影响仍由采样器置 0 并在 achieved 配比中披露（口径不变）。
+        # 的半开区间——群组间分隔符字节并入前一群组，**前导分隔符
+        # 与空前导群组产生的起点从 0 起并入第一个 train 群组**
+        # （采样器对 searchsorted 结果 clamp 到 0），末群组延伸到
+        # total_starts。此前只数 [span_start, span_end) 内容区间，
+        # 分隔符起点被漏计；前导分隔符场景下归属也与采样器不一致。
+        # 同时按清洗合法区间 ∩ train_scale 支持计数：被清洗/缩放
+        # 清空的起点不再计入目标领域，否则不可达成配比会被静默放行。
         global_spans = list(
             _iter_group_spans(
                 self._raw_buffer,
@@ -1019,19 +1070,30 @@ class ByteDataset:
             for index, (span_start, span_end) in enumerate(global_spans)
             if span_end > train_begin and span_start < train_end
         ]
+        support_intervals = _effective_start_support_intervals(self, total_starts)
+        support_starts = [low for low, _ in support_intervals]
+        support_ends = [high for _, high in support_intervals]
+        support_prefix = [0]
+        for low, high in support_intervals:
+            support_prefix.append(support_prefix[-1] + (high - low))
         for position, (index, rel_start) in enumerate(train_spans):
             next_rel = (
                 train_spans[position + 1][1]
                 if position + 1 < len(train_spans)
                 else total_starts
             )
-            # 合法窗口起点只有 [0, total_starts)：训练段末尾 seq_len
-            # 字节内放不下一个完整窗口。末尾群组的起点区间必须以
-            # total_starts 封顶——此前只有「最后一个群组」取
-            # total_starts，起点落在末尾 seq_len 字节内的非末群组
-            # （以及它前一个群组的区间上界）会数出不存在的起点，
-            # 解出的权重系统性偏离声明配比。
-            counts[index] = max(0, min(next_rel, total_starts) - rel_start)
+            # 合法窗口起点只有 [0, total_starts)。首群组从 0 起算
+            # （前导分隔符起点由采样器 clamp 归入群组 0）；其余群组
+            # 从自身起点起算。区间上界一律以 total_starts 封顶。
+            attributed_start = 0 if position == 0 else rel_start
+            range_end = min(next_rel, total_starts)
+            counts[index] = _support_count_in_range(
+                support_starts,
+                support_ends,
+                support_prefix,
+                max(0, attributed_start),
+                max(attributed_start, range_end),
+            )
         solved = solve_mixture_weights(targets, domains, counts)
         if not solved.get("ok", False):
             raise ValueError(
@@ -1165,6 +1227,27 @@ class ByteDataset:
         per_start = weights_tensor[group_ids] * support.to(torch.float64)
         cumulative = torch.cumsum(per_start, dim=0)
         total_weight = float(cumulative[-1].item())
+        if not math.isfinite(total_weight):
+            # 极端但有限的大权重（如 1e308）会让 float64 累计和溢出为
+            # inf：此时所有 uniforms * inf 都落到 searchsorted 末端，
+            # 训练起点会坍缩成最后一个窗口，TV/weight_mean 也会变成
+            # NaN/Inf。同比例缩放不改变采样分布，且只在溢出路径生效，
+            # 正常量级权重的逐起点权重与指纹保持逐位不变。
+            max_weight = float(weights_tensor.max().item())
+            if not math.isfinite(max_weight) or max_weight <= 0.0:
+                raise ValueError(
+                    "文档权重累计和溢出且无法安全归一化（最大权重"
+                    f" {max_weight!r}）：请缩小权重清单的量级"
+                )
+            weights_tensor = weights_tensor / max_weight
+            per_start = weights_tensor[group_ids] * support.to(torch.float64)
+            cumulative = torch.cumsum(per_start, dim=0)
+            total_weight = float(cumulative[-1].item())
+            if not math.isfinite(total_weight):
+                raise ValueError(
+                    "文档权重累计和溢出 float64：即使按最大权重归一化后"
+                    "累计权重仍非有限值，请检查权重清单量级"
+                )
         if total_weight <= 0.0:
             raise ValueError(
                 "文档加权后没有任何可采样的合法训练窗口：全部"
@@ -2265,6 +2348,8 @@ def _plan_train_group_health_audit(
     # 汇总每个 split 的区间长度
     all_lengths: List[int] = []
     for span_start, span_end in _iter_group_spans(raw, separator, 0, train_end):
+        if (span_start, span_end) in excluded_set:
+            continue
         length = span_end - span_start
         if length > 0:
             all_lengths.append(length)
@@ -2479,6 +2564,17 @@ _PROGRESSIVE_STEPS_NEED_SEPARATOR = frozenset(
     }
 )
 
+# 仅用于无群组连续字节流的清洗步骤：与 --group-separator 互斥
+# （ByteDataset.__init__ 对「有分隔符 + 字节级清洗」直接 ValueError，
+# 因为字节级剔除会切开群组、破坏群组完整性协议）。渐进清洗规划器
+# 必须同样拒绝，否则会产出真实 ByteDataset 无法实现的快照。
+_PROGRESSIVE_STEPS_FORBID_SEPARATOR = frozenset(
+    {
+        "drop_train_corrupt_bytes",
+        "drop_train_degenerate_runs",
+    }
+)
+
 # 渐进清洗的归因/规划顺序：与 ByteDataset.__init__ 中各类清洗的
 # 实际执行顺序一致（重叠群组只归因给最先执行的种类）。只有按这个
 # 顺序重算累计排除区间，快照的 reason_stats/dropped_by_reason 才能
@@ -2497,6 +2593,111 @@ def _canonical_progressive_steps(step_names: List[str]) -> List[str]:
     """按 ByteDataset 固定执行顺序排列渐进清洗步骤（未登记步骤保持原序末尾）。"""
     order = {name: index for index, name in enumerate(_PROGRESSIVE_CANONICAL_STEP_ORDER)}
     return sorted(step_names, key=lambda name: order.get(name, len(order)))
+
+
+def _refresh_snapshot_weighting_records(
+    snapshot: types.SimpleNamespace,
+    dataset: ByteDataset,
+    merged: List[Tuple[int, int]],
+) -> None:
+    """按快照的清洗排除区间重算加权/缩放协议记录（只读、不改 base）。
+
+    ``_freeze_dataset_state`` 此前直接复制 base 数据集的
+    ``doc_weighting`` / ``train_scaling``：一旦本步清洗删除字节，
+    有效采样支持随之变化，快照的加权/缩放协议就会与「同时启用
+    这些清洗开关 + 相同权重/缩放」的真实 ``ByteDataset`` 不一致
+    （``protocol_sha256`` 失配）。这里用与 ``ByteDataset.__init__``
+    相同的实现，按快照状态重建采样支持并重算这两类记录。
+    """
+    if (
+        getattr(dataset, "doc_weighting", None) is None
+        and getattr(dataset, "train_scaling", None) is None
+        and getattr(dataset, "mixture_spec", None) is None
+    ):
+        return
+    total_starts = len(snapshot.train) - snapshot.seq_len
+    valid_intervals: Optional[List[Tuple[int, int]]] = None
+    lows_tensor = None
+    lengths_tensor = None
+    cumulative_tensor = None
+    train_num_valid_starts: Optional[int] = None
+    if merged:
+        valid_intervals = _valid_window_start_intervals(
+            total_starts,
+            snapshot.seq_len,
+            merged,
+        )
+        if not valid_intervals:
+            # 没有任何合法训练窗口：真实 ByteDataset 构造会在更早
+            # 阶段拒绝；保留原记录，不让快照在这里改抛新异常。
+            return
+        interval_lengths = [high - low + 1 for low, high in valid_intervals]
+        lows_tensor = torch.tensor(
+            [low for low, _ in valid_intervals],
+            dtype=torch.long,
+        )
+        lengths_tensor = torch.tensor(interval_lengths, dtype=torch.long)
+        cumulative_tensor = torch.cumsum(lengths_tensor, dim=0)
+        train_num_valid_starts = int(cumulative_tensor[-1])
+
+    proxy = object.__new__(ByteDataset)
+    proxy._raw = snapshot._raw
+    proxy._raw_buffer = snapshot._raw_buffer
+    proxy.group_separator = snapshot.group_separator
+    proxy.num_bytes = snapshot.num_bytes
+    proxy.split_bounds = snapshot.split_bounds
+    proxy.train = snapshot.train
+    proxy.val = snapshot.val
+    proxy.test = snapshot.test
+    proxy.seq_len = snapshot.seq_len
+    proxy.data_sha256 = snapshot.data_sha256
+    proxy.effective_train_sha256 = snapshot.effective_train_sha256
+    proxy.train_scale = getattr(dataset, "train_scale", None)
+    proxy.train_scaling = None
+    proxy.train_scale_keep_starts = None
+    proxy._train_scale_cut_start = None
+    proxy._train_start_intervals = valid_intervals
+    proxy._train_interval_lows = lows_tensor
+    proxy._train_interval_lengths = lengths_tensor
+    proxy._train_interval_cumulative = cumulative_tensor
+    proxy.train_num_valid_starts = train_num_valid_starts
+    proxy.doc_weights = None
+    proxy.doc_weights_manifest_sha256 = None
+    proxy.doc_weighting = None
+    proxy._doc_weight_cumulative = None
+    proxy._doc_weight_total = 0.0
+    proxy.mixture_spec = getattr(dataset, "mixture_spec", None)
+    proxy.mixture_domains = getattr(dataset, "mixture_domains", None)
+    proxy.mixture_domain_manifest_sha256 = getattr(
+        dataset,
+        "mixture_domain_manifest_sha256",
+        None,
+    )
+    proxy._mixture_solved = None
+
+    if proxy.train_scale is not None:
+        ByteDataset._apply_train_scale(proxy)
+        snapshot.train_scaling = proxy.train_scaling
+    else:
+        snapshot.train_scaling = None
+
+    if getattr(dataset, "mixture_spec", None) is not None:
+        # base 用配比求解得到权重：按快照支持重解，目标域被本步清洗
+        # 清空时与真实构建一样抛「不可达成」；否则权重与达成配比同步。
+        ByteDataset._apply_mixture_weights(proxy)
+        ByteDataset._build_doc_weight_sampler(proxy)
+        snapshot.doc_weighting = proxy.doc_weighting
+    elif getattr(dataset, "doc_weights", None) is not None:
+        proxy.doc_weights = list(dataset.doc_weights)
+        proxy.doc_weights_manifest_sha256 = getattr(
+            dataset,
+            "doc_weights_manifest_sha256",
+            None,
+        )
+        ByteDataset._build_doc_weight_sampler(proxy)
+        snapshot.doc_weighting = proxy.doc_weighting
+    else:
+        snapshot.doc_weighting = None
 
 
 def _freeze_dataset_state(
@@ -2544,18 +2745,21 @@ def _freeze_dataset_state(
     snapshot.has_test = dataset.has_test
     snapshot.data_sha256 = dataset.data_sha256
     snapshot.num_bytes = dataset.num_bytes
-    # 加权 / 缩放协议子记录：build_data_processing_record 用
-    # getattr(..., None) 读取、启用时才写入协议。快照缺这些属性
-    # 不会报错，却会静默丢掉 doc_weighting / train_scaling，
-    # protocol_sha256 与「同开关真实构建」的记录对不上。
-    snapshot.doc_weighting = getattr(dataset, "doc_weighting", None)
-    snapshot.train_scaling = getattr(dataset, "train_scaling", None)
     snapshot.effective_train_bytes = max(n_train - dropped, 0)
     snapshot.effective_train_sha256 = _effective_train_fingerprint(
         dataset._raw,
         n_train,
         merged,
     )
+    # 加权 / 缩放协议子记录：build_data_processing_record 用
+    # getattr(..., None) 读取、启用时才写入协议。快照缺这些属性
+    # 不会报错，却会静默丢掉 doc_weighting / train_scaling，
+    # protocol_sha256 与「同开关真实构建」的记录对不上。
+    # 有清洗删除时逐起点支持会变化，必须按快照状态重算而不是
+    # 复制 base 的旧记录。
+    snapshot.doc_weighting = None
+    snapshot.train_scaling = None
+    _refresh_snapshot_weighting_records(snapshot, dataset, merged)
     return snapshot
 
 
@@ -2583,6 +2787,13 @@ def _progressive_plan_step(
             f"清洗步骤 {step_name} 需要 --group-separator："
             "整组剔除以群组为单位，没有群组边界时无法只清洗 "
             "train 而不改动 val/test"
+        )
+    if step_name in _PROGRESSIVE_STEPS_FORBID_SEPARATOR and dataset.group_separator is not None:
+        raise ValueError(
+            f"清洗步骤 {step_name} 仅用于无群组边界的连续字节流；"
+            "有 --group-separator 时请使用群组级步骤（"
+            "drop_train_corrupt_groups / drop_train_degenerate_groups），"
+            "字节级剔除会切开群组、违反群组完整性协议"
         )
     if step_name == "drop_train_corrupt_groups":
         return _plan_train_corruption_cleaning(
@@ -2656,6 +2867,11 @@ def _progressive_default_steps(dataset: ByteDataset) -> List[str]:
             if flag_name not in _PROGRESSIVE_STEP_KINDS or (flag_name in seen):
                 continue
             if dataset.group_separator is None and flag_name in _PROGRESSIVE_STEPS_NEED_SEPARATOR:
+                continue
+            if (
+                dataset.group_separator is not None
+                and flag_name in _PROGRESSIVE_STEPS_FORBID_SEPARATOR
+            ):
                 continue
             seen.add(flag_name)
             selected.append(flag_name)

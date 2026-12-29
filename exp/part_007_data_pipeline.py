@@ -17,6 +17,7 @@ def probe_data_pipeline(
     batches: int = 2,
     seed: int = 20240607,
     include_test: bool = False,
+    args: object = None,
 ) -> Dict[str, object]:
     """
     训练前的数据管线完整性质检（中间结果检查）。
@@ -362,7 +363,12 @@ def probe_data_pipeline(
         ):
             failures.append("训练集存在清洗区间但没有生成合法起点区间")
 
-    processing = build_data_processing_record(dataset)
+    # args 透传给 build_data_processing_record：内嵌的
+    # ``data_processing.data_provenance`` 需要 --preregistration 才能
+    # 读取预注册顶层 metadata 的来源声明；不传时该副本恒为
+    # undeclared，与同一 config.json 的顶层 data_processing /
+    # data_audit.data_processing 自相矛盾。
+    processing = build_data_processing_record(dataset, args)
     protocol = processing.get("protocol")
     if not isinstance(protocol, dict):
         failures.append("数据处理协议记录缺失")

@@ -4,6 +4,7 @@ import numpy as np
 import hashlib
 import itertools
 import math
+import random
 from typing import Optional
 
 from ._helpers import (
@@ -797,6 +798,33 @@ def _randomization_seed(differences: List[float]) -> int:
     )
 
 
+def _scale_for_sign_flip(values: List[float]) -> tuple[List[float], int]:
+    """按 2 的整数次幂缩放差值（frexp/ldexp），返回 (缩放后值, 指数)。
+
+    对浮点数除以 2 的整数次幂只改指数、不改尾数，因此缩放是精确的：
+    既能避免大数求和溢出/极小数下溢，也不会引入额外舍入。缩放后
+    最大绝对值为 [0.5, 1)。指数用于把缩放域均值无损还原到原始尺度。
+    """
+    max_abs = max((abs(value) for value in values), default=0.0)
+    if not (max_abs > 0.0 and math.isfinite(max_abs)):
+        return list(values), 0
+    exponent = math.frexp(max_abs)[1]
+    return [math.ldexp(value, -exponent) for value in values], exponent
+
+
+def _sign_flip_ulp_tolerance(observed: float) -> float:
+    """符号翻转比较容差：只覆盖 fsum 末位舍入，不吞掉可分辨的小残差。
+
+    所有模式统计量与观测统计量都用 ``math.fsum`` 求得（正确舍入），
+    不再出现“朴素求和把 1e-16 残差吃掉”的问题。容差按观测均值的
+    ulp 取，而不是按 Σ|差值|：正负大幅抵消时 Σ|差值| 可以是观测
+    值的 10^12 倍以上，用它做相对容差会把真实残差判成并列。
+    """
+    if not (observed > 0.0 and math.isfinite(observed)):
+        return 0.0
+    return 8.0 * math.ulp(observed)
+
+
 def _paired_sign_flip_test(
     differences: List[float],
 ) -> Dict[str, object]:
@@ -822,56 +850,43 @@ def _paired_sign_flip_test(
     if values is None or len(values) != len(differences):
         return {"test": "invalid_values"}
 
-    # 符号翻转统计量对公共尺度不变：大数值先按最大绝对值缩放到
-    # [-1, 1]，避免合法的大浮点数在求和时溢出。正常/极小量级
-    # 保持原值（不改变历史点估计的末位），但容差必须按观测均值
-    # 取相对值，否则 1e-13 量级的真实差值会被固定 1e-12 误判
-    # 成退化。随机化种子仍用原始值，保证结果可复现。
+    # 符号翻转统计量对公共尺度不变：按 2 的整数次幂精确缩放，避免
+    # 合法大浮点数求和溢出，同时不引入额外舍入。观测与每个翻转模式
+    # 都用 math.fsum 求和，消除朴素求和的顺序依赖与近零抵消误差；
+    # 随机化种子仍用原始值，保证结果可复现。
     raw_values = values
-    max_abs = max(abs(value) for value in values)
-    scale = max_abs if max_abs > 1.0e150 else 1.0
-    if scale != 1.0:
-        values = [value / scale for value in values]
-    mean_scaled = sum(values) / max(n, 1)
-    mean = mean_scaled * scale
+    scaled_values, scale_exponent = _scale_for_sign_flip(values)
+    sum_scaled = math.fsum(scaled_values)
+    mean_scaled = sum_scaled / max(n, 1)
+    mean = math.ldexp(mean_scaled, scale_exponent)
     observed = abs(mean_scaled)
-    tolerance = 1e-12 * observed
-
-    if observed <= tolerance:
-        return {
-            "test": "paired_sign_flip",
-            "p_value": 1.0,
-            "method": "degenerate",
-            "n_permutations": 1,
-            "effect": mean,
-        }
+    tolerance = _sign_flip_ulp_tolerance(observed)
 
     if n <= _RANDOMIZATION_EXACT_MAX_N:
         count = 0
         for signs in itertools.product((1.0, -1.0), repeat=n):
-            statistic = abs(sum(sign * value for sign, value in zip(signs, values))) / max(n, 1)
+            statistic = abs(
+                math.fsum(sign * value for sign, value in zip(signs, scaled_values))
+            ) / max(n, 1)
             if statistic >= observed - tolerance:
                 count += 1
         permutations = 2**n
         p_value = count / permutations
         method = "exact"
     else:
-        generator = torch.Generator().manual_seed(_randomization_seed(raw_values))
+        generator = random.Random(_randomization_seed(raw_values))
         replicates = _RANDOMIZATION_MONTE_CARLO_REPLICATES
-        signs = (
-            torch.randint(
-                low=0,
-                high=2,
-                size=(replicates, n),
-                generator=generator,
-                dtype=torch.int8,
-            ).to(torch.float64)
-            * 2.0
-            - 1.0
-        )
-        tensor = torch.tensor(values, dtype=torch.float64)
-        statistics = (signs * tensor).sum(dim=1).abs() / max(n, 1)
-        count = int((statistics >= observed - tolerance).sum().item())
+        count = 0
+        for _ in range(replicates):
+            bits = generator.getrandbits(n)
+            statistic = abs(
+                math.fsum(
+                    -value if bits >> index & 1 else value
+                    for index, value in enumerate(scaled_values)
+                )
+            ) / max(n, 1)
+            if statistic >= observed - tolerance:
+                count += 1
         permutations = replicates
         p_value = (count + 1) / (replicates + 1)
         method = "monte_carlo"

@@ -93,7 +93,7 @@ def _csv_truthy(value: object) -> bool:
     return str(value).strip().lower() in {"true", "1", "yes"}
 
 
-def _plot_forest(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: int) -> None:
+def _plot_forest(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: int) -> bool:
     usable = []
     for index, row in enumerate(rows):
         # 混杂对比不进入森林图：它们同时改变了其它因子，没有可归因的
@@ -113,7 +113,7 @@ def _plot_forest(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: i
         usable.append((index, label, family, delta, low, high, _csv_truthy(row.get("significant"))))
     if not usable:
         print("[plot] 对比表没有可绘制的效应估计（全部缺失 delta），跳过森林图")
-        return
+        return False
     family_order: list[str] = []
     for entry in usable:
         if entry[2] not in family_order:
@@ -162,9 +162,10 @@ def _plot_forest(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: i
     figure.tight_layout()
     figure.savefig(out_path, dpi=dpi)
     plt.close(figure)
+    return True
 
 
-def _plot_aggregates(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: int) -> None:
+def _plot_aggregates(rows: list[dict[str, str]], metric: str, out_path: Path, dpi: int) -> bool:
     usable = []
     for row in rows:
         mean = _finite(row.get("metric_mean"))
@@ -177,7 +178,7 @@ def _plot_aggregates(rows: list[dict[str, str]], metric: str, out_path: Path, dp
         usable.append((str(row.get("cell") or "?"), mean, low, high))
     if not usable:
         print("[plot] 聚合表没有可绘制的均值（全部缺失 metric_mean），跳过聚合图")
-        return
+        return False
     figure, axis = plt.subplots(figsize=(8.0, max(2.0, 0.42 * len(usable) + 1.2)))
     axis.errorbar(
         [entry[1] for entry in usable],
@@ -198,6 +199,7 @@ def _plot_aggregates(rows: list[dict[str, str]], metric: str, out_path: Path, dp
     figure.tight_layout()
     figure.savefig(out_path, dpi=dpi)
     plt.close(figure)
+    return True
 
 
 def _plot_selection(
@@ -282,23 +284,35 @@ def main() -> int:
             with Path(args.contrasts).open(encoding="utf-8", newline="") as handle:
                 rows = list(csv.DictReader(handle))
             path = out_dir / f"forest_{args.metric}.{args.format}"
-            _plot_forest(rows, args.metric, path, args.dpi)
-            written.append(path)
+            if _plot_forest(rows, args.metric, path, args.dpi):
+                written.append(path)
         if args.aggregates:
             with Path(args.aggregates).open(encoding="utf-8", newline="") as handle:
                 rows = list(csv.DictReader(handle))
             path = out_dir / f"aggregates_{args.metric}.{args.format}"
-            _plot_aggregates(rows, args.metric, path, args.dpi)
-            written.append(path)
+            if _plot_aggregates(rows, args.metric, path, args.dpi):
+                written.append(path)
         if args.selection:
             payload = json.loads(Path(args.selection).read_text(encoding="utf-8"))
             if not isinstance(payload, dict):
                 print("[error] --selection 必须是 JSON 对象", file=sys.stderr)
                 return 2
             written.extend(_plot_selection(payload, out_dir, args.dpi, args.format))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, csv.Error) as error:
+    except (
+        OSError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        csv.Error,
+        TypeError,
+        ValueError,
+        KeyError,
+        AttributeError,
+    ) as error:
         # 输入文件缺失/损坏或输出目录不可写：与同批事后脚本一致，
         # 打印明确错误并以退出码 2 结束，而不是抛未处理异常栈。
+        # 结构损坏的 --selection（如 null_max_histogram/winner_frequencies
+        # 类型不对）会在 `_plot_selection` 内触发 TypeError/ValueError/
+        # KeyError/AttributeError，同样按输入错误处理。
         print(f"[error] 读取输入或写出图片失败: {error}", file=sys.stderr)
         return 2
     for path in written:

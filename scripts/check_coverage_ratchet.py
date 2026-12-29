@@ -128,7 +128,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    if measured + TOLERANCE_PERCENT < target:
+    # 目标门是「严格达标」：容差只用于基线棘轮（避免同码两次测量噪声
+    # 误报回退），不能把 79.96% 当成 80% 目标的达标（严格门文案与
+    # --strict-target 的 help 都承诺未达标即失败）。
+    if measured < target:
         message = f"尚未达到目标覆盖率 {target:.2f}%（还差 {target - measured:.2f} 个百分点）"
         if args.strict_target:
             print(f"失败: {message}", file=sys.stderr)

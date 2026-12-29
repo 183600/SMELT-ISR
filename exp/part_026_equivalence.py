@@ -3,6 +3,10 @@ import math
 
 import numpy as np
 
+#: BF10 在线性尺度可表示的 log 上界（与 part_025/_bayesian_contrast 及
+#: exp.analysis.bayesian 同口径）；超过时有限饱和，绝不写 inf。
+_BAYES_FACTOR_MAX_SAFE_LOG = 709.0
+
 
 def _noncentral_t_cdf(
     value: float,
@@ -900,13 +904,26 @@ def _attach_bayesian_contrast_to_record(
         return
     z = abs(delta_value) / se_value
     z2 = z * z
-    bayes_factor = math.exp(0.5 * z2) if z2 < 700.0 else float("inf")
+    log_bayes_factor = 0.5 * z2
+    saturated = (
+        not math.isfinite(log_bayes_factor)
+        or log_bayes_factor >= _BAYES_FACTOR_MAX_SAFE_LOG
+    )
+    bayes_factor = (
+        math.exp(_BAYES_FACTOR_MAX_SAFE_LOG)
+        if saturated
+        else math.exp(log_bayes_factor)
+    )
     hdi_half = 1.96 * se_value
     hdi_low = delta_value - hdi_half
     hdi_high = delta_value + hdi_half
     contrast["bayes_factor"] = bayes_factor
-    contrast["bayes_factor_hdi95"] = [hdi_low, hdi_high]
-    contrast["bayes_factor_ci95"] = [hdi_low, hdi_high]
+    contrast["bayes_factor_saturated"] = bool(saturated)
+    # HDI 端点同样不能写 inf/NaN；极端 se 下省略该字段，保证严格 JSON
+    # 仍可序列化。
+    if math.isfinite(hdi_low) and math.isfinite(hdi_high):
+        contrast["bayes_factor_hdi95"] = [hdi_low, hdi_high]
+        contrast["bayes_factor_ci95"] = [hdi_low, hdi_high]
 
 
 def _finite_probability(value: object) -> Optional[float]:

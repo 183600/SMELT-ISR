@@ -359,7 +359,11 @@ def data_protocol_cli_setup(
         raise ValueError(
             f"--near-duplicate-shingle-bytes 必须是 1..{_NEAR_DUP_MAX_SHINGLE_BYTES} 的整数"
         )
-    if args.clean_train_against_test and (
+    # 同义开关：--allow-eval-content-for-cleaning 与
+    # --clean-train-against-test 都表示清洗阶段读取 test 内容，
+    # 正常 CLI 入口会先归一化，但外部直接构造的 Namespace 仍可能
+    # 只设其中一个；按有效值判断，避免漏掉同义入口。
+    if _clean_against_test_effective(args) and (
         not (
             args.deduplicate_train_groups
             or args.drop_train_shared_chunks

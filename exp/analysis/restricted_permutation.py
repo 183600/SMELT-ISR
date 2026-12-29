@@ -143,13 +143,12 @@ def _exact_sign_flip_p_value(deltas: Sequence[float]) -> tuple[float, int]:
     """精确枚举 2^n 个翻转模式的两侧 p 值（无随机数）。"""
     n = len(deltas)
     total = 1 << n
-    # p 值对整体尺度不变：先把差值的最大绝对值归一化，再按观测
-    # 统计量的相对精度比较。固定 1e-12 绝对容差会把 1e-15 量级的
-    # 真实差异全部判成「并列」，把 p 值错误地压成 1；容差也不能只
-    # 锚定 observed：正负大幅抵消时 observed 可能只有 1e-16 量级，
-    # 会让恒等翻转/全反号模式因求和舍入误差被漏计。这里用
-    # max(|观测和|, Σ|差值|) 作相对尺度，并让每个模式的统计量与
-    # observed 同样用 math.fsum 求和。
+    # p 值对整体尺度不变：按 2 的整数次幂缩放（frexp/ldexp，只改
+    # 指数不改尾数，无额外舍入）后再比较，避免大数求和溢出与极小
+    # 量级下溢。每个翻转模式的统计量与观测统计量都用 math.fsum
+    # 求和；容差只覆盖 fsum 末位舍入（见 _sign_flip_tolerance），
+    # 不再用 Σ|差值| 做尺度——正负大幅抵消时它比观测值大十几个
+    # 数量级，会把真实小残差判成并列并把 p 值抬成 1。
     scaled = _scale_deltas(deltas)
     observed = abs(math.fsum(scaled))
     tolerance = _sign_flip_tolerance(scaled, observed)
@@ -164,23 +163,32 @@ def _exact_sign_flip_p_value(deltas: Sequence[float]) -> tuple[float, int]:
 
 
 def _scale_deltas(deltas: Sequence[float]) -> list[float]:
-    """按最大绝对值缩放差值；全零/非有限时保持原值。"""
+    """按 2 的整数次幂缩放差值；全零/非有限时保持原值。"""
+    scaled, _exponent = _scale_deltas_with_exponent(deltas)
+    return scaled
+
+
+def _scale_deltas_with_exponent(deltas: Sequence[float]) -> tuple[list[float], int]:
+    """按 2 的整数次幂缩放差值，并返回还原原始尺度所需的指数。"""
     max_abs = max((abs(delta) for delta in deltas), default=0.0)
-    if max_abs > 0.0 and math.isfinite(max_abs):
-        return [delta / max_abs for delta in deltas]
-    return list(deltas)
+    if not (max_abs > 0.0 and math.isfinite(max_abs)):
+        return list(deltas), 0
+    exponent = math.frexp(max_abs)[1]
+    return [math.ldexp(delta, -exponent) for delta in deltas], exponent
 
 
 def _sign_flip_tolerance(scaled: Sequence[float], observed: float) -> float:
-    """翻转统计量比较容差：相对 max(观测和, 差值绝对值和) 的精度。
+    """翻转统计量比较容差：只覆盖 ``math.fsum`` 的末位舍入。
 
-    只按 observed 取相对容差时，正负抵消使 observed 极小（如
-    1e-16）会让容差小于浮点求和误差，漏计本应并列的翻转模式；
-    用差值总幅度兜底可保持尺度不变性，同时保证恒等翻转与全反号
-    模式必然计入（p 值不小于 1/2^n）。
+    全部模式统计量与观测值都用 ``math.fsum`` 正确舍入，且缩放
+    是 2 的幂、不引入舍入误差；因此只需按观测和的 ulp 留出
+    末位比较余量。不能再用 ``Σ|scaled|`` 做尺度：正负大幅抵消时
+    观测和可能只有 1e-16，而 Σ|差值| 仍接近 n，1e-12×Σ|差值|
+    会把所有翻转模式都算成达到观测值（p 值错误地等于 1）。
     """
-    scale = math.fsum(abs(delta) for delta in scaled)
-    return 1e-12 * max(observed, scale)
+    if not (observed > 0.0 and math.isfinite(observed)):
+        return 0.0
+    return 8.0 * math.ulp(observed)
 
 
 def _monte_carlo_sign_flip_p_value(
@@ -276,7 +284,14 @@ def paired_sign_flip_null(
                 }
             )
             continue
-        observed = math.fsum(deltas)
+        # 与 _exact/_monte_carlo 相同的精确 2 的幂缩放：大数值不会在
+        # math.fsum(deltas) 处触发 intermediate overflow，均值还原后
+        # 仍保持原始指标单位。
+        scaled_deltas, scale_exponent = _scale_deltas_with_exponent(deltas)
+        observed_mean = math.ldexp(
+            math.fsum(scaled_deltas) / len(deltas),
+            scale_exponent,
+        )
         if len(deltas) <= max(2, int(max_exact_pairs)):
             p_value, n_flips = _exact_sign_flip_p_value(deltas)
             flip_mode = "exact"
@@ -290,7 +305,7 @@ def paired_sign_flip_null(
                 "variant": contrast.get("variant"),
                 "n_pairs": len(deltas),
                 "seeds": seeds,
-                "observed_mean_delta": observed / len(deltas),
+                "observed_mean_delta": observed_mean,
                 "p_value": p_value,
                 "flip_mode": flip_mode,
                 "n_flips": n_flips,

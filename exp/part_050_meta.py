@@ -198,6 +198,7 @@ def meta_analyze_contrasts(contrasts):
     - Cochran's Q test statistic
     - 95% prediction interval (PI)
     - Per-study effects and variances
+    - Egger 漏斗图不对称检验（纳入研究数 ≥3 且效应/variance 有效时）
     """
     effects = []
     variances = []
@@ -280,7 +281,7 @@ def meta_analyze_contrasts(contrasts):
 
     q_p_value = _meta_chi_square_sf(q_value, k - 1) if q_value >= 0 and k > 1 else 1.0
 
-    return {
+    result = {
         "schema": _META_ANALYSIS_SCHEMA,
         "available": True,
         "excluded": excluded,
@@ -322,6 +323,18 @@ def meta_analyze_contrasts(contrasts):
         "effects": effects,
         "variances": variances,
     }
+    # Egger 必须与 DL 汇总同口径：只使用上面真正纳入的研究（已剔除
+    # confounded / 缺效应 / 非正方差），不能回读原始 contrasts。放在
+    # 这里而不是仅放在 ``meta_analyze``：生产 ``--compare --meta-analysis``
+    # 与 ``scripts/meta_sensitivity.py`` 都直接调用本函数，只有本函数
+    # 计算 Egger，CLI/脚本报告才会真正带上出版偏倚检验。
+    egger = egger_regression_test(
+        list(result["effects"]),
+        list(result["variances"]),
+    )
+    if egger.get("available"):
+        result["egger"] = egger
+    return result
 
 
 def meta_analyze(effects, variances, metric="val_loss"):
@@ -386,15 +399,8 @@ def meta_analyze(effects, variances, metric="val_loss"):
     if result.get("available"):
         result["metric"] = metric
         result["method"] = "derSimonian-Laird random effects"
-        # Egger 必须只使用 DL 汇总真正纳入的研究（已剔除 confounded/
-        # 缺效应/非正方差）；此前传原始 contrasts，会把被剔除项重新
-        # 带进 Egger（缺效应时 None/se 抛 TypeError，混杂项被静默纳入）。
-        egger = egger_regression_test(
-            list(result.get("effects") or []),
-            list(result.get("variances") or []),
-        )
-        if egger.get("available"):
-            result["egger"] = egger
+        # Egger 已由 meta_analyze_contrasts 用纳入研究计算并写入
+        # result["egger"]，这里不再重复计算，避免两处口径漂移。
     return result
 
 
@@ -519,7 +525,7 @@ def format_meta_summary(result):
     heterogeneity = as_mapping(result.get("heterogeneity"))
     prediction = as_mapping(result.get("prediction_interval"))
     fixed = as_mapping(result.get("fixed"))
-    method = result.get("method", "DerSimonian-Laird")
+    method = result.get("method") or "DerSimonian-Laird"
     lines = [
         f"元分析（{method}，k={result.get('k')}）",
         "  随机效应汇总: θ̂="
@@ -561,7 +567,11 @@ def format_meta_summary(result):
         )
     elif reml_sensitivity:
         lines.append(f"  REML 敏感性不可用：{reml_sensitivity.get('reason', '未知原因')}")
-    lines.append(f"  {result.get('note')}")
+    # meta_analyze_contrasts 的结果没有 note 键（或为 None）：不能无条件
+    # 追加，否则 --compare 的 [meta] 小节会多打印一行 "None"。
+    note = result.get("note")
+    if isinstance(note, str) and note.strip():
+        lines.append(f"  {note}")
 
     egger_result = result.get("egger")
     if egger_result and egger_result.get("available"):

@@ -45,11 +45,15 @@ def _cross_metric_entry(
     *,
     p_value: float | None = 0.2,
     family: str = "loss",
+    higher_is_better: bool = False,
+    hedges_g: float | None = None,
+    cliffs_delta: float | None = None,
+    relative_delta: float | None = None,
 ) -> dict:
-    return {
+    entry = {
         "metric": metric,
         "family": family,
-        "higher_is_better": False,
+        "higher_is_better": bool(higher_is_better),
         "n_baseline": 6,
         "n_variant": 6,
         "delta": -improvement,
@@ -60,6 +64,13 @@ def _cross_metric_entry(
         "p_value": p_value,
         "significant": bool(p_value is not None and p_value <= 0.05),
     }
+    if hedges_g is not None:
+        entry["improvement_hedges_g"] = hedges_g
+    if cliffs_delta is not None:
+        entry["improvement_cliffs_delta"] = cliffs_delta
+    if relative_delta is not None:
+        entry["relative_delta"] = relative_delta
+    return entry
 
 
 def _contrast(
@@ -256,13 +267,15 @@ class MultiverseVerdictTests(unittest.TestCase):
         self.assertTrue(report["advisories"])
 
     def test_primary_outlier_flagged_when_far_from_fences(self):
-        # 主口径显著改善 0.30，而其余规范都聚在 0.02 附近 → 围栏外。
+        # 主口径显著改善（hedges_g=1.2），而其余规范的无量纲效应量
+        # 都聚在 0.04~0.12 附近 → 围栏外。
         contrast = _contrast(
             cross_metrics=(
-                _cross_metric_entry("val_ppl", 0.02),
-                _cross_metric_entry("val_bits_per_byte", 0.03),
-                _cross_metric_entry("val_macro_nll", 0.01),
-                _cross_metric_entry("val_token_accuracy", 0.02),
+                _cross_metric_entry("val_loss", 0.30, p_value=0.001, hedges_g=1.2),
+                _cross_metric_entry("val_ppl", 0.02, hedges_g=0.08),
+                _cross_metric_entry("val_bits_per_byte", 0.03, hedges_g=0.12),
+                _cross_metric_entry("val_macro_nll", 0.01, hedges_g=0.04),
+                _cross_metric_entry("val_token_accuracy", 0.02, hedges_g=0.08),
             ),
         )
         report = run_multiverse_analysis(
@@ -274,6 +287,107 @@ class MultiverseVerdictTests(unittest.TestCase):
         entry = report["entries"][0]
         self.assertTrue(entry["primary_spec_outlier"])
         self.assertEqual(entry["verdict"], "primary_outlier")
+        self.assertEqual(entry["fences"]["measure"], "improvement_hedges_g")
+        self.assertAlmostEqual(entry["primary_comparable_improvement"], 1.2)
+
+    def test_cliffs_delta_fallback_used_for_fence(self):
+        """缺 improvement_hedges_g 时退回 improvement_cliffs_delta（仍为无量纲）。"""
+        contrast = _contrast(
+            cross_metrics=(
+                _cross_metric_entry("val_loss", 0.30, p_value=0.001, cliffs_delta=0.90),
+                _cross_metric_entry("val_ppl", 0.02, cliffs_delta=0.08),
+                _cross_metric_entry("val_bits_per_byte", 0.03, cliffs_delta=0.12),
+                _cross_metric_entry("val_macro_nll", 0.01, cliffs_delta=0.04),
+                _cross_metric_entry("val_token_accuracy", 0.02, cliffs_delta=0.08),
+            ),
+        )
+        report = run_multiverse_analysis(
+            [contrast],
+            metric="val_loss",
+            higher_is_better=False,
+            n_bootstrap=0,
+        )
+        entry = report["entries"][0]
+        self.assertEqual(entry["fences"]["measure"], "improvement_cliffs_delta")
+        self.assertTrue(entry["primary_spec_outlier"])
+        self.assertEqual(entry["verdict"], "primary_outlier")
+
+    def test_relative_delta_fallback_orients_by_metric_direction(self):
+        """仅 relative_delta 可用时按指标方向折算后比较，不再使用原始 Δ。"""
+        contrast = _contrast(
+            cross_metrics=(
+                # val_loss 越低越好：raw Δ<0 是改善；relative_delta=-0.10 → 改善 0.10。
+                _cross_metric_entry("val_loss", 0.30, p_value=0.001, relative_delta=-0.10),
+                # 越高越好的指标：relative_delta 正号为改善。
+                _cross_metric_entry(
+                    "val_token_accuracy", 0.001, higher_is_better=True, relative_delta=0.01
+                ),
+                _cross_metric_entry(
+                    "val_macro_f1", 0.002, higher_is_better=True, relative_delta=0.02
+                ),
+                _cross_metric_entry(
+                    "val_precision_macro", 0.003, higher_is_better=True, relative_delta=0.015
+                ),
+                _cross_metric_entry(
+                    "val_recall_macro", 0.004, higher_is_better=True, relative_delta=0.012
+                ),
+            ),
+        )
+        report = run_multiverse_analysis(
+            [contrast],
+            metric="val_loss",
+            higher_is_better=False,
+            n_bootstrap=0,
+        )
+        entry = report["entries"][0]
+        self.assertEqual(entry["fences"]["measure"], "relative_delta")
+        self.assertTrue(entry["primary_spec_outlier"])
+
+    def test_outlier_not_triggered_by_raw_metric_units_when_effects_comparable(self):
+        """全指标同向改善、仅原始 Δ 量级不同：无量纲效应量相近时不得判离群。"""
+        contrast = _contrast(
+            cross_metrics=(
+                _cross_metric_entry("val_loss", 0.010, p_value=0.001, hedges_g=0.80),
+                _cross_metric_entry("val_token_accuracy", 0.001, hedges_g=0.75),
+                _cross_metric_entry("val_macro_f1", 0.002, hedges_g=0.70),
+                _cross_metric_entry("val_precision_macro", 0.003, hedges_g=0.78),
+                _cross_metric_entry("val_recall_macro", 0.004, hedges_g=0.72),
+            ),
+        )
+        report = run_multiverse_analysis(
+            [contrast],
+            metric="val_loss",
+            higher_is_better=False,
+            n_bootstrap=0,
+        )
+        entry = report["entries"][0]
+        self.assertFalse(entry["primary_spec_outlier"])
+        self.assertEqual(entry["verdict"], "consistent")
+        self.assertEqual(entry["fences"]["measure"], "improvement_hedges_g")
+
+    def test_outlier_not_triggered_without_comparable_effect_sizes(self):
+        """缺少无量纲效应量时不得退回原始 Δ 跨量纲比较，应显式标记不可用。"""
+        contrast = _contrast(
+            cross_metrics=(
+                _cross_metric_entry("val_token_accuracy", 0.001),
+                _cross_metric_entry("val_macro_f1", 0.002),
+                _cross_metric_entry("val_precision_macro", 0.003),
+                _cross_metric_entry("val_recall_macro", 0.004),
+            ),
+        )
+        report = run_multiverse_analysis(
+            [contrast],
+            metric="val_loss",
+            higher_is_better=False,
+            n_bootstrap=0,
+        )
+        entry = report["entries"][0]
+        self.assertIsNone(entry["primary_spec_outlier"])
+        self.assertEqual(
+            entry["fence_unavailable_reason"],
+            "primary_metric_effect_size_missing",
+        )
+        self.assertEqual(entry["verdict"], "consistent")
 
     def test_not_outlier_when_primary_unsignificant(self):
         # 不显著的主口径即使落在围栏外也不构成「有利离群」预警。

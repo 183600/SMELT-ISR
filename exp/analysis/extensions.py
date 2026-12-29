@@ -27,7 +27,7 @@ from exp.analysis import reml_meta, restricted_permutation
 from exp.analysis import sequential as sequential_exact
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
 from exp.analysis._format import format_finite as _format_number
-from exp.part_050_meta import meta_analyze_contrasts
+from exp.part_050_meta import format_meta_summary, meta_analyze_contrasts
 from exp.part_054_negative_controls import (
     run_label_permutation_control,
     run_zero_weight_control,
@@ -109,62 +109,6 @@ def _reml_sensitivity_block(result: Mapping[str, Any]) -> dict[str, Any]:
         "tau_squared_dl": as_mapping(result.get("heterogeneity")).get("tau_squared"),
         "note": str(reml_result.get("note")),
     }
-
-
-def format_meta_summary(result: Mapping[str, Any]) -> str:
-    """把元分析结果渲染成可打印的简短文本。"""
-    random_effects = as_mapping(result.get("random_dl"))
-    heterogeneity = as_mapping(result.get("heterogeneity"))
-    prediction = as_mapping(result.get("prediction_interval"))
-    fixed = as_mapping(result.get("fixed"))
-    # meta_analyze_contrasts 的结果没有 method / note 键：方法名取
-    # 缺省值，说明行只在存在时输出（此前打印「元分析（None，k=3）」
-    # 和一行「None」）。
-    method = result.get("method") or "DerSimonian-Laird"
-    lines = [
-        f"元分析（{method}，k={result.get('k')}）",
-        "  随机效应汇总: θ̂="
-        f"{_format_number(random_effects.get('estimate'))} "
-        f"(SE={_format_number(random_effects.get('se'))}, "
-        f"95% CI [{_format_number(random_effects.get('ci95_low'))}, "
-        f"{_format_number(random_effects.get('ci95_high'))}])",
-        "  固定效应汇总: θ̂="
-        f"{_format_number(fixed.get('estimate'))} "
-        f"(SE={_format_number(fixed.get('se'))})",
-        "  异质性: "
-        f"Q={_format_number(heterogeneity.get('q'))} "
-        f"(df={heterogeneity.get('df')}, "
-        f"p={_format_number(heterogeneity.get('p_value'), '.4f')}), "
-        f"I²={_format_number(heterogeneity.get('i_squared'), '.1%')}, "
-        f"H²={_format_number(heterogeneity.get('h_squared'))}, "
-        f"τ²={_format_number(heterogeneity.get('tau_squared'))}",
-        "  预测区间: ["
-        f"{_format_number(prediction.get('low'))}, "
-        f"{_format_number(prediction.get('high'))}]",
-    ]
-    excluded = as_sequence(result.get("excluded"))
-    if excluded:
-        details = "; ".join(
-            f"{entry.get('label', entry.get('index'))}（{entry.get('reason')}）"
-            for entry in excluded
-            if isinstance(entry, Mapping)
-        )
-        lines.append(f"  已剔除套件: {details}")
-    reml_sensitivity = as_mapping(result.get("reml_sensitivity"))
-    if reml_sensitivity.get("available"):
-        lines.append(
-            "  REML 敏感性: "
-            f"θ̂={_format_number(reml_sensitivity.get('estimate'))} "
-            f"(SE={_format_number(reml_sensitivity.get('se'))}), "
-            f"τ²={_format_number(reml_sensitivity.get('tau_squared'))}"
-            f"（DL τ²={_format_number(reml_sensitivity.get('tau_squared_dl'))}）"
-        )
-    elif reml_sensitivity:
-        lines.append(f"  REML 敏感性不可用：{reml_sensitivity.get('reason', '未知原因')}")
-    note = result.get("note")
-    if isinstance(note, str) and note.strip():
-        lines.append(f"  {note}")
-    return "\n".join(lines)
 
 
 def compute_sequential_boundaries(

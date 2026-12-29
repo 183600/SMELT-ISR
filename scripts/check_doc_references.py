@@ -26,9 +26,12 @@
 - 含通配符（``*``/``?``）或空白（如 ``scripts/x.py --flag`` 命令行）的
   token 是模式/命令而非单一路径，跳过；
 - 围栏代码块（``` / ~~~，含缩进形式）内的内容不参与核对：示例命令中
-  的路径是运行时产物而非仓库内文件。
+  的路径是运行时产物而非仓库内文件；但围栏必须成对闭合——未闭合的
+  围栏会让后续章节被当成代码块跳过（`docs/cli_reference.md` 曾因
+  多写一个围栏行导致 12.2 节之后的表格/标题不再被本门核对），因此
+  围栏不平衡同样作为错误报告。
 
-退出码：0 = 通过；1 = 存在悬空引用；2 = 输入错误。
+退出码：0 = 通过；1 = 存在悬空引用或未闭合围栏；2 = 输入错误。
 只读检查，不修改任何文件。
 """
 
@@ -119,6 +122,34 @@ def active_lines(text: str) -> list[str]:
     return active
 
 
+def fence_structure_errors(doc: Path) -> list[str]:
+    """检查 Markdown 围栏代码块是否成对闭合；返回错误消息列表。
+
+    与 ``active_lines`` 使用同一套围栏判定（首三个 ``` / ~~~ 字符），
+    保证「本门实际跳过的内容」与「结构检查认为的代码块」不会分叉。
+    """
+    try:
+        text = read_text(doc)
+    except OSError as exc:
+        return [f"{doc}: 读取失败: {exc}"]
+    open_line: int | None = None
+    open_marker: str | None = None
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        fence_match = FENCE_PATTERN.match(line.strip())
+        if not fence_match:
+            continue
+        marker = fence_match.group(1)[:3]
+        if open_marker is None:
+            open_marker = marker
+            open_line = line_no
+        elif marker == open_marker:
+            open_marker = None
+            open_line = None
+    if open_marker is not None:
+        return [f"{doc}: 第 {open_line} 行打开的代码围栏未闭合（检查是否漏写/多写围栏行）"]
+    return []
+
+
 def referenced_targets(text: str) -> list[tuple[str, str]]:
     """提取 (引用形式, 目标) 列表：form 为 link / code-span。"""
     targets: list[tuple[str, str]] = []
@@ -201,15 +232,16 @@ def main(argv: list[str] | None = None) -> int:
 
     all_errors: list[str] = []
     for doc in doc_files:
+        all_errors.extend(fence_structure_errors(doc))
         all_errors.extend(dangling_references(doc, root))
 
     if all_errors:
-        print(f"文档引用核对失败（{len(all_errors)} 处悬空引用）：", file=sys.stderr)
+        print(f"文档引用/结构核对失败（{len(all_errors)} 处问题）：", file=sys.stderr)
         for message in all_errors:
             print(f"  - {message}", file=sys.stderr)
         return 1
 
-    print(f"文档引用核对通过（{len(doc_files)} 个文档，全部引用指向真实文件）")
+    print(f"文档引用核对通过（{len(doc_files)} 个文档，引用均存在且围栏闭合）")
     return 0
 
 

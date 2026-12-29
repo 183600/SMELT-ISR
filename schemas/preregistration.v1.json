@@ -1009,6 +1009,45 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "comparisons"
+        ],
+        "properties": {
+          "comparisons": {
+            "type": "array",
+            "contains": {
+              "type": "array",
+              "allOf": [
+                {
+                  "contains": {
+                    "const": "smelt"
+                  }
+                },
+                {
+                  "contains": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "local_base"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "budget_match": {
+            "type": "string"
+          }
+        }
+      }
     }
   ]
 }

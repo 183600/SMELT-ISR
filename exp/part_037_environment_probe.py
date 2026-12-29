@@ -1154,6 +1154,28 @@ def source_mode_error(args) -> Optional[str]:
             ("--write-data-plan", _has("write_data_plan")),
             ("--check-data-plan", _has("check_data_plan")),
             ("--data-plan", _has("data_plan")),
+            # 复现包导出与预注册模板生成都是独立的只读入口；source
+            # 模式在 mainflow 中先于它们执行并直接返回，不在这里拦截
+            # 会导致 --export-repro-package / --gen-preregistration 被
+            # 静默忽略（退出码 0、无归档/模板），必须显式拒绝。
+            ("--export-repro-package", _has("export_repro_package")),
+            (
+                "--repro-package-format",
+                str(getattr(args, "repro_package_format", "zip") or "zip") != "zip",
+            ),
+            (
+                "--repro-package-out",
+                str(
+                    getattr(
+                        args,
+                        "repro_package_out",
+                        "reproducibility_package",
+                    )
+                    or "reproducibility_package"
+                )
+                != "reproducibility_package",
+            ),
+            ("--gen-preregistration", _has("gen_preregistration")),
         )
         if active
     ]

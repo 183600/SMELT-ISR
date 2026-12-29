@@ -285,13 +285,39 @@ def _equivalence_margin_dimension(
         "declared_values": margin.get("declared_values"),
     }
     if status == "consistent":
+        missing_runs = [str(item) for item in as_sequence(margin.get("missing_runs"))]
+        invalid_runs = [str(item) for item in as_sequence(margin.get("invalid_runs"))]
+        margin_ok = margin.get("ok")
+        # 兼容旧报告/测试构造的 margin 摘要：没有显式 ok 且没有
+        # missing/invalid 运行时，仍按一致处理；只要报告明确列出
+        # 无法核对的运行（或 ok=False），就不能写成全体一致的 applied。
+        if margin_ok is not False and not missing_runs and not invalid_runs:
+            return _dimension(
+                "equivalence_margin",
+                "等价界的事前声明",
+                STATUS_APPLIED,
+                SEVERITY_INFO,
+                "TOST 等价界与训练前预注册值一致",
+                evidence=evidence,
+            )
+        evidence["ok"] = margin_ok
+        evidence["missing_runs"] = missing_runs
+        evidence["invalid_runs"] = invalid_runs
+        details = []
+        if missing_runs:
+            details.append("缺少预注册等价界的运行: " + ", ".join(missing_runs))
+        if invalid_runs:
+            details.append("预注册等价界无效的运行: " + ", ".join(invalid_runs))
         return _dimension(
             "equivalence_margin",
             "等价界的事前声明",
-            STATUS_APPLIED,
-            SEVERITY_INFO,
-            "TOST 等价界与训练前预注册值一致",
+            STATUS_PARTIAL,
+            SEVERITY_MINOR,
+            "当前等价界与已记录运行一致，但并非全部运行可核对（"
+            + ("；".join(details) if details else "报告标记 ok=False")
+            + "）：等价结论只能视为对已记录运行有效",
             evidence=evidence,
+            remedy="为缺失/无效运行补齐预注册等价界，或只对已记录运行主张等价",
         )
     if status == "widened_post_hoc":
         return _dimension(

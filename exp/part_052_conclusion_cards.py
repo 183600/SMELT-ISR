@@ -86,6 +86,19 @@ def _card_verdict(
                 "增加独立种子或调查异常运行前不得作为确证结论",
                 caveats,
             )
+        if fragility_verdict == "not_evaluable":
+            # 脆弱性不可评估（剩余种子不足或删除子集零方差）时，
+            # 「未检出脆弱性」不等于稳健显著，不能给 supported。
+            caveats.append(
+                "删除种子脆弱性不可评估（剩余种子不足或删除子集退化为零方差）："
+                "无法确认显著性是否依赖个别种子"
+            )
+            return (
+                "significant_fragility_not_evaluable",
+                "统计显著但脆弱性不可评估：不能确认结论是否依赖个别种子，"
+                "不得作为稳健显著或支持证据",
+                caveats,
+            )
         robust_possible = contrast.get("significant_robust_possible", True)
         randomization_significant = contrast.get("randomization_significant")
         if robust_possible is not False and randomization_significant is False:

@@ -39,6 +39,29 @@ import math
 # 清单同一口径，避免因注释性字段直接拒绝清单）。
 _DOC_WEIGHT_MANIFEST_FIELDS = {"group_id", "weight"}
 
+# 清单物化（构造逐群组 weights 列表）的安全上限：只在「声明覆盖
+# 存在缺口」时用于防止单行超大 group_id 放大成 OOM；完整覆盖的
+# 清单（缺失数为 0）长度与文件行数同阶，不受该上限约束。
+_DOC_WEIGHT_MATERIALIZE_MAX_GROUPS = 1_000_000
+
+
+def _first_missing_group_ids(
+    entries: Dict[int, float],
+    max_group: int,
+    limit: int = 5,
+) -> List[int]:
+    """不物化完整缺口列表，只返回前 ``limit`` 个缺失的 group_id。"""
+    missing: List[int] = []
+    expected = 0
+    for group_id in sorted(entries):
+        if len(missing) >= limit:
+            break
+        if group_id > expected:
+            take = min(group_id - expected, limit - len(missing))
+            missing.extend(range(expected, expected + take))
+        expected = group_id + 1
+    return missing
+
 
 def read_doc_weight_manifest(
     path: str,
@@ -142,15 +165,22 @@ def read_doc_weight_manifest(
         )
     if entries:
         max_group = max(entries)
-        missing = [group_id for group_id in range(0, max_group + 1) if group_id not in entries]
-        if missing:
+        groups = max_group + 1
+        missing_count = groups - len(entries)
+        coverage_mismatch = expected_groups is not None and groups != int(expected_groups)
+        # 只报告缺口数量与少量示例，不构造 range(0, max_group+1) 的
+        # 完整列表：否则一行 {"group_id": 2e8, ...} 会尝试分配数亿
+        # 个整数而 MemoryError/OOM，而不是给出「缺失群组」的违规。
+        if missing_count > 0:
+            missing_examples = _first_missing_group_ids(entries, max_group)
             payload["violations"].append(
-                f"group_id 必须连续覆盖 0..{max_group}，缺失 {len(missing)} 个（如 {missing[:5]}）"
+                f"group_id 必须连续覆盖 0..{max_group}，"
+                f"缺失 {missing_count} 个（如 {missing_examples[:5]}）"
             )
-        if expected_groups is not None and (max_group + 1 != int(expected_groups)):
+        if coverage_mismatch:
             payload["violations"].append(
                 "清单覆盖 "
-                f"{max_group + 1}"
+                f"{groups}"
                 " 个群组，与语料群组数 "
                 f"{int(expected_groups)}"
                 " 不一致：权重必须覆盖语料的每个群组"
@@ -160,10 +190,16 @@ def read_doc_weight_manifest(
                 "所有群组权重都是 0：加权采样没有任何可采样内容，至少一个群组的权重必须大于 0"
             )
         payload["records"] = len(entries)
-        payload["groups"] = max_group + 1
-        payload["weights"] = [
-            float(entries.get(group_id, 0.0)) for group_id in range(0, max_group + 1)
-        ]
+        payload["groups"] = groups
+        materialize_weights = (
+            groups <= _DOC_WEIGHT_MATERIALIZE_MAX_GROUPS
+            or (missing_count == 0 and not coverage_mismatch)
+        )
+        payload["weights"] = (
+            [float(entries.get(group_id, 0.0)) for group_id in range(0, groups)]
+            if materialize_weights
+            else []
+        )
     else:
         payload["records"] = 0
         payload["groups"] = 0

@@ -244,6 +244,22 @@ def design_review_warnings(plan: dict[str, Any]) -> list[str]:
             "（replication_ladder 的确证前置口径）"
         )
 
+    # 5b) 预算-功效协商：申报预算不足以支撑功效需求时，即使
+    #     wall_clock 估计未超上限，也必须作为冻结前评审警告暴露。
+    budget_design = _as_dict(plan.get("budget_design"))
+    if (
+        budget_design
+        and budget_design.get("available") is True
+        and budget_design.get("feasible_within_budget") is False
+    ):
+        warnings.append(
+            "预算-功效协商判定预算不足（feasible_within_budget=False）："
+            f"申报预算最多支撑 {budget_design.get('affordable_seed_blocks')} 个"
+            "种子区组，功效需求 "
+            f"{budget_design.get('required_seed_blocks')} 个；提高预算、"
+            "重新设计或承认功效不足都属于新研究阶段"
+        )
+
     # 6) 种子计划：重复种子与稳健主张下界直接来自 seed_plan。
     seed_plan = _as_dict(plan.get("seed_plan"))
     if seed_plan:

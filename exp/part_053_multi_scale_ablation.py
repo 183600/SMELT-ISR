@@ -43,6 +43,74 @@ SCALE_FACTOR_KEYS: Tuple[str, ...] = (
     "top_k",
 )
 
+# 子进程 CLI 选项序列化：argparse 的 store_true 开关只接受 flag
+# （不接收 True/False 值），而 amp_dtype 由训练入口按设备自动推导、
+# 当前 CLI 没有 --amp-dtype 选项，不能透传给子进程。把这两个口径集中
+# 到 helper，避免各 runner 各自拼接时再次把布尔开关写成 "--flag False"。
+_CLI_STORE_TRUE_KEYS = frozenset(
+    {
+        "document_masks",
+        "allow_tf32",
+        "grad_checkpoint",
+        "compile",
+    }
+)
+_CLI_SKIP_KEYS = frozenset({"amp_dtype"})
+
+
+def _cli_flag_enabled(value: object) -> bool:
+    """把 argparse/JSON 的布尔表示统一成开关是否启用。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
+def _append_cli_option(cmd: List[str], key: str, value: object) -> None:
+    """按 argparse 真正接受的格式，把单个配置项追加到子命令。"""
+    if value is None or key in _CLI_SKIP_KEYS:
+        return
+    flag = "--" + key.replace("_", "-")
+    if key in _CLI_STORE_TRUE_KEYS:
+        if _cli_flag_enabled(value):
+            cmd.append(flag)
+        return
+    cmd.extend([flag, str(value)])
+
+
+def _append_hypothesis_option(cmd: List[str], hypothesis: object) -> None:
+    """为程序化启动的子运行补假设门参数。
+
+    训练入口要求全新训练显式给出 ``--hypothesis``，或用
+    ``--skip-hypothesis-check`` 声明这是纯工程运行。runner 生成的
+    子命令只带单个 ``--seed``，不会触发多 seed 套件的假设检查，
+    但仍会走到训练入口的统一假设门；不传参数会让每个子运行在
+    argparse 之后直接失败。调用方提供非空假设时原样透传，否则
+    显式跳过并随 config 存档。
+    """
+    if isinstance(hypothesis, str) and hypothesis.strip():
+        cmd.extend(["--hypothesis", hypothesis])
+    else:
+        cmd.append("--skip-hypothesis-check")
+
+
+def _scale_compute_proxy(scales: List[Dict[str, object]]) -> Dict[str, float]:
+    """scale name -> 用于缩放律拟合的算力/参数近似 proxy。"""
+    scale_to_compute: Dict[str, float] = {}
+    for s in scales:
+        name = s.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        d_model = _finite_float(s.get("d_model", 0)) or 0.0
+        n_layers = _finite_float(s.get("n_layers", 0)) or 0.0
+        n_experts = _finite_float(s.get("n_experts", 0)) or 0.0
+        compute = d_model * d_model * n_layers
+        compute += d_model * n_experts * 3 * 256
+        if compute > 0.0:
+            scale_to_compute[name] = compute
+    return scale_to_compute
+
 
 def build_multi_scale_ablation_plan(
     seeds: List[int],
@@ -154,7 +222,7 @@ def run_multi_scale_ablation(
         scale_config = run_spec["scale_config"]
         for key, value in scale_config.items():
             if key != "name":
-                cmd.extend([f"--{key.replace('_', '-')}", str(value)])
+                _append_cli_option(cmd, key, value)
 
         # Add other args that should be consistent
         for key in [
@@ -183,9 +251,8 @@ def run_multi_scale_ablation(
             "grad_checkpoint",
             "compile",
         ]:
-            val = getattr(args, key, None)
-            if val is not None:
-                cmd.extend([f"--{key.replace('_', '-')}", str(val)])
+            _append_cli_option(cmd, key, getattr(args, key, None))
+        _append_hypothesis_option(cmd, getattr(args, "hypothesis", None))
 
         print(f"[multi-scale] Running: {run_label}")
         result = subprocess.run(cmd, capture_output=True, text=True)
@@ -453,7 +520,11 @@ def analyze_cross_scale_stability(
             if v.get("mean_effect") is not None
         }
         if len(numeric_effects) >= 3:
-            cross_scale["scale_interactions"][component] = fit_scaling_law(numeric_effects, scales)
+            cross_scale["scale_interactions"][component] = fit_scaling_law(
+                numeric_effects,
+                scales,
+                metric=metric,
+            )
 
     return cross_scale
 
@@ -461,38 +532,87 @@ def analyze_cross_scale_stability(
 def fit_scaling_law(
     scale_effects: Dict[str, float],
     scales: List[Dict[str, object]],
+    metric: Optional[str] = None,
 ) -> Dict[str, object]:
     """
-    Fit a power-law scaling relationship: effect ~ scale^alpha.
+    Fit a power-law scaling relationship: |effect| ~ scale^alpha.
 
-    Uses model size (d_model * n_layers) as the scale proxy.
+    组件效应量是带符号的指标差（``mean_effect``）：对 lower-is-better
+    指标（如 ``val_loss``），改善对应负效应，不能因为 ``effect <= 0``
+    就把所有改善规模丢掉。这里按指标方向折算成“改善幅度”
+    （``improvement``），并在 log-log 空间拟合
+    ``log(|effect|) = intercept + alpha * log(compute_proxy)``；每个点
+    同时记录原始 ``effect``、``improvement``、``direction`` 与
+    ``magnitude``，零效应/非有限/未知 scale 的点写入 ``skipped`` 并
+    给出原因。
+
+    ``metric`` 可选：不传时方向未知，``direction`` 只标记
+    ``positive``/``negative``；传入时按 ``metric_higher_is_better``
+    标记 ``improvement``/``regression``。无论方向如何，拟合使用
+    ``abs(effect)`` 作为效应幅度，因此 all-improvement 与
+    all-regression 都能得到同一个幂律指数，方向一致性由调用方
+    （``analyze_cross_scale_stability``）单独报告。
     """
     import math
 
-    # Map scale names to compute proxy (parameter count approximation)
-    scale_to_compute = {}
-    for s in scales:
-        name = s.get("name")
-        d_model = s.get("d_model", 0)
-        n_layers = s.get("n_layers", 0)
-        n_experts = s.get("n_experts", 0)
-        # Rough parameter count proxy
-        compute = d_model * d_model * n_layers  # Attention params
-        compute += d_model * n_experts * 3 * 256  # MoE params (rough)
-        scale_to_compute[name] = compute
+    higher_is_better = None if metric is None else metric_higher_is_better(str(metric))
+    scale_to_compute = _scale_compute_proxy(scales)
 
-    # Prepare data points
-    points = []
-    for name, effect in scale_effects.items():
-        if name in scale_to_compute and effect > 0:
-            points.append((math.log(scale_to_compute[name]), math.log(max(effect, 1e-12))))
+    points: List[Tuple[float, float]] = []
+    skipped: List[Dict[str, object]] = []
+    point_details: Dict[str, Dict[str, object]] = {}
+    for raw_name, raw_effect in scale_effects.items():
+        name = str(raw_name)
+        effect = _finite_float(raw_effect)
+        if effect is None:
+            skipped.append({"scale": name, "reason": "nonfinite_effect"})
+            continue
+        compute = scale_to_compute.get(name)
+        if compute is None:
+            skipped.append({"scale": name, "reason": "unknown_scale"})
+            continue
+        if higher_is_better is None:
+            improvement = effect
+            direction = (
+                "positive" if effect > 0.0 else "negative" if effect < 0.0 else "zero"
+            )
+        else:
+            improvement = effect if higher_is_better else -effect
+            direction = (
+                "improvement"
+                if improvement > 0.0
+                else "regression"
+                if improvement < 0.0
+                else "zero"
+            )
+        magnitude = abs(effect)
+        if magnitude <= 0.0:
+            skipped.append({"scale": name, "reason": "zero_effect"})
+            continue
+        points.append((compute, magnitude))
+        point_details[name] = {
+            "effect": effect,
+            "improvement": improvement,
+            "magnitude": magnitude,
+            "direction": direction,
+            "compute_proxy": compute,
+        }
 
     if len(points) < 3:
-        return {"available": False, "reason": "Insufficient positive effects for scaling law"}
+        return {
+            "available": False,
+            "reason": "Insufficient nonzero finite effects for scaling law",
+            "fit": "log_log_power_law",
+            "effect_basis": "abs(mean_effect)",
+            "metric": metric,
+            "higher_is_better": higher_is_better,
+            "n_points": len(points),
+            "skipped": skipped,
+        }
 
-    # Linear regression in log-log space
-    x_vals = [p[0] for p in points]
-    y_vals = [p[1] for p in points]
+    # Linear regression in log-log space: log(|effect|) ~ log(compute)
+    x_vals = [math.log(compute) for compute, _ in points]
+    y_vals = [math.log(magnitude) for _, magnitude in points]
     n = len(points)
 
     x_mean = sum(x_vals) / n
@@ -500,7 +620,16 @@ def fit_scaling_law(
 
     x_var = sum((x - x_mean) ** 2 for x in x_vals)
     if x_var == 0:
-        return {"available": False, "reason": "No variance in scale"}
+        return {
+            "available": False,
+            "reason": "No variance in scale",
+            "fit": "log_log_power_law",
+            "effect_basis": "abs(mean_effect)",
+            "metric": metric,
+            "higher_is_better": higher_is_better,
+            "n_points": n,
+            "skipped": skipped,
+        }
 
     xy_cov = sum((x - x_mean) * (y - y_mean) for x, y in zip(x_vals, y_vals))
     alpha = xy_cov / x_var  # Scaling exponent
@@ -514,14 +643,30 @@ def fit_scaling_law(
 
     return {
         "available": True,
+        "fit": "log_log_power_law",
+        "effect_basis": "abs(mean_effect)",
+        "metric": metric,
+        "higher_is_better": higher_is_better,
         "scaling_exponent": alpha,
         "intercept": intercept,
         "r_squared": r2,
         "n_points": n,
-        "scale_proxy": {
-            k: math.log(max(v, 1e-12)) for k, v in scale_to_compute.items() if k in scale_effects
+        "points": {
+            name: {
+                **detail,
+                "log_compute": math.log(float(detail["compute_proxy"])),
+                "log_magnitude": math.log(float(detail["magnitude"])),
+            }
+            for name, detail in point_details.items()
         },
-        "effects_log": {k: math.log(max(v, 1e-12)) for k, v in scale_effects.items() if v > 0},
+        "skipped": skipped,
+        "scale_proxy": {
+            k: math.log(v) for k, v in scale_to_compute.items() if k in point_details
+        },
+        "effects_log": {
+            name: math.log(float(detail["magnitude"]))
+            for name, detail in point_details.items()
+        },
     }
 
 
@@ -533,21 +678,15 @@ def analyze_scaling_laws(
     """
     Analyze scaling laws for overall performance metrics.
 
-    Fits metric ~ compute^alpha for each mode across scales
-    （x = log compute proxy，y = 指标绝对值；每 mode 取
-    balance=off 单元的跨种子均值）。
+    对每个 mode 在跨规模数据上拟合真正的 log-log 幂律
+    ``metric ~ compute^alpha``：只在 ``metric > 0`` 的规模点取
+    ``log(metric)`` 作为 y、``log(compute proxy)`` 作为 x；非正、
+    非有限、缺 scale/缺均值的点写入 ``skipped`` 并记录原因。
     """
     import math
 
-    scale_to_compute = {}
-    for s in scales:
-        name = s.get("name")
-        d_model = s.get("d_model", 0)
-        n_layers = s.get("n_layers", 0)
-        n_experts = s.get("n_experts", 0)
-        compute = d_model * d_model * n_layers
-        compute += d_model * n_experts * 3 * 256
-        scale_to_compute[name] = compute
+    higher_is_better = metric_higher_is_better(str(metric))
+    scale_to_compute = _scale_compute_proxy(scales)
 
     scaling_laws: Dict[str, object] = {}
 
@@ -563,45 +702,84 @@ def analyze_scaling_laws(
         # Collect metric value at each scale（balance=off 单元的
         # mode_metric_means；此前该循环只枚举 present_cells 后
         # break，points 从不 append，scaling_laws 恒为空）
-        points = []
+        points: List[Tuple[str, float, float]] = []
+        skipped: List[Dict[str, object]] = []
         for scale_name, scale_data in per_scale.items():
-            compute = scale_to_compute.get(str(scale_name))
-            if not compute:
+            name = str(scale_name)
+            compute = scale_to_compute.get(name)
+            if compute is None:
+                skipped.append({"scale": name, "reason": "unknown_scale"})
                 continue
             means = scale_data.get("mode_metric_means", {})
+            if not isinstance(means, dict):
+                skipped.append({"scale": name, "reason": "missing_mode_metric_means"})
+                continue
             value = _finite_float(means.get(mode))
-            if value is not None:
-                points.append((math.log(compute), value))
+            if value is None:
+                skipped.append({"scale": name, "reason": "missing_or_nonfinite_metric"})
+                continue
+            if value <= 0.0:
+                skipped.append(
+                    {
+                        "scale": name,
+                        "reason": "non_positive_metric_for_log_log",
+                        "value": value,
+                    }
+                )
+                continue
+            points.append((name, compute, value))
 
-        if len(points) >= 3:
-            x_vals = [p[0] for p in points]
-            y_vals = [p[1] for p in points]
-            n = len(points)
-            x_mean = sum(x_vals) / n
-            y_mean = sum(y_vals) / n
-            x_var = sum((x - x_mean) ** 2 for x in x_vals)
-            if x_var > 0:
-                xy_cov = sum((x - x_mean) * (y - y_mean) for x, y in zip(x_vals, y_vals))
-                alpha = xy_cov / x_var
-                y_var_total = sum((y - y_mean) ** 2 for y in y_vals)
-                scaling_laws[mode] = {
-                    "available": True,
-                    "metric": metric,
-                    "scaling_exponent": alpha,
-                    "r_squared": (
-                        1
-                        - (
-                            sum(
-                                (y - (y_mean + alpha * (x - x_mean))) ** 2
-                                for x, y in zip(x_vals, y_vals)
-                            )
-                            / y_var_total
-                        )
-                        if y_var_total > 0
-                        else 0
-                    ),
-                    "n_scales": n,
-                }
+        if len(points) < 3:
+            scaling_laws[mode] = {
+                "available": False,
+                "reason": "Insufficient positive finite metric points for log-log scaling law",
+                "fit": "log_log_power_law",
+                "metric": metric,
+                "higher_is_better": higher_is_better,
+                "n_scales": len(points),
+                "skipped": skipped,
+            }
+            continue
+
+        x_vals = [math.log(compute) for _, compute, _ in points]
+        y_vals = [math.log(value) for _, _, value in points]
+        n = len(points)
+        x_mean = sum(x_vals) / n
+        y_mean = sum(y_vals) / n
+        x_var = sum((x - x_mean) ** 2 for x in x_vals)
+        if x_var <= 0:
+            scaling_laws[mode] = {
+                "available": False,
+                "reason": "No variance in scale",
+                "fit": "log_log_power_law",
+                "metric": metric,
+                "higher_is_better": higher_is_better,
+                "n_scales": n,
+                "skipped": skipped,
+            }
+            continue
+
+        xy_cov = sum((x - x_mean) * (y - y_mean) for x, y in zip(x_vals, y_vals))
+        alpha = xy_cov / x_var
+        intercept = y_mean - alpha * x_mean
+        y_pred = [intercept + alpha * x for x in x_vals]
+        y_var_total = sum((y - y_mean) ** 2 for y in y_vals)
+        ss_res = sum((y - yp) ** 2 for y, yp in zip(y_vals, y_pred))
+        scaling_laws[mode] = {
+            "available": True,
+            "fit": "log_log_power_law",
+            "metric": metric,
+            "higher_is_better": higher_is_better,
+            "scaling_exponent": alpha,
+            "intercept": intercept,
+            "r_squared": (1 - (ss_res / y_var_total) if y_var_total > 0 else 0),
+            "n_scales": n,
+            "points": {
+                name: {"compute_proxy": compute, "metric": value}
+                for name, compute, value in points
+            },
+            "skipped": skipped,
+        }
 
     return scaling_laws
 

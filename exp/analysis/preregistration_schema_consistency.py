@@ -82,9 +82,7 @@ _NULLABLE_DATA_KEYS: tuple[str, ...] = (
 # 可选顶层块本身显式写 null：Python 侧按「未声明」处理，schema 侧的
 # type 也必须包含 null；历史上 analysis_degrees_of_freedom 是唯一
 # schema 允许 null 而 Python 仍按对象校验的块。
-_NULLABLE_TOP_LEVEL_BLOCKS: tuple[str, ...] = (
-    "analysis_degrees_of_freedom",
-)
+_NULLABLE_TOP_LEVEL_BLOCKS: tuple[str, ...] = ("analysis_degrees_of_freedom",)
 
 
 def _exp_module() -> Any:
@@ -349,6 +347,18 @@ def _null_sub_keys_sample(base: Mapping[str, Any]) -> dict[str, Any]:
     return sample
 
 
+def _budget_match_null_samples(
+    base: Mapping[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``budget_match=null`` 的应拒绝/应接受样例（延迟合并对照约束）。"""
+    delayed = copy.deepcopy(dict(base))
+    delayed["budget_match"] = None
+    no_delayed = copy.deepcopy(dict(base))
+    no_delayed["budget_match"] = None
+    no_delayed["comparisons"] = [["smelt", "base"]]
+    return delayed, no_delayed
+
+
 def _sample_payloads(
     example: Mapping[str, Any],
 ) -> list[tuple[str, Mapping[str, Any], bool]]:
@@ -432,6 +442,10 @@ def _sample_payloads(
     adof["subgroup_definitions"] = []
     subgroup_missing["analysis_degrees_of_freedom"] = adof
 
+    # budget_match=null 与延迟合并/smelt 对照的约束：A5 曾确认 JSON Schema
+    # 接受 null 而 Python 校验器拒绝；这里同时覆盖应拒绝与应接受两侧。
+    budget_match_null_delayed, budget_match_null_no_delayed = _budget_match_null_samples(base)
+
     return [
         ("power 缺少 alpha", missing_alpha, False),
         (
@@ -457,6 +471,16 @@ def _sample_payloads(
         ),
         ("可选块显式 null", null_blocks, True),
         ("可选子键显式 null", _null_sub_keys_sample(base), True),
+        (
+            "budget_match=null 且 comparisons 含 smelt 与 A/B/local_base 对照",
+            budget_match_null_delayed,
+            False,
+        ),
+        (
+            "budget_match=null 且 comparisons 不含延迟合并对照",
+            budget_match_null_no_delayed,
+            True,
+        ),
         ("data.processing 合法块", with_processing, True),
         ("data.evaluation_design 合法块", with_evaluation_design, True),
         ("data 含未知字段", unknown_data_key, False),

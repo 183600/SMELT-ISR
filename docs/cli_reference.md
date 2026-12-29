@@ -401,7 +401,6 @@ python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json
 # 2b) BCa interval sensitivity (bias-correction check for percentile intervals,
 #     see docs/bca_bootstrap.md)
 python scripts/bca_sensitivity.py --from-json out/comparison_analysis.json \
-```
   --out out/bca_sensitivity.json --n-resamples 20000
 
 # 2c) 逐运行影响归因与稳健位置敏感性（headline 效应由谁驱动，

@@ -385,23 +385,47 @@ def _build_seed_reports(
     seed_trajectories: Sequence[Mapping[str, Any]],
     alpha: float,
 ) -> list[dict[str, Any]]:
+    """逐种子描述统计。
+
+    每个验证步上每个种子只有一个效应差值（n=1），精确符号检验在
+    单观测下 p 恒为 1.0、永远不可能显著；因此逐种子报告不再做
+    「首显著步/删失」判定，只保留效应序列与描述统计，并显式标记
+    ``per_seed_test_applicable=False``。首显著步与删失视界只由
+    ``_first_significant_from_timeline`` 的跨种子时间线给出。
+
+    ``alpha`` 仅为保持函数签名兼容而保留，不参与逐种子计算。
+    """
+    del alpha
     cell_reports: list[dict[str, Any]] = []
     for trajectory in seed_trajectories:
-        result = first_significant_step(
-            trajectory["steps"],
-            trajectory["effect_per_step"],
-            alpha=alpha,
+        deltas = list(trajectory["effect_per_step"])
+        valid_deltas = [float(value) for value in deltas if value is not None]
+        mean_delta = (
+            sum(valid_deltas) / len(valid_deltas) if valid_deltas else None
         )
+        positive_steps = sum(1 for value in valid_deltas if value > 0.0)
+        negative_steps = sum(1 for value in valid_deltas if value < 0.0)
         cell_reports.append(
             {
                 "seed": trajectory["seed"],
                 "n_valid_steps": trajectory["n_valid"],
-                "first_significant_step": result["first_significant_step"],
-                "censored_at": result["censored_at"],
-                "significance_timeline": result["significance_timeline"],
-                "n_significant_after": result["n_significant_after"],
-                "reason": result["reason"],
-                "effect_per_step": trajectory["effect_per_step"],
+                "per_seed_test_applicable": False,
+                "per_seed_test_note": (
+                    "每个验证步每种子的效应只有一个观测（n=1），单观测精确"
+                    "符号检验无功效；首显著步与删失判定见跨种子时间线"
+                ),
+                # 保留既有键名但不再伪造逐种子结论：None/空列表表示
+                # 不适用，而不是「未达显著/删失」。
+                "first_significant_step": None,
+                "first_significant_at_index": None,
+                "censored_at": None,
+                "significance_timeline": [],
+                "n_significant_after": 0,
+                "reason": "per_seed_sign_test_not_applicable",
+                "mean_effect": mean_delta,
+                "n_positive_steps": positive_steps,
+                "n_negative_steps": negative_steps,
+                "effect_per_step": deltas,
             }
         )
     return cell_reports
@@ -588,8 +612,9 @@ def run_trajectory_analysis(
         alpha,
     )
     # 「首显著步数」与「达标后仍显著」取自跨种子逐步符号检验时间线：
-    # 单种子每步只有一个差值，单观测精确符号检验恒不显著，逐种子报告
-    # 里的 first_significant_step 永远为 None（只作种子级删失展示）。
+    # 单种子每步只有一个差值，单观测精确符号检验恒不显著，因此逐种子
+    # 报告不做显著性/删失判定（per_seed_test_applicable=False），只保留
+    # 描述统计；首显著/删失只由这里的时间线给出。
     agg_first_step, agg_first_index = _first_significant_from_timeline(
         common_steps,
         significant_per_step,
@@ -680,28 +705,22 @@ def _append_seed_diagnostics(
     lines: list[str],
     reports: Sequence[Mapping[str, Any]],
 ) -> None:
-    lines.append("  种子级别诊断:")
+    lines.append("  种子级别描述统计（逐种子显著性检验不适用；首显著/删失见跨种子时间线）:")
     for cell in reports:
         seed = cell.get("seed", "?")
-        first_step = cell.get("first_significant_step")
-        censored_at = cell.get("censored_at")
-        n_after = cell.get("n_significant_after", 0)
-        reason = cell.get("reason", "")
         delta_values = cell.get("effect_per_step", [])
         valid_deltas = [d for d in delta_values if d is not None]
         mean_delta = sum(valid_deltas) / len(valid_deltas) if valid_deltas else None
-        detail = f"种子 {seed}"
-        if first_step is not None:
-            detail += f": 首显著步 {first_step}"
-        if censored_at is not None:
-            detail += f", 删失于步 {censored_at}"
-        if n_after > 0:
-            detail += f", 达标后 {n_after} 步仍显著"
+        n_valid = cell.get("n_valid_steps", len(valid_deltas))
+        detail = f"种子 {seed}: 有效步数={n_valid}"
         if mean_delta is not None:
             marker = "+" if mean_delta > 0 else "-"
             detail += f", 平均Δ={mean_delta:+.2f} {marker}"
-        if reason:
-            detail += f" ({reason})"
+        n_positive = cell.get("n_positive_steps")
+        n_negative = cell.get("n_negative_steps")
+        if n_positive is not None and n_negative is not None:
+            detail += f", 正向步={n_positive}/负向步={n_negative}"
+        detail += "（仅描述统计）"
         lines.append(f"    {detail}")
 
 

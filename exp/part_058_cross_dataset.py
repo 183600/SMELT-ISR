@@ -7,6 +7,10 @@ import math
 from .part_021_comparison import compare_runs
 from .part_027_aggregation import aggregate_runs
 from .part_060_cross_metric import _primary_evidence_entry
+from .part_053_multi_scale_ablation import (
+    _append_cli_option,
+    _append_hypothesis_option,
+)
 from .part_029_ablation import (
     factorial_effects,
     mechanism_control_report,
@@ -170,7 +174,8 @@ def run_ablation_on_dataset(
                     "compile",
                 ]:
                     if key in base_config:
-                        cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
+                        _append_cli_option(cmd, key, base_config[key])
+                _append_hypothesis_option(cmd, base_config.get("hypothesis"))
 
                 print(f"[cross-dataset] {dataset_name}: {run_label}")
                 result = subprocess.run(cmd, capture_output=True, text=True)

@@ -404,6 +404,18 @@ def repro_package_mode_error(args) -> Optional[str]:
                 "--check-data-plan",
                 getattr(args, "check_data_plan", None) is not None,
             ),
+            (
+                "--gen-preregistration",
+                getattr(args, "gen_preregistration", None) is not None,
+            ),
+            (
+                "--print-source-fingerprint",
+                bool(getattr(args, "print_source_fingerprint", False)),
+            ),
+            (
+                "--check-source",
+                getattr(args, "check_source", None) is not None,
+            ),
         )
         if active
     ]

@@ -49,6 +49,29 @@ _SUBPOP_JS_MIN_BYTES = 256
 # 长度构成差异超过该值（total variation 口径）时提示。
 _SUBPOP_LENGTH_BUCKET_TV_WARN = 0.2
 
+# 领域清单物化（构造逐群组 domains 列表）的安全上限：只在声明
+# 覆盖存在缺口时生效，防止单行超大 group_id 放大成 OOM；完整
+# 覆盖的清单长度与文件行数同阶，不受该上限约束。
+_DOMAIN_MANIFEST_MATERIALIZE_MAX_GROUPS = 1_000_000
+
+
+def _first_missing_domain_group_ids(
+    entries: Dict[int, str],
+    max_group: int,
+    limit: int = 5,
+) -> List[int]:
+    """不物化完整缺口列表，只返回前 ``limit`` 个缺失的 group_id。"""
+    missing: List[int] = []
+    expected = 0
+    for group_id in sorted(entries):
+        if len(missing) >= limit:
+            break
+        if group_id > expected:
+            take = min(group_id - expected, limit - len(missing))
+            missing.extend(range(expected, expected + take))
+        expected = group_id + 1
+    return missing
+
 
 def read_domain_manifest(path: str) -> Dict[str, object]:
     """
@@ -142,21 +165,31 @@ def read_domain_manifest(path: str) -> Dict[str, object]:
             "清单含未使用字段（已忽略）: " + ", ".join(sorted(extra_field_keys))
         )
     if entries:
-        expected = range(0, max(entries) + 1)
-        missing = [group_id for group_id in expected if group_id not in entries]
-        if missing:
+        max_group = max(entries)
+        groups = max_group + 1
+        missing_count = groups - len(entries)
+        if missing_count > 0:
+            missing_examples = _first_missing_domain_group_ids(entries, max_group)
             payload["violations"].append(
-                f"group_id 必须连续覆盖 0..{max(entries)}，"
-                f"缺失 {len(missing)} 个（如 {missing[:5]}）"
+                f"group_id 必须连续覆盖 0..{max_group}，"
+                f"缺失 {missing_count} 个（如 {missing_examples[:5]}）"
             )
         payload["records"] = len(entries)
-        payload["groups"] = max(entries) + 1
+        payload["groups"] = groups
         # 按群组序号 0..groups-1 逐位取标签（缺失的序号留空串），
         # 而不是按全部键的排序结果对齐：标签与 group_id 的对应
         # 关系由下标本身保证，不会随键的取值整体偏移。
-        payload["domains"] = [
-            entries.get(group_id, "") for group_id in range(payload["groups"])
-        ]
+        # 缺口清单只按需物化：单行超大 group_id 不能再把 domains
+        # 放大成数亿项（MemoryError/OOM）；此类清单已标记 ok=False，
+        # 调用方（build_subpopulation_shift / CLI 校验）会直接拒绝。
+        materialize_domains = (
+            groups <= _DOMAIN_MANIFEST_MATERIALIZE_MAX_GROUPS or missing_count == 0
+        )
+        payload["domains"] = (
+            [entries.get(group_id, "") for group_id in range(groups)]
+            if materialize_domains
+            else []
+        )
     payload["ok"] = not any("未使用字段" not in violation for violation in payload["violations"])
     return payload
 

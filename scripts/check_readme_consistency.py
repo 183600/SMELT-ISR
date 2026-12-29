@@ -4,7 +4,7 @@
 对 `README.md`（中文）与 `README_en.md`（英文）的关键章节进行结构级对比：
 - 章节标题集合应一致（允许语言差异，但层级与数量应对应）
 - 关键 CLI 参数列表应在两份文档中均出现
-- 版本号应与 `pyproject.toml` / `CITATION.cff` 一致
+- 版本号应与 `pyproject.toml` / `CITATION.cff` / `codemeta.json` 一致
 
 用法：
     python scripts/check_readme_consistency.py [--strict]
@@ -23,6 +23,7 @@ README_ZH = Path(__file__).resolve().parent.parent / "README.md"
 README_EN = Path(__file__).resolve().parent.parent / "README_en.md"
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
 CITATION = Path(__file__).resolve().parent.parent / "CITATION.cff"
+CODEMETA = Path(__file__).resolve().parent.parent / "codemeta.json"
 
 
 def read_text(path: Path) -> str:
@@ -71,6 +72,36 @@ def extract_cli_params(text: str) -> set[str]:
     return set(re.findall(r"--[A-Za-z0-9_-]+", text))
 
 
+def _read_pyproject_version() -> str | None:
+    try:
+        text = read_text(PYPROJECT)
+    except OSError:
+        return None
+    match = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"', text, re.M)
+    return cast("str", match.group(1)) if match else None
+
+
+def _read_citation_version() -> tuple[str | None, str | None]:
+    """返回 (CITATION.cff 版本号, 缺失警告)。"""
+    try:
+        text = read_text(CITATION)
+    except OSError:
+        return None, "CITATION.cff 缺失（README/SECURITY.md/CONTRIBUTING.md 均引用该文件）"
+    match = re.search(r'^version:\s*"?(\d+\.\d+\.\d+)"?', text, re.M)
+    return (cast("str", match.group(1)) if match else None), None
+
+
+def _read_codemeta_version() -> tuple[str | None, str | None]:
+    """返回 (codemeta.json 版本号, 缺失警告)。"""
+    try:
+        text = read_text(CODEMETA)
+    except OSError:
+        return None, "codemeta.json 缺失（README 顶部声明版本与它保持一致）"
+    # 只匹配顶层 "version" 字符串，避免把嵌套字段里的 x.y.z 误当版本号。
+    match = re.search(r'"version"\s*:\s*"(\d+\.\d+\.\d+)"', text)
+    return (cast("str", match.group(1)) if match else None), None
+
+
 def check_consistency(strict: bool = False) -> list[str]:
     warnings: list[str] = []
 
@@ -92,31 +123,26 @@ def check_consistency(strict: bool = False) -> list[str]:
     # 2. 版本号一致性
     zh_ver = extract_version(zh_text)
     en_ver = extract_version(en_text)
-    try:
-        pyproject_text = read_text(PYPROJECT)
-        py_ver_match = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"', pyproject_text, re.M)
-        py_ver = cast("str", py_ver_match.group(1)) if py_ver_match else None
-    except OSError:
-        py_ver = None
+    py_ver = _read_pyproject_version()
+    # CITATION.cff / codemeta.json 的版本号也纳入同一口径：README
+    # 顶部声明它们与 pyproject.toml 保持一致，缺失或漂移都算不一致。
+    citation_ver, citation_warning = _read_citation_version()
+    codemeta_ver, codemeta_warning = _read_codemeta_version()
 
-    # CITATION.cff 的版本号也纳入同一口径：README 顶部声明它与
-    # pyproject.toml / codemeta.json 保持一致，缺失或漂移都算不一致。
-    try:
-        citation_text = read_text(CITATION)
-        citation_match = re.search(r'^version:\s*"?(\d+\.\d+\.\d+)"?', citation_text, re.M)
-        citation_ver = cast("str", citation_match.group(1)) if citation_match else None
-    except OSError:
-        citation_ver = None
-        warnings.append("CITATION.cff 缺失（README/SECURITY.md/CONTRIBUTING.md 均引用该文件）")
-
-    for name, ver in (("README.md", zh_ver), ("README_en.md", en_ver), ("pyproject.toml", py_ver)):
+    for name, ver, missing_warning in (
+        ("README.md", zh_ver, None),
+        ("README_en.md", en_ver, None),
+        ("pyproject.toml", py_ver, None),
+        ("CITATION.cff", citation_ver, citation_warning),
+        ("codemeta.json", codemeta_ver, codemeta_warning),
+    ):
+        if missing_warning is not None:
+            warnings.append(missing_warning)
         if ver is None:
-            warnings.append(f"{name} 未找到版本号")
+            if missing_warning is None:
+                warnings.append(f"{name} 未找到版本号")
         elif py_ver and ver != py_ver:
             warnings.append(f"{name} 版本 {ver} 与 pyproject.toml 版本 {py_ver} 不一致")
-
-    if citation_ver is not None and py_ver and citation_ver != py_ver:
-        warnings.append(f"CITATION.cff 版本 {citation_ver} 与 pyproject.toml 版本 {py_ver} 不一致")
 
     # 3. 关键 CLI 参数应在两份文档中均出现
     zh_params = extract_cli_params(zh_text)

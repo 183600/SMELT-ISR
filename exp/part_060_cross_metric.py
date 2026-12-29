@@ -31,7 +31,7 @@ METRIC_CATEGORIES: Dict[str, List[str]] = {
         "val_ppl",
         "val_bits_per_byte",
         "val_macro_nll",
-        "_curve_mean_metric",
+        "val_loss_curve_mean_to_common_step",
     ],
     "accuracy_based": [
         "val_token_accuracy",

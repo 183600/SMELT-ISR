@@ -872,7 +872,12 @@ def _MAIN_part_006():
                     "[test] 数据审计在测试集上发现泄露/损坏或分布偏移问题：为避免在污染数据上产出最终结论，本次拒绝解封测试集（不写入 test 记录，名额未消耗）。请先清洗数据后重跑。"
                 )
             else:
-                test_protocol_check = probe_data_pipeline(dataset, device, include_test=True)
+                test_protocol_check = probe_data_pipeline(
+                    dataset,
+                    device,
+                    include_test=True,
+                    args=args,
+                )
                 if not test_protocol_check["ok"]:
                     print("[test] 测试集数据管线检查未通过，拒绝解封：")
                     for failure in test_protocol_check["failures"]:
