@@ -1,6 +1,21 @@
 import math
 
+from ._helpers import _finite_float
+
 _META_Z_975 = 1.96
+
+
+def _meta_variance_from_se(se: object) -> object:
+    """由标准误安全构造方差；非数值/None/溢出返回 None。
+
+    直接 `se ** 2` 在 se=None 或字符串时会抛 TypeError，损坏记录
+    不应中断整份元分析：这里统一折叠成「缺失方差」，由上层剔除。
+    """
+    se_value = _finite_float(se)
+    if se_value is None:
+        return None
+    variance = se_value * se_value
+    return variance if math.isfinite(variance) else None
 
 
 def _meta_lgamma(value):
@@ -194,15 +209,24 @@ def meta_analyze_contrasts(contrasts):
         delta = c.get("delta")
         if delta is None:
             delta = c.get("mean_effect")
-        var = c.get("variance") or (c.get("se") ** 2 if c.get("se") is not None else None)
-        if delta is None or var is None:
+        # 显式 variance（包括 0/负值）优先于 se 推导：旧的 `or` 会把
+        # variance=0.0 当成缺失并改用 se，漏掉 nonpositive_variance
+        # 的剔除。只有 variance 缺失时才用 se 的平方。
+        var = c.get("variance")
+        if var is None:
+            se_value = c.get("se")
+            if se_value is not None:
+                var = _meta_variance_from_se(se_value)
+        delta_value = _finite_float(delta) if delta is not None else None
+        var_value = _finite_float(var) if var is not None else None
+        if delta_value is None or var_value is None:
             excluded.append({"index": i, "reason": "missing_effect"})
             continue
-        if var <= 0:
+        if var_value <= 0:
             excluded.append({"index": i, "reason": "nonpositive_variance"})
             continue
-        effects.append(float(delta))
-        variances.append(float(var))
+        effects.append(delta_value)
+        variances.append(var_value)
 
     k = len(effects)
     if k == 0:
@@ -329,7 +353,15 @@ def meta_analyze(effects, variances, metric="val_loss"):
     for eff, var in zip(effect_list, variance_list, strict=True):
         c = {}
         if isinstance(eff, dict):
-            if "mean_effect" in eff:
+            if eff.get("confounded"):
+                # 保留混杂标记：meta_analyze_contrasts 必须像接收
+                # 原始对比记录一样把它剔除，不能因包装层而静默纳入。
+                c["confounded"] = True
+            if eff.get("mean_effect") is not None:
+                c["mean_effect"] = eff["mean_effect"]
+            elif eff.get("delta") is not None:
+                c["delta"] = eff["delta"]
+            elif "mean_effect" in eff:
                 c["mean_effect"] = eff["mean_effect"]
             elif "delta" in eff:
                 c["delta"] = eff["delta"]
@@ -340,24 +372,26 @@ def meta_analyze(effects, variances, metric="val_loss"):
                 c["variance"] = var["variance"]
             elif "se" in var:
                 c["se"] = var["se"]
-                c["variance"] = var["se"] ** 2
+                c["variance"] = _meta_variance_from_se(var["se"])
         else:
-            if isinstance(var, (int, float)):
+            if var is None:
+                c["variance"] = None
+            elif _finite_float(var) is not None:
                 c["variance"] = var
             else:
-                c["se"] = var
-                c["variance"] = var ** 2
+                # 非数值/损坏方差：按缺失处理，不在这里抛 TypeError。
+                c["variance"] = None
         contrasts.append(c)
     result = meta_analyze_contrasts(contrasts)
     if result.get("available"):
         result["metric"] = metric
         result["method"] = "derSimonian-Laird random effects"
-        # egger_regression_test 只接受标量序列；effects/variances 可能是
-        # dict 形式（见上方归一化逻辑），需用归一化后的数值（delta 或
-        # mean_effect 键）。
+        # Egger 必须只使用 DL 汇总真正纳入的研究（已剔除 confounded/
+        # 缺效应/非正方差）；此前传原始 contrasts，会把被剔除项重新
+        # 带进 Egger（缺效应时 None/se 抛 TypeError，混杂项被静默纳入）。
         egger = egger_regression_test(
-            [c.get("delta", c.get("mean_effect")) for c in contrasts],
-            [c["variance"] for c in contrasts],
+            list(result.get("effects") or []),
+            list(result.get("variances") or []),
         )
         if egger.get("available"):
             result["egger"] = egger
@@ -378,7 +412,9 @@ def egger_regression_test(effects, variances, labels=None):
     - studies: 每个研究的 SND 与标准误
     - note: 说明
     """
-    n = len(effects)
+    effect_values = list(effects)
+    variance_values = list(variances)
+    n = len(effect_values)
     if n < 3:
         return {
             "available": False,
@@ -387,18 +423,26 @@ def egger_regression_test(effects, variances, labels=None):
 
     valid_entries = []
     for i in range(n):
-        if variances[i] <= 0 or not math.isfinite(variances[i]):
+        effect_value = _finite_float(effect_values[i])
+        variance_value = (
+            _finite_float(variance_values[i]) if i < len(variance_values) else None
+        )
+        if effect_value is None or variance_value is None or variance_value <= 0:
             continue
-        se = math.sqrt(variances[i])
-        snd = effects[i] / se
+        se = math.sqrt(variance_value)
+        if se <= 0.0 or not math.isfinite(se):
+            continue
+        snd = effect_value / se
+        if not math.isfinite(snd):
+            continue
         valid_entries.append({
             "index": i + 1,
             "label": labels[i] if labels and i < len(labels) else f"study_{i+1}",
-            "effect": effects[i],
+            "effect": effect_value,
             "se": se,
             "snd": snd,
             "precision": 1.0 / se,
-            "weight": 1.0 / variances[i],
+            "weight": 1.0 / variance_value,
         })
 
     if len(valid_entries) < 3:

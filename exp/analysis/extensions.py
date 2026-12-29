@@ -22,6 +22,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from exp._helpers import _stable_factor_key
 from exp.analysis import reml_meta, restricted_permutation
 from exp.analysis import sequential as sequential_exact
 from exp.analysis._coerce import as_finite_float, as_mapping, as_sequence
@@ -216,7 +217,14 @@ def run_sequential_analysis(
     """
     records = [dict(contrast) for contrast in contrasts if isinstance(contrast, Mapping)]
     if n_looks is None:
-        seeds = {seed for contrast in records for seed in as_sequence(contrast.get("paired_seeds"))}
+        # 旧运行/损坏 config 的 paired_seeds 可能是不可哈希记录（如 list），
+        # 直接用 set 去重会抛 TypeError: unhashable type，打断整轮 --compare；
+        # 统一经稳定键归一化后再计数（种子标签本身不参与序贯边界计算）。
+        seeds = {
+            _stable_factor_key(seed)
+            for contrast in records
+            for seed in as_sequence(contrast.get("paired_seeds"))
+        }
         looks = max(len(seeds), _MIN_LOOKS)
     else:
         try:

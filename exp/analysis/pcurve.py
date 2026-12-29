@@ -104,10 +104,13 @@ def _pcurve_tests(
     p_values: Sequence[float],
 ) -> dict[str, Any]:
     """对显著 p 值集合做四条 p-curve 诊断。"""
+    # p=0.0 是合法下溢值（如大自由度 + 大 t），必须计入最靠近 0 的
+    # 一档（p < 0.025）；若用 0.0 < pv 过滤，会把最强证据整条丢掉，
+    # 并导致内层 n_significant 小于外层计数（出现「5 < 4」）。
     sig = sorted(
-        float(p)
+        float(pv)
         for p in p_values
-        if (pv := as_finite_float(p)) is not None and 0.0 < pv < _PCURVE_UPPER
+        if (pv := as_finite_float(p)) is not None and 0.0 <= pv < _PCURVE_UPPER
     )
     n = len(sig)
     payload: dict[str, Any] = {
@@ -292,6 +295,16 @@ def run_pcurve_analysis(
         if p_value is None:
             skipped.append({"label": label, "reason": "缺少 p 值"})
             continue
+        if not 0.0 <= p_value <= 1.0:
+            # 负 p 或 >1 的 p 不能当作「显著」：否则 p=-0.1 会被
+            # p < 0.05 误判为显著，把损坏记录混进 p-curve 分布。
+            skipped.append(
+                {
+                    "label": label,
+                    "reason": f"p 值非法（{p_value!r} 不在 [0, 1] 内），不参与 p-curve",
+                }
+            )
+            continue
         significant = p_value < _PCURVE_UPPER
         entry: dict[str, Any] = {
             "label": label,
@@ -312,11 +325,15 @@ def run_pcurve_analysis(
     payload["n_skipped"] = len(skipped)
     pcurve = _pcurve_tests(significant_p_values)
     payload["pcurve_tests"] = pcurve
+    # 内层与留存的显著结果集合必须完全一致：n_significant / available
+    # 都以 pcurve_tests 实际纳入的显著 p 值为准，避免出现「外层 5 个
+    # 显著、内层按 0/3 个判读」的矛盾。
+    payload["n_significant"] = pcurve["n_significant"]
     # 裁决就是 p-curve 自身的裁决：右偏/平坦/30%/90% 四条诊断之外
     # 没有第二条独立证据链，不能再拿同一批 p 值的另一个计数当佐证。
     payload["verdict"] = pcurve.get("verdict", "not_evaluable")
     payload["reasons"] = list(pcurve.get("reasons", []))
-    payload["available"] = pcurve["n_significant"] >= _MIN_PCURVE_N
+    payload["available"] = payload["n_significant"] >= _MIN_PCURVE_N
     if not payload["available"]:
         payload["reason"] = (
             f"统计显著 p 值不足（{payload['n_significant']} < {_MIN_PCURVE_N}）："

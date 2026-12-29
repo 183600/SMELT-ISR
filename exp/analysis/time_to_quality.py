@@ -489,7 +489,8 @@ def run_time_to_quality_analysis(
         advisories.append(
             "unigram 参考在运行之间不一致，折算出的绝对目标不同："
             "行级步数指标未写入（避免不可比数值进入统计），"
-            "首达步数只在目标一致的运行子集之间解读"
+            "首达步数只在目标一致的运行子集之间解读；报告 cells 与速度配对"
+            "已按目标值分组，仅同目标的单元之间比较"
         )
     if resolution.get("missing_reference_runs"):
         advisories.append(
@@ -510,7 +511,7 @@ def run_time_to_quality_analysis(
         "advisories": advisories,
         "note": str(resolution.get("note")),
     }
-    report["cells"] = _aggregate_time_to_quality(entries, keys)
+    report["cells"] = _aggregate_time_to_quality(entries, keys, comparable=comparable)
     report["pairs"] = _pairwise_speed_comparisons(list(as_sequence(report.get("cells"))))
     report.update(_preregistration_check(rows, metric, resolution))
     report["caveats"] = _analysis_caveats(report)
@@ -520,27 +521,41 @@ def run_time_to_quality_analysis(
 def _aggregate_time_to_quality(
     entries: Sequence[Mapping[str, Any]],
     group_keys: Sequence[str],
+    *,
+    comparable: bool = True,
 ) -> list[dict[str, Any]]:
     """按实验单元聚合：达标比例（无删失偏差的第一读数）+ 达标
-    运行的条件步数（次级读数）。"""
+    运行的条件步数（次级读数）。
+
+    ``comparable=False`` 时各运行的目标值不同，单元还必须按目标值
+    拆分：否则不同目标的达标比例/条件步数会被混在同一 cell 里，
+    ``_pairwise_speed_comparisons`` 也会拿不同目标的首达步数做差。
+    """
     groups: dict[tuple[Any, ...], dict[str, Any]] = {}
     order: list[tuple[Any, ...]] = []
     for entry in entries:
         factors = as_mapping(entry.get("factors"))
-        keys = tuple(_stable_factor_key(factors.get(key)) for key in group_keys)
-        if keys not in groups:
-            groups[keys] = {
-                "label": ", ".join(
-                    f"{key}={_format_factor_value(factors.get(key))}" for key in group_keys
-                )
-                or "(全部运行)",
+        factor_key = tuple(_stable_factor_key(factors.get(key)) for key in group_keys)
+        target = as_finite_float(entry.get("target"))
+        group_key = factor_key if comparable else (*factor_key, target)
+        if group_key not in groups:
+            base_label = (
+                ", ".join(f"{key}={_format_factor_value(factors.get(key))}" for key in group_keys)
+                or "(全部运行)"
+            )
+            label = (
+                base_label if comparable or target is None else f"{base_label}（target={target:g}）"
+            )
+            groups[group_key] = {
+                "target": target,
+                "label": label,
                 "entries": [],
             }
-            order.append(keys)
-        groups[keys]["entries"].append(dict(entry))
+            order.append(group_key)
+        groups[group_key]["entries"].append(dict(entry))
     cells: list[dict[str, Any]] = []
-    for keys in order:
-        group = groups[keys]
+    for group_key in order:
+        group = groups[group_key]
         members = list(as_sequence(group.get("entries")))
         steps_by_seed: dict[str, float] = {}
         censored: list[str] = []
@@ -577,6 +592,7 @@ def _aggregate_time_to_quality(
         cells.append(
             {
                 "label": str(group.get("label")),
+                "target": group.get("target"),
                 "n_runs": n_runs,
                 "n_reached": n_reached,
                 "n_censored": n_censored,
@@ -601,10 +617,14 @@ def _pairwise_speed_comparisons(
 ) -> list[dict[str, Any]]:
     pairs: list[dict[str, Any]] = []
     for index in range(len(cells)):
-        pairs.extend(
-            _paired_speed_comparison(cells[index], cells[other])
-            for other in range(index + 1, len(cells))
-        )
+        for other in range(index + 1, len(cells)):
+            left_target = as_finite_float(cells[index].get("target"))
+            right_target = as_finite_float(cells[other].get("target"))
+            if left_target != right_target:
+                # 目标不同的单元首达步数不可直接相减（预算视界/目标质量
+                # 均不同），跳过配对而不是输出误导性的 mean_delta_steps。
+                continue
+            pairs.append(_paired_speed_comparison(cells[index], cells[other]))
     return pairs
 
 

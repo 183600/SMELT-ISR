@@ -850,6 +850,11 @@ def _check_balance_coef_consistency(
     """
     balances: List[Optional[float]] = []
     for payload in config_payloads:
+        if not isinstance(payload, dict):
+            # 损坏的 config.json 可能是合法但非对象的 JSON；这里按
+            # 缺记录处理，避免对非 dict 调 .get 抛 AttributeError。
+            balances.append(None)
+            continue
         assignment = payload.get("design_assignment")
         if isinstance(assignment, dict):
             balances.append(assignment.get("balance_coef"))
@@ -876,6 +881,7 @@ def design_plan_consistency_error(
     """核对全部子运行记录的设计计划指纹是否与父进程一致。"""
     missing: List[str] = []
     mismatched: List[str] = []
+    invalid: List[str] = []
     balance_issues: List[str] = []
     config_payloads: List[Dict[str, object]] = []
     for path in run_paths:
@@ -886,10 +892,14 @@ def design_plan_consistency_error(
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             missing.append(Path(path).name)
             continue
+        if not isinstance(config_payload, dict):
+            # config.json 内容不是 JSON 对象（数组/字符串/数字等）：
+            # 无法读取 design_assignment，记为无效并继续核对其它运行，
+            # 不能在这里抛 AttributeError 中断整份一致性检查。
+            invalid.append(Path(path).name)
+            continue
         config_payloads.append(config_payload)
-        assignment = (
-            config_payload.get("design_assignment") if isinstance(config_payload, dict) else None
-        )
+        assignment = config_payload.get("design_assignment")
         recorded = assignment.get("plan_id") if isinstance(assignment, dict) else None
         if recorded is None:
             missing.append(Path(path).name)
@@ -898,7 +908,7 @@ def design_plan_consistency_error(
     # balance_coef 一致性针对全部 config 整体判定，只能在收集完后
     # 调用一次；放在循环内会随迭代重复追加同一问题 N-1 次。
     balance_issues.extend(_check_balance_coef_consistency(config_payloads))
-    all_issues: List[str] = missing + mismatched + balance_issues
+    all_issues: List[str] = missing + mismatched + invalid + balance_issues
     if not all_issues:
         return None
     details: List[str] = []
@@ -906,6 +916,8 @@ def design_plan_consistency_error(
         details.append("缺少设计计划记录: " + ", ".join(missing))
     if mismatched:
         details.append("设计计划指纹不一致: " + ", ".join(mismatched))
+    if invalid:
+        details.append("config.json 无效（不是 JSON 对象）: " + ", ".join(invalid))
     if balance_issues:
         details.append("平衡系数问题: " + "; ".join(balance_issues))
     return (

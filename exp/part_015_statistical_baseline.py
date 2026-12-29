@@ -27,6 +27,10 @@ def run_statistical_baseline(
     """
     del device  # n-gram 全部在 CPU 上完成。
 
+    # part_041 在共享命名空间里的执行顺序晚于本 part，顶层 import 会
+    # 在加载期失败；账本解析函数在运行期调用时已可用。
+    from .part_041_run_records import effective_test_ledger_path
+
     # 统计基线当前不消耗任何随机性（计数与固定窗口评估都是
     # 确定性的），但所有入口统一固定全部 RNG 种子：未来任何
     # 采样/初始化改动不会让本入口在无感知的情况下失去
@@ -415,7 +419,7 @@ def run_statistical_baseline(
         "ngram_alpha": best_alpha,
         "ngram_max_order": args.ngram_max_order,
         "ngram_counting": model.counting_metadata,
-        "data_processing": build_data_processing_record(dataset),
+        "data_processing": build_data_processing_record(dataset, args),
         "ngram_tuning_metric": tuning_metric,
         "ngram_tuning_metric_source": tuning_metric_source,
         "ngram_tuning": tuning_diagnostics,
@@ -483,9 +487,12 @@ def run_statistical_baseline(
                 "--evaluate-test 需要有效的测试集：请设置正的 --test-fraction 且语料足够长"
             )
 
+        # 与神经训练路径同一解析口径：显式 --test-ledger 优先，其次
+        # SMELT_ISR_TEST_LEDGER，两者都缺失时才退化为输出目录本地账本。
+        resolved_test_ledger = effective_test_ledger_path(args)
         if test_evaluation_sealed(
             out_dir,
-            getattr(args, "test_ledger", None),
+            resolved_test_ledger,
         ):
             raise SystemExit(
                 "[test] 输出目录已有测试集评估记录/封条；"
@@ -502,6 +509,7 @@ def run_statistical_baseline(
             dataset,
             include_test=True,
             allow_eval_content_for_cleaning=_clean_against_test_effective(args),
+            args=args,
         )
         print_data_audit(test_audit)
 
@@ -565,15 +573,21 @@ def run_statistical_baseline(
                 # 集」。统计基线也是候选，必须进入同一账本，
                 # 否则 --final-test-comparison 会漏报它的访问。
                 ledger_path = (
-                    Path(args.test_ledger)
-                    if getattr(args, "test_ledger", None)
+                    Path(resolved_test_ledger)
+                    if resolved_test_ledger
                     else out_dir / "test_access_ledger.jsonl"
                 )
-                if getattr(args, "test_ledger", None) is None:
+                if resolved_test_ledger is None:
                     print(
-                        "[test] [warn] 未指定 --test-ledger：访问"
-                        "账本只写在本次输出目录，无法阻止其它目录"
-                        "重复解封同一测试集"
+                        "[test] [warn] 未指定 --test-ledger（也未设置 "
+                        "SMELT_ISR_TEST_LEDGER）：访问账本只写在本次"
+                        "输出目录，无法阻止其它目录重复解封同一测试集"
+                    )
+                elif getattr(args, "test_ledger", None) is None:
+                    print(
+                        "[test] [info] 测试集访问账本取自环境变量 "
+                        f"SMELT_ISR_TEST_LEDGER: {resolved_test_ledger}"
+                        "（跨目录一次性解封由该账本强制）"
                     )
                 access_key = _test_access_key(
                     dataset.data_sha256,
@@ -677,7 +691,7 @@ def run_statistical_baseline(
                     "ngram_alpha": best_alpha,
                     "ngram_tuning_metric": tuning_metric,
                     "ngram_counting": model.counting_metadata,
-                    "data_processing": build_data_processing_record(dataset),
+                    "data_processing": build_data_processing_record(dataset, args),
                     **test_metrics,
                     "data_audit": test_audit,
                     "data_protocol_check": test_protocol_check,
@@ -711,7 +725,7 @@ def run_statistical_baseline(
         # --compare 折叠多个 seed 的复制运行（不能当独立重复）。
         "deterministic": True,
         "ngram_counting": model.counting_metadata,
-        "data_processing": build_data_processing_record(dataset),
+        "data_processing": build_data_processing_record(dataset, args),
         "config": {
             "mode": "ngram",
             "vocab_size": 256,

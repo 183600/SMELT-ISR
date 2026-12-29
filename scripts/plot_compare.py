@@ -275,23 +275,32 @@ def main() -> int:
         if args.out_dir
         else (Path(args.contrasts or args.aggregates or args.selection or ".").parent / "figures")
     )
-    out_dir.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
-    if args.contrasts:
-        with Path(args.contrasts).open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-        path = out_dir / f"forest_{args.metric}.{args.format}"
-        _plot_forest(rows, args.metric, path, args.dpi)
-        written.append(path)
-    if args.aggregates:
-        with Path(args.aggregates).open(encoding="utf-8", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-        path = out_dir / f"aggregates_{args.metric}.{args.format}"
-        _plot_aggregates(rows, args.metric, path, args.dpi)
-        written.append(path)
-    if args.selection:
-        payload = json.loads(Path(args.selection).read_text(encoding="utf-8"))
-        written.extend(_plot_selection(payload, out_dir, args.dpi, args.format))
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        written: list[Path] = []
+        if args.contrasts:
+            with Path(args.contrasts).open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            path = out_dir / f"forest_{args.metric}.{args.format}"
+            _plot_forest(rows, args.metric, path, args.dpi)
+            written.append(path)
+        if args.aggregates:
+            with Path(args.aggregates).open(encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            path = out_dir / f"aggregates_{args.metric}.{args.format}"
+            _plot_aggregates(rows, args.metric, path, args.dpi)
+            written.append(path)
+        if args.selection:
+            payload = json.loads(Path(args.selection).read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                print("[error] --selection 必须是 JSON 对象", file=sys.stderr)
+                return 2
+            written.extend(_plot_selection(payload, out_dir, args.dpi, args.format))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, csv.Error) as error:
+        # 输入文件缺失/损坏或输出目录不可写：与同批事后脚本一致，
+        # 打印明确错误并以退出码 2 结束，而不是抛未处理异常栈。
+        print(f"[error] 读取输入或写出图片失败: {error}", file=sys.stderr)
+        return 2
     for path in written:
         print(f"[plot] 已写入 {path}")
     return 0

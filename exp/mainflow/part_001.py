@@ -834,7 +834,7 @@ def _MAIN_part_006():
             )
         else:
             test_audit = audit_data_splits(
-                dataset, include_test=True, **data_methodology_audit_kwargs(args)
+                dataset, include_test=True, **data_methodology_audit_kwargs(args), args=args
             )
             print_data_audit(test_audit)
             leakage_blocked = not args.allow_data_leakage and (
@@ -1020,7 +1020,7 @@ def _MAIN_part_006():
                 test_record = {
                     "step": "test",
                     **test_metrics,
-                    "data_processing": build_data_processing_record(dataset),
+                    "data_processing": build_data_processing_record(dataset, args),
                     "data_audit": test_audit,
                     "data_protocol_check": test_protocol_check,
                     "group_stats": test_group_stats_records[0]

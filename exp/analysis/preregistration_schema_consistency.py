@@ -79,6 +79,12 @@ _NULLABLE_DATA_KEYS: tuple[str, ...] = (
     "entity_manifest_sha256",
     "time_order_manifest_sha256",
 )
+# 可选顶层块本身显式写 null：Python 侧按「未声明」处理，schema 侧的
+# type 也必须包含 null；历史上 analysis_degrees_of_freedom 是唯一
+# schema 允许 null 而 Python 仍按对象校验的块。
+_NULLABLE_TOP_LEVEL_BLOCKS: tuple[str, ...] = (
+    "analysis_degrees_of_freedom",
+)
 
 
 def _exp_module() -> Any:
@@ -139,6 +145,31 @@ def _field_set_drift(
         f"schema 多出 {sorted(schema_names - python_names)}，"
         f"Python 多出 {sorted(python_names - schema_names)}"
     )
+
+
+def _adof_field_set_messages(
+    schema: Mapping[str, Any],
+    exp: Any,
+) -> list[str]:
+    """核对 ``analysis_degrees_of_freedom`` 的字段集合与必填集。"""
+    messages: list[str] = []
+    adof = _mapping_child(_mapping_child(schema, "properties"), "analysis_degrees_of_freedom")
+    adof_keys = set(exp._ANALYSIS_DEGREES_OF_FREEDOM_KEYS)
+    for drift in (
+        _field_set_drift(
+            _property_names(adof),
+            adof_keys,
+            "analysis_degrees_of_freedom.properties",
+        ),
+        _field_set_drift(
+            _required_names(adof),
+            set(),
+            "analysis_degrees_of_freedom.required",
+        ),
+    ):
+        if drift is not None:
+            messages.append(drift)
+    return messages
 
 
 def preregistration_schema_field_sets(
@@ -242,14 +273,8 @@ def preregistration_schema_field_sets(
             f"Python={sorted(exp._STOPPING_RULES_BOUNDARY_SHAPES)}"
         )
 
-    properties = _mapping_child(schema, "properties")
-    for key in _NULLABLE_DATA_KEYS:
-        node = _mapping_child(_mapping_child(data, "properties"), key)
-        _append_null_drift(node, f"data.{key}", messages)
-
-    for block, key in _NULLABLE_SUB_KEYS:
-        node = _mapping_child(_mapping_child(_mapping_child(properties, block), "properties"), key)
-        _append_null_drift(node, f"{block}.{key}", messages)
+    messages.extend(_adof_field_set_messages(schema, exp))
+    messages.extend(_nullable_drift_messages(schema))
 
     return messages
 
@@ -279,6 +304,22 @@ def _append_null_drift(
             f"{label}：schema 的 type 允许 null 但 enum 未包含 null"
             "（enum 对所有实例生效，显式 null 仍会被拒绝）"
         )
+
+
+def _nullable_drift_messages(schema: Mapping[str, Any]) -> list[str]:
+    """核对 schema 对 Python 侧允许的显式 null 是否同样放行。"""
+    messages: list[str] = []
+    properties = _mapping_child(schema, "properties")
+    data_properties = _mapping_child(properties, "data")
+    for key in _NULLABLE_DATA_KEYS:
+        node = _mapping_child(_mapping_child(data_properties, "properties"), key)
+        _append_null_drift(node, f"data.{key}", messages)
+    for block in _NULLABLE_TOP_LEVEL_BLOCKS:
+        _append_null_drift(_mapping_child(properties, block), block, messages)
+    for block, key in _NULLABLE_SUB_KEYS:
+        node = _mapping_child(_mapping_child(_mapping_child(properties, block), "properties"), key)
+        _append_null_drift(node, f"{block}.{key}", messages)
+    return messages
 
 
 def _power_block_margin_sample(base: Mapping[str, Any]) -> dict[str, Any]:
@@ -338,6 +379,8 @@ def _sample_payloads(
     data["methodology_extensions"] = None
     data["evaluation_design"] = None
     null_blocks["data"] = data
+    for block in _NULLABLE_TOP_LEVEL_BLOCKS:
+        null_blocks[block] = None
 
     with_processing = copy.deepcopy(base)
     data = dict(with_processing.get("data") or {})

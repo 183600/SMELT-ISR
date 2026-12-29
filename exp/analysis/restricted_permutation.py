@@ -145,18 +145,19 @@ def _exact_sign_flip_p_value(deltas: Sequence[float]) -> tuple[float, int]:
     total = 1 << n
     # p 值对整体尺度不变：先把差值的最大绝对值归一化，再按观测
     # 统计量的相对精度比较。固定 1e-12 绝对容差会把 1e-15 量级的
-    # 真实差异全部判成「并列」，把 p 值错误地压成 1。
+    # 真实差异全部判成「并列」，把 p 值错误地压成 1；容差也不能只
+    # 锚定 observed：正负大幅抵消时 observed 可能只有 1e-16 量级，
+    # 会让恒等翻转/全反号模式因求和舍入误差被漏计。这里用
+    # max(|观测和|, Σ|差值|) 作相对尺度，并让每个模式的统计量与
+    # observed 同样用 math.fsum 求和。
     scaled = _scale_deltas(deltas)
     observed = abs(math.fsum(scaled))
-    tolerance = 1e-12 * observed
+    tolerance = _sign_flip_tolerance(scaled, observed)
     count = 0
     for pattern in range(total):
-        statistic = 0.0
-        for index, delta in enumerate(scaled):
-            if pattern >> index & 1:
-                statistic -= delta
-            else:
-                statistic += delta
+        statistic = math.fsum(
+            -delta if pattern >> index & 1 else delta for index, delta in enumerate(scaled)
+        )
         if abs(statistic) >= observed - tolerance:
             count += 1
     return count / total, total
@@ -170,6 +171,18 @@ def _scale_deltas(deltas: Sequence[float]) -> list[float]:
     return list(deltas)
 
 
+def _sign_flip_tolerance(scaled: Sequence[float], observed: float) -> float:
+    """翻转统计量比较容差：相对 max(观测和, 差值绝对值和) 的精度。
+
+    只按 observed 取相对容差时，正负抵消使 observed 极小（如
+    1e-16）会让容差小于浮点求和误差，漏计本应并列的翻转模式；
+    用差值总幅度兜底可保持尺度不变性，同时保证恒等翻转与全反号
+    模式必然计入（p 值不小于 1/2^n）。
+    """
+    scale = math.fsum(abs(delta) for delta in scaled)
+    return 1e-12 * max(observed, scale)
+
+
 def _monte_carlo_sign_flip_p_value(
     deltas: Sequence[float],
     n_permutations: int,
@@ -179,7 +192,7 @@ def _monte_carlo_sign_flip_p_value(
     n = len(deltas)
     scaled = _scale_deltas(deltas)
     observed = abs(math.fsum(scaled))
-    tolerance = 1e-12 * observed
+    tolerance = _sign_flip_tolerance(scaled, observed)
     rng = random.Random(int(seed))
     count = 0
     for _ in range(int(n_permutations)):

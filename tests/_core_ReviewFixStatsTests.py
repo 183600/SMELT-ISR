@@ -580,9 +580,12 @@ class ReviewFixStatsTests(unittest.TestCase):
                 for message in summary["advisories"]
             )
         )
-        # 只混合不脆弱：裁决词汇不变，但理由里带上方向混合的事实。
+        # 7 个 +5、1 个 -1 在 loss 上意味着变体显著更差（regression）：
+        # 与 conclusion card 同一口径，裁决必须是 significant_opposite_direction，
+        # 不能仅因「只混合不脆弱」写成 significant（支持方向）；理由里
+        # 仍须带上方向混合的事实。
         verdict = experiment._result_verdict(contrast)
-        self.assertEqual(verdict["verdict"], "significant")
+        self.assertEqual(verdict["verdict"], "significant_opposite_direction")
         self.assertTrue(
             any(
                 "方向不一致（7 个种子同向，但 1 个方向相反（正/负=7/1））" in reason

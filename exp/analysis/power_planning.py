@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Dict, List, Optional, Tuple
 
 from exp._helpers import _finite_float, _mean, _sample_std
@@ -31,6 +32,11 @@ from exp.part_022_comparison_protocol import (
 )
 from exp.part_025_statistics import _minimum_detectable_effect, _seeds_to_detect
 from exp.part_026_equivalence import _t_critical
+
+# 配对差值「零离散度」的相对判据：全部差值相同（至多差浮点舍入）时，
+# 样本 SD 可能是 1e-16 量级的浮点噪声而非真实变异；按相对尺度判定为 0，
+# 避免用 1e-16 的 SD 算出 1e-15 量级的 MDE（会把确定性差异误读为高功效）。
+_PAIRED_DIFF_ZERO_REL = 1e-12
 
 
 def paired_seeds_required(
@@ -128,6 +134,75 @@ def _seed_sd_from_values(values: List[Optional[float]]) -> Optional[float]:
     return _sample_std(clean)
 
 
+def _paired_difference_values(
+    baseline_values: List[Optional[float]],
+    variant_values: List[Optional[float]],
+) -> Optional[List[float]]:
+    """按索引对齐两臂观测，返回 ``variant - baseline`` 差值列表。
+
+    配对设计要求两臂观测一一对应（同一种子或同一区组）。调用方传入
+    的列表长度不等时无法确定配对关系，返回 ``None`` 让上层安全降级，
+    避免把错位观测相减后算出看似合理的 SD。任一位置缺失时跳过该对。
+    """
+    if len(baseline_values) != len(variant_values):
+        return None
+    differences: List[float] = []
+    for baseline_raw, variant_raw in zip(baseline_values, variant_values, strict=True):
+        baseline_value = _finite_float(baseline_raw)
+        variant_value = _finite_float(variant_raw)
+        if baseline_value is None or variant_value is None:
+            continue
+        differences.append(variant_value - baseline_value)
+    return differences
+
+
+def _resolve_seed_sd(  # noqa: PLR0911 - 按设计/退化原因逐分支返回，提前返回更清晰
+    design: str,
+    b_clean: List[Optional[float]],
+    v_clean: List[Optional[float]],
+    paired_differences: Optional[List[float]],
+) -> Tuple[Optional[float], Optional[str]]:
+    """按设计解析种子间标准差口径，返回 ``(seed_sd, seed_sd_reason)``。
+
+    - 配对设计用逐种子**差值**的 SD（种子效应在配对中抵消，不能用
+      基线臂跨种子 SD 代替）；差值无真实离散度（至多浮点舍入）时
+      退回基线臂 SD 并记录原因；
+    - Welch 设计用两臂**臂内**合并 SD，不能把两臂拼成一个列表求 SD
+      （那会把臂间均值差算进噪声，效应越大所需种子数反而越多）。
+    """
+    n_baseline = len(b_clean)
+    n_variant = len(v_clean)
+    if design == "paired":
+        if paired_differences is None:
+            return None, "paired_arms_not_aligned"
+        if len(paired_differences) < 2:
+            return None, "insufficient_paired_differences"
+        diff_sd = _seed_sd_from_values(paired_differences)
+        diff_scale = max((abs(value) for value in paired_differences), default=0.0)
+        if diff_sd is not None and diff_sd > _PAIRED_DIFF_ZERO_REL * diff_scale:
+            return diff_sd, "paired_difference_sd"
+        baseline_sd = _seed_sd_from_values(b_clean)
+        if baseline_sd is not None and baseline_sd > 0.0:
+            return baseline_sd, "paired_diff_sd_zero_fallback_baseline_sd"
+        return None, "paired_diff_sd_unavailable"
+    if design == "welch":
+        baseline_sd = _seed_sd_from_values(b_clean)
+        variant_sd = _seed_sd_from_values(v_clean)
+        if baseline_sd is not None and variant_sd is not None:
+            degrees = n_baseline + n_variant - 2
+            pooled_var = (
+                (n_baseline - 1) * baseline_sd * baseline_sd
+                + (n_variant - 1) * variant_sd * variant_sd
+            ) / float(degrees)
+            return math.sqrt(max(pooled_var, 0.0)), "pooled_within_arm_sd"
+        if baseline_sd is not None and baseline_sd > 0.0:
+            return baseline_sd, "single_arm_sd_fallback"
+        if variant_sd is not None and variant_sd > 0.0:
+            return variant_sd, "single_arm_sd_fallback"
+        return None, "within_arm_sd_unavailable"
+    return None, f"unsupported_design:{design}"
+
+
 def power_plan_for_contrast(
     baseline_values: List[Optional[float]],
     variant_values: List[Optional[float]],
@@ -142,6 +217,9 @@ def power_plan_for_contrast(
     参数:
         baseline_values: 基线臂各种子上的指标值（缺失为 None）。
         variant_values: 变体臂各种子上的指标值（缺失为 None）。
+            ``design="paired"`` 时两列表必须按同一种子/区组顺序对齐；
+            长度不一致时无法配对，``seed_sd_reason="paired_arms_not_aligned"``
+            且所需种子数/MDE 返回 None（不会把错位观测相减）。
         observed_effect: 已观测效应量（基线 - 变体，按指标方向）；
           未给出时按两臂均值差估算。
         target_power: 目标功效（默认 _TARGET_POWER）。
@@ -151,14 +229,20 @@ def power_plan_for_contrast(
 
     返回:
         包含观测效应、种子间标准差、所需种子数、当前种子数、
-        差额、MDE、是否达标等字段的字典。
+        差额、MDE、是否达标等字段的字典；``seed_sd_reason`` 记录
+        标准差口径（配对差值 SD / Welch 臂内合并 SD / 退化回退原因）。
     """
     b_clean = [v for v in baseline_values if v is not None]
     v_clean = [v for v in variant_values if v is not None]
 
     n_baseline = len(b_clean)
     n_variant = len(v_clean)
-    n_common = min(n_baseline, n_variant)
+    paired_differences = (
+        _paired_difference_values(baseline_values, variant_values) if design == "paired" else None
+    )
+    n_common = (
+        len(paired_differences) if paired_differences is not None else min(n_baseline, n_variant)
+    )
 
     # 观测效应：若未给出，按两臂均值差估算（配对口径下更应逐种子差，
     # 但此处只拿到聚合值时退化为均值差；调用方应尽量传入 observed_effect）。
@@ -166,13 +250,8 @@ def power_plan_for_contrast(
         observed_effect = _mean(b_clean) - _mean(v_clean)
     observed_effect = _finite_float(observed_effect)
 
-    # 种子间标准差：配对设计用差分的标准差（更保守）；Welch 用两臂
-    # 合并后的标准差。此处只取基线臂的种子间标准差作为保守估计，
-    # 避免把变体臂的方差混入导致所需种子数低估。
-    seed_sd = _seed_sd_from_values(b_clean) if design == "paired" else None
-    if seed_sd is None and design == "welch":
-        all_values = b_clean + v_clean
-        seed_sd = _seed_sd_from_values(all_values)
+    # 种子间标准差口径与检验设计一致（详见 ``_resolve_seed_sd``）。
+    seed_sd, seed_sd_reason = _resolve_seed_sd(design, b_clean, v_clean, paired_differences)
 
     seeds_required: Optional[int] = None
     seeds_gap: Optional[int] = None
@@ -213,6 +292,26 @@ def power_plan_for_contrast(
         )
 
     advisories: List[str] = []
+    if seed_sd_reason == "paired_arms_not_aligned":
+        advisories.append(
+            "配对设计的两臂观测列表长度不一致，无法确定逐对差值："
+            "seed_sd/所需种子数不可计算；请传入按同一种子对齐的两臂序列。"
+        )
+    elif seed_sd_reason == "paired_diff_sd_zero_fallback_baseline_sd":
+        advisories.append(
+            "配对差值无离散度（全部差值相同）：差值 SD=0 时功效无法用 t 检验"
+            "公式界定，已退回基线臂种子间 SD 作保守规划尺度；"
+            "若确认种子上差值完全一致，应视为无噪声分离而非功效不足。"
+        )
+    elif seed_sd_reason in {
+        "paired_diff_sd_unavailable",
+        "insufficient_paired_differences",
+        "within_arm_sd_unavailable",
+    }:
+        advisories.append(
+            "种子间标准差不可估计（每个臂或配对差值的有效观测不足 2 个）："
+            "无法给出所需种子数与 MDE。"
+        )
     if seeds_required is not None and seeds_gap is not None:
         if seeds_gap > 0:
             advisories.append(
@@ -235,6 +334,7 @@ def power_plan_for_contrast(
         "design": design,
         "metric_effect": observed_effect,
         "seed_sd": seed_sd,
+        "seed_sd_reason": seed_sd_reason,
         "n_baseline_seeds": n_baseline,
         "n_variant_seeds": n_variant,
         "n_common_seeds": n_common,

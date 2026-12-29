@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -113,6 +114,14 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     """脚本入口：跑审计 → 落盘 → 打印摘要 → 可选覆盖率门。"""
     args = _parse_args()
+    threshold = args.fail_above_train_coverage
+    if threshold is not None and (not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0):
+        print(
+            "[error] --fail-above-train-coverage 必须是 [0, 1] 内的有限数值"
+            f"（当前 {threshold!r}）",
+            file=sys.stderr,
+        )
+        return 2
     try:
         report = audit_benchmark_contamination(
             args.corpus,
@@ -151,7 +160,6 @@ def main() -> int:
     for line in format_contamination_summary(report):
         print(line)
 
-    threshold = args.fail_above_train_coverage
     if threshold is None:
         return 0
     overall = report.get("overall")

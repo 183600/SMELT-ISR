@@ -211,6 +211,7 @@ def _readiness_hypothesis_gate(
 def _readiness_preregistration_gate(
     args: argparse.Namespace,
     report_state: Dict[str, object],
+    parser: Optional[argparse.ArgumentParser] = None,
 ) -> Dict[str, object]:
     prereg_path = getattr(args, "preregistration", None)
     if prereg_path is None:
@@ -255,6 +256,7 @@ def _readiness_preregistration_gate(
             current_script_sha256=current_script_sha256,
             current_source_tree_sha256=current_source_tree_sha256,
             frozen_code_matches=frozen_code_matches,
+            parser=parser,
         )
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         apply_error = f"预注册核对过程出错: {error}"
@@ -1025,6 +1027,23 @@ def _readiness_budget_gate(
             details=details,
             actions=actions,
         ), design
+    if compute.get("within_budget") is False or compute.get("acknowledged_over_budget") is True:
+        # 走到这里说明超预算已被 --allow-over-compute-budget 显式豁免
+        # （否则上面的 budget_error 已返回 FAIL）。豁免不等于按预算
+        # 执行：不能落到下面的 PASS 分支声称「未超出预注册上限」。
+        actions.append(
+            "已显式启用 --allow-over-compute-budget：本轮不能称为按预算执行的设计，"
+            "报告中须保留超预算豁免记录，并说明提高预算属于新研究阶段"
+        )
+        return _readiness_gate(
+            "compute_budget",
+            "算力预算与设计计划",
+            _READINESS_WARN,
+            "设计计划可冻结，但已显式豁免超预算（墙钟估计超出预注册上限）："
+            "本轮不能称为按预算执行的设计",
+            details=details,
+            actions=actions,
+        ), design
     return _readiness_gate(
         "compute_budget",
         "算力预算与设计计划",
@@ -1169,6 +1188,7 @@ def _readiness_source_gate(
 
 def build_design_readiness_report(
     args: argparse.Namespace,
+    parser: Optional[argparse.ArgumentParser] = None,
 ) -> Dict[str, object]:
     """
     只读聚合准备阶段各门，返回设计就绪度报告。
@@ -1183,7 +1203,7 @@ def build_design_readiness_report(
     gates: List[Dict[str, object]] = []
     hypothesis_gate = _readiness_hypothesis_gate(args)
     gates.append(hypothesis_gate)
-    prereg_gate = _readiness_preregistration_gate(args, report_state)
+    prereg_gate = _readiness_preregistration_gate(args, report_state, parser=parser)
     gates.append(prereg_gate)
     data_gate = _readiness_data_gate(args, report_state)
     gates.append(data_gate)

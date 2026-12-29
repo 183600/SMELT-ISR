@@ -103,7 +103,8 @@ python scripts/replication_ladder.py check \
 
 ### 3.3 归档衔接
 
-`--out` 报告的 `ladder_id`（输入文件的规范化 SHA-256 指纹）应与
+`--out` 报告的 `ladder_id`（报告 JSON 除 `ladder_id`、`generated_utc`
+外全部内容的规范化 SHA-256 指纹）应与
 预注册文件、G3 注册锚点（`scripts/
 preregistration_registry.py` 生成的 `preregistration_registry.json`）
 一起归档：锚点证明「这份协议在何时冻结」，阶梯报告证明「这份协议

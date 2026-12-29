@@ -24,10 +24,19 @@ def as_sequence(value: object) -> Sequence[Any]:
 
 
 def as_finite_float(value: object) -> float | None:
-    """布尔/非数值/非有限浮点一律返回 None，其余转 float。"""
+    """布尔/非数值/非有限浮点一律返回 None，其余转 float。
+
+    合法 JSON 允许任意精度整数；``10**400`` 这类超出 float 表示
+    范围的整数会让 ``float()`` 抛 ``OverflowError``。外部报告里单个
+    损坏记录不能让整份分析崩溃，因此与 ``_helpers._finite_float``
+    同口径地把溢出折叠成缺失。
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except (OverflowError, TypeError, ValueError):
+        return None
     return number if math.isfinite(number) else None
 
 

@@ -71,15 +71,20 @@ def _resplit_cut_candidates(
     """
     num_bytes = int(dataset.num_bytes)
     if dataset.group_separator is not None:
+        # 与主协议 _snap_group_split 同一候选集：群组起点是分隔符之后
+        # 的位置（_iter_group_boundaries 产出分隔符末端），而不是群组
+        # 内容末端 span_end（分隔符之前）。用 span_end 会让观测切分点
+        # 永远不在重切分候选集中，并把每个边界的分隔符归到相反的
+        # split（重切分归后一侧、观测归前一侧），observed_z 的参照
+        # 分布与观测统计量口径不一致。
         cuts = [
-            span_end
-            for span_start, span_end in _iter_group_spans(
+            cut
+            for cut in _iter_group_boundaries(
                 dataset._raw_buffer,
                 dataset.group_separator,
                 0,
-                num_bytes,
             )
-            if 0 < span_end < num_bytes
+            if 0 < cut < num_bytes
         ]
     else:
         # 无分隔符时每个字节位置都是候选，但候选集只被 len / 下标 /

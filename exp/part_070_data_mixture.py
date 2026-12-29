@@ -212,6 +212,27 @@ def solve_mixture_weights(
     record["groups_by_domain"] = groups_by_domain
     record["window_starts_by_domain"] = starts_by_domain
 
+    # 目标领域存在于领域清单、但在训练 split 内没有任何可采样窗口
+    # 起点（群组全部过短/被清洗/落在 val/test）时，目标配比不可达成。
+    # 与「目标领域完全缺席」同属阻断性问题：否则配比求解返回 ok=True，
+    # 实际达成份额静默变成 0（只剩 achieved_proportions 事后披露），
+    # 研究者在训练前拿不到「目标配比无法实现」的错误。
+    unrepresentable_targets = sorted(
+        domain
+        for domain, target in target_proportions.items()
+        if domain not in unknown_targets
+        and float(target) > 0.0
+        and int(starts_by_domain.get(domain, 0)) <= 0
+    )
+    if unrepresentable_targets:
+        record["violations"].append(
+            "目标领域在训练 split 内没有可采样的窗口起点，目标配比不可达成: "
+            + ", ".join(
+                f"{domain}（目标份额 {float(target_proportions[domain]):g}）"
+                for domain in unrepresentable_targets
+            )
+        )
+
     weights: List[float] = []
     representable_mass: List[float] = []
     unrepresentable = 0

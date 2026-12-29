@@ -703,8 +703,10 @@ def preregistration_schema_error(
     # 研究者自由度登记：训练前冻结分析侧的选择点（指标选择、
     # 对比挑选、窗口选择、排除规则、子组分析），防止看到结果
     # 后再挑指标/对比/窗口（p-hacking）。
+    # 显式 null 与缺省同义（schema 的 type 含 null，与 data.cleaning /
+    # evaluation_design 等可选块同一口径），只有非 null 值才进入对象校验。
     adof = payload.get("analysis_degrees_of_freedom", _PREREGISTRATION_MISSING)
-    if adof is not _PREREGISTRATION_MISSING:
+    if adof is not _PREREGISTRATION_MISSING and adof is not None:
         if not isinstance(adof, dict):
             return "analysis_degrees_of_freedom 必须是对象"
         unknown_adof = sorted(set(adof) - set(_ANALYSIS_DEGREES_OF_FREEDOM_KEYS))
@@ -1135,6 +1137,7 @@ def preregistration_apply(
     current_script_sha256: Optional[str] = None,
     current_source_tree_sha256: Optional[str] = None,
     frozen_code_matches: Optional[bool] = None,
+    parser: Optional[argparse.ArgumentParser] = None,
 ) -> Tuple[List[str], Optional[str]]:
     """
     把预注册文件落到本次运行的命令行参数上。
@@ -1149,10 +1152,20 @@ def preregistration_apply(
       种子集合运行完整套件；
     - 冻结提交、工作区脏状态、入口脚本指纹或完整源码树
       指纹不一致时拒绝启动。
+    - ``parser`` 为可选的 argparse 解析器：提供时，argparse 接受的
+      无歧义长选项缩写（如 ``--step`` 对应 ``--steps``）也按显式
+      给出处理，避免缩写绕过预注册冲突拒绝并静默覆盖命令行值；
+      不提供时维持旧的精确匹配，兼容既有调用方与测试 mock。
 
     返回 ``(applied_fields, error)``。
     """
     applied: List[str] = []
+
+    def _flag_explicit(flag: str) -> bool:
+        """命令行是否显式给出该选项；有 parser 时解析 argparse 缩写。"""
+        if parser is None:
+            return bool(_argv_has_flag(flag))
+        return bool(_argv_has_flag(flag, parser))
 
     def assign(
         attr: str,
@@ -1163,7 +1176,7 @@ def preregistration_apply(
         respect_explicit: bool = False,
     ) -> Optional[str]:
         current = getattr(args, attr, None)
-        if respect_explicit and not _argv_has_flag("--" + attr.replace("_", "-")):
+        if respect_explicit and not _flag_explicit("--" + attr.replace("_", "-")):
             current = None
         if current is None:
             setattr(args, attr, expected)
@@ -1435,7 +1448,7 @@ def preregistration_apply(
         # _preregistration_restored_seed_error），否则原运行
         # seed 不是默认值时合法续跑会被误拒。
         pass
-    elif _argv_has_flag("--seed") or bool(getattr(args, "evaluate_test", False)):
+    elif _flag_explicit("--seed") or bool(getattr(args, "evaluate_test", False)):
         # 最终 test 解封是单条轨迹，不能展开成多种子套件；
         # 它只能使用预注册种子之一。
         if int(getattr(args, "seed", -1)) not in preregistered_seeds:

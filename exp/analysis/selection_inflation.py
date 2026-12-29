@@ -81,7 +81,9 @@ _MIN_COMMON_SEEDS = 2
 
 _HISTOGRAM_BINS = 32
 
-#: 判定为「同一效应」的容差（浮点翻转求和的相等判定）。
+#: 判定为「同一效应」的相对容差（归一化到观测/效应尺度后再比较；
+#: 固定绝对容差会把 1e-13 量级的真实差异全部判成并列，与
+#: ``restricted_permutation`` 的修复保持同一口径）。
 _TIE_TOLERANCE = 1e-12
 
 
@@ -195,6 +197,19 @@ def _observed_best(
     return max(scale * math.fsum(deltas) for _, deltas in arms)
 
 
+def _relative_tie_tolerance(scale: float) -> float:
+    """按效应量级缩放的并列判定容差。
+
+    尺度为 0 时返回 0（全零差值下只有精确相等才算并列）；非有限尺度
+    也不做任何「近似相等」放宽。这样把整组差值整体放大/缩小 k 倍时，
+    ``p_select``、赢家稳定性与膨胀因子保持不变，避免固定 1e-12 绝对
+    容差在极小量级下把所有翻转模式都算成「达到观测值」。
+    """
+    if not math.isfinite(scale) or scale <= 0.0:
+        return 0.0
+    return _TIE_TOLERANCE * scale
+
+
 def _exact_null_max(
     arms: Sequence[tuple[str, list[float]]],
     benefit_sign: float,
@@ -265,7 +280,9 @@ def _winner_stability(
             (label, scale * math.fsum(deltas[index] for index in sample)) for label, deltas in arms
         ]
         best_value = max(value for _, value in effects)
-        winners = [label for label, value in effects if value >= best_value - _TIE_TOLERANCE]
+        effect_scale = max((abs(value) for _, value in effects), default=0.0)
+        tie_tolerance = _relative_tie_tolerance(effect_scale)
+        winners = [label for label, value in effects if value >= best_value - tie_tolerance]
         if len(winners) != 1:
             ties += 1
         else:
@@ -438,18 +455,37 @@ def run_selection_inflation_analysis(  # noqa: PLR0915
             null_max = _exact_null_max(arm_pairs, benefit_sign, n_seeds)
             flip_mode = "exact"
             n_draws = 1 << n_seeds
-            exceeded = sum(1 for value in null_max if value >= observed - _TIE_TOLERANCE)
+            null_scale = max(
+                [abs(observed), *(abs(value) for value in null_max)],
+                default=0.0,
+            )
+            tie_tolerance = _relative_tie_tolerance(null_scale)
+            exceeded = sum(1 for value in null_max if value >= observed - tie_tolerance)
             p_select = exceeded / n_draws
         else:
             null_max = _monte_carlo_null_max(arm_pairs, benefit_sign, n_seeds, n_permutations, seed)
             flip_mode = "monte_carlo"
             n_draws = int(n_permutations)
-            exceeded = sum(1 for value in null_max if value >= observed - _TIE_TOLERANCE)
+            null_scale = max(
+                [abs(observed), *(abs(value) for value in null_max)],
+                default=0.0,
+            )
+            tie_tolerance = _relative_tie_tolerance(null_scale)
+            exceeded = sum(1 for value in null_max if value >= observed - tie_tolerance)
             p_select = (exceeded + 1) / (n_draws + 1)
         best_arm = max(arm_pairs, key=lambda pair: benefit_sign * math.fsum(pair[1]))[0]
         sorted_null = sorted(null_max)
         null_mean = math.fsum(null_max) / len(null_max)
-        inflation = observed / null_mean if null_mean > _TIE_TOLERANCE else None
+        # 膨胀因子的分母判零同样按相对尺度：观测/零分布都在 1e-13
+        # 量级时 null_mean=1e-14 仍是有效分母（比值如 7.31×），不能
+        # 因固定 1e-12 阈值被当成不可计算。
+        inflation_scale = max(
+            [abs(observed), *(abs(value) for value in null_max)],
+            default=0.0,
+        )
+        inflation = (
+            observed / null_mean if null_mean > _relative_tie_tolerance(inflation_scale) else None
+        )
         stability_report = _winner_stability(arm_pairs, benefit_sign, n_seeds, n_bootstrap, seed)
         verdict, verdict_reason = _group_verdict(
             p_select, stability_report["stability"], n_variants, alpha

@@ -169,7 +169,13 @@ def build_data_lineage(
                 if key in stats:
                     stats_payload[key] = int(stats.get(key) or 0)
         inputs = [current_train_node]
-        inputs.extend(f"{split}_raw" for split in eval_side_used)
+        # eval 侧的读取依赖按清洗种类区分：只有 duplicate /
+        # shared_chunks / near_duplicate 会读取 val/test 内容；
+        # corrupt / degenerate（群组或字节级）只扫描 train 自身。
+        # 此前把全局 eval_side_used 扩展到每个阶段，DAG 会错误
+        # 宣称 corrupt 清洗读过 val。
+        if kind in eval_dependent_kinds:
+            inputs.extend(f"{split}_raw" for split in eval_side_used)
         nodes.append(
             {
                 "id": node_id,

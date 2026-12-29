@@ -14,7 +14,7 @@ REML 只作敏感性对照，headline 口径仍是 DL（预注册唯一可声明
 用法：
     python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json
     python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json \
-        --out out/meta_sensitivity.json --effect-key delta
+        --out out/meta_sensitivity.json
 
 没有足够可用的对比（≥2 个非混杂、带效应量与标准误）时写出带
 原因的报告并以退出码 1 结束——元分析敏感性问题没有产出。

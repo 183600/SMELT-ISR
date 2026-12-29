@@ -6,40 +6,62 @@
 
 ## 1. config.json — 运行完整配置与元数据
 
-每次实验运行生成。顶层字段：
+每次实验运行生成。顶层字段以 `write_config` 写入与运行期 `update_run_config`
+追加的键为准（字段缺失或为 `null` 表示该运行未启用/未产出对应功能）：
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `study_id` | 字符串 | 研究 ID（预注册或 `--study-id` 声明） |
-| `git_commit` | 字符串 | 代码提交 SHA |
-| `script_sha256` | 字符串 | 入口 `experiment.py` 的 SHA-256 |
-| `source_tree_sha256` | 字符串 | 完整源码树（`experiment.py + exp/ + selfcheck/`）指纹 |
-| `environment` | 对象 | `{environment_id, environment_file, environment_file_sha256, environment_changed_since_start, resume_environment_id?}` |
-| `environment_id` | 字符串 | 环境快照规范化 SHA-256（python/platform/cpu/torch/device/driver/determinism + critical packages） |
+| `config_schema` | 字符串 | 配置记录 schema 版本（`smelt-isr/run-config/v1`） |
+| `config` | 对象 | `Config` 数据类全量字段（字段与默认值见 `docs/config_defaults.md`） |
+| `args` | 对象 | 本次运行完整 CLI 参数命名空间（`vars(args)`，含 `study_id`/`note`/`seed` 等） |
 | `comparison_protocol` | 对象 | 受控变量协议：优化器、学习率与调度、warmup、训练步数、weight decay、梯度裁剪、batch size、数据增强、数据指纹、逐 split 内容指纹 `split_sha256`、文档级加权采样指纹 `doc_weighting_sha256`、模型结构、评估协议、选型口径、有效训练长度与数值设置（早停/AMP/设备/梯度检查点/torch.compile） |
 | `comparison_protocol_sha256` | 字符串 | 协议内容指纹，写入 artifact_manifest |
-| `preregistration` | 对象 | 预注册核对结果：文件 SHA-256、study_id、冻结提交、补齐字段、实际数据指纹、运行模式/种子；resume 时保留 |
+| `n_params` | int | 模型参数总量 |
+| `run_metadata` | 对象 | 运行身份与环境快照：`git_commit`、`git_dirty`、`script_sha256`、`source_tree_sha256`、`environment_id`、`hostname`、`device`/`device_name`/`device_uuid`、`python_version`、`torch_version`、`command`、`cwd`、`environment` 等 |
+| `environment` | 对象 | 环境快照摘要：`{schema, environment_id, file, file_sha256}`；续跑期间环境变化时追加 `resume_environment_id`、`environment_changed_since_start` |
+| `environment_end` | 对象 | 运行结束时环境快照与起止对比（`changed_since_start`、`start`、`original` 等）；正常收尾时产出 |
+| `preregistration` | 对象/空 | 预注册核对结果：文件 SHA-256、`study_id`、`frozen_commit`、`seeds`、补齐字段、实际数据指纹、`power`、`meta_analyze_eligible` 等；未传 `--preregistration` 时为 `null`；resume 时保留 |
 | `data` | 对象 | 数据配置：sha256、split_policy、val_fraction、test_fraction、group_separator、cleaning 开关、实体/时间清单指纹、`train_cleaning`（含 `deletion_bias`）、`label_coverage`、`effective_bytes`/`effective_windows`、`time_order_evidence` |
 | `data_audit` | 对象 | 数据审计结果：token 值域、UTF-8/NUL 完整性、重复窗口、train↔val 分布偏移、训练集标签覆盖、泄露扫描覆盖率 `leakage_scan_coverage`、清洗偏差 `train_cleaning.deletion_bias`、`degenerate_runs` |
+| `data_processing` | 对象/空 | 数据清洗记录（协议、原始/有效训练字节、`cleaning_kinds`、删除偏差等）；无数据集时为 `null` |
+| `data_protocol_check` | 对象 | 数据切分与有效训练集协议核对结果（`ok`、`failures`、split 边界/指纹核对等） |
+| `data_card` | 对象/空 | 数据卡（`--data-card`，`smelt-isr/data-card/v1`）；未启用时为 `null` |
 | `model_selection` | 对象 | 选型口径：`best.pt` 选定依据、`final` 回退说明 |
-| `sanity_check` | 对象 | 过拟合检查与梯度探针结果：`grad_probe`、`loss_threshold`、`acc_threshold` |
-| `mode_cost_profile` | 对象 | 每 token Attention 执行次数、MoE pass、Router 调用、专家 assignment、解析 FLOPs、KV cache 估计 |
-| `budget_match_report` | 对象 | `--budget-match` 完整计算图预算核对：解析与实测 FLOPs、比例、k1/k2 网格搜索建议 |
+| `sanity_check` | 对象/空 | 过拟合检查与梯度探针结果：`grad_probe`、`loss_threshold`、`acc_threshold`；`--skip-sanity-check` 时为 `null` |
+| `cost_profile` | 对象 | 每 token Attention 执行次数、MoE pass、Router 调用、专家 assignment、解析 FLOPs、KV cache 估计 |
+| `budget_match` | 对象/空 | 完整计算图预算核对：解析与实测 FLOPs、比例、k1/k2 网格搜索建议；统计基线等路径可为 `null` |
 | `routing_analysis` | 对象 | RQ3/RQ4：第二轮 Jaccard（含 `jaccard_chance_uniform`/`jaccard_chance_marginal`/`jaccard_lift_over_*`/`jaccard_adjusted_*`）、slot 复用、分支自复用、负载熵与路由熵、死专家数、分支余弦、`branch_semantics` |
 | `routing_interventions` | 对象 | `--routing-interventions` 结果：`routing_shuffle`/`expert_drop` Δloss、配对 bootstrap 区间、`specialization_fdr`、`importance_cv` |
-| `failure_rate_report` | 对象 | 按模式 `planned_runs/failed_runs/unknown_runs/success_runs/failure_rate`、`differential_failure`；`stale_failure_markers`（失败标记早于更晚 `final` 完成记录、已按完成计入的运行）与 `stale_failure_advisory` |
-| `attrition_bounds` | 对象 | 部分识别界：`effect_min`/`effect_max`、`crosses_zero`/`unbounded` |
 | `scale_guard` | 对象 | `tokens_seen`、`tokens/param`、`epochs`、`seq_len`、`scale_tier`，原型级警告 |
 | `paper_fidelity` | 对象 | `--paper-cell/--paper-protocol` 复现保真度：`architecture_faithful`、`protocol_faithful`、`is_full_reproduction`、`numerical_reproduction`、`budget_audit`、`undisclosed` |
-| `balance_strength_report` | 对象 | 负载均衡梯度尺度披露 |
-| `null_results_registry` | 对象 | 零结果显性登记引用 |
-| `design_plan` | 对象 | 设计计划引用（`plan_id`、`order_balance`、`power`、`pilot_evidence`） |
 | `evaluation_design_audit` | 对象 | 评估设计实测审计（`smelt-isr/evaluation-design-audit/v1`，预注册声明 `data.evaluation_design` 时产出）：实测 ρ̂1/有效窗口数/膨胀因子、AR(1) 调整后相对 CI 半宽、`status`（`consistent`/`autocorrelation_exceeds_design`/`windows_below_design`/`width_exceeds_design`/`insufficient_windows`）与 `warnings`；只披露不参与硬门 |
-| `meta_analyze_eligible` | 布尔 | 是否符合跨研究元分析资格 |
+| `hypothesis` | 字符串 | 本轮实验假设（`--hypothesis`） |
+| `research_question` | 字符串 | 研究问题标签（`--rq`） |
+| `hypothesis_metric_mentions` | 列表 | 假设文本中提及的判定指标（规范化名称） |
 | `hypothesis_check_skipped` | 布尔 | 假设检查是否被显式豁免 |
-| `reproducibility_check` | 对象 | 双跑检查结果：`paired_run_sha256_match` |
-| `underpowered_acknowledged` | 布尔 | 功效不足是否显式承认 |
-| `justification` | 字符串 | 功效不足理由（`underpowered_acknowledged=true` 时必填） |
+| `hypothesis_preregistration` | 对象 | 训练前固定的判定口径：`primary_metric`、`direction`、`min_effect`、`baseline`、`equivalence_margin` |
+| `design_assignment` | 对象/空 | 套件子进程的设计计划分配（计划指纹、执行序号、区组与区组内位置）；非套件运行或未启用时为 `null` |
+| `reference_baselines` | 对象 | 评估 split 上 uniform/unigram 参考损失、字节数与分类参考指标 |
+| `baseline_tuning` | 对象/空 | `--baseline-tuning-from` 载入的基线调参来源记录；未启用时为 `null` |
+| `initialization` | 对象 | 初始化方案与共享/MoE/FFN 参数指纹 |
+| `training_trace` | 对象 | 训练批顺序指纹：`seed`、`batch_size`、`batches`、`sha256` |
+| `curve_analysis` | 对象 | 训练曲线诊断：参考基线损失、非有限事件、梯度尖峰、峰值/末端学习率等 |
+| `efficiency` | 对象 | 参数量、FLOPs、推理延迟、训练步耗时与显存实测（`--skip-efficiency` 时缺失） |
+| `final` | 对象 | 收尾指标与身份：最终 `val_loss`/`val_ppl`/`val_bits_per_byte` 等指标、`git_commit`、`script_sha256`、`source_tree_sha256`、`environment_id`、`run_completed_utc` 等；正常收尾时写入 |
+| `original_run_metadata` | 对象 | 仅续跑时出现：首次运行的 `run_metadata`（resume 不改写最初身份） |
+| `resume_count` | int | 仅续跑时出现：续跑次数 |
+| `resumed_at_utc` | 字符串 | 仅续跑时出现：最近一次续跑开始时间 |
+
+### 1.1 运行身份字段与研究字段的实际位置
+
+以下字段**不在** `config.json` 顶层（早期文档曾把它们列在顶层）：
+
+- `study_id`：`args.study_id`，以及传 `--preregistration` 时的 `preregistration.study_id`；
+- `git_commit`、`script_sha256`、`source_tree_sha256`：`run_metadata.*`（resume 时最初身份保留在 `original_run_metadata.*`；`final.*` 也记录收尾核对值）；
+- `environment_id`：`environment.environment_id`（完整快照在 `run_metadata.environment`，`final.environment_id` 为收尾值）；
+- `meta_analyze_eligible`：`preregistration.meta_analyze_eligible`（`preregistration` 为 `null` 时不存在）；
+- `underpowered_acknowledged`、`justification`：预注册 `power` 块字段，随 `preregistration.power` 落盘；
+- `failure_rate_report`、`attrition_bounds`、`balance_strength_report`、`null_results_registry`：分析期报告/登记产物（见 §3 与对应分析文档），不是 `config.json` 字段；`design_plan` 是独立文件 `design_plan.json`；`reproducibility_check` 当前实现中不存在。
 
 ## 2. metrics.jsonl — 逐行指标日志
 

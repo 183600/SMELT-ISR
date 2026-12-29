@@ -26,6 +26,7 @@ def audit_data_splits(
     resplit_count: int = 0,
     resplit_seed: int = 20261203,
     allow_eval_content_for_cleaning: bool = False,
+    args: Optional[object] = None,
 ) -> Dict[str, object]:
     """
     数据审计：值域校验、文本完整性、分布偏移与重复窗口检测。
@@ -109,6 +110,13 @@ def audit_data_splits(
     但未显式放行」与「记录与开关不一致」两条违规永远不会触发。
     未传（默认 False）时，用 test 内容清洗过的数据集会被报告为
     违规（提示性 warning，不是硬门）。
+
+    ``args`` 是可选 CLI 参数对象：透传给 ``build_data_processing_record``
+    后，内嵌的 ``data_processing.data_provenance`` 才能像顶层
+    ``data_processing`` 段一样从 ``--preregistration`` 顶层 metadata
+    读取来源声明（未传时该内嵌副本的来源字段仍为 undeclared，
+    与顶层声明不一致）。调用方（mainflow 训练/解封入口与统计
+    基线入口）应传入当前 ``args``。
     """
     split_names = ["train", "val"]
     if include_test and dataset.has_test:
@@ -1059,7 +1067,7 @@ def audit_data_splits(
         "max_windows": max_windows,
         "splits": splits_report,
         "train_cleaning": dataset.train_cleaning,
-        "data_processing": build_data_processing_record(dataset),
+        "data_processing": build_data_processing_record(dataset, args),
         "split_fractions": {split: info["fraction"] for split, info in splits_report.items()},
         "dataset_split_fractions": dataset.split_fractions,
         "label_coverage": label_coverage,

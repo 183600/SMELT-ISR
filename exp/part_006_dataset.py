@@ -1129,7 +1129,13 @@ class ByteDataset:
             weights,
             dtype=torch.float64,
         )
-        per_start = weights_tensor[group_ids].clone()
+        # 有效采样支持（与权重无关）：清洗后的合法起点区间再与
+        # --train-scale 前缀支持取交集。权重只决定支持内的相对
+        # 概率，不能反过来改变「均匀采样基线」的分母。
+        support = torch.ones(
+            total_starts,
+            dtype=torch.bool,
+        )
         if self._train_start_intervals is not None:
             # 清洗剔除区间内的起点不可采样：权重置 0。
             valid = torch.zeros(
@@ -1150,13 +1156,13 @@ class ByteDataset:
                     lengths,
                 )
             ] = True
-            per_start = per_start * valid.to(torch.float64)
+            support &= valid
         if self._train_scale_cut_start is not None:
             # 缩放截断点之后的合法起点不可采样：权重置 0
             # （清洗 × 加权 × 缩放的交互由生效逐起点权重指纹
             # 自动捕获）。
-            scale_mask = (positions <= self._train_scale_cut_start).to(torch.float64)
-            per_start = per_start * scale_mask
+            support &= positions <= self._train_scale_cut_start
+        per_start = weights_tensor[group_ids] * support.to(torch.float64)
         cumulative = torch.cumsum(per_start, dim=0)
         total_weight = float(cumulative[-1].item())
         if total_weight <= 0.0:
@@ -1169,8 +1175,13 @@ class ByteDataset:
         self._doc_weight_total = total_weight
         # 采样质量偏移披露：均匀采样时每群组的窗口起点数占比，
         # 与加权后每群组采样质量占比的总变差（TV）。
-        group_counts = torch.bincount(
-            group_ids,
+        # 均匀采样基线必须以**有效采样支持**为口径：实际无加权路径
+        # 只在清洗合法起点与缩放支持内均匀采样，被清洗/缩放剔除的
+        # 起点不参与抽样。若用全部起点作分母，等权加权也会算出非零
+        # TV（把清洗/缩放效应误记为权重效应），缩放截断后的群组也会
+        # 被误标成「零权重」。
+        support_counts = torch.bincount(
+            group_ids[support],
             minlength=corpus_groups,
         ).to(torch.float64)
         group_mass = torch.bincount(
@@ -1178,15 +1189,15 @@ class ByteDataset:
             weights=per_start,
             minlength=corpus_groups,
         ).to(torch.float64)
-        unweighted_share = group_counts / max(
-            float(group_counts.sum().item()),
+        unweighted_share = support_counts / max(
+            float(support_counts.sum().item()),
             1.0,
         )
         weighted_share = group_mass / max(
             total_weight,
             1e-300,
         )
-        train_support = group_counts > 0
+        train_support = support_counts > 0
         train_weights = weights_tensor[train_support]
         self.doc_weighting = {
             "schema": "smelt-isr/doc-weighting/v1",
@@ -1696,6 +1707,85 @@ def _shared_chunk_bounds(seq_len: int) -> Tuple[int, int]:
     return shared_min_chunk, max(_AUDIT_CHUNK_MAX_BYTES, shared_min_chunk * 4)
 
 
+def _train_text_integrity(
+    dataset: "ByteDataset",
+) -> Dict[str, int]:
+    """训练 split 有效内容的文本完整性统计（与 audit_data_splits 同口径）。
+
+    - 无群组分隔符：整段扫描 [0, n_train)，按 ``_scan_text_integrity``
+      的 warmup/lookahead 处理跨 split 的合法多字节字符；若存在清洗
+      剔除区间，则按全局非法/NUL 位置扣除，避免把模型不会看到的
+      字节继续算成标签噪声。
+    - 有群组分隔符：按 ``_iter_group_spans`` 逐群组独立解码，排除
+      用户声明的分隔符字节（NUL / 非 UTF-8 分隔符是数据结构，不是
+      语料损坏）以及已清洗剔除的群组。
+
+    与 ``audit_data_splits`` 的 split 完整性扫描、``_plan_train_*``
+    清洗规划器保持同一口径；``data_processing.text_integrity``、
+    ``recommend_cleaning`` 与 ``_progressive_default_steps`` 共用本
+    函数，避免「审计说 0 损坏、推荐却要求清洗」的矛盾。
+    """
+    raw_view = dataset._raw
+    n_train = int(dataset.split_bounds["train"][1])
+    num_bytes = int(dataset.num_bytes)
+    separator = dataset.group_separator
+    counts = {"utf8_replacements": 0, "nul_bytes": 0}
+    if separator is None:
+        excluded = _merge_byte_intervals(list(dataset.train_excluded_spans or []))
+        if not excluded:
+            return _scan_text_integrity(
+                raw_view,
+                0,
+                n_train,
+                final=n_train >= num_bytes,
+                warmup=True,
+            )
+        excluded_index = 0
+        for span_start, _span_end, kind in _invalid_utf8_nul_spans(
+            raw_view,
+            0,
+            num_bytes,
+            final=True,
+        ):
+            if span_start >= n_train:
+                break
+            while (
+                excluded_index < len(excluded)
+                and excluded[excluded_index][1] <= span_start
+            ):
+                excluded_index += 1
+            if (
+                excluded_index < len(excluded)
+                and excluded[excluded_index][0] <= span_start < excluded[excluded_index][1]
+            ):
+                continue
+            if kind == "invalid_utf8":
+                counts["utf8_replacements"] += 1
+            elif kind == "nul":
+                counts["nul_bytes"] += 1
+        return counts
+
+    excluded_groups = set(dataset.train_excluded_spans or [])
+    for span_start, span_end in _iter_group_spans(
+        dataset._raw_buffer,
+        separator,
+        0,
+        n_train,
+    ):
+        if (span_start, span_end) in excluded_groups:
+            continue
+        part = _scan_text_integrity(
+            raw_view,
+            span_start,
+            span_end - span_start,
+            final=True,
+            warmup=False,
+        )
+        counts["utf8_replacements"] += int(part["utf8_replacements"])
+        counts["nul_bytes"] += int(part["nul_bytes"])
+    return counts
+
+
 def build_data_processing_record(
     dataset: ByteDataset,
     args: object = None,
@@ -1765,17 +1855,9 @@ def build_data_processing_record(
 
     # ---- 新增：文本完整性摘要 ----
     n_train = int(dataset.split_bounds["train"][1])
-    raw_train_segment = dataset._raw[:n_train]
-    integrity = _scan_text_integrity(
-        raw_train_segment,
-        0,
-        n_train,
-        # final 只在 train 就是整个文件时成立：否则横跨 train→val
-        # 边界的多字节字符留给下一段续接，不在这里判为损坏
-        # （与 audit_data_splits 的全局定位口径一致）。
-        final=n_train >= int(dataset.num_bytes),
-        warmup=True,
-    )
+    # 与 audit_data_splits 同一口径：有群组分隔符时逐群组扫描并排除
+    # 分隔符字节（NUL / 非 UTF-8 分隔符是用户声明的数据结构）。
+    integrity = _train_text_integrity(dataset)
     text_integrity: Dict[str, object] = {
         "utf8_replacements": integrity["utf8_replacements"],
         "nul_bytes": integrity["nul_bytes"],
@@ -1944,15 +2026,9 @@ def recommend_cleaning(
     }
 
     # 1. 文本完整性：UTF-8 解码失败与 NUL 字节
-    integrity = _scan_text_integrity(
-        memoryview(raw),
-        0,
-        n_train,
-        # train 不是文件末尾时，末尾不完整的多字节序列属于下一个
-        # split 的字符，不能按 final 解码判为损坏。
-        final=n_train >= int(dataset.num_bytes),
-        warmup=True,
-    )
+    # 与 audit_data_splits 同一口径：有群组分隔符时逐群组扫描并排除
+    # 分隔符字节（NUL / 非 UTF-8 分隔符不能记作语料损坏）。
+    integrity = _train_text_integrity(dataset)
     utf8_count = integrity["utf8_replacements"]
     nul_count = integrity["nul_bytes"]
     if utf8_count > 0 or nul_count > 0:
@@ -2403,6 +2479,25 @@ _PROGRESSIVE_STEPS_NEED_SEPARATOR = frozenset(
     }
 )
 
+# 渐进清洗的归因/规划顺序：与 ByteDataset.__init__ 中各类清洗的
+# 实际执行顺序一致（重叠群组只归因给最先执行的种类）。只有按这个
+# 顺序重算累计排除区间，快照的 reason_stats/dropped_by_reason 才能
+# 与「同时启用这些开关」的 ByteDataset 记录一致。
+_PROGRESSIVE_CANONICAL_STEP_ORDER: Tuple[str, ...] = (
+    "drop_train_shared_chunks",
+    "drop_train_near_duplicate_groups",
+    "drop_train_corrupt_groups",
+    "drop_train_corrupt_bytes",
+    "drop_train_degenerate_runs",
+    "drop_train_degenerate_groups",
+)
+
+
+def _canonical_progressive_steps(step_names: List[str]) -> List[str]:
+    """按 ByteDataset 固定执行顺序排列渐进清洗步骤（未登记步骤保持原序末尾）。"""
+    order = {name: index for index, name in enumerate(_PROGRESSIVE_CANONICAL_STEP_ORDER)}
+    return sorted(step_names, key=lambda name: order.get(name, len(order)))
+
 
 def _freeze_dataset_state(
     dataset: ByteDataset,
@@ -2565,22 +2660,64 @@ def _progressive_default_steps(dataset: ByteDataset) -> List[str]:
             seen.add(flag_name)
             selected.append(flag_name)
     if selected:
-        return selected[:6]
-    raw = dataset._raw
-    n_train = int(dataset.split_bounds["train"][1])
-    integrity = _scan_text_integrity(
-        raw,
-        0,
-        n_train,
-        # 同上：只有 train 覆盖整个文件时才按 final 解码。
-        final=n_train >= int(dataset.num_bytes),
-        warmup=True,
-    )
+        return _canonical_progressive_steps(selected)[:6]
+    # 与 recommend_cleaning 同一口径：有群组分隔符时排除分隔符字节，
+    # 不能把合法的 NUL / 非 UTF-8 分隔符当作损坏并自动选中清洗步骤。
+    integrity = _train_text_integrity(dataset)
     if integrity["utf8_replacements"] > 0 or integrity["nul_bytes"] > 0:
         if dataset.group_separator is not None:
             return ["drop_train_corrupt_groups"]
         return ["drop_train_corrupt_bytes"]
     return []
+
+
+def _progressive_canonical_plan(
+    dataset: ByteDataset,
+    active_steps: List[str],
+) -> Tuple[List[Tuple[int, int]], Dict[str, Dict[str, object]], Dict[str, Dict[str, object]]]:
+    """
+    按 ByteDataset 的固定清洗顺序重算累计排除区间与按原因统计。
+
+    各清洗规划器都会跳过 ``already_excluded`` 中已排除的群组，因此
+    重叠命中（例如一个群组既损坏又与 val 近重复）的归因取决于执行
+    顺序。这里统一按 ``_PROGRESSIVE_CANONICAL_STEP_ORDER``（与
+    ``ByteDataset.__init__`` 的实际执行顺序一致）从零重算，保证
+    快照的排除区间、``reason_stats`` 与同时启用这些开关的真实
+    ``ByteDataset`` 记录逐位一致，不随 ``steps`` 的书写顺序漂移。
+
+    返回 ``(累计排除区间, 按原因统计, 各步规划器统计)``。
+    """
+    n_train = int(dataset.split_bounds["train"][1])
+    cumulative_excluded: List[Tuple[int, int]] = []
+    reason_stats: Dict[str, Dict[str, object]] = {}
+    step_stats_by_step: Dict[str, Dict[str, object]] = {}
+    for step_name in _canonical_progressive_steps(list(active_steps)):
+        new_excluded, step_stats = _progressive_plan_step(
+            dataset,
+            step_name,
+            cumulative_excluded,
+            n_train,
+        )
+        cumulative_excluded = _merge_byte_intervals(
+            list(cumulative_excluded) + list(new_excluded)
+        )
+        if isinstance(step_stats, dict):
+            compact: Dict[str, object] = {
+                "dropped_bytes": int(step_stats.get("dropped_bytes", 0)),
+            }
+            for key in (
+                "groups_dropped",
+                "runs_dropped",
+                "groups_flagged",
+                "shared_chunks",
+                "invalid_utf8_bytes",
+                "nul_bytes",
+            ):
+                if key in step_stats:
+                    compact[key] = int(step_stats[key])
+            reason_stats[_PROGRESSIVE_STEP_KINDS[step_name][0]] = compact
+            step_stats_by_step[step_name] = step_stats
+    return cumulative_excluded, reason_stats, step_stats_by_step
 
 
 def progressive_cleaning_workflow(
@@ -2600,6 +2737,13 @@ def progressive_cleaning_workflow(
     清洗策略对训练数据的影响。快照里的 ``cleaning_kinds`` 是截至
     本步的累计种类（与同时启用这些开关的 ``ByteDataset`` 同口径），
     与报告级的本步 ``cleaning_kinds`` 含义不同。
+
+    规划/归因顺序固定为 ``ByteDataset`` 的清洗执行顺序（不是
+    ``steps`` 的书写顺序）：各规划器会跳过已排除群组，若按书写
+    顺序累加，重叠命中群组会被最先写出的种类记账，快照的
+    ``dropped_by_reason`` 与「同时启用这些开关」的真实记录不一致。
+    报告仍按传入的 ``steps`` 顺序逐条输出（含重复步骤的 0 增量），
+    但每条快照对应的累计排除区间与按原因统计都按固定顺序重算。
 
     约束：只读——本函数只做「规划 + 快照」，不改动传入的数据集，
     不写任何文件；实际清洗仍要通过清洗开关 + ``--domain-justification``
@@ -2647,13 +2791,8 @@ def progressive_cleaning_workflow(
         )
 
     reports: List[Dict[str, object]] = []
-    cumulative_excluded: List[Tuple[int, int]] = []
-    cumulative_bytes = 0
-    # 各步规划器的按原因统计，逐步累加：快照的 reason_stats 必须与
-    # 「同时启用这些清洗开关」时 ByteDataset 的 combined_stats 同口径。
-    # 此前写死为 {}，build_data_processing_record 据此算出的
-    # dropped_bytes_by_reason 恒空、按原因归因字节数恒为 0。
-    cumulative_reason_stats: Dict[str, Dict[str, object]] = {}
+    active_steps: List[str] = []
+    previous_total_bytes = 0
     # 快照的 cleaning_kinds 同样必须累计到「截至本步」：排除区间、
     # dropped_bytes 与 reason_stats 都是累计口径，而此前快照只写
     # 当前这一步的种类。多步工作流第 2 步起快照因此少报清洗种类，
@@ -2668,36 +2807,22 @@ def progressive_cleaning_workflow(
     cumulative_kinds: List[str] = []
 
     for step_idx, step_name in enumerate(steps, start=1):
-        new_excluded, step_stats = _progressive_plan_step(
-            dataset,
-            step_name,
-            cumulative_excluded,
-            n_train,
-        )
-        merged = _merge_byte_intervals(list(cumulative_excluded) + list(new_excluded))
-        total_bytes = sum(end - start for start, end in merged)
-        dropped_this_step = total_bytes - cumulative_bytes
-        cumulative_excluded = merged
-        cumulative_bytes = total_bytes
+        if step_name not in active_steps:
+            active_steps.append(step_name)
         step_kinds = list(_PROGRESSIVE_STEP_KINDS[step_name])
         for kind in step_kinds:
             if kind not in cumulative_kinds:
                 cumulative_kinds.append(kind)
-        if isinstance(step_stats, dict):
-            compact: Dict[str, object] = {
-                "dropped_bytes": int(step_stats.get("dropped_bytes", 0)),
-            }
-            for key in (
-                "groups_dropped",
-                "runs_dropped",
-                "groups_flagged",
-                "shared_chunks",
-                "invalid_utf8_bytes",
-                "nul_bytes",
-            ):
-                if key in step_stats:
-                    compact[key] = int(step_stats[key])
-            cumulative_reason_stats[step_kinds[0]] = compact
+        # 按 ByteDataset 固定顺序重算累计状态：重叠群组只归因给最先
+        # 执行的清洗种类，与真实组合开关记录保持一致。步骤的书写
+        # 顺序只决定报告输出顺序与「本步新增」的累计差值。
+        cumulative_excluded, cumulative_reason_stats, canonical_step_stats = (
+            _progressive_canonical_plan(dataset, active_steps)
+        )
+        total_bytes = sum(end - start for start, end in cumulative_excluded)
+        dropped_this_step = max(0, total_bytes - previous_total_bytes)
+        previous_total_bytes = total_bytes
+        step_stats = canonical_step_stats.get(step_name, {})
         step_cleaning: Dict[str, object] = {
             "enabled": True,
             # 累计种类（不是本步新增）：与 ByteDataset 同时启用

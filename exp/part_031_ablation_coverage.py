@@ -120,6 +120,7 @@ def ablation_coverage(
     attempted_cells: Dict[tuple, int] = {}
     failed_cells: Dict[tuple, int] = {}
     failed_runs_by_cell: Dict[tuple, List[str]] = {}
+    attempted_ablation_modes: List[str] = []
     for row in rows:
         mode = str(_row_factor_value(row, "mode"))
         if mode not in ablation_related and mode not in mechanism_related:
@@ -129,6 +130,8 @@ def ablation_coverage(
             continue
         cell_key = (mode, "off" if balance == 0.0 else "on")
         attempted_cells[cell_key] = attempted_cells.get(cell_key, 0) + 1
+        if mode in ablation_related and mode not in attempted_ablation_modes:
+            attempted_ablation_modes.append(mode)
         if row.get("numerical_status") == "failed":
             failed_cells[cell_key] = failed_cells.get(cell_key, 0) + 1
             failed_runs_by_cell.setdefault(cell_key, []).append(str(row.get("run")))
@@ -687,6 +690,14 @@ def ablation_coverage(
         expected_delayed = list(_DELAYED_MERGE_MODES)
     else:
         expected_delayed = [mode for mode in _DELAYED_MERGE_MODES if mode in modes_present]
+        if not expected_delayed:
+            # 没有任何存活的消融相关模式时，仍按「尝试过」的延迟合并
+            # 方案保留 expected 单元格：例如 B 的全部运行都数值失败时，
+            # expected_delayed 若为空，numerical_attrition 不会记录 B，
+            # 缺口报告会把「整模式尝试后全部失败」误报成「从未运行」。
+            expected_delayed = [
+                mode for mode in _DELAYED_MERGE_MODES if mode in attempted_ablation_modes
+            ]
 
     ablation_in_scope = any(mode in modes_present for mode in ablation_related)
     undeclared_project_modes = [

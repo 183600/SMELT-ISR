@@ -157,7 +157,14 @@ def _fragility_summary(
                 df_v = float(df)
                 bl_abs = float(abs(baseline_mean))
                 if se_v > 0 and bl_abs > 0:
-                    alpha = _SIGNIFICANCE_LEVEL
+                    # 与脆弱性判定同口径：fragility 已按家族校正后的
+                    # 位置阈值（entry["alpha"]）判过显著性，所需等价
+                    # 界与所需种子数也必须用同一 alpha，否则展示的
+                    # alpha 与旁边「所需等价界」的口径不一致（老/手工
+                    # 记录缺 alpha 时才退回全局默认值）。
+                    alpha = _finite_float(entry.get("alpha"))
+                    if alpha is None or not (0.0 < alpha < 1.0):
+                        alpha = _SIGNIFICANCE_LEVEL
                     # 主张等价所需的最小对称界：TOST 通过当且仅当
                     # (1-2α) 置信区间整体落在 ±margin 内，即
                     # |Δ̂| + t_{1-α}(df)·se。_t_critical 的 alpha 是
@@ -205,6 +212,7 @@ def _fragility_summary(
                                     abs(float(baseline_mean)),
                                     sd_observed,
                                     design=design,
+                                    alpha=alpha,
                                 )
                                 if seeds_needed is not None:
                                     delta_seeds = seeds_needed - int(contrast.get("n_pairs", 0))
@@ -806,10 +814,16 @@ def _attach_family_adjusted_intervals(
             continue
         eligible.append((item, effect, se, df))
 
+    # 家族规模必须与 _apply_multiple_comparison_correction 的合格检验
+    # 口径完全一致：退化样本下参数 p 为空、判定退回符号翻转 p 的
+    # 对比同样进入 Holm/BH 家族，必须计入 m；只统计 p_value 会让
+    # 同时区间按偏小的 m 构造（α 偏大、区间偏窄），并与
+    # significance_family_size 不一致。
     family_size = sum(
         1
         for item in items
-        if isinstance(item, dict) and _finite_float(item.get("p_value")) is not None
+        if isinstance(item, dict)
+        and _finite_probability(inference_p_value(item)[0]) is not None
     )
     if family_size == 0:
         family_size = len(eligible)
@@ -1631,6 +1645,10 @@ _BAYES_EVIDENCE_THRESHOLDS = (
     (0.69, "weak"),
 )
 _BAYES_MAX_T = 1.0e6
+# math.exp 的安全上界（与 exp/analysis/bayesian.py 的 _MAX_SAFE_EXP
+# 一致）：log BF10 超过该界时线性尺度 BF10 不可表示，必须饱和处理，
+# 不能直接 math.exp 抛 OverflowError，也不能写出非标准 JSON 的 inf。
+_BAYES_MAX_SAFE_EXP = 709.0
 
 
 def _bayes_evidence_category(
@@ -2034,7 +2052,22 @@ def _bayesian_contrast(
             "available": False,
             "reason": "bayes_factor_not_finite",
         }
-    bf10 = math.exp(log_bf10)
+    # BF10 在线性尺度可能越过 float 上限（例如大样本下 log BF10 远大于
+    # 709，直接 math.exp 抛 OverflowError；写成 inf 又会破坏严格 JSON）。
+    # 与 exp/analysis/bayesian.py 的 _MAX_SAFE_EXP 同口径饱和到有限值，
+    # 并把 P(H1|D)=BF10/(1+BF10) 直接饱和到 1.0。
+    if log_bf10 >= _BAYES_MAX_SAFE_EXP:
+        bf10 = math.exp(_BAYES_MAX_SAFE_EXP)
+        posterior_prob_alternative = 1.0
+    else:
+        bf10 = math.exp(log_bf10)
+        if math.isfinite(bf10):
+            posterior_prob_alternative = bf10 / (1.0 + bf10)
+        else:
+            # 兜底：数学上 log_bf10 < 上界时不应发生，但保持报告可
+            # JSON 序列化且后验概率落在 [0, 1]。
+            bf10 = math.exp(_BAYES_MAX_SAFE_EXP)
+            posterior_prob_alternative = 1.0
     entry: Dict[str, object] = {
         "available": True,
         "baseline": contrast.get("baseline"),
@@ -2057,7 +2090,7 @@ def _bayesian_contrast(
         # 等先验几率（P(H1)=P(H0)=0.5）下的后验模型概率：
         # P(H1|D) = BF10/(1+BF10)。这是模型层面的概率，不是
         # 「效应为正」的概率，后者见 posterior_prob_superior。
-        "posterior_prob_alternative": bf10 / (1.0 + bf10),
+        "posterior_prob_alternative": posterior_prob_alternative,
     }
     summaries = _jzs_posterior_summaries(t_value, n_effective, df_value, prior_scale)
     if summaries is None:
@@ -3290,15 +3323,24 @@ def _result_verdict(
        少量种子即失效的对比）→ ``inconclusive_fragile``；
     3. 显著但缺失/失败运行的极端赋值可改变方向 →
        ``inconclusive_attrition``；
-    4. 显著但功效低于目标 → ``significant_underpowered``；
-    5. 显著且稳健 → ``significant``；
-    6. TOST 通过 → ``equivalent``（支持无实质差异）；
-    7. 不显著且点估计已越出等价界 → ``reject_equivalence``
+    4. 显著且方向与假设相反（``verdict=regression``）→
+       ``significant_opposite_direction``：该对比反驳而非支持假设；
+    5. 显著但 TOST 判定落在预注册等价界内 →
+       ``significant_but_equivalent``：统计显著不等于有实际意义；
+    6. 显著但功效低于目标 → ``significant_underpowered``；
+    7. 显著且稳健 → ``significant``；
+    8. TOST 通过 → ``equivalent``（支持无实质差异）；
+    9. 不显著且点估计已越出等价界 → ``reject_equivalence``
        （确有差异，不能读成「无差异」）；
-    8. 不显著且卡在精度 → ``inconclusive_precision``（加种子，
+    10. 不显著且卡在精度 → ``inconclusive_precision``（加种子，
        不要事后放宽等价界）；
-    9. 不显著且功效不足 → ``underpowered``；
-    10. 其余 → ``not_significant``。
+    11. 不显著且功效不足 → ``underpowered``；
+    12. 其余 → ``not_significant``。
+
+    显著分支中方向/等价性与 ``_card_verdict`` 对齐：方向相反、
+    等价界的结论不能落回笼统的 ``significant``；二者均排在
+    ``significant_underpowered`` 之前，因为方向与等价性直接决定
+    主张是否成立，不能再被「功效不足」弱化。
 
     ``recommended_action`` 给出可执行的下一步：``add_seeds`` /
     ``expand_eval_set`` / ``add_seeds_and_expand_eval_set`` /
@@ -3346,6 +3388,27 @@ def _result_verdict(
             action = "complete_runs"
             reasons.append(
                 "缺失/失败运行的极端赋值可改变效应方向：显著结论可能由「哪些运行留下了」驱动"
+            )
+        elif str(contrast.get("verdict") or "") == "regression":
+            # 显著但方向与假设相反：t 检验显著不等于支持假设。
+            # 与 _card_verdict 的 significant_opposite_direction 对齐；
+            # 放在 underpowered 之前：方向相反的结论首先应被标成
+            # 反方向证据，而不是用「功效不足」弱化其方向含义。
+            verdict = "significant_opposite_direction"
+            reasons.append(
+                "Holm 校正后显著但效应方向与假设相反"
+                "（verdict=regression，变体更差）：该对比反驳而"
+                "非支持所检验的假设，不能作为方法有效的证据"
+            )
+        elif equivalent:
+            # 显著但落在预注册等价界内：统计上非零不等于有实际
+            # 意义（与 _card_verdict 的 significant_but_equivalent
+            # 对齐）。同样放在 underpowered 之前：等价性判定已直接
+            # 否定「有实质改善」的主张，不应再按「功效不足」解读。
+            verdict = "significant_but_equivalent"
+            reasons.append(
+                "Holm 校正后显著，但 TOST 判定效应落在预注册等价界内："
+                "统计显著不等于有实际意义，不能作为支持证据"
             )
         elif power_at_effect is not None and power_at_effect < _TARGET_POWER:
             verdict = "significant_underpowered"
@@ -3670,7 +3733,9 @@ def _benjamini_hochberg_fdr(
     if k_max > 0:
         rejected[sorted_indices[:k_max]] = True
 
-    return list(adjusted), list(rejected)
+    # 转成原生 float/bool：numpy 标量（尤其 np.bool_）不能被标准
+    # json.dumps 序列化，调用方会把它原样写进报告。
+    return [float(value) for value in adjusted], [bool(value) for value in rejected]
 
 
 def _compute_cohens_d(group1, group2, apply_correction=False):
@@ -3767,6 +3832,37 @@ def paired_t_test(
 # exec 组合时后定义的 part_026 版本会静默覆盖本文件的副本；旧副本
 # 对无效 p 没有防护（None/NaN/越界值直接参与排序与缩放）。
 
+_HIERARCHY_LEVELS = ("main", "secondary", "exploratory")
+
+# hierarchy 声明里的名称可按这些 contrast 字段匹配；显式
+# hierarchy_level 优先，这些字段只在未显式声明层级时用于归类。
+_HIERARCHY_IDENTIFIER_KEYS = (
+    "metric",
+    "label",
+    "name",
+    "effect_name",
+    "factor",
+    "delayed_mode",
+)
+
+
+def _hierarchy_identifiers(contrast: Dict[str, object]) -> List[str]:
+    """列出可用于匹配 hierarchy 声明名称的 contrast 标识。"""
+    identifiers: List[str] = []
+    for key in _HIERARCHY_IDENTIFIER_KEYS:
+        value = contrast.get(key)
+        if isinstance(value, str) and value and value not in identifiers:
+            identifiers.append(value)
+    baseline = contrast.get("baseline")
+    variant = contrast.get("variant")
+    if baseline is not None and variant is not None:
+        for separator in ("→", "->"):
+            label = f"{baseline}{separator}{variant}"
+            if label not in identifiers:
+                identifiers.append(label)
+    return identifiers
+
+
 def _hierarchical_fwer(
     contrasts: List[Dict[str, object]],
     hierarchy: Dict[str, List[str]],
@@ -3789,13 +3885,18 @@ def _hierarchical_fwer(
         contrasts: 对比记录列表，每条必须包含
             - ``metric``：指标名称
             - ``p_value``：原始 p 值
-            - ``hierarchy_level``：'main'/'secondary'/'exploratory'
+            - ``hierarchy_level``（可选）：'main'/'secondary'/'exploratory'；
+              显式给出时优先使用
         hierarchy: 组织对比的层级结构，例如：
             {
                 "main": ["RQ1_val_loss", "RQ1_macro_f1"],
                 "secondary": ["RQ2_val_loss", "RQ3_routing", "delayed_merge_main"],
                 "exploratory": ["RQ4_exploratory", "interaction_A_B"],
             }
+            未显式给出 ``hierarchy_level`` 的 contrast 按
+            metric/label/name/effect_name/factor/delayed_mode 或
+            ``baseline→variant`` 与各层声明的名称匹配；未命中任何
+            层级（或显式给了未知层级值）时归入探索层。
         alpha_main: 主假设层显著性水平
         alpha_secondary: 次要假设层显著性水平
         alpha_exploratory: 探索层显著性水平
@@ -3825,9 +3926,31 @@ def _hierarchical_fwer(
     main_contrasts = []  # (index, contrast)
     secondary_contrasts = []
     exploratory_contrasts = []
+    declared_names: Dict[str, List[str]] = {level: [] for level in _HIERARCHY_LEVELS}
+    if isinstance(hierarchy, dict):
+        for level in _HIERARCHY_LEVELS:
+            entries = hierarchy.get(level)
+            if isinstance(entries, (list, tuple, set, frozenset)):
+                declared_names[level] = [str(entry) for entry in entries]
 
     for i, c in enumerate(contrasts):
-        level = c.get("hierarchy_level", "exploratory")
+        if not isinstance(c, dict):
+            exploratory_contrasts.append((i, {}))
+            continue
+        explicit_level = c.get("hierarchy_level")
+        if explicit_level in _HIERARCHY_LEVELS:
+            level = str(explicit_level)
+        elif explicit_level is not None:
+            # 显式给出的层级值未知：保持既有口径，归入探索层，
+            # 不再用 hierarchy 声明覆盖显式声明。
+            level = "exploratory"
+        else:
+            identifiers = set(_hierarchy_identifiers(c))
+            level = "exploratory"
+            for candidate in _HIERARCHY_LEVELS:
+                if identifiers & set(declared_names[candidate]):
+                    level = candidate
+                    break
         if level == "main":
             main_contrasts.append((i, c))
         elif level == "secondary":
@@ -3847,7 +3970,11 @@ def _hierarchical_fwer(
     # 过滤 p_value=None 的对比后必须同步按过滤后的下标回填；
     # 否则校正 p 会错位（p=None 的对比拿到别的对比的校正 p，
     # 甚至被误判显著）。
-    main_valid = [(idx, c) for idx, c in main_contrasts if c.get("p_value") is not None]
+    main_valid = [
+        (idx, c)
+        for idx, c in main_contrasts
+        if isinstance(c, dict) and c.get("p_value") is not None
+    ]
     if main_valid:
         holm_main = _holm_bonferroni([c["p_value"] for _, c in main_valid])
         for k, (idx, c) in enumerate(main_valid):
@@ -3857,10 +3984,16 @@ def _hierarchical_fwer(
             hierarchy_alpha[idx] = alpha_main
             # part_026 的 Holm 对损坏/越界 p 原样返回 None：
             # 不能拿 None 与 alpha 比较（TypeError），按不显著处理。
-            significant[idx] = holm_main[k] is not None and holm_main[k] <= alpha_main
+            significant[idx] = bool(
+                holm_main[k] is not None and holm_main[k] <= alpha_main
+            )
 
     # 2. 次要假设层：Holm 校正，α = alpha_secondary
-    secondary_valid = [(idx, c) for idx, c in secondary_contrasts if c.get("p_value") is not None]
+    secondary_valid = [
+        (idx, c)
+        for idx, c in secondary_contrasts
+        if isinstance(c, dict) and c.get("p_value") is not None
+    ]
     if secondary_valid:
         holm_secondary = _holm_bonferroni([c["p_value"] for _, c in secondary_valid])
         for k, (idx, c) in enumerate(secondary_valid):
@@ -3868,12 +4001,16 @@ def _hierarchical_fwer(
             adjusted_p_values[idx] = holm_secondary[k]
             hierarchy_level[idx] = "secondary"
             hierarchy_alpha[idx] = alpha_secondary
-            significant[idx] = (
+            significant[idx] = bool(
                 holm_secondary[k] is not None and holm_secondary[k] <= alpha_secondary
             )
 
     # 3. 探索层：BH-FDR 校正，α = alpha_exploratory
-    exploratory_valid = [(idx, c) for idx, c in exploratory_contrasts if c.get("p_value") is not None]
+    exploratory_valid = [
+        (idx, c)
+        for idx, c in exploratory_contrasts
+        if isinstance(c, dict) and c.get("p_value") is not None
+    ]
     if exploratory_valid:
         fdr_qvalues, _ = _benjamini_hochberg_fdr([c["p_value"] for _, c in exploratory_valid])
         for k, (idx, c) in enumerate(exploratory_valid):
@@ -3881,7 +4018,8 @@ def _hierarchical_fwer(
             adjusted_p_values[idx] = fdr_qvalues[k]
             hierarchy_level[idx] = "exploratory"
             hierarchy_alpha[idx] = alpha_exploratory
-            significant[idx] = fdr_qvalues[k] <= alpha_exploratory
+            # 统一返回原生 bool，保证报告可被标准 json.dumps 序列化。
+            significant[idx] = bool(fdr_qvalues[k] <= alpha_exploratory)
 
     return {
         "available": True,

@@ -969,6 +969,9 @@ def _paired_result_fragility(
       ``direction_mixed`` / ``not_significant`` /
       ``insufficient_seeds`` / ``not_evaluable``；差值方向不一致
       时 ``direction_mixed`` 的优先级高于 ``fragile``；
+       ``not_evaluable`` 也包括「显著但所有删除子集都退化为零方差
+       （如全部配对差值相等），无法评估删除后显著性是否存活」的
+       情形；
     - ``fragile_by_deletion``：在测试的删除范围内，删除少量种子
       后显著性消失（或单删后效应方向翻转）。它不看差值方向是否
       一致，因此 ``direction_mixed`` 的对比仍可能为 True——此时
@@ -1057,9 +1060,13 @@ def _paired_result_fragility(
         if entry.get("p_value") is not None and entry.get("note") != "noise_free_separation"
     ]
     max_loo_p = max(valid_loo_p) if valid_loo_p else None
+    # 删除子集全部退化为零方差（如所有配对差值相等）时，参数 p 不可
+    # 用且无法做单删显著性比较：此时不能谎称「显著存活」，也不能把
+    # 「无法评估」误报成 stable；统一按不可评估（None）记录。
+    degenerate_loo = bool(leave_one_out_evaluable and not valid_loo_p)
     survives_loo = (
-        bool(valid_loo_p and all(value <= alpha_value for value in valid_loo_p))
-        if leave_one_out_evaluable
+        bool(all(value <= alpha_value for value in valid_loo_p))
+        if leave_one_out_evaluable and valid_loo_p
         else None
     )
     sign_flip_loo = [
@@ -1122,6 +1129,11 @@ def _paired_result_fragility(
     if not significant:
         verdict = "not_significant"
     elif not leave_one_out_evaluable:
+        verdict = "not_evaluable"
+    elif degenerate_loo:
+        # 全部删除子集都零方差：参数检验没有定义，无法判断删除后显著
+        # 性是否存活。判为 not_evaluable 而不是 stable（否则与
+        # significance_survives_leave_one_out=None 自相矛盾）。
         verdict = "not_evaluable"
     # Check direction_mixed BEFORE fragile: if the sign test shows mixed
     # directions (majority vs minority), it's direction_mixed regardless

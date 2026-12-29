@@ -124,6 +124,18 @@ def _adapt_proposal_sd(
     return np.clip(new_sd, _MIN_PROPOSAL_SD, _MAX_PROPOSAL_SD)
 
 
+def _window_acceptance_rate(window_accepts: int, window_steps: int) -> float:
+    """自适应窗口内的接受率（分母是该窗口实际的提议次数）。
+
+    此前把窗口内接受次数除以累计迭代数 ``t``：接受计数每 50 步清零，
+    但分母持续增长，导致窗口接受率被系统性低估（例如第二个窗口实际
+    接受率 ~0.74 会被记成 0.39），proposal_sd 朝反方向收缩。
+    """
+    if window_steps <= 0:
+        return 0.0
+    return float(window_accepts) / float(window_steps)
+
+
 def _run_chain(
     effects: np.ndarray,
     ses: np.ndarray,
@@ -150,7 +162,8 @@ def _run_chain(
     )
 
     proposal_sd = np.array([0.1, 0.1])
-    n_accept = 0
+    window_accepts = 0
+    window_steps = 0
 
     for t in range(n_total):
         mu_prop, log_tau_prop = _propose(np.array([mu_curr, log_tau_curr]), proposal_sd, rng)
@@ -161,15 +174,17 @@ def _run_chain(
         if math.log(rng.random()) < log_alpha:
             mu_curr, log_tau_curr = mu_prop, log_tau_prop
             log_post_curr = log_post_prop
-            n_accept += 1
+            window_accepts += 1
+        window_steps += 1
 
         mu_samples[t] = mu_curr
         log_tau_samples[t] = log_tau_curr
 
         if t < n_adapt and t % 50 == 0 and t > 0:
-            recent_accept = n_accept / max(t, 1)
+            recent_accept = _window_acceptance_rate(window_accepts, window_steps)
             proposal_sd = _adapt_proposal_sd(proposal_sd, recent_accept, t, n_adapt)
-            n_accept = 0
+            window_accepts = 0
+            window_steps = 0
 
     tau_samples = np.exp(log_tau_samples)
     return {

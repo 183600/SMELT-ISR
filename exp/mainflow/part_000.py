@@ -673,7 +673,7 @@ def _MAIN_part_000():
     parser.add_argument(
         "--trajectory-alpha",
         type=float,
-        default=0.05,
+        default=None,
         metavar="REL",
         help="配合 --trajectory：轨迹效应量分析的显著性阈值（默认 0.05；区间端点 p < 0.05 表示该步效应显著）。与 --trajectory 二选一即可启用分析；两者同时显式给出时拒绝",
     )
@@ -1579,7 +1579,7 @@ def _MAIN_part_001():
     if getattr(args, "multiverse_analysis", False):
         multiverse_trim_error = validate_multiverse_options(
             trim=getattr(args, "multiverse_trim", 0.2),
-            n_bootstrap=int(getattr(args, "multiverse_bootstrap", 2000) or 0),
+            n_bootstrap=int(getattr(args, "multiverse_bootstrap", 2000)),
         )
         if multiverse_trim_error is not None:
             parser.error(multiverse_trim_error)
@@ -1589,8 +1589,8 @@ def _MAIN_part_001():
         )
     if getattr(args, "seed_stability", False):
         seed_stability_error = validate_seed_stability_options(
-            min_seeds=int(getattr(args, "seed_stability_min_seeds", 4) or 4),
-            max_splits=int(getattr(args, "seed_stability_max_splits", 100000) or 100000),
+            min_seeds=int(getattr(args, "seed_stability_min_seeds", 4)),
+            max_splits=int(getattr(args, "seed_stability_max_splits", 100000)),
         )
         if seed_stability_error is not None:
             parser.error(seed_stability_error)
@@ -1612,8 +1612,8 @@ def _MAIN_part_001():
         )
     if getattr(args, "bootstrap_diagnostics", False):
         bootstrap_adequacy_error = validate_bootstrap_adequacy_options(
-            n_bootstrap=int(getattr(args, "bootstrap_diagnostics_b", 2000) or 0),
-            replications=int(getattr(args, "bootstrap_diagnostics_replicates", 4) or 4),
+            n_bootstrap=int(getattr(args, "bootstrap_diagnostics_b", 2000)),
+            replications=int(getattr(args, "bootstrap_diagnostics_replicates", 4)),
         )
         if bootstrap_adequacy_error is not None:
             parser.error(bootstrap_adequacy_error)
@@ -1634,15 +1634,15 @@ def _MAIN_part_001():
             "--trajectory 只能配合 --compare 使用：它分析的是只读对比分析的效应轨迹，不参与训练"
         )
     trajectory_alpha = getattr(args, "trajectory_alpha", None)
-    if (
-        trajectory_alpha is not None
-        and trajectory_alpha != 0.05
-        and getattr(args, "trajectory", False)
-    ):
+    if trajectory_alpha is not None and getattr(args, "trajectory", False):
         parser.error(
             "--trajectory-alpha 与 --trajectory 互斥：只能二选一（--trajectory 使用默认阈值）"
         )
-    if trajectory_alpha is not None and trajectory_alpha != 0.05:
+    if trajectory_alpha is not None and args.compare is None:
+        parser.error(
+            "--trajectory-alpha 只能配合 --compare 使用：它分析的是只读对比分析的效应轨迹，不参与训练"
+        )
+    if trajectory_alpha is not None:
         trajectory_options_error = validate_trajectory_options(alpha=float(trajectory_alpha))
         if trajectory_options_error is not None:
             parser.error(trajectory_options_error)
@@ -1663,7 +1663,7 @@ def _MAIN_part_001():
     if getattr(args, "curve_phenotype", False):
         try:
             validate_curve_phenotype_options(
-                grid_points=int(getattr(args, "curve_phenotype_grid", 64) or 64),
+                grid_points=int(getattr(args, "curve_phenotype_grid", 64)),
                 cut_fraction=float(getattr(args, "curve_phenotype_threshold", 0.5)),
                 band_fraction=float(getattr(args, "curve_phenotype_band", 0.1)),
             )
@@ -2046,6 +2046,7 @@ def _MAIN_part_001():
             frozen_code_matches=preregistration_frozen_commit_status(
                 str(preregistration_payload["frozen_commit"])
             ),
+            parser=parser,
         )
         if preregistration_error is not None:
             parser.error(preregistration_error)
@@ -2317,7 +2318,9 @@ def _MAIN_part_001():
         parsed_factors = parse_factor_spec(args.compare_factors)
     except ValueError as error:
         parser.error(str(error))
-    if getattr(args, "suite_cleaning_ablation", False) and _argv_has_flag("--compare-factors"):
+    if getattr(args, "suite_cleaning_ablation", False) and _argv_has_flag(
+        "--compare-factors", parser
+    ):
         parser.error(
             "--suite-cleaning-ablation 的分组因子由计划自动声明（实际在臂间变化的清洗开关 + 逐 split/有效训练集指纹），不接受 --compare-factors 覆盖；把清洗开关收窄成受控变量会让套件产出「跑了但不按处理分组」的报告"
         )
@@ -2733,7 +2736,7 @@ def _MAIN_part_002():
                 else None
             )
             if _declared_boundary is not None and getattr(args, "sequential_testing", False):
-                if _argv_has_flag("--sequential-boundary"):
+                if _argv_has_flag("--sequential-boundary", parser):
                     if str(getattr(args, "sequential_boundary", "")) != str(_declared_boundary):
                         parser.error(
                             f"--sequential-boundary={getattr(args, 'sequential_boundary', None)} 与预注册 stopping_rules.boundary_shape={_declared_boundary} 不一致：边界形状不能在看到数据后被命令行覆盖；如需新研究阶段，请重新冻结并写新的预注册文件"
@@ -2808,7 +2811,7 @@ def _MAIN_part_002():
             "bootstrap_diagnostics": bool(getattr(args, "bootstrap_diagnostics", False)),
             "trajectory_analysis": bool(
                 getattr(args, "trajectory", False)
-                or getattr(args, "trajectory_alpha", 0.05) != 0.05
+                or getattr(args, "trajectory_alpha", None) is not None
             ),
             "pcurve": bool(getattr(args, "pcurve", False)),
             "time_to_quality": time_to_quality_report is not None,
@@ -2823,6 +2826,13 @@ def _MAIN_part_002():
                 print(
                     f"[peek-ledger] 查看次数 K={peek_k}（取自账本 {args.peek_ledger} 的机器记录，替代自报）"
                 )
+            elif getattr(args, "sequential_looks", None) is not None:
+                try:
+                    peek_k = int(args.sequential_looks)
+                except (TypeError, ValueError, OverflowError):
+                    parser.error("--sequential-looks 必须是正整数")
+                if peek_k < 1:
+                    parser.error("--sequential-looks 必须 ≥ 1")
             sequential_analysis = run_sequential_analysis(
                 compare_contrasts,
                 n_looks=peek_k,
@@ -2842,7 +2852,7 @@ def _MAIN_part_002():
                 compare_rows,
                 compare_contrasts,
                 metric=str(args.compare_metric),
-                n_permutations=int(getattr(args, "negative_control_permutations", 1000) or 1000),
+                n_permutations=int(getattr(args, "negative_control_permutations", 1000)),
             )
             compare_analysis["negative_controls"] = negative_controls
             for line in format_negative_controls_summary(negative_controls):
@@ -2872,7 +2882,7 @@ def _MAIN_part_002():
                 metric=str(args.compare_metric),
                 higher_is_better=bool(metric_higher_is_better(str(args.compare_metric))),
                 trim=float(getattr(args, "multiverse_trim", 0.2)),
-                n_bootstrap=int(getattr(args, "multiverse_bootstrap", 2000) or 0),
+                n_bootstrap=int(getattr(args, "multiverse_bootstrap", 2000)),
             )
             compare_analysis["multiverse_analysis"] = multiverse_report
             for line in format_multiverse_summary(multiverse_report):
@@ -2891,7 +2901,7 @@ def _MAIN_part_002():
                 curve_phenotype_report = run_curve_phenotype_analysis(
                     compare_rows,
                     metric="val_loss",
-                    grid_points=int(getattr(args, "curve_phenotype_grid", 64) or 64),
+                    grid_points=int(getattr(args, "curve_phenotype_grid", 64)),
                     cut_fraction=float(getattr(args, "curve_phenotype_threshold", 0.5)),
                     band_fraction=float(getattr(args, "curve_phenotype_band", 0.1)),
                 )
@@ -2920,8 +2930,8 @@ def _MAIN_part_002():
         if enabled_extensions["seed_stability"]:
             seed_stability_report = run_seed_stability_analysis(
                 compare_contrasts,
-                min_seeds=int(getattr(args, "seed_stability_min_seeds", 4) or 4),
-                max_splits=int(getattr(args, "seed_stability_max_splits", 100000) or 100000),
+                min_seeds=int(getattr(args, "seed_stability_min_seeds", 4)),
+                max_splits=int(getattr(args, "seed_stability_max_splits", 100000)),
             )
             compare_analysis["seed_stability"] = seed_stability_report
             for line in format_seed_stability_summary(seed_stability_report):
@@ -2929,8 +2939,8 @@ def _MAIN_part_002():
         if enabled_extensions["bootstrap_diagnostics"]:
             bootstrap_adequacy_report = run_bootstrap_adequacy_analysis(
                 compare_contrasts,
-                n_bootstrap=int(getattr(args, "bootstrap_diagnostics_b", 2000) or 0),
-                replications=int(getattr(args, "bootstrap_diagnostics_replicates", 4) or 4),
+                n_bootstrap=int(getattr(args, "bootstrap_diagnostics_b", 2000)),
+                replications=int(getattr(args, "bootstrap_diagnostics_replicates", 4)),
             )
             compare_analysis["bootstrap_diagnostics"] = bootstrap_adequacy_report
             for line in format_bootstrap_adequacy_summary(bootstrap_adequacy_report):
@@ -2963,7 +2973,11 @@ def _MAIN_part_002():
             trajectory_report = run_trajectory_analysis(
                 compare_rows,
                 metric=str(args.compare_metric),
-                alpha=float(getattr(args, "trajectory_alpha", 0.05) or 0.05),
+                alpha=(
+                    0.05
+                    if getattr(args, "trajectory_alpha", None) is None
+                    else float(args.trajectory_alpha)
+                ),
                 **trajectory_pair,
             )
             compare_analysis["trajectory_analysis"] = trajectory_report
@@ -3083,7 +3097,7 @@ def _MAIN_part_002():
         )
         raise _SC_RETURN(None)
     if args.design_readiness:
-        readiness_payload = build_design_readiness_report(args)
+        readiness_payload = build_design_readiness_report(args, parser)
         print_design_readiness(readiness_payload)
         if args.readiness_report is not None:
             try:
@@ -3260,7 +3274,7 @@ def _MAIN_part_002():
         for schedule_field in ("lr_schedule", "wsd_stable_steps", "wsd_final_lr_ratio"):
             if schedule_field not in saved_args:
                 continue
-            if _argv_has_flag("--" + schedule_field.replace("_", "-")):
+            if _argv_has_flag("--" + schedule_field.replace("_", "-"), parser):
                 continue
             saved_value = saved_args.get(schedule_field)
             current_value = getattr(args, schedule_field, None)
@@ -3272,7 +3286,7 @@ def _MAIN_part_002():
         for evidence_field in ("split_policy", "time_order_manifest"):
             if evidence_field not in saved_args:
                 continue
-            if _argv_has_flag("--" + evidence_field.replace("_", "-")):
+            if _argv_has_flag("--" + evidence_field.replace("_", "-"), parser):
                 continue
             saved_value = saved_args.get(evidence_field)
             current_value = getattr(args, evidence_field, None)
@@ -4037,6 +4051,7 @@ def _MAIN_part_004():
         include_test=False,
         cache_scans=args.evaluate_test,
         **data_methodology_audit_kwargs(args),
+        args=args,
     )
     print_data_audit(data_audit)
     data_card = None

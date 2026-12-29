@@ -1285,10 +1285,13 @@ def suite_factor_error(
     会产出一份「看起来完成、实际没有检验该轴」的报告。这里
     在开跑前直接拒绝，避免浪费算力后才发现分析口径不对。
 
-    新增：当 ``suite_ablation=False`` 且 ``suite_modes=False`` 时，
-    如果 factors 包含 mode 或 balance_coef 且未在 compare-factors
-    中被声明，将返回更明确的警告，避免用户误以为已经按
-    该轴进行了分组分析。
+    只在套件显式启用（``--suite-ablation`` / ``--suite-modes``）时
+    校验。两个 suite 开关都未启用时，``--compare-factors`` 里的
+    mode / balance_coef 只是普通的受控变量声明（用于确认这些键在
+    运行间一致），不构成「缺少必需分组因子」的错误，也不能在这里
+    返回提示字符串——返回值会被训练入口当作硬错误，返回警告会连
+    默认的 ``--compare``（默认 factors 就含 mode / balance_coef）都
+    被 parser.error 拒绝。
     """
     factor_set = set(factors)
     required: List[Tuple[str, str]] = []
@@ -1305,24 +1308,6 @@ def suite_factor_error(
     if not missing:
         return None
 
-    # 额外检查：如果套件未声明 ablation 或 modes，
-    # 但 factors 中包含 mode/balance_coef，提醒用户这些键
-    # 需要显式作为 compare-factors 声明，否则不会被分组分析。
-    extra_warning: Optional[str] = None
-    if not suite_ablation and not suite_modes:
-        has_mode = "mode" in factor_set
-        has_balance = "balance_coef" in factor_set
-        if has_mode or has_balance:
-            extra_warning = (
-                "注意：套件未启用 --suite-ablation 与 --suite-modes，"
-                "尽管 factors 中包含 "
-                + ("mode" if has_mode else "")
-                + ("balance_coef" if has_balance else "")
-                + "，这些键将不被视为分组因子，仅作受控变量核对。"
-                "请添加 --suite-ablation 或 --suite-modes，"
-                "或从 --compare-factors 中移除这些键。"
-            )
-
     base_msg = (
         "套件的分析因子被 --compare-factors 排除: "
         + ", ".join(missing)
@@ -1330,6 +1315,4 @@ def suite_factor_error(
         "请把它们加入 --compare-factors（例如 "
         "--compare-factors mode,balance_coef,seed）"
     )
-    if extra_warning:
-        base_msg += " " + extra_warning
     return base_msg

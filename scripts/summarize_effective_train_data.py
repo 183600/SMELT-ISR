@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -89,6 +90,14 @@ def _load_data_audit(path: Path) -> tuple[dict[str, object] | None, str]:
 def main() -> int:
     """脚本入口：逐运行推导 → 打印对照表 → 可选落盘与阈值门。"""
     args = _parse_args()
+    threshold = args.fail_below_unique_fraction
+    if threshold is not None and (not math.isfinite(threshold) or not 0.0 <= threshold <= 1.0):
+        print(
+            "[error] --fail-below-unique-fraction 必须是 [0, 1] 内的有限数值"
+            f"（当前 {threshold!r}）",
+            file=sys.stderr,
+        )
+        return 2
     entries: list[dict[str, object]] = []
     for raw in args.runs:
         path = Path(raw)
@@ -141,7 +150,6 @@ def main() -> int:
     if not available:
         print("[effective-data] 没有可用运行", file=sys.stderr)
         return 1
-    threshold = args.fail_below_unique_fraction
     if threshold is not None:
         failures: list[tuple[dict[str, object], float]] = []
         for entry in available:
