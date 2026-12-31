@@ -96,7 +96,7 @@ python experiment.py --data corpus.txt --mode A --top-k 2 --k1 1 --k2 4 \
 
 **为什么不能只跑 r=2：** 论文固定 r=2，但「循环两次是甜点还是任意
 选择」只有剂量-响应数据能回答。`Config.loop_depth`（CLI
-`--loop-depth`，仅 `mode=smelt` 可改，上限 8）把 r 纳入消融空间。
+`--loop-depth`，仅 `mode=smelt` 可改，上限 16）把 r 纳入消融空间。
 
 **设计要点：**
 1. 档位：至少 `r∈{1,2,3}`；`smelt @ r=1` 与 `base` 在同种子同初始化
@@ -164,7 +164,7 @@ python experiment.py --data corpus.txt --mode B --out runs/B_seed42 \
 **命令示例：**
 ```bash
 python experiment.py --data corpus.txt --mode B --out runs/B_seed42 \
-  --routing-interventions --routing-intervention-modes routing_shuffle expert_drop \
+  --routing-interventions \
   --seed 42
 ```
 
@@ -194,6 +194,11 @@ python experiment.py --data corpus.txt --out runs/ablation \
   --seeds 42 43 44 45 46 47 --suite-ablation --ablation-modes A B \
   --steps 2000 --hypothesis "各设计各自有用" --rq RQ1
 ```
+
+上例运行全因子消融本身；若要把延迟合并的收益归因到机制（而不是多因素主效应），
+再显式加 `--ablation-mechanism-controls` 补跑单因素对照臂（A↔`local_base_k2`、
+B↔`B_early`）。不带该 flag 时报告会把延迟合并的机制归因判为 `blocked`，
+不会把多因素主效应包装成机制结论。
 
 **反模式（避免）：**
 - ❌ `--suite-ablation` 只跑 `local_base × balance`，不跑 `A`/`B`：无法支撑延迟合并方案的结论
@@ -266,7 +271,7 @@ python experiment.py --data corpus.txt --out runs/baseline_dense \
 | 模式 | 合并时机 | 第二轮宽度 | Attention/MoE 执行次数 | 回答的问题 |
 |------|---------|-----------|----------------------|-----------|
 | `base` | 无（未循环） | 顶层一次 | 每层 1 次 | 论文未循环 MoE 基线；`smelt @ --loop-depth 1` 与其位级等价 |
-| `smelt` | 第二轮后 | 每分支 k2 | 每层 1 次 Attention，MoE 两阶段 | 原始 SMELT 基线；`--loop-depth` 控制循环次数 r（论文 2，消融可扫 1..8） |
+| `smelt` | 第二轮后 | 每分支 k2 | 每层 1 次 Attention，MoE 两阶段 | 原始 SMELT 基线；`--loop-depth` 控制循环次数 r（论文 2，消融可扫 1..16） |
 | `local_base_k2` | 第一轮后立即 | k2 | 与 A 相同 | **只改变合并时机**（机制对照） |
 | `local_base` | 第一轮后立即 | min(E, k1·k2) | 与 A 相同 | **等专家计算量**（性能对照） |
 | `A` | 第二轮后 | 每分支 k2 | 每层 1 次 Attention，MoE 两阶段 | 局部延迟合并 |

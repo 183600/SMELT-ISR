@@ -178,9 +178,11 @@ def _evaluation_design_n_eff(
     """设计模型下的有效窗口数；与分析层共用同一实现。
 
     返回 None 表示 ρ̂1 ≈ 1（完全平滑的窗口序列）：AR(1) 有效
-    窗口数退化为 1，任何目标宽度都不可达。低于
-    _EVAL_WINDOW_AUTOCORRELATION 的 ρ̂1 不做调整（与分析层同
-    口径：样本 ρ̂ 的噪声与调整量同量级，不虚构调整）。
+    窗口数退化为 1，任何目标宽度都不可达。设计层对任何
+    0 < ρ̂1 < 1 都按 n_eff = n·(1-ρ)/(1+ρ) 折算（只放宽不收窄：
+    ρ̂1 <= 0 时取 n）；_EVAL_WINDOW_AUTOCORRELATION 只是分析层
+    的提示阈值，不改变设计层的有效窗口数与膨胀因子披露口径——
+    设计和审计统一报告实际 √(n/n_eff)。
     """
     effective, _ = _ar1_effective_windows(int(n_windows), rho1)
     if rho1 >= 0.999:
@@ -232,10 +234,11 @@ def _solve_required_windows(
     ≤ target 对 n_eff 单调递减，直接在连续 n_eff 上二分求最小
     可行值，再按 AR(1) 有效窗口映射的精确逆映射回整数窗口数
     n = ceil(n_eff*(1+ρ)/(1-ρ))——任何 ρ>0 都要做该逆映射（与
-    达标校验的 n_eff = n·(1-ρ)/(1+ρ) 互逆）；0.3 阈值只门控对
-    外披露的方差膨胀因子，不影响映射本身。整数化只会让有效
-    窗口数不变或更大，因此整数解必然仍达标；达标校验保留作
-    数值边界的显式披露。
+    达标校验的 n_eff = n·(1-ρ)/(1+ρ) 互逆）。ci_inflation_at_required
+    始终报告实际 √(n/n_eff)（effective < n 时；否则 1.0），与
+    分析层提示阈值 0.3 解耦：阈值只用于文字提示，不改变数值
+    口径。整数化只会让有效窗口数不变或更大，因此整数解必然
+    仍达标；达标校验保留作数值边界的显式披露。
     """
     alpha = 1.0 - confidence
     solution: Dict[str, object] = {
@@ -254,11 +257,10 @@ def _solve_required_windows(
     )
     # AR(1) 有效窗口映射 n_eff = n·(1-ρ)/(1+ρ) 的精确逆：规划
     # n = ceil(n_eff·(1+ρ)/(1-ρ)) 后，同一 ρ 下的有效窗口数恰为
-    # n_eff，达标校验必然通过。0.3 阈值只门控对外的「方差膨胀
-    # 因子」披露（与分析层 _ar1_effective_windows 的 inflation
-    # 同一口径），不改变这里的映射——任何 ρ>0 都必须做逆映射，
-    # 否则达标校验（用同一 AR(1) 公式折算有效窗口）会误报
-    # integer_rounding_unresolved。
+    # n_eff，达标校验必然通过。任何 ρ>0 都必须做逆映射，否则达标
+    # 校验（用同一 AR(1) 公式折算有效窗口）会误报
+    # integer_rounding_unresolved；0.3 阈值只是分析层的文字提示，
+    # 不改变这里的映射或下方实际膨胀因子的披露。
     ratio = (1.0 + rho1) / (1.0 - rho1) if rho1 > 0.0 else 1.0
     lower_eff = max(float(min_effective_windows), 1.0 + 1e-9)
     upper_eff = _evaluation_design_n_eff(max_windows, rho1)
@@ -317,9 +319,12 @@ def _solve_required_windows(
     if (
         effective_at_required is not None
         and effective_at_required > 0.0
-        and rho1 >= _EVAL_WINDOW_AUTOCORRELATION
+        and effective_at_required < float(required_windows)
     ):
-        inflation = math.sqrt(required_windows / effective_at_required)
+        # 始终披露实际方差膨胀因子 sqrt(n/n_eff)：规划阶段 0<ρ<0.3
+        # 已按 AR(1) 放大所需窗口数，若这里仍写 1.0 会与
+        # expected_ci_half_width_* 之差自相矛盾（T3-1）。
+        inflation = math.sqrt(float(required_windows) / effective_at_required)
     solution.update(
         {
             "achievable": True,
@@ -360,10 +365,13 @@ def plan_evaluation_windows(
     - 规划模型只覆盖「窗口数不足导致的区间过宽」，不修正
       选型偏差（checkpoint 按 val 指标挑选）与种子间波动
       （后者由预注册 power 块管理）；
-    - ρ̂1 低于 _EVAL_WINDOW_AUTOCORRELATION 时按无调整规划：
-      与分析层一致，样本 ρ̂ 的噪声与调整量同量级时不虚构膨胀；
-      这正是实测 ρ̂1 可能超过设计假设的原因，由 realized 审计
-      显式披露，而不是在设计里偷偷按高 ρ̂1 保险；
+    - ρ̂1 > 0 时按 AR(1) 有效窗口模型规划所需窗口数
+      n = ceil(n_eff·(1+ρ)/(1-ρ))，并始终披露实际膨胀因子
+      √(n/n_eff)；_EVAL_WINDOW_AUTOCORRELATION (0.3) 只是分析层
+      的提示阈值，不会让设计层「低于阈值就不调整」。设计承诺
+      与实测审计的 realized.ci_inflation 同口径：任何正 ρ̂1 都会
+      在窗口数与半宽上体现，实测 ρ̂1 高于试点假设时由 realized
+      审计显式披露；
     - 不可达（起点不足、ρ̂1 ≈ 1、t 临界值不存在）时给出原因，
       不输出无法兑现的「建议窗口数」。
     """
@@ -410,8 +418,11 @@ def plan_evaluation_windows(
             "formula": "n_eff = n*(1-rho)/(1+rho)",
             "adjustment_threshold": _EVAL_WINDOW_AUTOCORRELATION,
             "note": (
-                "与分析层 _ar1_effective_windows 同一实现：rho 低于"
-                "阈值时不调整（只放宽不收窄），负相关不用于收窄"
+                "与分析层 _ar1_effective_windows 同一有效窗口实现："
+                "任何 0<rho<1 都按 n*(1-rho)/(1+rho) 折算并披露实际"
+                "膨胀因子 sqrt(n/n_eff)（只放宽不收窄，负相关不用于"
+                "收窄）；adjustment_threshold 仅是分析层的提示阈值，"
+                "不改变设计层数值口径"
             ),
         },
         "warnings": [],
@@ -764,13 +775,14 @@ def audit_evaluation_design_realized(
     输入是最终评估的逐窗口损失（eval_windows.json 的 windows
     列表，同一前向记录，不重新评估）。核对三件事：
 
-    - 实测 ρ̂1 是否高于冻结的试点假设且跨过分析层的调整阈值
-      （_EVAL_WINDOW_AUTOCORRELATION）：是则给出修正后的有效
-      窗口数与膨胀因子——设计的达标承诺建立在试点 ρ̂1 上，
-      实测更高且进入「分析层会膨胀」的区间时，意味着「实际
-      区间比设计目标宽」，必须在报告里显式披露，而不是等读者
-      自己发现置信区间偏窄；低于阈值的差异对 CI 宽度没有
-      操作后果，只记警告备查，不虚报违规；
+    - 实测 ρ̂1 是否高于冻结的试点假设：是则按统一 AR(1) 有效窗口
+      模型披露修正后的有效窗口数与膨胀因子 √(n/n_eff)——设计的
+      达标承诺建立在试点 ρ̂1 上，实测更高意味着已交付的有效窗口
+      数与 CI 半宽偏离设计假设；实测 ρ̂1 跨过分析层提示阈值
+      （_EVAL_WINDOW_AUTOCORRELATION）时升级为
+      autocorrelation_exceeds_design 并明确披露「实际 CI 比设计
+      目标更宽」，低于阈值时仍披露实际膨胀因子与半宽变化，只记
+      警告备查、不虚报违规；
     - 实际窗口数是否达到冻结设计所需的窗口数（重算规划）；
     - 实测序列自身的 AR(1) 调整后相对 CI 半宽，作为「该运行
       实际交付的评估精度」的直接证据（与设计目标同口径对照）。
@@ -810,7 +822,11 @@ def audit_evaluation_design_realized(
     realized_eff: Optional[float] = None
     realized_inflation = 1.0
     if realized_rho is not None:
-        realized_eff, realized_inflation = _ar1_effective_windows(len(losses), realized_rho)
+        realized_eff, _ = _ar1_effective_windows(len(losses), realized_rho)
+    if realized_eff is not None and 0.0 < realized_eff < float(len(losses)):
+        # 披露口径与规划端一致：始终给出实际 sqrt(n/n_eff)，不再因
+        # ρ̂1 低于 0.3 而强制写 1.0（T3-1）。
+        realized_inflation = math.sqrt(float(len(losses)) / realized_eff)
     mean_loss = _finite_float(values.mean().item())
     sd_loss = _finite_float(values.std(unbiased=True).item())
     sd_relative = None
@@ -833,11 +849,7 @@ def audit_evaluation_design_realized(
     audit["realized"] = {
         "lag1_autocorrelation": realized_rho,
         "effective_windows": realized_eff,
-        "ci_inflation": (
-            realized_inflation
-            if realized_rho is not None and realized_rho >= _EVAL_WINDOW_AUTOCORRELATION
-            else 1.0
-        ),
+        "ci_inflation": realized_inflation,
         "window_sd_relative": sd_relative,
         "expected_ci_half_width_ar1": realized_width,
         "expected_ci_half_width_no_adjustment": naive_width,
@@ -854,9 +866,11 @@ def audit_evaluation_design_realized(
         and realized_rho > float(declared_rho)
         and realized_rho >= _EVAL_WINDOW_AUTOCORRELATION
     ):
-        # 只有实测 ρ̂1 跨过分析层的调整阈值、设计模型因此低估
-        # 膨胀时才升级状态：声明 0.0 而实测 0.02 这类低于阈值的
-        # 差异对 CI 宽度没有操作后果，按警告记档即可。
+        # 实测 ρ̂1 跨过分析层提示阈值时升级状态：此时膨胀明显超出
+        # 试点假设，直接按「实测自相关高于设计」披露。低于阈值但
+        # 仍高于试点假设的漂移走下一分支：按统一 AR(1) 模型披露实际
+        # 膨胀因子并记录备查，实际半宽是否超目标由下方 realized_width
+        # 检查独立判定，不再声称「CI 宽度不受影响」。
         status = "autocorrelation_exceeds_design"
         warnings.append(
             f"实测 ρ̂1={realized_rho:.3f} 高于冻结设计的试点假设 "
@@ -868,9 +882,12 @@ def audit_evaluation_design_realized(
     elif declared_rho is not None and realized_rho > float(declared_rho):
         warnings.append(
             f"实测 ρ̂1={realized_rho:.3f} 高于冻结设计的试点假设 "
-            f"{declared_rho:.3f}，但仍低于 AR(1) 调整阈值 "
-            f"{_EVAL_WINDOW_AUTOCORRELATION}：分析层与设计模型都"
-            "不会调整，CI 宽度不受影响（记录备查）"
+            f"{declared_rho:.3f}，但仍低于分析层提示阈值 "
+            f"{_EVAL_WINDOW_AUTOCORRELATION}：按统一 AR(1) 有效窗口"
+            f"模型，实测 {len(losses)} 个窗口折算为有效窗口 "
+            f"{realized_eff:.1f} 个、半宽膨胀因子 "
+            f"{realized_inflation:.2f}；规划与实测审计同口径披露该"
+            "差异（记录备查）"
         )
     # 用冻结的设计输入 + 实际起点数重算所需窗口数，核对本次
     # 实际窗口数是否达标（与训练入口同一求解核心）。

@@ -21,6 +21,16 @@
   侧拒绝；
 - 等价界只声明在 ``power.equivalence_margin``：Python 侧接受，JSON Schema
   侧仍要求顶层 ``equivalence_margin``。
+- ``time_to_quality`` 在 ``basis=unigram_relative`` 时 ``value`` 必须落在
+  (0, 1)、``power.planned_contrasts`` 不能为空：Python 侧拒绝，JSON Schema
+  侧曾接受（现已由 schema 的 ``allOf`` 条件规则与 ``minItems`` 表达）；
+- Draft-07 无法直接表达的跨字段/规范化约束（``steps >= common_step``、
+  ``equivalence_margin <= min_effect``、``planned_comparisons >= comparisons``
+  数量、忽略两臂顺序的重复对比、``primary_metric`` 指标集合、
+  ``val_fraction + test_fraction < 1``、``effective_train_bytes <=
+  raw_train_bytes``）：schema 无法强制时必须显式声明「由 Python 校验器
+  执行」，否则会被误读为 schema 已覆盖。一致性门要求 Python 侧继续拒绝
+  这些样例，并核对对应 description 未丢失该声明。
 
 本模块把「两侧必须一致」写成可执行检查，并给出机器可读的漂移说明：
 
@@ -273,6 +283,7 @@ def preregistration_schema_field_sets(
 
     messages.extend(_adof_field_set_messages(schema, exp))
     messages.extend(_nullable_drift_messages(schema))
+    messages.extend(_schema_rule_drift_messages(schema))
 
     return messages
 
@@ -357,6 +368,306 @@ def _budget_match_null_samples(
     no_delayed["budget_match"] = None
     no_delayed["comparisons"] = [["smelt", "base"]]
     return delayed, no_delayed
+
+
+def _schema_description_text(
+    schema: Mapping[str, Any],
+    path: Sequence[str],
+) -> str:
+    """按 schema 路径取 description 文本；缺失或非字符串返回空串。"""
+    node: Any = schema
+    for key in path:
+        if not isinstance(node, Mapping):
+            return ""
+        node = node.get(key)
+    return str(node) if isinstance(node, str) else ""
+
+
+def _schema_rule_drift_messages(schema: Mapping[str, Any]) -> list[str]:
+    """核对可表达的 schema 规则是否仍覆盖 Python 校验器的对应约束。
+
+    行为样例能发现大部分回归；这里额外做结构检查，使缺少 ``jsonschema``
+    时也能发现 schema 被删掉约束关键字（``planned_contrasts`` 的
+    ``minItems``、``time_to_quality`` 的条件 ``allOf``）。
+    """
+    messages: list[str] = []
+    properties = _mapping_child(schema, "properties")
+    power = _mapping_child(properties, "power")
+    planned = _mapping_child(_mapping_child(power, "properties"), "planned_contrasts")
+    if planned:
+        min_items = planned.get("minItems")
+        if isinstance(min_items, bool) or not isinstance(min_items, int) or min_items < 1:
+            messages.append(
+                "power.planned_contrasts 缺少 minItems>=1：Python 校验器拒绝空数组，"
+                "schema 会接受空 planned_contrasts"
+            )
+    t2q = _mapping_child(properties, "time_to_quality")
+    if t2q:
+        rules = t2q.get("allOf")
+        covers_unigram_bound = False
+        if isinstance(rules, Sequence) and not isinstance(rules, (str, bytes)):
+            for rule in rules:
+                if not isinstance(rule, Mapping):
+                    continue
+                condition = rule.get("if")
+                consequence = rule.get("then")
+                if not isinstance(condition, Mapping) or not isinstance(
+                    consequence, Mapping
+                ):
+                    continue
+                basis_node = _mapping_child(_mapping_child(condition, "properties"), "basis")
+                value_node = _mapping_child(_mapping_child(consequence, "properties"), "value")
+                upper = value_node.get("exclusiveMaximum") if value_node else None
+                if (
+                    basis_node.get("const") == "unigram_relative"
+                    and isinstance(upper, (int, float))
+                    and not isinstance(upper, bool)
+                    and upper <= 1
+                ):
+                    covers_unigram_bound = True
+                    break
+        if not covers_unigram_bound:
+            messages.append(
+                "time_to_quality 缺少 basis=unigram_relative → value<1 的 allOf 条件约束："
+                "Python 校验器拒绝 value>=1，schema 会接受越界比例"
+            )
+    return messages
+
+
+def _python_only_payloads(example: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """构造 Draft-07 无法表达的跨字段/规范化约束样例载荷。
+
+    ``power`` 是可选块且完整 power 校验会重算先验功效（数值积分，较慢）。
+    除 ``planned_comparisons`` 外，这些样例只验证与 power 无关的约束；去掉
+    power 后 Python 校验路径不变（规则在 power 之后/之外），一致性门更快。
+    """
+    base = copy.deepcopy(dict(example))
+    base_without_power = copy.deepcopy(base)
+    base_without_power.pop("power", None)
+
+    steps_below_common = copy.deepcopy(base_without_power)
+    common_step = steps_below_common.get("common_step")
+    if isinstance(common_step, int) and not isinstance(common_step, bool) and common_step > 1:
+        steps_below_common["steps"] = common_step - 1
+    else:
+        steps_below_common["common_step"] = 2000
+        steps_below_common["steps"] = 10
+
+    margin_above_min_effect = copy.deepcopy(base_without_power)
+    min_effect = margin_above_min_effect.get("min_effect")
+    if (
+        isinstance(min_effect, (int, float))
+        and not isinstance(min_effect, bool)
+        and 0.0 < float(min_effect) < 1.0
+    ):
+        margin_above_min_effect["equivalence_margin"] = min(1.0, float(min_effect) + 0.5)
+    else:
+        margin_above_min_effect["min_effect"] = 0.01
+        margin_above_min_effect["equivalence_margin"] = 0.5
+
+    comparisons_below_family = copy.deepcopy(base)
+    comparisons_value = comparisons_below_family.get("comparisons")
+    n_comparisons = len(comparisons_value) if isinstance(comparisons_value, list) else 0
+    power_block = comparisons_below_family.get("power")
+    power_dict = dict(power_block) if isinstance(power_block, dict) else {}
+    power_dict["planned_comparisons"] = 1 if n_comparisons > 1 else 0
+    comparisons_below_family["power"] = power_dict
+
+    duplicate_declared = copy.deepcopy(base_without_power)
+    adof_block = duplicate_declared.get("analysis_degrees_of_freedom")
+    adof_dict = dict(adof_block) if isinstance(adof_block, dict) else {}
+    adof_dict["declared_comparisons"] = [["smelt", "A"], ["A", "smelt"]]
+    duplicate_declared["analysis_degrees_of_freedom"] = adof_dict
+
+    unknown_primary = copy.deepcopy(base_without_power)
+    unknown_primary["primary_metric"] = "val_not_a_registered_metric"
+
+    duplicate_comparisons = copy.deepcopy(base_without_power)
+    duplicate_comparisons["comparisons"] = [["smelt", "A"], ["A", "smelt"]]
+
+    fraction_sum = copy.deepcopy(base_without_power)
+    data_block = fraction_sum.get("data")
+    data_dict = dict(data_block) if isinstance(data_block, dict) else {}
+    data_dict["val_fraction"] = 0.7
+    data_dict["test_fraction"] = 0.4
+    fraction_sum["data"] = data_dict
+
+    processing_over = copy.deepcopy(base_without_power)
+    data_block = processing_over.get("data")
+    data_dict = dict(data_block) if isinstance(data_block, dict) else {}
+    data_dict["processing"] = {
+        "schema": "smelt-isr/data-processing/v1",
+        "statistical_fit_scope": "train_only",
+        "sample_selection_dependencies": ["train"],
+        "raw_train_bytes": 100,
+        "effective_train_bytes": 200,
+        "effective_train_sha256": "a" * 64,
+        "split_sha256": {
+            "train": "b" * 64,
+            "val": "c" * 64,
+            "test": "d" * 64,
+        },
+        "cleaning_kinds": ["near_duplicate"],
+    }
+    processing_over["data"] = data_dict
+
+    return {
+        "steps": steps_below_common,
+        "margin": margin_above_min_effect,
+        "planned_comparisons": comparisons_below_family,
+        "declared_comparisons": duplicate_declared,
+        "primary_metric": unknown_primary,
+        "comparisons": duplicate_comparisons,
+        "fraction_sum": fraction_sum,
+        "processing_over": processing_over,
+    }
+
+
+def _python_only_constraint_samples(
+    example: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """构造 Draft-07 无法表达、必须由 Python 校验器执行的对照样例。
+
+    对每个样例，一致性门要求：
+
+    1. Python 校验器确实拒绝，且错误信息命中该约束（规则没有消失）；
+    2. 若 JSON Schema 接受（Draft-07 无法表达），对应字段的 description
+       必须明确声明该约束由 Python 校验器执行；描述声明丢失即视为漂移，
+       审阅者不能再把「通过 schema」误读为「满足约束」。
+    """
+    payloads = _python_only_payloads(example)
+    entries: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...], tuple[str, ...]], ...] = (
+        (
+            "steps 小于 common_step（跨字段约束）",
+            "steps",
+            ("properties", "steps", "description"),
+            ("Python 校验器", "common_step"),
+            ("common_step",),
+        ),
+        (
+            "equivalence_margin 大于 min_effect（跨字段约束）",
+            "margin",
+            ("properties", "equivalence_margin", "description"),
+            ("Python 校验器", "min_effect"),
+            ("equivalence_margin", "min_effect"),
+        ),
+        (
+            "power.planned_comparisons 小于 comparisons 数量（跨字段约束）",
+            "planned_comparisons",
+            ("properties", "power", "properties", "planned_comparisons", "description"),
+            ("Python 校验器", "comparisons"),
+            ("planned_comparisons", "comparisons"),
+        ),
+        (
+            "analysis_degrees_of_freedom.declared_comparisons 规范化重复",
+            "declared_comparisons",
+            (
+                "properties",
+                "analysis_degrees_of_freedom",
+                "properties",
+                "declared_comparisons",
+                "description",
+            ),
+            ("Python 校验器", "规范化"),
+            ("declared_comparisons", "重复对比"),
+        ),
+        (
+            "primary_metric 不在评估管线指标集合内",
+            "primary_metric",
+            ("properties", "primary_metric", "description"),
+            ("Python 校验器", "评估管线"),
+            ("primary_metric", "不是评估管线计算的指标"),
+        ),
+        (
+            "comparisons 忽略两臂顺序后的重复对比",
+            "comparisons",
+            ("properties", "comparisons", "description"),
+            ("Python 校验器", "规范化"),
+            ("comparisons", "重复对比"),
+        ),
+        (
+            "data.val_fraction + data.test_fraction >= 1",
+            "fraction_sum",
+            ("properties", "data", "properties", "test_fraction", "description"),
+            ("Python 校验器", "val_fraction"),
+            ("val_fraction", "test_fraction"),
+        ),
+        (
+            "data.processing.effective_train_bytes 大于 raw_train_bytes",
+            "processing_over",
+            (
+                "properties",
+                "data",
+                "properties",
+                "processing",
+                "properties",
+                "effective_train_bytes",
+                "description",
+            ),
+            ("Python 校验器",),
+            ("effective_train_bytes", "raw_train_bytes"),
+        ),
+    )
+    return [
+        {
+            "label": label,
+            "payload": payloads[payload_key],
+            "schema_description_path": description_path,
+            "documentation_markers": documentation_markers,
+            "python_error_markers": python_error_markers,
+        }
+        for label, payload_key, description_path, documentation_markers, python_error_markers in entries
+    ]
+
+
+def _expressible_t4_payload_samples(
+    base: Mapping[str, Any],
+) -> list[tuple[str, Mapping[str, Any], bool]]:
+    """T4-F4 中可由 Draft-07 表达的条件约束行为对照样例。
+
+    ``time_to_quality`` 样例去掉可选 power 块以跳过昂贵的先验功效重算；
+    ``planned_contrasts`` 为空会在进入功效重算前就被拒绝。
+    """
+    base_without_power = copy.deepcopy(dict(base))
+    base_without_power.pop("power", None)
+
+    t2q_unigram_out_of_range = copy.deepcopy(base_without_power)
+    t2q_unigram_out_of_range["time_to_quality"] = {
+        "basis": "unigram_relative",
+        "value": 1.5,
+    }
+    t2q_unigram_valid = copy.deepcopy(base_without_power)
+    t2q_unigram_valid["time_to_quality"] = {
+        "basis": "unigram_relative",
+        "value": 0.2,
+    }
+    t2q_unigram_zero = copy.deepcopy(base_without_power)
+    t2q_unigram_zero["time_to_quality"] = {
+        "basis": "unigram_relative",
+        "value": 0.0,
+    }
+    empty_planned_contrasts = copy.deepcopy(dict(base))
+    power = dict(empty_planned_contrasts.get("power") or {})
+    power["planned_contrasts"] = []
+    empty_planned_contrasts["power"] = power
+    return [
+        (
+            "time_to_quality basis=unigram_relative 且 value=1.5（超出 (0,1)）",
+            t2q_unigram_out_of_range,
+            False,
+        ),
+        (
+            "time_to_quality basis=unigram_relative 且 value=0.2（合法比例）",
+            t2q_unigram_valid,
+            True,
+        ),
+        (
+            "time_to_quality basis=unigram_relative 且 value=0（边界外）",
+            t2q_unigram_zero,
+            False,
+        ),
+        ("power.planned_contrasts 为空", empty_planned_contrasts, False),
+    ]
 
 
 def _sample_payloads(
@@ -489,6 +800,7 @@ def _sample_payloads(
             bad_boundary,
             False,
         ),
+        *_expressible_t4_payload_samples(base),
     ]
 
 
@@ -542,6 +854,48 @@ def preregistration_schema_consistency_errors(
                 f"预期={'接受' if should_accept else '拒绝'}，"
                 f"实际={'接受' if python_accepts else '拒绝'}"
                 + (f"（Python: {python_error}）" if python_error else "")
+            )
+
+    # Draft-07 无法表达的跨字段/规范化约束：Python 侧必须继续拒绝，
+    # 且 schema 接受时其 description 必须明确声明「由 Python 校验器执行」。
+    # 这样既不会因为 schema 语言能力限制而误报一致，也能在 Python 规则
+    # 被删除或 schema 描述丢失声明时检出漂移。
+    for sample in _python_only_constraint_samples(example):
+        label = str(sample["label"])
+        payload = sample["payload"]
+        python_error = python_validator(copy.deepcopy(dict(payload)))
+        if python_error is None:
+            messages.append(
+                f"Python-only 约束样例被 Python 校验器意外接受（{label}）："
+                "该跨字段/规范化规则可能已从 preregistration_schema_error 移除"
+            )
+            continue
+        missing_error_markers = [
+            marker
+            for marker in sample["python_error_markers"]
+            if marker not in str(python_error)
+        ]
+        if missing_error_markers:
+            messages.append(
+                f"Python-only 约束样例未命中预期错误（{label}）："
+                f"缺少标记 {missing_error_markers}，实际错误: {python_error}"
+            )
+            continue
+        schema_accepts = _schema_verdict(schema, payload)
+        if schema_accepts is None or not schema_accepts:
+            # 缺 jsonschema 时无法判断 schema 侧；schema 若也拒绝则两侧一致。
+            continue
+        description = _schema_description_text(
+            schema, sample["schema_description_path"]
+        )
+        missing_markers = [
+            marker for marker in sample["documentation_markers"] if marker not in description
+        ]
+        if missing_markers:
+            messages.append(
+                f"schema 接受但未声明 Python 强制（{label}）：JSON Schema 无法表达"
+                f"该约束，且 {'.'.join(sample['schema_description_path'])} "
+                f"缺少声明标记 {missing_markers}，审阅者会误以为通过 schema 即满足约束"
             )
 
     schema_accepts_example = _schema_verdict(schema, example)

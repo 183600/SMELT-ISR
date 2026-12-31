@@ -263,6 +263,26 @@ def _primary_evidence_entry(
     return None
 
 
+def _effect_direction_label(
+    mean_effect: object,
+    higher_better: bool,
+) -> str:
+    """把指标单位下的效应方向折算成 ``improvement`` / ``regression`` / ``tie``。
+
+    效应量恰为 0（或非有限/无法解析）时方向是中性，不能落进
+    ``(e > 0) == higher_better`` 的二分类里：那样零效应在 lower-is-better
+    指标上会变成 ``improvement``、在 higher-is-better 指标上会变成
+    ``regression``，同一零效应被误报成方向冲突（与 ``factorial_effects``
+    的 ``tie`` 口径保持一致）。
+    """
+    effect = _finite_float(mean_effect)
+    if effect is None or effect == 0.0:
+        return "tie"
+    if effect > 0:
+        return "improvement" if higher_better else "regression"
+    return "regression" if higher_better else "improvement"
+
+
 def analyze_metric_agreement(
     per_metric: Dict[str, Dict[str, object]],
     metrics: List[str],
@@ -310,13 +330,21 @@ def analyze_metric_agreement(
             directions = {}
             for m, e in effects.items():
                 higher_better = metric_higher_is_better(m)
-                directions[m] = "improvement" if (e > 0) == higher_better else "regression"
+                directions[m] = _effect_direction_label(e, higher_better)
 
-            direction_consistent = len(set(directions.values())) == 1
-            # 平局时按排序后的顺序取，结果不随 PYTHONHASHSEED 变化。
-            majority_direction = max(
-                sorted(set(directions.values())), key=list(directions.values()).count
-            )
+            # 零效应（tie）是中性方向：只比较有方向性的指标；若全部指标
+            # 都是零效应，则彼此没有方向冲突，判为一致。
+            decisive_directions = [
+                direction for direction in directions.values() if direction != "tie"
+            ]
+            direction_consistent = len(set(decisive_directions)) <= 1
+            if decisive_directions:
+                # 平局时按排序后的顺序取，结果不随 PYTHONHASHSEED 变化。
+                majority_direction = max(
+                    sorted(set(decisive_directions)), key=decisive_directions.count
+                )
+            else:
+                majority_direction = "tie"
         else:
             direction_consistent = False
             majority_direction = "unknown"
@@ -335,6 +363,9 @@ def analyze_metric_agreement(
             "metric_verdicts": metric_verdicts,
             "metric_effects": metric_effects,
             "metric_directions": directions if effects else {},
+            "neutral_metrics": sorted(
+                m for m, direction in (directions if effects else {}).items() if direction == "tie"
+            ),
             "direction_consistent": direction_consistent,
             "majority_direction": majority_direction,
             "significance_consistent": sig_consistent,
@@ -454,8 +485,14 @@ def decision_theoretic_evaluation(
                         # 能当成「支持有效」。方向判定必须按指标
                         # 的 higher_is_better 口径折算，与
                         # ablation_component_verdicts 的 claim
-                        # 一致。
-                        improves = (mean_effect > 0) == metric_higher_is_better(metric)
+                        # 一致。零效应方向中性：improves=None，按非显著
+                        # 中性证据处理，不能当成「支持有效/有害」。
+                        effect_value = _finite_float(mean_effect)
+                        improves = (
+                            None
+                            if effect_value is None or effect_value == 0.0
+                            else (effect_value > 0) == metric_higher_is_better(metric)
+                        )
                         evidence.append(
                             {
                                 "metric": metric,
@@ -482,7 +519,11 @@ def decision_theoretic_evaluation(
         likelihood_ineffective = 1.0
 
         for e in evidence:
-            if e["significant"] and e["improves"]:
+            if e["improves"] is None:
+                # 零效应/方向不可判定：按非显著中性证据处理。
+                likelihood_effective *= 0.3
+                likelihood_ineffective *= 0.7
+            elif e["significant"] and e["improves"]:
                 # Supports effectiveness
                 likelihood_effective *= 0.8  # Power-like
                 likelihood_ineffective *= 0.05  # Type I error

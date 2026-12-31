@@ -66,7 +66,7 @@ SMELT-ISR 基于 SMELT（中间层循环两次的稀疏 MoE Transformer）架构
   会核对 1/r、top-8、GQA、4096 上下文等论文配置，偏离时明确标记为
   SMELT 风格简化模型。
 - `loop_depth`：smelt 模式 middle 区域的循环次数 $r$（默认 2，
-  上限 8）。`$r=1$` 时 smelt 与 `base` 未循环基线位级等价；
+  上限 16；`r=1..16` 的剂量-响应消融可探测高 r 拐点）。`$r=1$` 时 smelt 与 `base` 未循环基线位级等价；
   `$r>2$` 用于循环深度的剂量-响应消融，每 token FLOPs 按
   `pre + r·middle + post` 线性放大。字段进入
   `comparison_protocol.loop_depth` 并默认声明为实验因子

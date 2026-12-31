@@ -16,7 +16,8 @@
 # 约束：只读（不删除/不改写任何字节，不改动原数据集的切分）；
 # 证据只进 ``resplit_sensitivity`` 段与 ``warnings``，不改变任何
 # 硬门行为；test 不参与（切分点敏感性在训练前审计，重切分
-# 只重划 train/val 侧，test 的独立审计由解封时的既有段承担）；
+# 只重划 train/val 侧且切分点限制在观测非 test 区域内，test 的
+# 独立审计由解封时的既有段承担）；
 # 随机性全部走局部 torch.Generator + sha256 派生确定性子种子，
 # 同输入永远得到同一重切分集合。
 
@@ -96,6 +97,30 @@ def _resplit_cut_candidates(
     if not cuts:
         return None
     return cuts
+
+
+def _resplit_observed_test_start(
+    dataset: ByteDataset,
+) -> int:
+    """
+    观测 test 区域的起点（无 test 区域时等于语料末尾）。
+
+    训练前重切分审计不读取原始 test 字节：重切分的 train/val
+    边界只能落在 ``[0, 观测 test 起点)`` 内，否则抖动出的 val
+    区间会扫进原 test 字节，使重切分结果依赖 test 内容。
+    """
+    num_bytes = int(dataset.num_bytes)
+    bounds = getattr(dataset, "split_bounds", None)
+    if not isinstance(bounds, dict):
+        return num_bytes
+    test_bounds = bounds.get("test")
+    if test_bounds is None:
+        return num_bytes
+    try:
+        start = int(test_bounds[0])
+    except (TypeError, ValueError, IndexError):
+        return num_bytes
+    return max(0, min(start, num_bytes))
 
 
 def _resplit_nearest_cut(
@@ -270,6 +295,8 @@ def _resplit_bounds_from_fractions(
     num_bytes: int,
     val_fraction: float,
     test_fraction: float,
+    *,
+    max_val_end: Optional[int] = None,
 ) -> Optional[Tuple[int, int, float, float]]:
     """
     按目标比例选最近的候选切分点，返回
@@ -280,8 +307,18 @@ def _resplit_bounds_from_fractions(
     test 比例选 val 侧边界，防止两段抖动交叉。任一侧不足
     ``_RESPLIT_MIN_SPLIT_BYTES`` 字节时返回 None（该重切分被
     丢弃并计数，不伪造小样本统计）。
+
+    ``max_val_end`` 给定时（观测原始 test 起点），``train_end``
+    与 ``val_end`` 都限制在 ``[0, max_val_end]`` 内：重切分只
+    重划观测 train/val 区域，不读取原 test 字节。默认 None 保持
+    旧口径（候选切分点可延伸到语料末尾）。
     """
     min_bytes = _RESPLIT_MIN_SPLIT_BYTES
+    limit = (
+        num_bytes
+        if max_val_end is None
+        else max(0, min(int(max_val_end), num_bytes))
+    )
     # 与主协议同一累积语义：train_end = N×(1 - vf - tf)，
     # val_end = N×(1 - tf)；val 区间 = N×vf，test 区间 = N×tf。
     # 不能分别对两个比例独立抖动边界（那会让 val 区间变成
@@ -298,6 +335,64 @@ def _resplit_bounds_from_fractions(
         if test_fraction > 0.0
         else 0
     )
+    if limit < num_bytes:
+        # 受限口径：val_end 不得超过观测 test 起点；同时给 val
+        # 与 train 各留出 min_bytes。抖动后的 test 目标小于观测
+        # test 区域时 val_end 封顶到 limit，此时 val 区间仍按
+        # val_target 长度选择 train_end；抖动后的 test 目标更大时
+        # val_end 回退到 N - test_target（仍 <= limit）。
+        train_upper = limit - min_bytes
+        if train_upper < min_bytes:
+            return None
+        train_upper_index = bisect.bisect_right(cuts, train_upper)
+        if train_upper_index <= 0:
+            return None
+        if test_fraction > 0.0:
+            val_end_target = min(num_bytes - test_target, limit)
+            if val_end_target < min_bytes:
+                return None
+            train_target = val_end_target - val_target
+            train_end = _resplit_nearest_cut(
+                cuts,
+                train_target,
+                begin=0,
+                end=train_upper_index,
+            )
+            if train_end < min_bytes:
+                return None
+            lower_exclusive = train_end + min_bytes
+            lower_index = bisect.bisect_right(cuts, lower_exclusive)
+            upper_limit = min(num_bytes - min_bytes, limit)
+            upper_index = bisect.bisect_right(cuts, upper_limit)
+            if lower_index >= upper_index:
+                return None
+            val_end = _resplit_nearest_cut(
+                cuts,
+                val_end_target,
+                begin=lower_index,
+                end=upper_index,
+            )
+        else:
+            train_target = limit - val_target
+            train_end = _resplit_nearest_cut(
+                cuts,
+                train_target,
+                begin=0,
+                end=train_upper_index,
+            )
+            if train_end < min_bytes:
+                return None
+            val_end = limit
+        if not train_end < val_end <= limit:
+            return None
+        if (val_end - train_end) < min_bytes:
+            return None
+        if test_fraction > 0.0 and (num_bytes - val_end) < min_bytes:
+            return None
+        actual_val = (val_end - train_end) / num_bytes
+        actual_test = (num_bytes - val_end) / num_bytes if test_fraction > 0.0 else 0.0
+        return train_end, val_end, actual_val, actual_test
+
     train_end = _resplit_nearest_cut(
         cuts,
         num_bytes - val_target - test_target,
@@ -390,8 +485,11 @@ def build_resplit_sensitivity(
     - 二元组 JS 的相对波动超过披露线（单切分结论对切分点
       敏感，结论应披露该敏感性）。
 
-    test 不参与重切分（训练前审计不触碰 test）；无群组分隔符
-    时切分点在字节位置上选取。全部字段 JSON 安全，无张量。
+    test 不参与重切分（训练前审计不触碰 test）：候选切分点
+    限制在观测非 test 区域内，``train_end``/``val_end`` 不超过
+    原始 test 起点，重切分统计只读取原始 train/val 字节；无
+    群组分隔符时切分点在字节位置上选取。全部字段 JSON 安全，
+    无张量。
     """
     section: Dict[str, object] = {
         "schema": "smelt-isr/resplit-sensitivity/v1",
@@ -401,7 +499,8 @@ def build_resplit_sensitivity(
             "种子化重切分敏感性：同协议比例下抖动切分点，估计"
             "train↔val 偏移统计量的跨切分波动；观测切分点的 z "
             "分数把「切分点选择风险」变成可量化的证据。只读，"
-            "不改变任何硬门行为"
+            "不改变任何硬门行为；重切分只在观测非 test 区域内"
+            "重划 train/val 边界，不读取原始 test 字节"
         ),
     }
     if not isinstance(count, int) or isinstance(count, bool):
@@ -424,6 +523,8 @@ def build_resplit_sensitivity(
 
     num_bytes = int(dataset.num_bytes)
     raw = dataset._raw
+    resplit_limit = _resplit_observed_test_start(dataset)
+    original_test_region_excluded = resplit_limit < num_bytes
 
     # 观测切分点（原数据集）的同口径统计量。
     observed_unigram = _resplit_normalized_js(
@@ -474,6 +575,7 @@ def build_resplit_sensitivity(
             num_bytes,
             val_fraction,
             test_fraction,
+            max_val_end=(resplit_limit if original_test_region_excluded else None),
         )
         if bounds is None:
             discarded += 1
@@ -543,7 +645,14 @@ def build_resplit_sensitivity(
     section["count_used"] = len(resplit_records)
     section["discarded"] = discarded
     section["seed"] = int(seed)
-    section["jitter_policy"] = (
+    section["resplit_region"] = {
+        "begin": 0,
+        "end": int(resplit_limit),
+        "num_bytes": int(num_bytes),
+        "original_test_start": (int(resplit_limit) if original_test_region_excluded else None),
+        "original_test_region_excluded": bool(original_test_region_excluded),
+    }
+    jitter_policy = (
         "val/test 目标比例 = 标称值 × (1 + U(-0.5, 0.5))，"
         "切分点吸附到最近的群组边界（无分隔符时为字节位置）；"
         "两侧不足 "
@@ -554,6 +663,14 @@ def build_resplit_sensitivity(
             else ""
         )
     )
+    if original_test_region_excluded:
+        jitter_policy += (
+            f"；原始 test 区域 [{int(resplit_limit)}, {int(num_bytes)}) 不参与重切分："
+            f"train_end/val_end 限制在观测非 test 区域 [0, {int(resplit_limit)}) 内，"
+            "重切分统计只读取原始 train/val 字节；逐条记录的 test_fraction "
+            "仅表示切分几何上剩余给 test 的字节占比，这些字节不被扫描"
+        )
+    section["jitter_policy"] = jitter_policy
     section["resplits"] = resplit_records
 
     section_warnings: List[str] = []

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+
 import numpy as np
 
 from typing import Dict, List, Optional, Tuple
@@ -1315,10 +1317,22 @@ def _baseline_tuning_axis_error(
 
 
 def _gap_cell_label(cell: object) -> str:
-    """把 per_cell_seed_counts 的键（(mode, level) 元组或字符串）转成标签。"""
+    """把 per_cell_seed_counts 的键（(mode, level) 元组或字符串）转成标签。
+
+    进程内键是 ``(mode, level)`` 元组；报告经 JSON 往返后可能变成
+    ``"('A', 'off')"`` 字符串，两种形态都归一成 ``mode/level``。
+    """
     if isinstance(cell, (list, tuple)):
         return "/".join(str(part) for part in cell)
-    return str(cell)
+    text = str(cell)
+    if text.startswith("(") and text.endswith(")"):
+        try:
+            literal = ast.literal_eval(text)
+        except (ValueError, SyntaxError):
+            literal = None
+        if isinstance(literal, tuple) and len(literal) == 2:
+            return "/".join(str(part) for part in literal)
+    return text
 
 
 def ablation_gap_fill_plan(
@@ -1449,7 +1463,12 @@ def ablation_gap_fill_plan(
             + "；缺格的 2×2 不能估计主效应/交互。"
         )
 
-    # 3. 低复制单元格：从 seed_alignment 读取 per_cell_seed_counts 与共同种子数。
+    # 3. 低复制单元格：配对检验要求四格共享同一组种子。每格跑了多少种子
+    #    不等于能配对多少：各格种子集合互不重合时共同种子可以是 0，此时
+    #    逐格计数都达标也会让主效应/交互无法配对。缺口按文档口径
+    #    ``max(0, target_seeds - n_common_seeds)`` 计算，并为每个单元格
+    #    生成 seed_gaps；逐格计数保留在 per_cell_seeds 中，用于区分
+    #    「整格缺种子」与「种子集不对齐」。
     for entry in seed_alignment:
         if not isinstance(entry, dict):
             continue
@@ -1459,38 +1478,72 @@ def ablation_gap_fill_plan(
         n_common = _finite_float(n_common)
         if n_common is None:
             continue
-        for cell_key, count in per_cell.items():
-            count = _finite_float(count)
-            if count is None:
+        n_common_int = max(0, int(n_common))
+        common_gap = max(0, target_seeds - n_common_int)
+        min_gap = max(0, min_seeds - n_common_int)
+        if isinstance(per_cell, dict) and per_cell:
+            cell_items = list(per_cell.items())
+        else:
+            # 兼容手工构造/旧报告：没有逐格计数时仍按 cells 列表给出每个
+            # 单元格的缺口，避免共同种子不足时计划为空。
+            cell_items = [(cell, None) for cell in (entry.get("cells") or [])]
+        aligned_flag = entry.get("aligned")
+        quality = entry.get("quality")
+        for cell_key, count in cell_items:
+            count_value = _finite_float(count) if count is not None else None
+            per_cell_gap = (
+                max(0, target_seeds - int(count_value)) if count_value is not None else None
+            )
+            # 共同缺口已覆盖逐格缺口（共同种子是每格种子的子集）；取较大值
+            # 可兼容逐格计数异常小于共同计数的坏报告。
+            gap = max(common_gap, per_cell_gap or 0)
+            if gap <= 0:
                 continue
-            gap = max(0, target_seeds - int(count))
-            min_gap = max(0, min_seeds - int(count))
-            if gap > 0:
-                seed_gaps.append(
-                    {
-                        "delayed_mode": mode,
-                        "cell": cell_key,
-                        "current_seeds": int(count),
-                        "target_seeds": target_seeds,
-                        "seed_gap": gap,
-                        "min_seed_gap": min_gap,
-                        "action": (
-                            f"在 {mode} 的 {cell_key} 单元格补跑 {gap} 个随机种子"
-                            f"（建议 {target_seeds} 个，下限 {min_seeds} 个；当前 {int(count)} 个）"
-                        ),
-                    }
-                )
+            cell_label = _gap_cell_label(cell_key)
+            gap_entry: Dict[str, object] = {
+                "delayed_mode": mode,
+                "cell": cell_key,
+                "cell_label": cell_label,
+                "current_seeds": n_common_int,
+                "target_seeds": target_seeds,
+                "seed_gap": gap,
+                "min_seed_gap": min_gap,
+                "gap_reason": (
+                    "seed_sets_not_aligned"
+                    if count_value is not None and n_common_int < int(count_value)
+                    else "insufficient_seeds"
+                ),
+                "action": (
+                    f"为 {mode} 的 {cell_label} 单元格补跑 {gap} 个共同随机种子"
+                    f"（建议共 {target_seeds} 个，下限 {min_seeds} 个；当前共同 "
+                    f"{n_common_int} 个"
+                    + (
+                        f"，该格已跑 {int(count_value)} 个"
+                        if count_value is not None
+                        else ""
+                    )
+                    + "）；每个新种子必须在全部 2×2 单元格上以同一组种子重复运行，"
+                    "否则仍无法做配对检验"
+                ),
+            }
+            if count_value is not None:
+                gap_entry["per_cell_seeds"] = int(count_value)
+                gap_entry["per_cell_seed_gap"] = int(per_cell_gap or 0)
+            if aligned_flag is not None:
+                gap_entry["aligned"] = bool(aligned_flag)
+            if quality is not None:
+                gap_entry["quality"] = str(quality)
+            seed_gaps.append(gap_entry)
         if n_common < _MIN_SEEDS_FOR_STATS:
             advisories.append(
                 f"{mode} 的 2×2 消融共同种子只有 {int(n_common)} 个（"
                 f"< {_MIN_SEEDS_FOR_STATS}）：无法做配对检验。"
             )
 
-    # 3b. 低复制单元格进入补跑计划：逐格计数换算出的种子缺口汇总成
-    #     一个条目；覆盖报告里没有逐格计数的「种子不足」提示
-    #     （机制对照配对、未记录 balance_coef、全因子共同种子）
-    #     原样转入 advisories。此前 low_replicate 读出后从未使用，
-    #     这些提示在补跑计划里消失。
+    # 3b. 低复制单元格进入补跑计划：共同种子缺口汇总成一个条目；覆盖报告
+    #     里没有逐格计数的「种子不足」提示（机制对照配对、未记录
+    #     balance_coef、全因子共同种子）在无法解析出 seed_gaps 时保守地
+    #     转成一条低复制计划，避免共同种子不足却报告「无可补跑」。
     # 单元格键自带模式（(mode, level) 或 "mode/b=level"）。
     low_replicate_cells = sorted({_gap_cell_label(gap["cell"]) for gap in seed_gaps})
     if low_replicate_cells:
@@ -1499,9 +1552,26 @@ def ablation_gap_fill_plan(
                 "kind": "low_replicate_cells",
                 "cells": low_replicate_cells,
                 "action": (
-                    "以下消融单元格的随机种子不足，按 seed_gaps 补跑随机"
+                    "以下消融单元格的共同随机种子不足，按 seed_gaps 补跑新随机"
                     "种子：" + ", ".join(low_replicate_cells)
-                    + f"（建议每个单元格 {target_seeds} 个，下限 {min_seeds} 个）"
+                    + f"（建议每个单元格 {target_seeds} 个，下限 {min_seeds} 个）；"
+                    "新种子必须在全部 2×2 单元格上以同一组种子重复运行，"
+                    "未对齐的旧种子不能当作额外重复"
+                ),
+            }
+        )
+    elif low_replicate:
+        low_replicate_messages = [str(message) for message in low_replicate]
+        plan.append(
+            {
+                "kind": "low_replicate_cells",
+                "cells": [],
+                "messages": low_replicate_messages,
+                "action": (
+                    "覆盖报告列出以下种子不足/低复制项，但未给出可解析的 2×2 "
+                    "共同种子计数；请按提示补充独立种子，并确保新种子在全部 "
+                    "2×2 单元格上以同一组种子重复运行："
+                    + "；".join(low_replicate_messages)
                 ),
             }
         )
@@ -1557,7 +1627,9 @@ def ablation_gap_fill_plan(
             + command_fragment.replace(" ", " \\\n  ")
         )
 
-    fillable = bool(missing_modes or missing_cells_detail or mechanism_missing or seed_gaps)
+    fillable = bool(
+        missing_modes or missing_cells_detail or mechanism_missing or seed_gaps or low_replicate
+    )
 
     return _json_safe(
         {

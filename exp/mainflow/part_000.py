@@ -44,6 +44,165 @@ from exp.analysis import (
 )
 
 
+# ============================================================
+# mainflow 内的辅助函数：等价界显式性恢复、扩展分析对比去重
+#
+# 定义在 mainflow 入口函数之外：它们使用函数局部变量，不需要登记
+# 进 exp._manifest.MAIN_OWNED，也不会向隔离命名空间新增全局状态。
+# ============================================================
+
+
+def _saved_equivalence_margin_was_declared(saved_args, out_dir) -> bool:
+    """检查点/先前运行是否把等价界作为训练前声明记录过。
+
+    ``--equivalence-margin`` 的 argparse 默认值 0.01 只是 TOST 的默认
+    等价界，不等于训练前声明。返回 True 的情形：
+    - 检查点 ``args.equivalence_margin_explicit`` 明确为 True；
+    - 旧版检查点没有显式性字段，但保存的等价界不是默认值（只可能来自
+      显式命令行或预注册）；
+    - 运行目录已有 config.json 的 ``args`` / ``hypothesis_preregistration``
+      显式标记为 True、旧记录里非默认等价界、或预注册 record 的
+      ``applied_fields`` 含等价界。
+
+    检查点明确记录 ``equivalence_margin_explicit=False`` 时以检查点为
+    准（新版运行在保存时已如实写入该标记），不再回退查旧 config。
+    """
+    default_margin = float(_DEFAULT_EQUIVALENCE_MARGIN)
+
+    def _is_non_default_margin(value: object) -> bool:
+        try:
+            margin = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            return False
+        return math.isfinite(margin) and margin > 0.0 and margin != default_margin
+
+    if isinstance(saved_args, dict):
+        saved_flag = saved_args.get("equivalence_margin_explicit")
+        if isinstance(saved_flag, bool):
+            return saved_flag
+        if _is_non_default_margin(saved_args.get("equivalence_margin")):
+            return True
+    # 旧版检查点没有显式性字段：再查运行目录已有的 config.json
+    # （可能是新版代码写出的），或旧运行里非默认的预注册等价界。
+    config_payload = None
+    try:
+        config_path = Path(out_dir) / "config.json"
+        if config_path.is_file():
+            config_payload = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        config_payload = None
+    if not isinstance(config_payload, dict):
+        return False
+    config_args = config_payload.get("args")
+    if isinstance(config_args, dict) and isinstance(
+        config_args.get("equivalence_margin_explicit"), bool
+    ):
+        return bool(config_args["equivalence_margin_explicit"])
+    hypothesis_prereg = config_payload.get("hypothesis_preregistration")
+    if isinstance(hypothesis_prereg, dict):
+        declared_flag = hypothesis_prereg.get("equivalence_margin_explicit")
+        if isinstance(declared_flag, bool):
+            return declared_flag
+        if _is_non_default_margin(hypothesis_prereg.get("equivalence_margin")):
+            return True
+    prereg_record = config_payload.get("preregistration")
+    if isinstance(prereg_record, dict):
+        applied = prereg_record.get("applied_fields")
+        if isinstance(applied, list) and any(
+            field in applied for field in ("equivalence_margin", "power.equivalence_margin")
+        ):
+            return True
+    return False
+
+
+def _restore_equivalence_margin_explicit(args, saved_args, out_dir) -> None:
+    """resume 时恢复 ``args.equivalence_margin_explicit``。
+
+    ``--equivalence-margin`` 的 argparse 默认值 0.01 只是 TOST 的
+    默认等价界，不能冒充训练前声明的预注册值。mainflow 在参数解析
+    后把 ``args.equivalence_margin_explicit`` 置为「命令行显式给出」
+    或「预注册文件补齐」；续跑时必须从检查点/运行目录恢复该标记，
+    否则原本显式声明的等价界会被降级成默认值（或反之）。
+    """
+    if getattr(args, "equivalence_margin_explicit", False):
+        return
+    if _saved_equivalence_margin_was_declared(saved_args, out_dir):
+        args.equivalence_margin_explicit = True
+
+
+def _equivalence_margin_explicit_from_applied(
+    applied_fields: object,
+    current: bool = False,
+) -> bool:
+    """预注册补齐字段里是否声明了等价界（顶层或 power 块）。
+
+    ``preregistration_apply`` 把由文件补齐的字段记在 ``applied_fields``：
+    顶层声明记为 ``equivalence_margin``，power 块声明记为
+    ``power.equivalence_margin``。任一出现都表示等价界在训练前被
+    显式声明，应与命令行显式给出同样视作 ``equivalence_margin_explicit``。
+    """
+    if current:
+        return True
+    fields = (
+        applied_fields
+        if isinstance(applied_fields, (list, tuple, set, frozenset))
+        else ()
+    )
+    return "equivalence_margin" in fields or "power.equivalence_margin" in fields
+
+
+def _dedupe_compare_contrasts(compare_analysis):
+    """合并单因子对比与基线直接对比，按统一身份去重后供扩展分析使用。
+
+    ``compare_analysis`` 里的 ``contrasts`` 与 ``reference_contrasts``
+    来自两个独立家族：``--compare-baseline`` 会让同一对实验单元同时
+    出现在两边。直接拼接会把同一对比交给扩展分析（meta/sequential/
+    negative-controls/multiverse/pcurve/type-sm 等）当成两个独立研究
+    重复计数。这里复用分析流程同一去重口径
+    （``deduplicate_family_members``：无序 (baseline, variant)/cells +
+    因子 + design/effect_name + metric，先单因子家族、保留先出现者），
+    并把跳过数量与明细写入 ``compare_analysis["contrast_deduplication"]``。
+    """
+    contrast_entries = compare_analysis.get("contrasts")
+    reference_entries = compare_analysis.get("reference_contrasts")
+    contrast_list = list(contrast_entries) if isinstance(contrast_entries, list) else []
+    reference_list = list(reference_entries) if isinstance(reference_entries, list) else []
+    deduplicated = deduplicate_family_members(
+        contrast_list,
+        reference_list,
+        metric=compare_analysis.get("metric"),
+    )
+    unique = deduplicated.get("unique") if isinstance(deduplicated, dict) else None
+    unique_contrasts = (
+        list(unique) if isinstance(unique, list) else contrast_list + reference_list
+    )
+    duplicates = deduplicated.get("duplicates") if isinstance(deduplicated, dict) else None
+    duplicates_list = list(duplicates) if isinstance(duplicates, list) else []
+    n_input = len(contrast_list) + len(reference_list)
+    n_skipped = len(duplicates_list)
+    compare_analysis["contrast_deduplication"] = {
+        "dedupe_key": (
+            "family_membership_key: unordered (baseline, variant)/cells + "
+            "factor/design/effect_name + metric"
+        ),
+        "n_contrasts_input": n_input,
+        "n_contrasts_unique": len(unique_contrasts),
+        "n_duplicates_skipped": n_skipped,
+        "duplicates_skipped": duplicates_list,
+        "note": (
+            "单因子对比与 --compare-baseline 基线直接对比可能包含同一对实验单元："
+            "扩展分析只使用去重后的唯一对比（保留先出现的单因子条目），"
+            "避免同一对比被当成独立研究重复计数；重复的基线直接对比仍保留在 "
+            "reference_contrasts 中并共享单因子家族的校正判定。"
+        ),
+    }
+    if n_skipped:
+        print(
+            f"[contrast-dedup] 跳过 {n_skipped} 个重复对比（同一 baseline/variant 同时出现在单因子与基线直接对比家族；扩展分析只计入一次）"
+        )
+    return unique_contrasts
+
+
 def _MAIN_part_000():
     global parser, shift_flag, shift_label
     parser = argparse.ArgumentParser(description="SMELT-ISR 训练入口")
@@ -1262,7 +1421,7 @@ def _MAIN_part_001():
         type=float,
         default=None,
         metavar="RHO",
-        help="配合 --plan-evaluation-windows：试点估计的窗口序列 lag-1 自相关 ρ̂1（[-1, 1]）；低于 0.3 时按无调整规划（与分析层同口径），实测更高时由最终评估后的 evaluation_design_audit.json 显式披露",
+        help="配合 --plan-evaluation-windows：试点估计的窗口序列 lag-1 自相关 ρ̂1（[-1, 1]）；设计层对任何 0<ρ̂1<1 都按 AR(1) 有效窗口模型折算并披露实际膨胀因子 √(n/n_eff)（只放宽不收窄），ρ̂1<0.3 仅是分析层的提示阈值（低于阈值时实测差异仍披露膨胀因子、只记警告备查）；实测 ρ̂1 高于试点假设时由最终评估后的 evaluation_design_audit.json 显式披露",
     )
     parser.add_argument(
         "--eval-design-confidence",
@@ -1323,7 +1482,7 @@ def _MAIN_part_001():
     parser.add_argument(
         "--suite-ablation",
         action="store_true",
-        help="配合 --seeds：运行「延迟合并 × 均衡损失」全因子消融（立即合并对照 local_base 与各延迟合并方案 A/B × balance_coef=0/当前值）；balance 关闭臂为 0，开启臂取 --balance-coef。每个创新点都必须证明各自有用，默认覆盖 A 与 B 两个方案",
+        help="配合 --seeds：运行「延迟合并 × 均衡损失」全因子消融（立即合并对照 local_base 与各延迟合并方案 A/B × balance_coef=0/当前值）；balance 关闭臂为 0，开启臂取 --balance-coef。每个创新点都必须证明各自有用，默认覆盖 A 与 B 两个方案。机制归因（延迟合并本身为何有效）需显式加 --ablation-mechanism-controls 运行单因素对照臂；不加也能运行，但报告会把延迟合并的机制归因判为 blocked",
     )
     parser.add_argument(
         "--ablation-modes",
@@ -1494,6 +1653,13 @@ def _MAIN_part_001():
         "--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu"
     )
     args = parser.parse_args()
+    # 等价界是否由训练前显式声明：命令行显式给 --equivalence-margin，或
+    # 之后由预注册文件补齐（applied_fields 含 equivalence_margin /
+    # power.equivalence_margin）。argparse 默认值 0.01 不是预注册声明，
+    # 运行记录/核对/覆盖审计据此区分「默认界」与「训练前声明的界」。
+    args.equivalence_margin_explicit = bool(
+        _argv_has_flag("--equivalence-margin", parser)
+    )
     _normalize_clean_against_test(args)
     # 科研方法改进：多种子/套件运行必须声明假设，避免无假设的超参数排列组合
     if not args.skip_hypothesis_check:
@@ -1807,11 +1973,16 @@ def _MAIN_part_001():
     if repro_mode is not None:
         parser.error(repro_mode)
     if args.export_repro_package is not None:
-        repro_archive = export_reproducibility_package(
-            list(args.export_repro_package),
-            Path(args.repro_package_out),
-            format=args.repro_package_format,
-        )
+        try:
+            repro_archive = export_reproducibility_package(
+                list(args.export_repro_package),
+                Path(args.repro_package_out),
+                format=args.repro_package_format,
+            )
+        except (OSError, ValueError) as error:
+            # 只读归档入口的坏输入按 CLI 惯例退出 2 且不打印 traceback
+            # （与 --audit-run / --check-environment / --write-manifest 一致）。
+            parser.error(f"--export-repro-package 失败: {error}")
         print(
             f"[repro-package] 已导出 {repro_archive}（sha256={_sha256_file(repro_archive)}）；建议把归档与其 SHA-256 一起上传到 Zenodo/OSF 等外部不可变存储并记录 DOI"
         )
@@ -2050,6 +2221,12 @@ def _MAIN_part_001():
         )
         if preregistration_error is not None:
             parser.error(preregistration_error)
+        # 预注册文件声明了等价界（顶层或 power 块）并补齐到 args：
+        # 与命令行显式给出同等视为「训练前声明」。
+        args.equivalence_margin_explicit = _equivalence_margin_explicit_from_applied(
+            applied_fields,
+            args.equivalence_margin_explicit,
+        )
         args.preregistration_record = preregistration_record(
             preregistration_payload,
             args.preregistration,
@@ -2425,10 +2602,15 @@ def _MAIN_part_001():
         if cleaning_suite_error is not None:
             parser.error(cleaning_suite_error)
     if args.suite_ablation and not args.ablation_mechanism_controls:
-        parser.error(
-            "--suite-ablation 需要 --ablation-mechanism-controls：延迟合并的机制归因必须由单因素机制对照 "
-            "(A↔local_base_k2 只改合并时机，B↔B_early 只改合并位置) 支撑；2×2 主效应是多因素对比，"
-            "不能单独支撑机制归因。如仅做探索性全因子看齐，请改用 --suite-modes"
+        # 文档与 README 把机制对照写成显式 opt-in：--suite-ablation 本身
+        # 仍可运行（探索性全因子），缺对照臂时由报告层把延迟合并的机制
+        # 归因判为 blocked，而不是在 CLI 解析阶段直接拒绝文档里的命令。
+        print(
+            "[ablation] [warn] --suite-ablation 未带 --ablation-mechanism-controls："
+            "2×2 主效应是多因素对比，报告会把延迟合并的机制归因判为 blocked"
+            "（不能宣称「延迟合并方案 A/B 各自有用」）。需要机制归因请补加 "
+            "--ablation-mechanism-controls 运行单因素机制对照臂 "
+            "(A↔local_base_k2 只改合并时机，B↔B_early 只改合并位置)"
         )
     if args.suite_ablation and args.ablation_modes is not None:
         omitted_modes = [mode for mode in _DELAYED_MERGE_MODES if mode not in args.ablation_modes]
@@ -2532,6 +2714,7 @@ def _MAIN_part_002():
         rng_payload, \
         same_run_dir, \
         saved_args, \
+        saved_batch, \
         saved_config, \
         saved_data_doc_weighting_sha256, \
         saved_data_effective_train_sha256, \
@@ -2795,12 +2978,21 @@ def _MAIN_part_002():
                 if compare_analysis.get("equivalence_margin")
                 else None,
             }
-        compare_contrasts = list(compare_analysis.get("contrasts") or [])
-        compare_contrasts += list(compare_analysis.get("reference_contrasts") or [])
+        # 单因子对比与 --compare-baseline 基线直接对比可能包含同一对实验
+        # 单元：扩展分析只使用去重后的唯一对比（与分析流程同一身份键，
+        # 保留先出现的单因子条目），并把跳过数量/明细写入报告，避免
+        # meta/sequential/negative-controls/pcurve/type-sm 等重复计数。
+        compare_contrasts = _dedupe_compare_contrasts(compare_analysis)
         enabled_extensions = {
             "meta_analysis": bool(getattr(args, "meta_analysis", False)),
             "sequential_testing": bool(getattr(args, "sequential_testing", False)),
-            "negative_controls": bool(getattr(args, "negative_controls", False)),
+            # --data-methodology-audit 也会触发并落盘 negative_controls：
+            # 覆盖审计的启用标记必须包含该间接触发源，否则报告会同时
+            # 声称「已跑负对照」与「没有负对照」。
+            "negative_controls": bool(
+                getattr(args, "negative_controls", False)
+                or getattr(args, "data_methodology_audit", False)
+            ),
             "multiverse_analysis": bool(getattr(args, "multiverse_analysis", False)),
             "blinding": bool(getattr(args, "blind_analysis", None) is not None),
             "bayesian": bool(getattr(args, "bayesian", False)),
@@ -3264,6 +3456,17 @@ def _MAIN_part_002():
                     parser.error(
                         f"--resume 检查点属于输出目录 {saved_out!r}，与当前 --out {str(out_dir)!r} 不一致：不能把别的运行目录的检查点续到本目录，否则会继承无关的原始运行身份/预注册/效率记录。请使用该检查点自己的 --out，或在全新目录从头训练"
                     )
+        # batch_size 必须在 protocol_state / paper_fidelity_report 之前
+        # 恢复：此前它直到模型/优化器构造之后（part_004）才恢复，续跑
+        # 不重复写 --batch-size 时 paper_fidelity 仍按命令行默认 32 判定，
+        # 把实际以 batch=256 续跑的运行记成 protocol_batch_256=false。
+        saved_batch = saved_args.get("batch_size") if isinstance(saved_args, dict) else None
+        if saved_batch is not None and saved_batch != args.batch_size:
+            print(
+                f"resume restored batch_size {args.batch_size} -> {saved_batch} (batch_size 决定采样轨迹)"
+            )
+            args.batch_size = saved_batch
+        _restore_equivalence_margin_explicit(args, saved_args, out_dir)
         if _restore_resume_cleaning_justification(args, saved_args):
             print(
                 "resume restored domain_justification from checkpoint (训练集清洗依据是数据协议的一部分)"
@@ -3655,10 +3858,19 @@ def _MAIN_part_003():
             and saved_equivalence_margin > 0.0
             and (saved_equivalence_margin != args.equivalence_margin)
         ):
-            print(
-                f"resume restored equivalence_margin {args.equivalence_margin} -> {saved_equivalence_margin} (等价界是训练前预注册的一部分)"
-            )
-            args.equivalence_margin = saved_equivalence_margin
+            if _saved_equivalence_margin_was_declared(saved_args, out_dir):
+                print(
+                    f"resume restored equivalence_margin {args.equivalence_margin} -> {saved_equivalence_margin} (等价界是训练前预注册的一部分)"
+                )
+                args.equivalence_margin = saved_equivalence_margin
+            elif bool(getattr(args, "equivalence_margin_explicit", False)):
+                # 原运行只是 argparse 默认值 0.01（未声明），本次续跑显式
+                # 给出新等价界：保留本次显式值，不能把旧默认值恢复进来再
+                # 被记为「训练前声明」。等价界是分析口径，不影响已训练轨迹。
+                print(
+                    f"[equiv] [warn] 检查点原运行的等价界 {saved_equivalence_margin:g} 只是命令行默认值（未预注册），"
+                    f"本次续跑显式给出 {args.equivalence_margin:g}：保留本次显式值（等价界是分析口径，不影响已训练轨迹）"
+                )
         configure_cuda_precision(args.allow_tf32)
     restored_seed_error = _preregistration_restored_seed_error(args)
     if restored_seed_error is not None:
@@ -3964,7 +4176,6 @@ def _MAIN_part_004():
         sanity_run_metadata, \
         sanity_tracking, \
         saved_base_lr, \
-        saved_batch, \
         saved_eval_batches, \
         saved_eval_bootstrap, \
         saved_eval_bootstrap_block, \
@@ -4385,12 +4596,6 @@ def _MAIN_part_004():
             print(f"resume restored lr {args.lr} -> {base_lrs[0]} (基础 lr 由检查点调度状态决定)")
             args.lr = base_lrs[0]
     if rng_payload is not None:
-        saved_batch = rng_payload.get("args", {}).get("batch_size")
-        if saved_batch is not None and saved_batch != args.batch_size:
-            print(
-                f"resume restored batch_size {args.batch_size} -> {saved_batch} (batch_size 决定采样轨迹)"
-            )
-            args.batch_size = saved_batch
         effective_weight_decay = optimizer.param_groups[0]["weight_decay"]
         if args.weight_decay != effective_weight_decay:
             print(

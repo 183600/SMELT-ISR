@@ -653,8 +653,14 @@ class EvaluationWindowThresholdTests(unittest.TestCase):
         self.assertEqual(zero["required_windows"], 46)
         self.assertEqual(small["required_windows"], 56)
         self.assertEqual(large["required_windows"], 94)
-        # 披露口径的膨胀因子才受 0.3 阈值门控。
-        self.assertEqual(small["ci_inflation_at_required"], 1.0)
+        # AR(1) 有效窗口折算对任何 0<rho<1 都生效：披露的膨胀因子必须
+        # 等于实际 sqrt(required/effective)，不能再在阈值以下硬写成 1.0。
+        self.assertAlmostEqual(
+            small["ci_inflation_at_required"],
+            math.sqrt(56.0 / small["effective_windows_at_required"]),
+            places=6,
+        )
+        self.assertGreater(small["ci_inflation_at_required"], 1.0)
         self.assertGreater(large["ci_inflation_at_required"], 1.0)
 
 

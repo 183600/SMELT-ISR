@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from exp.analysis._coerce import as_finite_float
 from exp.part_020_curve_metrics import _val_step_curve_points
+from exp.part_041_run_records import read_metrics_records
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -229,25 +230,180 @@ def first_significant_step(
     }
 
 
+def _read_curve_points_status(
+    path: str | Path,
+    metric: str = "val_loss",
+) -> tuple[list[tuple[float, float]] | None, str | None, str, int]:
+    """读取周期验证曲线点，并给出不可用时的结构化原因。
+
+    返回 ``(points, reason, detail, n_points)``：``points`` 非 None 时
+    ``reason`` 为 None；不可用时 ``reason`` 取值为：
+
+    - ``unreadable``：运行目录/metrics.jsonl 不可读或没有周期验证记录；
+    - ``missing_metric``：周期验证记录没有写出 ``metric``；
+    - ``insufficient_curve_points``：该指标的有限周期验证点少于
+      ``_MIN_CURVE_POINTS``。
+
+    旧实现用 ``None`` 同时表达这三种情况，上层只能看到「共同种子
+    不足」，把「验证点太少」误导成「种子不够」。``n_points`` 是
+    该指标实际可用的有限周期验证点数。
+    """
+    raw_path = str(path or "").strip()
+    if not raw_path:
+        return None, "unreadable", "运行行缺少 path，无法定位 metrics.jsonl", 0
+    p = Path(raw_path)
+    try:
+        exists = p.exists()
+    except OSError:
+        exists = False
+    if not exists:
+        return None, "unreadable", "运行目录不存在或不可访问", 0
+    points = _val_step_curve_points(p, metric)
+    if len(points) >= _MIN_CURVE_POINTS:
+        return points, None, "", len(points)
+    # 未达最小验证点数：区分「指标没写出」与「验证点太少」——
+    # 前者要核对 --compare-metric 是否逐周期写出，后者要增加
+    # --eval-interval 对应的周期验证点。
+    records = read_metrics_records(p / "metrics.jsonl")
+    periodic_records = 0
+    metric_key_records = 0
+    finite_metric_records = 0
+    for record in records:
+        step = as_finite_float(record.get("step"))
+        if step is None or step <= 0.0:
+            continue
+        periodic_records += 1
+        if metric in record:
+            metric_key_records += 1
+        if as_finite_float(record.get(metric)) is not None:
+            finite_metric_records += 1
+    if periodic_records == 0:
+        return None, "unreadable", "metrics.jsonl 缺失或没有周期验证记录", 0
+    if metric_key_records == 0:
+        return None, "missing_metric", f"周期验证记录中没有写出指标 {metric}", 0
+    if finite_metric_records == 0:
+        detail = (
+            f"周期验证记录中的 {metric} 均非有限值，可用验证点 0 个"
+            f"（至少需要 {_MIN_CURVE_POINTS} 个）"
+        )
+    else:
+        detail = (
+            f"周期验证点仅 {len(points)} 个（至少需要 {_MIN_CURVE_POINTS} 个）"
+        )
+    return None, "insufficient_curve_points", detail, len(points)
+
+
 def _read_curve_points(
     path: str | Path, metric: str = "val_loss"
 ) -> list[tuple[float, float]] | None:
-    """从 metrics.jsonl 读取周期验证曲线点。"""
-    p = Path(str(path))
-    if not p.exists():
-        return None
-    points = _val_step_curve_points(p, metric)
-    if len(points) < _MIN_CURVE_POINTS:
-        return None
+    """从 metrics.jsonl 读取周期验证曲线点（兼容旧调用）。"""
+    points, _reason, _detail, _n_points = _read_curve_points_status(path, metric)
     return points
+
+
+_EXCLUSION_REASON_LABELS = {
+    "insufficient_curve_points": f"验证点不足（<{_MIN_CURVE_POINTS}）",
+    "missing_metric": "指标未在周期验证中写出",
+    "unreadable": "曲线不可读",
+}
+
+
+def _exclusion_summary(
+    excluded_runs: Sequence[Mapping[str, Any]],
+) -> dict[str, int]:
+    """按原因汇总被排除的运行数，供不可用原因与报告复现。"""
+    counts: dict[str, int] = dict.fromkeys(_EXCLUSION_REASON_LABELS, 0)
+    for excluded in excluded_runs:
+        reason = str(excluded.get("reason") or "unreadable")
+        counts[reason] = counts.get(reason, 0) + 1
+    return counts
+
+
+def _exclusion_counts_text(summary: Mapping[str, Any]) -> str:
+    parts: list[str] = []
+    for key, label in _EXCLUSION_REASON_LABELS.items():
+        count = summary.get(key)
+        if isinstance(count, int) and count > 0:
+            parts.append(f"{label} {count} 个运行")
+    for key in sorted(summary):
+        if key in _EXCLUSION_REASON_LABELS:
+            continue
+        count = summary.get(key)
+        if isinstance(count, int) and count > 0:
+            parts.append(f"{key} {count} 个运行")
+    return "，".join(parts) if parts else "无可用曲线"
+
+
+def _insufficient_curves_reason(
+    *,
+    raw_common_seeds: Sequence[Any],
+    common_seeds: Sequence[int],
+    excluded_runs: Sequence[Mapping[str, Any]],
+    exclusion_summary: Mapping[str, Any],
+) -> str:
+    """生成「共同种子不足以做轨迹分析」的可操作原因。
+
+    只有原始运行行确实缺少共同种子时才报「共同种子不足」；若共同
+    种子存在、只是逐运行曲线因验证点不足/指标缺失被过滤掉，必须
+    直接披露过滤口径，避免用户误以为补种子就能解决。
+    """
+    counts_text = _exclusion_counts_text(exclusion_summary)
+    excluded_count = len(excluded_runs)
+    min_seeds = _MIN_COMMON_SEEDS
+    seed_count = len(raw_common_seeds)
+    if seed_count >= min_seeds and len(common_seeds) == 0:
+        seed_list = ", ".join(str(seed) for seed in raw_common_seeds)
+        only_points = (
+            exclusion_summary.get("insufficient_curve_points", 0) > 0
+            and exclusion_summary.get("missing_metric", 0) == 0
+            and exclusion_summary.get("unreadable", 0) == 0
+        )
+        if only_points:
+            return (
+                f"逐运行验证点不足（每个运行至少需要 {_MIN_CURVE_POINTS} 个周期验证点）："
+                f"{seed_count} 个共同种子（{seed_list}）上的运行均被排除"
+                f"（{counts_text}，共 {excluded_count} 个运行），无法形成轨迹；"
+                "请增加周期验证点（--eval-interval）或核对 --compare-metric 是否逐周期写出"
+            )
+        if exclusion_summary.get("insufficient_curve_points", 0) > 0:
+            return (
+                f"逐运行验证曲线不足：{seed_count} 个共同种子（{seed_list}）上的运行均被排除"
+                f"（{counts_text}，共 {excluded_count} 个运行），其中包含验证点不足；"
+                "请增加周期验证点（--eval-interval）并核对 --compare-metric 是否逐周期写出"
+            )
+        return (
+            f"逐运行验证曲线不可用：{seed_count} 个共同种子（{seed_list}）上的运行均被排除"
+            f"（{counts_text}，共 {excluded_count} 个运行），无法形成轨迹；"
+            "请核对 --compare-metric 是否在周期验证中写出、运行目录与 metrics.jsonl 是否完整"
+        )
+    if seed_count >= min_seeds:
+        suffix = (
+            f"；{seed_count} 个共同种子中有运行被排除（{counts_text}）"
+            if excluded_runs
+            else ""
+        )
+        return f"可用共同种子不足（{len(common_seeds)} < {min_seeds}）{suffix}"
+    suffix = (
+        f"；另有 {excluded_count} 个运行因曲线数据不可用被排除（{counts_text}）"
+        if excluded_runs
+        else ""
+    )
+    return f"共同种子不足（{seed_count} < {min_seeds}）{suffix}"
 
 
 def _unavailable_report(
     reason: str,
     metric: str,
     alpha: float,
+    *,
+    excluded_runs: Sequence[Mapping[str, Any]] | None = None,
+    exclusion_summary: Mapping[str, Any] | None = None,
+    baseline_mode: str | None = None,
+    variant_mode: str | None = None,
+    n_common_seeds: int | None = None,
+    raw_common_seeds: Sequence[Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    report: dict[str, Any] = {
         "schema": TRAJECTORY_SCHEMA,
         "available": False,
         "reason": reason,
@@ -255,7 +411,20 @@ def _unavailable_report(
         "alpha": alpha,
         "cells": [],
         "advisories": [],
+        # 不可用不等于「没有可说的」：逐运行被排除的原因必须随
+        # 报告落盘，读者才能判断该补种子、补验证点还是换指标。
+        "excluded_runs": [dict(item) for item in (excluded_runs or [])],
+        "exclusion_summary": dict(exclusion_summary or {}),
     }
+    if baseline_mode is not None:
+        report["baseline_mode"] = baseline_mode
+    if variant_mode is not None:
+        report["variant_mode"] = variant_mode
+    if n_common_seeds is not None:
+        report["n_common_seeds"] = n_common_seeds
+    if raw_common_seeds is not None:
+        report["raw_common_seeds"] = list(raw_common_seeds)
+    return report
 
 
 def _select_mode_pair(
@@ -280,12 +449,34 @@ def _select_mode_pair(
 def _curve_values_by_seed(
     rows: Sequence[Mapping[str, Any]],
     metric: str,
+    *,
+    excluded_runs: list[dict[str, Any]] | None = None,
 ) -> dict[int, dict[int, float]]:
+    """按种子读取逐运行曲线；不可用的运行写入 ``excluded_runs``。
+
+    ``excluded_runs`` 为可选输出列表：传入时记录每个被过滤运行
+    （run/mode/seed/reason/detail/n_validation_points），默认不记录，
+    保持旧调用方的返回值契约不变。
+    """
     values_by_seed: dict[int, dict[int, float]] = {}
     for row in rows:
         seed: int = row.get("seed", 0)
-        points = _read_curve_points(row.get("path", ""), metric)
+        points, reason, detail, n_points = _read_curve_points_status(
+            row.get("path", ""),
+            metric,
+        )
         if points is None:
+            if excluded_runs is not None:
+                excluded_runs.append(
+                    {
+                        "run": str(row.get("run") or row.get("path") or seed),
+                        "mode": row.get("mode"),
+                        "seed": seed,
+                        "reason": reason or "unreadable",
+                        "detail": detail,
+                        "n_validation_points": n_points,
+                    }
+                )
             continue
         step_vals: dict[int, float] = {}
         for step, value in points:
@@ -551,6 +742,13 @@ def run_trajectory_analysis(
     ``variant_mode``、``significance_timeline``（跨种子逐步显著性）、
     ``first_significant_step``（跨种子符号检验的首次达标步）与
     ``cells``（每个 cell 是一个模式对的轨迹报告）、``advisories``。
+
+    无论可用与否，报告都带 ``excluded_runs`` 与 ``exclusion_summary``：
+    逐运行被过滤的原因（``insufficient_curve_points`` /
+    ``missing_metric`` / ``unreadable``）不会被吞成一句
+    「共同种子不足」。``common_seeds`` 是实际进入分析的共同种子，
+    ``raw_common_seeds`` 是仅按运行行种子算出的共同种子（含因曲线
+    不可用被排除的种子）。
     """
     error = validate_trajectory_options(alpha=alpha)
     if error is not None:
@@ -574,22 +772,70 @@ def run_trajectory_analysis(
             alpha,
         )
 
-    baseline_by_seed = _curve_values_by_seed(baseline_rows, metric)
-    variant_by_seed = _curve_values_by_seed(variant_rows, metric)
+    baseline_excluded: list[dict[str, Any]] = []
+    variant_excluded: list[dict[str, Any]] = []
+    baseline_by_seed = _curve_values_by_seed(
+        baseline_rows,
+        metric,
+        excluded_runs=baseline_excluded,
+    )
+    variant_by_seed = _curve_values_by_seed(
+        variant_rows,
+        metric,
+        excluded_runs=variant_excluded,
+    )
+    excluded_runs = baseline_excluded + variant_excluded
+    exclusion_summary = _exclusion_summary(excluded_runs)
+    raw_common_seeds = sorted(
+        {
+            row.get("seed")
+            for row in baseline_rows
+            if row.get("seed") is not None
+        }
+        & {
+            row.get("seed")
+            for row in variant_rows
+            if row.get("seed") is not None
+        },
+        key=str,
+    )
     common_seeds = sorted(set(baseline_by_seed.keys()) & set(variant_by_seed.keys()))
     if len(common_seeds) < _MIN_COMMON_SEEDS:
         return _unavailable_report(
-            f"共同种子不足（{len(common_seeds)} < {_MIN_COMMON_SEEDS}）",
+            _insufficient_curves_reason(
+                raw_common_seeds=raw_common_seeds,
+                common_seeds=common_seeds,
+                excluded_runs=excluded_runs,
+                exclusion_summary=exclusion_summary,
+            ),
             metric,
             alpha,
+            excluded_runs=excluded_runs,
+            exclusion_summary=exclusion_summary,
+            baseline_mode=pair_baseline,
+            variant_mode=pair_variant,
+            n_common_seeds=len(common_seeds),
+            raw_common_seeds=raw_common_seeds,
         )
 
     common_steps = _common_validation_steps(baseline_by_seed, variant_by_seed)
     if len(common_steps) < _MIN_CURVE_POINTS:
+        reason = f"共同验证步不足（{len(common_steps)} < {_MIN_CURVE_POINTS}）"
+        if excluded_runs:
+            reason += (
+                f"；另有 {len(excluded_runs)} 个运行因曲线数据不可用被排除"
+                f"（{_exclusion_counts_text(exclusion_summary)}）"
+            )
         return _unavailable_report(
-            f"共同验证步不足（{len(common_steps)} < {_MIN_CURVE_POINTS}）",
+            reason,
             metric,
             alpha,
+            excluded_runs=excluded_runs,
+            exclusion_summary=exclusion_summary,
+            baseline_mode=pair_baseline,
+            variant_mode=pair_variant,
+            n_common_seeds=len(common_seeds),
+            raw_common_seeds=raw_common_seeds,
         )
 
     seed_trajectories = _build_seed_trajectories(
@@ -599,10 +845,22 @@ def run_trajectory_analysis(
         variant_by_seed,
     )
     if not seed_trajectories:
+        reason = "没有可分析的种子轨迹（所有种子均无法计算效应量）"
+        if excluded_runs:
+            reason += (
+                f"；另有 {len(excluded_runs)} 个运行因曲线数据不可用被排除"
+                f"（{_exclusion_counts_text(exclusion_summary)}）"
+            )
         return _unavailable_report(
-            "没有可分析的种子轨迹（所有种子均无法计算效应量）",
+            reason,
             metric,
             alpha,
+            excluded_runs=excluded_runs,
+            exclusion_summary=exclusion_summary,
+            baseline_mode=pair_baseline,
+            variant_mode=pair_variant,
+            n_common_seeds=len(common_seeds),
+            raw_common_seeds=raw_common_seeds,
         )
 
     n_steps = len(common_steps)
@@ -664,6 +922,10 @@ def run_trajectory_analysis(
         "n_common_seeds": len(common_seeds),
         "n_analyzed_seeds": len(seed_trajectories),
         "n_common_steps": n_steps,
+        "common_seeds": common_seeds,
+        "raw_common_seeds": raw_common_seeds,
+        "excluded_runs": excluded_runs,
+        "exclusion_summary": exclusion_summary,
         "mean_effect_per_step": mean_effect_per_step,
         "significance_timeline": significant_per_step,
         "first_significant_step": agg_first_step,
@@ -724,12 +986,48 @@ def _append_seed_diagnostics(
         lines.append(f"    {detail}")
 
 
+def _append_excluded_runs(
+    lines: list[str],
+    excluded_runs: Any,
+    exclusion_summary: Any,
+    *,
+    limit: int = 5,
+) -> None:
+    """把被排除运行及原因写入终端摘要（不吞成一句未知原因）。"""
+    excluded = excluded_runs if isinstance(excluded_runs, list) else []
+    if not excluded:
+        return
+    summary = exclusion_summary if isinstance(exclusion_summary, dict) else {}
+    counts_text = _exclusion_counts_text(summary)
+    lines.append(f"  已排除运行: {len(excluded)} 个（{counts_text}）")
+    for item in excluded[:limit]:
+        if not hasattr(item, "get"):
+            continue
+        run = item.get("run") or "?"
+        mode = item.get("mode")
+        seed = item.get("seed")
+        detail = item.get("detail") or item.get("reason") or "未知原因"
+        prefix = str(run)
+        if mode is not None:
+            prefix = f"{prefix}（mode={mode}, seed={seed}）"
+        lines.append(f"    - {prefix}: {detail}")
+    if len(excluded) > limit:
+        lines.append(
+            f"    - ... 另有 {len(excluded) - limit} 个被排除运行，见报告 excluded_runs"
+        )
+
+
 def format_trajectory_summary(report: Mapping[str, Any]) -> list[str]:
     """把轨迹分析渲染成终端可打印的多行文本。"""
     lines: list[str] = []
 
     if not report.get("available"):
         lines.append(f"[trajectory-analysis] 不可用：{report.get('reason') or '未知原因'}")
+        _append_excluded_runs(
+            lines,
+            report.get("excluded_runs"),
+            report.get("exclusion_summary"),
+        )
         return lines
 
     # header
@@ -764,5 +1062,10 @@ def format_trajectory_summary(report: Mapping[str, Any]) -> list[str]:
 
     _append_seed_diagnostics(lines, report.get("seed_reports", []))
     lines.extend(f"  [warn] {advisory}" for advisory in report.get("advisories", []))
+    _append_excluded_runs(
+        lines,
+        report.get("excluded_runs"),
+        report.get("exclusion_summary"),
+    )
     lines.append(f"  说明: {report.get('note', '')}")
     return lines

@@ -3,6 +3,109 @@ from __future__ import annotations
 from ._helpers import _sha256_text
 
 
+_EQUIVALENCE_MARGIN_APPLIED_FIELDS = ("equivalence_margin", "power.equivalence_margin")
+
+
+def _preregistration_declared_margin(preregistration_record: object) -> Optional[float]:
+    """从外部预注册核对记录中提取训练前声明的等价界（无证据返回 None）。
+
+    预注册核对记录会把重算后的 power 计划落盘：``power.equivalence``
+    （含 ``margin_relative``）与 ``power.equivalence_margin_relative``
+    都来自训练前冻结文件声明的等价界。旧运行（没有
+    ``equivalence_margin_explicit`` 标记）虽然无法区分默认值与命令行
+    显式值，但若这里能证明声明过，就按声明值核对。
+    """
+    if not isinstance(preregistration_record, dict):
+        return None
+    power = preregistration_record.get("power")
+    if isinstance(power, dict):
+        equivalence = power.get("equivalence")
+        if isinstance(equivalence, dict):
+            margin = _finite_float(equivalence.get("margin_relative"))
+            if margin is not None and margin > 0.0:
+                return margin
+        margin = _finite_float(power.get("equivalence_margin_relative"))
+        if margin is not None and margin > 0.0:
+            return margin
+    return None
+
+
+def _preregistration_applied_margin(preregistration_record: object) -> bool:
+    """预注册核对记录是否显示等价界由预注册文件声明/补齐。"""
+    if not isinstance(preregistration_record, dict):
+        return False
+    applied = preregistration_record.get("applied_fields")
+    return isinstance(applied, list) and any(
+        field in _EQUIVALENCE_MARGIN_APPLIED_FIELDS for field in applied
+    )
+
+
+def _declared_equivalence_margin_from_config(
+    preregistration: Dict[str, object],
+    preregistration_record: object,
+) -> Optional[object]:
+    """从运行记录中解析可用于核对的「训练前等价界声明」。
+
+    新记录带 ``equivalence_margin_explicit``：只有 True 才采纳
+    ``equivalence_margin``；False 表示训练时只有 argparse 默认值，
+    不是声明，不能进入 ``declared_margins``。旧记录缺该标记时默认值
+    与显式声明不可区分，只采纳外部预注册记录能证明声明过、或取值
+    不是默认值的记录（旧运行显式传入 0.01 会被保守地判为不可核对）。
+    """
+    explicit = preregistration.get("equivalence_margin_explicit")
+    margin = preregistration.get("equivalence_margin")
+    if explicit is True:
+        return margin
+    if explicit is False:
+        return None
+    declared_from_prereg = _preregistration_declared_margin(preregistration_record)
+    if declared_from_prereg is not None:
+        return declared_from_prereg
+    if _preregistration_applied_margin(preregistration_record):
+        numeric = _finite_float(margin)
+        if numeric is not None and numeric > 0.0:
+            return margin
+    numeric = _finite_float(margin)
+    if numeric is not None and numeric > 0.0 and numeric != _DEFAULT_EQUIVALENCE_MARGIN:
+        return margin
+    return None
+
+
+def _previous_declared_equivalence_margin(
+    previous: Dict[str, object],
+    previous_prereg: Dict[str, object],
+) -> Optional[float]:
+    """旧 config 中可核实的训练前等价界声明（无声明返回 None）。"""
+    explicit = previous_prereg.get("equivalence_margin_explicit")
+    if explicit is True:
+        margin = _finite_float(previous_prereg.get("equivalence_margin"))
+        return margin if margin is not None and margin > 0.0 else None
+    if explicit is False:
+        return None
+    declared = _declared_equivalence_margin_from_config(
+        previous_prereg,
+        previous.get("preregistration"),
+    )
+    numeric = _finite_float(declared)
+    return numeric if numeric is not None and numeric > 0.0 else None
+
+
+def _previous_equivalence_margin_source(
+    previous: Dict[str, object],
+    previous_prereg: Dict[str, object],
+) -> str:
+    """resume 继承旧声明时的来源标记。"""
+    previous_source = previous_prereg.get("equivalence_margin_source")
+    if previous_source in ("explicit", "preregistration"):
+        return str(previous_source)
+    prereg_record = previous.get("preregistration")
+    if _preregistration_applied_margin(prereg_record) or (
+        _preregistration_declared_margin(prereg_record) is not None
+    ):
+        return "preregistration"
+    return "explicit"
+
+
 def write_run_config(
     out_dir: Path,
     cfg: Config,
@@ -37,6 +140,22 @@ def write_run_config(
             separators=(",", ":"),
         )
     )
+    # 只有命令行显式给出 --equivalence-margin，或由预注册文件声明/
+    # 补齐时，才把取值记成「训练前声明的等价界」。argparse 默认值
+    # 0.01 不是声明，不能写进 hypothesis_preregistration 冒充预注册值。
+    equivalence_margin_explicit = bool(
+        getattr(args, "equivalence_margin_explicit", False)
+    )
+    equivalence_margin_value = getattr(args, "equivalence_margin", None)
+    declared_equivalence_margin = (
+        equivalence_margin_value if equivalence_margin_explicit else None
+    )
+    if not equivalence_margin_explicit:
+        equivalence_margin_source = "default"
+    elif _preregistration_applied_margin(getattr(args, "preregistration_record", None)):
+        equivalence_margin_source = "preregistration"
+    else:
+        equivalence_margin_source = "explicit"
 
     payload = {
         "config_schema": _ENVIRONMENT_CONFIG_SCHEMA,
@@ -102,7 +221,11 @@ def write_run_config(
             "baseline": getattr(args, "hypothesis_baseline", None),
             # 预注册等价界：TOST 的界越宽越容易判等价；训练
             # 前固化取值，分析期才可核对它没有被事后放宽。
-            "equivalence_margin": getattr(args, "equivalence_margin", None),
+            # 仅显式/预注册声明时记录；否则为 None（source=default），
+            # 避免分析期把命令行默认值当成预注册值核对。
+            "equivalence_margin": declared_equivalence_margin,
+            "equivalence_margin_explicit": equivalence_margin_explicit,
+            "equivalence_margin_source": equivalence_margin_source,
         },
         "reference_baselines": reference_baselines,
         "baseline_tuning": baseline_tuning,
@@ -289,21 +412,35 @@ def write_run_config(
                     if current_prereg.get(key) is None and previous_prereg.get(key) is not None:
                         current_prereg[key] = previous_prereg[key]
                 # equivalence_margin 的 CLI 默认值非 None，不能
-                # 套用上面的「当前值为空才保留」规则：否则续跑
-                # 会把原运行的非默认预注册界覆盖成默认值。
-                previous_margin = _finite_float(previous_prereg.get("equivalence_margin"))
-                if (
-                    previous_margin is not None
-                    and previous_margin > 0.0
-                    and current_prereg.get("equivalence_margin") != previous_margin
-                ):
-                    print(
-                        "resume preserved equivalence_margin "
-                        f"{current_prereg.get('equivalence_margin')} "
-                        f"-> {previous_margin} "
-                        "(等价界是训练前预注册的一部分)"
+                # 套用上面的「当前值为空才保留」规则：续跑未重新
+                # 声明时要继承原运行已声明的等价界，避免被默认值
+                # 覆盖；原运行本来只有默认值时保持未声明（None，
+                # source=default），不能把旧默认值继承成声明。
+                previous_margin = _previous_declared_equivalence_margin(
+                    previous,
+                    previous_prereg,
+                )
+                current_explicit = bool(
+                    current_prereg.get("equivalence_margin_explicit")
+                )
+                if previous_margin is not None:
+                    previous_margin_value = float(previous_margin)
+                    if current_prereg.get("equivalence_margin") != previous_margin_value:
+                        print(
+                            "resume preserved equivalence_margin "
+                            f"{current_prereg.get('equivalence_margin')} "
+                            f"-> {previous_margin_value} "
+                            "(等价界是训练前预注册的一部分)"
+                        )
+                    current_prereg["equivalence_margin"] = previous_margin_value
+                    current_prereg["equivalence_margin_explicit"] = True
+                    current_prereg["equivalence_margin_source"] = (
+                        _previous_equivalence_margin_source(previous, previous_prereg)
                     )
-                    current_prereg["equivalence_margin"] = float(previous_margin)
+                elif not current_explicit:
+                    current_prereg["equivalence_margin"] = None
+                    current_prereg["equivalence_margin_explicit"] = False
+                    current_prereg["equivalence_margin_source"] = "default"
                 payload["hypothesis_preregistration"] = current_prereg
 
             # 外部预注册记录同样不能在 resume 时被抹掉：它是

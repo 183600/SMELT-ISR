@@ -90,6 +90,38 @@ def _linear_quantile(
     return float(sorted_values[lower] * (1.0 - weight) + sorted_values[upper] * weight)
 
 
+def _span_intersects_merged_intervals(
+    span_start: int,
+    span_end: int,
+    merged_intervals: List[Tuple[int, int]],
+) -> bool:
+    """区间 [span_start, span_end) 是否与任一已合并排除区间相交。"""
+    for excluded_start, excluded_end in merged_intervals:
+        if excluded_start >= span_end:
+            break
+        if excluded_end > span_start:
+            return True
+    return False
+
+
+def _effective_region_bytes(
+    begin: int,
+    end: int,
+    merged_intervals: List[Tuple[int, int]],
+) -> int:
+    """[begin, end) 扣除排除区间后的有效字节数（与 effective_train_bytes 同口径）。"""
+    if end <= begin:
+        return 0
+    excluded_bytes = 0
+    for excluded_start, excluded_end in merged_intervals:
+        if excluded_end <= begin:
+            continue
+        if excluded_start >= end:
+            break
+        excluded_bytes += min(excluded_end, end) - max(excluded_start, begin)
+    return max(0, (end - begin) - excluded_bytes)
+
+
 def _effective_value_tensor(
     tokens: torch.Tensor,
     excluded_spans: Optional[List[Tuple[int, int]]],
@@ -578,6 +610,7 @@ def build_train_drift_scan(
 
 def build_group_length_diagnostics(
     dataset,
+    include_test: Optional[bool] = None,
 ) -> Dict[str, object]:
     """
     群组长度分布诊断（每 split 的分位数与不均衡比，只读）。
@@ -586,6 +619,12 @@ def build_group_length_diagnostics(
     「群组长度不会极端失衡」的假设；单个超长群组会主导
     分块、清洗与有效群组数。此前审计只记录群组计数，
     长度分布完全不可见。
+
+    ``include_test`` 为 None 时保持直接调用的旧行为（数据集有
+    test 即纳入）；显式 False 时排除 test（训练期审计默认）。
+    train 按有效训练内容口径扣除 ``train_excluded_spans``：
+    与清洗剔除区间相交的群组不进入长度分布，``bytes`` 为有效
+    字节数、``raw_bytes`` 为原始 split 区域字节数。
     """
     if dataset.group_separator is None:
         return {
@@ -600,22 +639,43 @@ def build_group_length_diagnostics(
 
     splits_report: Dict[str, object] = {}
     section_warnings: List[str] = []
-    for split in ("train", "val", "test"):
-        if split == "test" and not dataset.has_test:
-            continue
+    include_test_split = (
+        dataset.has_test if include_test is None else (bool(include_test) and dataset.has_test)
+    )
+    split_names = ["train", "val"]
+    if include_test_split:
+        split_names.append("test")
+    excluded_merged = _merge_byte_intervals(
+        list(getattr(dataset, "train_excluded_spans", []) or [])
+    )
+    for split in split_names:
         begin, end = dataset.split_bounds[split]
         lengths: List[int] = []
+        split_excluded = excluded_merged if split == "train" else []
         for span_start, span_end in _iter_group_spans(
             dataset._raw_buffer,
             dataset.group_separator,
             begin,
             end,
         ):
+            if split_excluded and _span_intersects_merged_intervals(
+                span_start,
+                span_end,
+                split_excluded,
+            ):
+                continue
             lengths.append(span_end - span_start)
+        raw_bytes = int(end - begin)
+        effective_bytes = (
+            _effective_region_bytes(begin, end, excluded_merged)
+            if split == "train"
+            else raw_bytes
+        )
         if not lengths:
             splits_report[split] = {
                 "groups": 0,
-                "bytes": end - begin,
+                "bytes": effective_bytes,
+                "raw_bytes": raw_bytes,
             }
             continue
         ordered = sorted(float(value) for value in lengths)
@@ -627,7 +687,8 @@ def build_group_length_diagnostics(
         imbalance = max_value / median if median > 0 else float("inf")
         splits_report[split] = {
             "groups": len(ordered),
-            "bytes": end - begin,
+            "bytes": effective_bytes,
+            "raw_bytes": raw_bytes,
             "min": int(ordered[0]),
             "p25": round(_linear_quantile(ordered, 0.25), 1),
             "median": round(median, 1),
@@ -658,7 +719,10 @@ def build_group_length_diagnostics(
         "warnings": section_warnings,
         "note": (
             "群组长度分布是等字节切分/分块清洗/群组 bootstrap "
-            "等隐含假设的直接证据；分位数为线性插值口径"
+            "等隐含假设的直接证据；分位数为线性插值口径；"
+            "train 扣除清洗剔除群组后统计，bytes 为有效字节数"
+            "（raw_bytes 为原始 split 区域字节数）；test 仅在 "
+            "include_test=True 且数据集有 test 时纳入"
         ),
     }
 
@@ -682,7 +746,9 @@ def collect_near_duplicate_pair_scores(
     集合精确复核），但不做删除：返回每个候选对的精确
     Jaccard 与 containment（|A∩B|/min(|A|,|B|)），供阈值
     敏感性披露与包含度审计消费。``score_floor`` 之下的配对
-    直接丢弃（审计关心的是阈值附近与以上的行为）。
+    直接丢弃（审计关心的是阈值附近与以上的行为）；允许
+    ``score_floor == threshold``（低阈值下近失带下限随阈值缩放，
+    不可高于阈值），并保留浮点舍入容差。
     """
     if separator is None or len(separator) == 0:
         raise ValueError("近重复分数扫描需要非空群组分隔符")
@@ -696,7 +762,7 @@ def collect_near_duplicate_pair_scores(
             raise ValueError(f"{name} 必须是数值") from error
         if not math.isfinite(number) or not 0.0 < number <= 1.0:
             raise ValueError(f"{name} 必须落在 (0, 1]")
-    if not 0.0 < float(score_floor) <= float(threshold) + 1e-12:
+    if not 0.0 < float(score_floor) <= float(threshold) + 1e-9:
         raise ValueError("score_floor 不能高于 threshold（否则审计看不到阈值附近的行为）")
 
     excluded_merged = _merge_byte_intervals(list(already_excluded or []))

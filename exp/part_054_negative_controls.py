@@ -17,6 +17,10 @@ from .part_025_statistics import paired_t_test, welch_t_test, cohens_d, hedges_g
 from .part_023_factorial_helpers import _finite_float, _stable_factor_key
 from .part_029_ablation import factorial_effects
 from .part_031_ablation_coverage import ablation_coverage
+from .part_053_multi_scale_ablation import (
+    _append_cli_option,
+    _append_hypothesis_option,
+)
 
 
 # Types of negative controls
@@ -244,13 +248,12 @@ def run_random_initialization_control(
         # 与参照运行的初始化协议不同，测得的波动就不再是参照
         # 配置的噪声下限。未声明时省略该旗标，走 CLI 默认值。
         if base_config.get("init_scheme"):
-            cmd.extend(
-                [
-                    "--init-scheme",
-                    str(base_config["init_scheme"]),
-                ]
-            )
+            _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
 
+        # 继承基线配置：统一走 part_053 的 CLI 序列化 helper。
+        # 必须跳过 None（非 dense 模式的 dense_fnn_hidden=None 写成
+        # "--dense-fnn-hidden None" 会让 argparse 直接报 invalid int
+        # value），布尔开关只输出 flag 而不输出 True/False 值。
         for key in [
             "batch_size",
             "lr",
@@ -271,9 +274,27 @@ def run_random_initialization_control(
             "residual_scaling",
             "n_kv_heads",
             "dense_fnn_hidden",
+            "group_separator",
+            "eval_interval",
+            "eval_batches",
+            "early_stop_patience",
+            "early_stop_min_delta",
+            "amp_dtype",
+            "device",
+            "document_masks",
+            "allow_tf32",
+            "grad_checkpoint",
+            "compile",
         ]:
-            if key in base_config:
-                cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
+            _append_cli_option(cmd, key, base_config.get(key))
+
+        # 训练入口统一假设门：子运行未提供假设文本时必须显式跳过，
+        # 否则所有子运行都会在 argparse 之后失败（T3-2）。优先沿用
+        # 基线配置里记录的假设，其次取本次运行 args 的假设。
+        hypothesis = base_config.get("hypothesis")
+        if not (isinstance(hypothesis, str) and hypothesis.strip()):
+            hypothesis = getattr(args, "hypothesis", None)
+        _append_hypothesis_option(cmd, hypothesis)
 
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode == 0:

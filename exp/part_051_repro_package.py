@@ -26,6 +26,7 @@ _SKIP_NAMES = frozenset({".pyc", ".pyo"})
 
 PACKAGE_META_NAME = "package_meta.json"
 SOURCE_TREE_NAME = "source_tree_fingerprint.json"
+SOURCE_TREE_TAR_NAME = "source_tree.tar"
 INSTALLED_PACKAGES_NAME = "installed_packages.json"
 REPRODUCE_NAME = "reproduce_analysis.py"
 RUNS_DIR_NAME = "runs"
@@ -416,6 +417,15 @@ def repro_package_mode_error(args) -> Optional[str]:
                 "--check-source",
                 getattr(args, "check_source", None) is not None,
             ),
+            # 论文网格/协议参数只在训练入口生效：复现包导出是只读
+            # 归档，混用会被静默忽略，必须显式拒绝（与源码指纹、
+            # 清单、审计等只读入口的冲突清单保持一致）。
+            ("--paper-cell", getattr(args, "paper_cell", None) is not None),
+            (
+                "--paper-protocol",
+                bool(getattr(args, "paper_protocol", False)),
+            ),
+            ("--paper-arch", getattr(args, "paper_arch", None) is not None),
         )
         if active
     ]
@@ -441,6 +451,9 @@ def export_reproducibility_package(
       - source_tree_fingerprint.json：experiment.py + exp/ + selfcheck/ 的
         文件内容 SHA-256 指纹（不依赖 git，可跨主机核对代码身份）；
       - source_tree.tar：git archive HEAD（若 git 可用且仓库完整）；
+        git 不可用时归档不含该文件，package_meta 会以
+        ``git_archive_included=false`` / ``source_tree_tar_sha256=null``
+        如实标注；
       - installed_packages.json：importlib.metadata 列出的已安装发行包；
       - package_meta.json：导出元数据（时间、格式、运行列表、各运行
         摘要、环境 ID）；
@@ -471,6 +484,15 @@ def export_reproducibility_package(
                 "覆盖；请先重命名运行目录或分两次导出"
             )
         seen_run_names.add(name)
+    # 空目录/非运行目录不能当作运行证据打包：此前只检查 is_dir，
+    # 传一个空目录会「成功」产出只有全局元数据、零运行证据的归档，
+    # 看起来导出了复现包，实际没有任何可复核的训练记录。
+    for directory in run_dirs:
+        config_path = directory / "config.json"
+        if not config_path.is_file():
+            raise ValueError(f"运行目录缺少 config.json，不是可归档的运行证据目录: {directory}")
+        if not isinstance(_read_json(config_path), dict):
+            raise ValueError(f"运行目录的 config.json 缺失或无法解析为 JSON 对象: {directory}")
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -488,8 +510,17 @@ def export_reproducibility_package(
         source_tree = _source_tree_fingerprint()
         _write_json(payload_dir / SOURCE_TREE_NAME, source_tree)
 
-        git_archive_path = tmp / "source_tree.tar"
-        git_available = _git_archive_into(git_archive_path)
+        # 先写到临时目录，成功后才移入 payload_dir：失败时不会在
+        # 归档里留下 0 字节/半截的 source_tree.tar。此前生成路径
+        # 位于临时目录而打包循环只遍历 payload_dir，导致归档从未
+        # 包含源码快照，package_meta 却只写 git_available=true。
+        git_archive_tmp = tmp / SOURCE_TREE_TAR_NAME
+        git_archive_included = _git_archive_into(git_archive_tmp)
+        source_tree_tar_sha256: Optional[str] = None
+        if git_archive_included:
+            source_tree_tar_path = payload_dir / SOURCE_TREE_TAR_NAME
+            shutil.move(str(git_archive_tmp), str(source_tree_tar_path))
+            source_tree_tar_sha256 = _sha256_file(source_tree_tar_path)
         git_diff = _git_diff_text()
 
         # 依赖 / 环境
@@ -532,7 +563,12 @@ def export_reproducibility_package(
             "repository_root": str(_REPO_ROOT),
             "source_tree_sha256": source_tree["sha256"],
             "source_tree_file_count": source_tree["file_count"],
-            "git_available": bool(git_available),
+            "git_available": bool(git_archive_included),
+            "git_archive_included": bool(git_archive_included),
+            "source_tree_tar_sha256": source_tree_tar_sha256,
+            "source_tree_tar_name": (
+                SOURCE_TREE_TAR_NAME if source_tree_tar_sha256 is not None else None
+            ),
             "git_dirty": bool(git_diff),
             "git_diff_sha256": (
                 hashlib.sha256(git_diff.encode("utf-8")).hexdigest() if git_diff else None

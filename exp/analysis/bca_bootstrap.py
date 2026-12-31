@@ -127,6 +127,42 @@ def _quantile_linear(sorted_values: list[float], q: float) -> float:
     return sorted_values[lower] * (1.0 - fraction) + sorted_values[upper] * fraction
 
 
+def _call_statistic(
+    statistic: Callable[[Sequence[float]], float],
+    values: Sequence[float],
+) -> tuple[float | None, str | None]:
+    """调用自定义统计量并折叠异常/非有限返回值。
+
+    返回 ``(值, 失败原因)``：成功时为 ``(float, None)``；抛异常或无法转成
+    浮点（如返回 ``None``）时为 ``(None, "statistic_failed")``；返回
+    NaN/inf 时为 ``(None, "statistic_nonfinite")``。自定义统计量属于外部
+    可调用对象，任何失败都按模块契约退化，绝不能让异常逃出
+    ``bca_bootstrap_interval``。
+    """
+    try:
+        value = float(statistic(values))
+    except Exception:
+        return None, "statistic_failed"
+    if not math.isfinite(value):
+        return None, "statistic_nonfinite"
+    return value, None
+
+
+def _estimate_statistic(
+    statistic: Callable[[Sequence[float]], float],
+    finite: list[float],
+) -> tuple[float | None, str | None]:
+    """全样本点估计；统计量失败时返回 (None, 降级原因)。"""
+    if not finite:
+        return None, None
+    value, failure = _call_statistic(statistic, finite)
+    if value is not None:
+        return value, None
+    return None, (
+        "estimate_nonfinite" if failure == "statistic_nonfinite" else "estimate_statistic_failed"
+    )
+
+
 def _percentile_interval(
     resamples: list[float], low_q: float, high_q: float
 ) -> tuple[float, float]:
@@ -142,12 +178,38 @@ def _resample_distribution(
     statistic: Callable[[Sequence[float]], float],
     n_resamples: int,
     rng: random.Random,
-) -> list[float]:
-    """B 次有放回重抽的统计量分布（局部 RNG，确定性）。"""
+) -> tuple[list[float], str | None]:
+    """B 次有放回重抽的统计量分布（局部 RNG，确定性）。
+
+    返回 ``(分布, 失败原因)``；统计量在任一次重抽中抛异常或返回非有限值
+    时分布不可用，由调用方按退化报告处理（不把 NaN/inf 混进分位数）。
+    """
     n = len(finite)
-    return [
-        float(statistic([finite[rng.randrange(n)] for _ in range(n)])) for _ in range(n_resamples)
-    ]
+    distribution: list[float] = []
+    for _ in range(n_resamples):
+        value, failure = _call_statistic(statistic, [finite[rng.randrange(n)] for _ in range(n)])
+        if value is None:
+            return [], failure or "statistic_failed"
+        distribution.append(value)
+    return distribution, None
+
+
+def _prepare_bca_resamples(
+    finite: list[float],
+    statistic: Callable[[Sequence[float]], float],
+    n_resamples: int,
+    seed: int | None,
+) -> tuple[list[float], str | None]:
+    """重抽统计量分布；统计量失败时返回 (空列表, 降级原因)。"""
+    rng = random.Random(0 if seed is None else int(seed))
+    resamples, failure = _resample_distribution(finite, statistic, int(n_resamples), rng)
+    if failure is None:
+        return resamples, None
+    return [], (
+        "resample_statistic_nonfinite"
+        if failure == "statistic_nonfinite"
+        else "resample_statistic_failed"
+    )
 
 
 def _jackknife_values(
@@ -223,6 +285,7 @@ def _unavailable_reason(
     option_error: str | None,
     finite: list[float],
     estimate: float | None,
+    estimate_failure: str | None = None,
 ) -> str | None:
     """按序给出「不可计算 BCa」的原因；全部通过时返回 None。"""
     if option_error is not None:
@@ -235,7 +298,7 @@ def _unavailable_reason(
     if n < _MIN_SAMPLES:
         return f"insufficient_samples({n})"
     if estimate is None or not math.isfinite(estimate):
-        return "estimate_nonfinite"
+        return estimate_failure or "estimate_nonfinite"
     return None
 
 
@@ -258,7 +321,10 @@ def bca_bootstrap_interval(
     """对样本统计量计算 BCa bootstrap 区间（确定性）。
 
     ``statistic`` 缺省为均值；传入可调用对象时对其施加 jackknife
-    （自定义统计量抛异常/返回非有限值时整份报告按退化处理）。
+    （自定义统计量抛异常/返回非有限值时整份报告按退化处理：全样本调用
+    失败返回 ``estimate_statistic_failed`` 或 ``estimate_nonfinite``，
+    重抽阶段失败返回 ``resample_statistic_failed`` /
+    ``resample_statistic_nonfinite``）。
     ``seed`` 为 None 时按 0 处理（确定性默认）；重抽只使用局部
     ``random.Random``，不触碰全局 RNG 状态。
     """
@@ -270,16 +336,15 @@ def bca_bootstrap_interval(
             finite.append(number)
     n = len(finite)
     stat = _mean_statistic if statistic is None else statistic
-    estimate: float | None = None
-    if n >= 1:
-        candidate = float(stat(finite))
-        estimate = candidate if math.isfinite(candidate) else None
-    unavailable = _unavailable_reason(option_error, finite, estimate)
+    # 全样本点估计失败（抛异常/None → estimate_statistic_failed，
+    # NaN/inf → estimate_nonfinite）按契约降级为不可用报告。
+    estimate, estimate_failure = _estimate_statistic(stat, finite)
+    unavailable = _unavailable_reason(option_error, finite, estimate, estimate_failure)
+    resamples: list[float] = []
+    if unavailable is None:
+        resamples, unavailable = _prepare_bca_resamples(finite, stat, n_resamples, seed)
     if unavailable is not None or estimate is None:
         return _unavailable_report(unavailable or "estimate_nonfinite", n=n)
-
-    rng = random.Random(0 if seed is None else int(seed))
-    resamples = _resample_distribution(finite, stat, int(n_resamples), rng)
     half = (1.0 - level) / 2.0
     percentile_low, percentile_high = _percentile_interval(resamples, half, 1.0 - half)
 

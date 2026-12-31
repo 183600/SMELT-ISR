@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://smelt-isr.dev/schemas/preregistration.v1.json",
   "title": "SMELT-ISR 预注册协议 (preregistration.v1)",
-  "description": "训练前独立固定、事后只能核对不能改写的确证实验协议。与 exp/part_033_preregistration_core.py、exp/part_034_preregistration_schema.py 的字段定义保持一致：可选块与其可选子键一律显式允许 null（与 Python 侧「null == 未声明」口径一致），power 块必填 expected_seed_sd_relative/target_power/alpha。条件约束 power.plan_equivalence=true → 顶层或 power 块必须声明（非 null 的）equivalence_margin（两处都有时顶层优先）、power.underpowered_acknowledged=true → power.justification 非空，已由本 schema 的 allOf 表达。其余未在此 schema 中表达的跨字段约束（如 val_fraction + test_fraction < 1、comparisons 无重复对、等价界 <= min_effect、effective_train_bytes <= raw_train_bytes）由 Python 入口 preregistration_schema_error 逐项核对。",
+  "description": "训练前独立固定、事后只能核对不能改写的确证实验协议。与 exp/part_033_preregistration_core.py、exp/part_034_preregistration_schema.py 的字段定义保持一致：可选块与其可选子键一律显式允许 null（与 Python 侧「null == 未声明」口径一致），power 块必填 expected_seed_sd_relative/target_power/alpha。已由本 schema 表达并强制的条件约束：power.plan_equivalence=true → 顶层或 power 块必须声明（非 null 的）equivalence_margin（两处都有时顶层优先）、power.underpowered_acknowledged=true → power.justification 非空、analysis_degrees_of_freedom.subgroup_analysis=true → subgroup_definitions 非空、time_to_quality basis=unigram_relative → value∈(0,1)、power.planned_contrasts 非空。其余 Draft-07 无法表达的跨字段/规范化约束（val_fraction + test_fraction < 1、steps >= common_step、equivalence_margin <= min_effect、power.planned_comparisons >= comparisons 数量、primary_metric 是否属于评估管线指标集合、comparisons 与 analysis_degrees_of_freedom.declared_comparisons 忽略两臂顺序后的重复对、baseline_mode 出现在 comparisons 中、effective_train_bytes <= raw_train_bytes）统一由 Python 入口 preregistration_schema_error 逐项核对；这些字段的 description 均注明由 Python 校验器执行或核对，一致性门（scripts/check_preregistration_consistency.py）会核对 Python 侧确实拒绝相应样例且 schema 描述未丢失该声明。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -36,7 +36,7 @@
     "primary_metric": {
       "type": "string",
       "minLength": 1,
-      "description": "预注册的主判定指标。必须是评估管线计算的指标之一（如 val_loss、val_loss_at_common_step、val_macro_f1、routing_jaccard_branch 等）。"
+      "description": "预注册的主判定指标名，非空字符串。是否属于评估管线计算的指标（如 val_loss、val_loss_at_common_step、val_macro_f1、routing_jaccard_branch 等）由 Python 校验器 preregistration_schema_error 核对；JSON Schema 只检查非空字符串，不能把「通过 schema」当作指标名合法。"
     },
     "common_step": {
       "type": "integer",
@@ -70,12 +70,12 @@
         "dense",
         "ngram"
       ],
-      "description": "预注册的对照基线模式，必须出现在 comparisons 的至少一个臂中。"
+      "description": "预注册的对照基线模式，必须出现在 comparisons 的至少一个臂中（该跨字段约束由 Python 校验器执行）。"
     },
     "comparisons": {
       "type": "array",
       "minItems": 1,
-      "description": "声明的两两对比列表，每项为 [arm_a, arm_b]。两臂必须不同、都是已知模式，且不可重复。",
+      "description": "声明的两两对比列表，每项为 [arm_a, arm_b]。两臂必须不同、都是已知模式，且不可重复（忽略两臂顺序的规范化去重由 Python 校验器执行；schema 的 uniqueItems 只能识别字面完全相同的元素，[['smelt','A'],['A','smelt']] 由 Python 校验器拒绝）。",
       "items": {
         "type": "array",
         "minItems": 2,
@@ -162,7 +162,7 @@
           "type": "number",
           "minimum": 0,
           "exclusiveMaximum": 1,
-          "description": "测试集占比，必须落在 [0, 1)。测试集全程尘封，默认不参与清洗。"
+          "description": "测试集占比，必须落在 [0, 1)。测试集全程尘封，默认不参与清洗。val_fraction + test_fraction < 1 的跨字段比较由 Python 校验器执行。"
         },
         "group_separator": {
           "type": [
@@ -481,12 +481,12 @@
       "type": "number",
       "exclusiveMinimum": 0,
       "maximum": 1,
-      "description": "TOST 等价界，相对基线均值，(0, 1]。必须 <= min_effect，否则存在同时被判「有意义」与「可忽略」的效应区间。"
+      "description": "TOST 等价界，相对基线均值，(0, 1]。必须 <= min_effect，否则存在同时被判「有意义」与「可忽略」的效应区间（Draft-07 无法直接比较两个属性，该跨字段约束由 Python 校验器执行）。"
     },
     "steps": {
       "type": "integer",
       "minimum": 1,
-      "description": "训练总步数，必须 >= common_step。"
+      "description": "训练总步数，必须 >= common_step（该跨字段比较由 Python 校验器执行）。"
     },
     "frozen_script_sha256": {
       "type": "string",
@@ -533,10 +533,11 @@
         "planned_comparisons": {
           "type": "integer",
           "minimum": 1,
-          "description": "预计检验家族规模，必须 >= comparisons 数量。"
+          "description": "预计检验家族规模，必须 >= comparisons 数量（该跨字段比较由 Python 校验器执行）。"
         },
         "planned_contrasts": {
           "type": "array",
+          "minItems": 1,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -547,7 +548,7 @@
               "interaction"
             ]
           },
-          "description": "计划估计的对比类型。pairwise/simple=1× 方差，main=0.5×，interaction=2×。"
+          "description": "计划估计的对比类型，至少 1 项（minItems=1 由本 schema 强制），不可重复。pairwise/simple=1× 方差，main=0.5×，interaction=2×。"
         },
         "expected_attrition_rate": {
           "type": "number",
@@ -800,7 +801,7 @@
             },
             "uniqueItems": true
           },
-          "description": "允许的两两对比列表，必须与预注册 comparisons 的子集一致；显式 null 与缺省同义"
+          "description": "允许的两两对比列表，必须与预注册 comparisons 的子集一致；忽略两臂顺序的规范化去重由 Python 校验器执行（schema 的 uniqueItems 只能拦截字面完全相同的数组，[['smelt','A'],['A','smelt']] 需由 Python 校验器拒绝）；显式 null 与缺省同义"
         },
         "window_policy": {
           "type": [
@@ -868,7 +869,7 @@
         "value": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "目标值：basis=absolute 时为判定指标单位的目标（正数）；basis=unigram_relative 时为落在 (0, 1) 的改进比例。"
+          "description": "目标值：basis=absolute 时为判定指标单位的目标（正数）；basis=unigram_relative 时为落在 (0, 1) 的改进比例（下方 allOf 条件规则强制 <1，Python 校验器同口径复核）。"
         },
         "note": {
           "type": [
@@ -878,7 +879,31 @@
           "description": "目标选取依据（领域里程碑、先前研究的收敛水平等）；显式 null 与缺省同义。"
         }
       },
-      "description": "时间-质量（收敛里程碑）目标：收敛速度的「首达步」口径取决于目标值，看到验证曲线后再挑目标等于给每个方法各挑一个最好看的里程碑（post-hoc target shopping）。声明该块后 --compare --time-to-quality 会逐运行核对分析使用的目标与此处冻结的目标一致；未声明时首达步分析降级为探索性证据。"
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "basis"
+            ],
+            "properties": {
+              "basis": {
+                "const": "unigram_relative"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 1
+              }
+            }
+          }
+        }
+      ],
+      "description": "时间-质量（收敛里程碑）目标：收敛速度的「首达步」口径取决于目标值，看到验证曲线后再挑目标等于给每个方法各挑一个最好看的里程碑（post-hoc target shopping）。声明该块后 --compare --time-to-quality 会逐运行核对分析使用的目标与此处冻结的目标一致；未声明时首达步分析降级为探索性证据。basis=unigram_relative 时 value 必须落在 (0,1)，已由本 schema 的 allOf 条件规则强制。"
     },
     "min_effect_justification": {
       "type": "string",

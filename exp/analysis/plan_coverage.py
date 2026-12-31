@@ -37,6 +37,7 @@
 ``seed_stability``           结论对种子抽样的敏感性被穷举量化（防把「恰好抽到的种子」当成稳定结论）
 ``resampling_adequacy``      bootstrap 区间边界的蒙特卡洛误差被量化（防把重分噪声当成统计证据）
 ``time_to_quality``          收敛速度用预注册目标的首达步数量化（防把「看到曲线后挑的里程碑」当成速度证据）
+``trajectory_analysis``      训练轨迹效应量演化被描述（防只看终点、把「过程一致」误读成「终点偶然显著」）
 ===========================  ==========================================
 
 结论强度分级：
@@ -94,6 +95,7 @@ _EXTENSION_KEYS = (
     "seed_stability",
     "bootstrap_diagnostics",
     "time_to_quality",
+    "trajectory_analysis",
 )
 
 
@@ -348,14 +350,29 @@ def _equivalence_margin_dimension(
             "分析期等价界严于预注册值（更严格）：不构成制造等价的风险，但仍不是训练前声明的口径",
             evidence=evidence,
         )
+    missing_runs = [str(item) for item in as_sequence(margin.get("missing_runs"))]
+    invalid_runs = [str(item) for item in as_sequence(margin.get("invalid_runs"))]
+    evidence["missing_runs"] = missing_runs
+    evidence["invalid_runs"] = invalid_runs
+    if missing_runs and not margin.get("declared_values"):
+        message = (
+            "没有任何运行记录训练前声明的等价界（未显式传 --equivalence-margin "
+            "且未由预注册声明，或旧运行未记录来源）：无法核对等价界是否被"
+            "事后调整；等价结论只能作为探索性证据"
+        )
+    else:
+        message = (
+            "没有可用的预注册等价界记录：无法核对等价界是否被事后调整；"
+            "等价结论只能作为探索性证据"
+        )
     return _dimension(
         "equivalence_margin",
         "等价界的事前声明",
-        STATUS_UNEVALUABLE,
+        STATUS_MISSING,
         SEVERITY_MINOR,
-        "没有可用的预注册等价界记录（旧运行）：无法核对等价界是否被事后调整",
+        message,
         evidence=evidence,
-        remedy="训练前声明 --equivalence-margin 后重跑；旧数据只能作探索性证据",
+        remedy="训练前显式声明 --equivalence-margin（或写入预注册文件）后重跑；旧数据只能作探索性证据",
     )
 
 
@@ -1076,6 +1093,86 @@ def _time_to_quality_dimension(
     )
 
 
+def _trajectory_dimension(
+    analysis: Mapping[str, Any],
+    enabled_extensions: Mapping[str, bool],
+) -> dict[str, Any]:
+    """训练轨迹效应演化扩展的覆盖审计。
+
+    轨迹分析是描述性扩展：报告存在的 ``trajectory_analysis`` 块时
+    必须被审计，不能因为 mainflow 传入的 ``enabled_extensions`` 与
+    ``_EXTENSION_KEYS`` 不一致就被静默忽略（旧实现即漏掉该键）。
+    不可用报告同样要披露原始原因（例如逐运行验证点不足）。
+    """
+    report = as_mapping(analysis.get("trajectory_analysis"))
+    excluded = as_sequence(report.get("excluded_runs"))
+    requested = bool(enabled_extensions.get("trajectory_analysis"))
+    evidence = {
+        "requested": requested,
+        "available": bool(report.get("available")) if report else False,
+        "n_common_seeds": report.get("n_common_seeds"),
+        "n_common_steps": report.get("n_common_steps"),
+        "n_excluded_runs": len(excluded),
+    }
+    if report and report.get("available"):
+        message = (
+            "已对 "
+            f"{report.get('n_common_seeds')} 个共同种子 × "
+            f"{report.get('n_common_steps')} 个验证步做轨迹效应分析"
+            f"（{report.get('baseline_mode')} → {report.get('variant_mode')}），"
+            "可区分「过程一致」与「仅在终点偶然显著」"
+        )
+        if excluded:
+            message += (
+                f"；另有 {len(excluded)} 个运行因曲线数据不可用被排除"
+                "（见 trajectory_analysis.excluded_runs）"
+            )
+        return _dimension(
+            "trajectory_analysis",
+            "训练轨迹效应演化",
+            STATUS_APPLIED,
+            SEVERITY_INFO,
+            message,
+            evidence={
+                **evidence,
+                "first_significant_step": report.get("first_significant_step"),
+                "common_steps": report.get("common_steps"),
+            },
+        )
+    if report:
+        reason = str(report.get("reason") or "未知原因")
+        return _dimension(
+            "trajectory_analysis",
+            "训练轨迹效应演化",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "轨迹分析不可用：" + reason,
+            evidence={
+                **evidence,
+                "reason": reason,
+                "exclusion_summary": report.get("exclusion_summary"),
+            },
+        )
+    if requested:
+        return _dimension(
+            "trajectory_analysis",
+            "训练轨迹效应演化",
+            STATUS_UNEVALUABLE,
+            SEVERITY_MINOR,
+            "已请求轨迹分析但报告缺少 trajectory_analysis 结果：无法审计该扩展是否生效",
+            evidence=evidence,
+        )
+    return _dimension(
+        "trajectory_analysis",
+        "训练轨迹效应演化",
+        STATUS_MISSING,
+        SEVERITY_MINOR,
+        "没有训练轨迹效应分析：只看最终验证点无法区分「效应自始至终稳定」"
+        "与「仅在终点偶然出现」，也无法判断效应何时首次显著",
+        remedy="用 --trajectory 或 --trajectory-alpha 重跑本轮对比分析",
+    )
+
+
 def _type_sm_error_dimension(
     analysis: Mapping[str, Any],
     enabled_extensions: Mapping[str, bool],
@@ -1344,7 +1441,18 @@ def analysis_plan_coverage(
 
     该函数只做审计与说明，不修改任何统计量，也不改变既有判定。
     """
-    extensions = {key: bool((enabled_extensions or {}).get(key, False)) for key in _EXTENSION_KEYS}
+    requested_extensions = {
+        str(key): bool(value) for key, value in (enabled_extensions or {}).items()
+    }
+    extensions = {key: requested_extensions.get(key, False) for key in _EXTENSION_KEYS}
+    # 不在 _EXTENSION_KEYS 里的扩展键不静默丢弃：保留请求标记并
+    # 单列 unaudited_extensions，使 mainflow 与覆盖维度的漂移可见
+    # （旧实现只保留白名单键，trajectory_analysis 被无声忽略）。
+    unaudited_extensions = sorted(
+        key for key in requested_extensions if key not in _EXTENSION_KEYS
+    )
+    for key in unaudited_extensions:
+        extensions[key] = requested_extensions[key]
     dimensions = [
         _preregistration_dimension(preregistration_coverage),
         _hypothesis_alignment_dimension(analysis),
@@ -1371,6 +1479,7 @@ def analysis_plan_coverage(
         _bayesian_dimension(analysis, extensions),
         _pcurve_dimension(analysis, extensions),
         _time_to_quality_dimension(analysis, extensions),
+        _trajectory_dimension(analysis, extensions),
     ]
     gaps = [
         dimension
@@ -1404,6 +1513,7 @@ def analysis_plan_coverage(
         "metric": analysis.get("metric"),
         "n_runs": analysis.get("n_runs"),
         "enabled_extensions": extensions,
+        "unaudited_extensions": unaudited_extensions,
         "dimensions": dimensions,
         "n_applied": sum(1 for dimension in dimensions if dimension["status"] == STATUS_APPLIED),
         "n_gaps": len(gaps),
@@ -1449,6 +1559,12 @@ def format_coverage_summary(coverage: Mapping[str, Any]) -> list[str]:
         }.get(status, status)
         lines.append(
             f"  [{marker}/{severity}] {dimension.get('title')}：{dimension.get('message')}"
+        )
+    unaudited = [str(item) for item in as_sequence(coverage.get("unaudited_extensions"))]
+    if unaudited:
+        lines.append(
+            "  [unaudited] 以下扩展已请求但未纳入覆盖维度（请同步 "
+            "_EXTENSION_KEYS 与维度实现）: " + ", ".join(unaudited)
         )
     for item in as_sequence(coverage.get("action_items")):
         if not isinstance(item, Mapping):

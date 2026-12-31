@@ -93,11 +93,18 @@ def _collect_contrasts(analysis: Mapping[str, Any]) -> list[dict[str, Any]]:
     """收集全部对比：reference_contrasts 优先，single_factor 补缺。
 
     同一 (baseline, variant) 对同时出现在两个家族时只保留
-    reference 版本，避免重复计入择优集合。
+    reference 版本，避免重复计入择优集合。结构损坏的字段
+    （``contrasts`` 不是列表、列表元素不是对象）按缺失处理，
+    与同批 ``run_influence.py`` / ``bca_sensitivity.py`` /
+    ``meta_sensitivity.py`` 的口径一致：事后审计脚本对旧版/
+    损坏报告应写出「不可用」报告，而不是抛 TypeError 栈。
     """
     collected: dict[tuple[str, str], dict[str, Any]] = {}
     for family in ("reference_contrasts", "contrasts"):
-        for entry in analysis.get(family) or []:
+        entries = analysis.get(family)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
             if not isinstance(entry, Mapping):
                 continue
             key = (str(entry.get("baseline")), str(entry.get("variant")))

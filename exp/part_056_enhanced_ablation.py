@@ -26,6 +26,10 @@ from .part_023_factorial_helpers import (
 )
 from .part_028_contrasts import factor_contrasts
 from .part_027_aggregation import metric_higher_is_better
+from .part_053_multi_scale_ablation import (
+    _append_cli_option,
+    _append_hypothesis_option,
+)
 
 
 # Extended ablation factors beyond the basic (mode x balance_coef)
@@ -50,6 +54,46 @@ NUMERIC_FACTOR_LEVELS: Dict[str, List[float]] = {
     "top_k": [0.5, 1.0, 2.0],
     "residual_scale": [0.5, 1.0, 2.0],
 }
+
+# 路由/分支几何参数必须满足 1 <= value <= n_experts（Config.validate）；
+# 缩放 n_experts 时要同步 clamp 这三个键，否则 0.5× 臂会生成
+# n_experts=4、top_k=8 之类不可构造的配置（T3-5）。
+_ROUTING_PARAMETER_KEYS: Tuple[str, ...] = ("top_k", "k1", "k2")
+
+
+def _clamp_routing_parameters(
+    run_spec: Dict[str, object],
+    base_config: Dict[str, Any],
+) -> Dict[str, object]:
+    """把计划条目的 top_k/k1/k2 限制在 ``1..n_experts`` 内。
+
+    只在确实需要收紧时把键写进计划条目（保持既有合法臂的
+    run_spec/标签不变）；被 clamp 的值会成为该臂的显式覆盖，
+    由 ``build_experiment_command`` 透传给子进程，使每条臂都能
+    通过 ``Config.validate``。
+    """
+    n_experts_raw = run_spec.get("n_experts", base_config.get("n_experts"))
+    if isinstance(n_experts_raw, bool) or not isinstance(n_experts_raw, (int, float)):
+        return run_spec
+    n_experts = int(round(float(n_experts_raw)))
+    if n_experts < 1:
+        return run_spec
+    adjusted: Optional[Dict[str, object]] = None
+    for key in _ROUTING_PARAMETER_KEYS:
+        if key in run_spec and run_spec[key] is not None:
+            source = run_spec[key]
+        else:
+            source = base_config.get(key)
+        if isinstance(source, bool) or not isinstance(source, (int, float)):
+            continue
+        value = int(round(float(source)))
+        clamped = max(1, min(value, n_experts))
+        if clamped == value:
+            continue
+        if adjusted is None:
+            adjusted = dict(run_spec)
+        adjusted[key] = clamped
+    return adjusted if adjusted is not None else run_spec
 
 
 def build_extended_ablation_plan(
@@ -148,7 +192,21 @@ def build_extended_ablation_plan(
                         }
                     )
 
-    return plan
+    # n_experts 缩放后同步约束路由参数（top_k/k1/k2 <= n_experts），
+    # 使所有计划臂都可构造合法 Config。
+    clamped_plan = [_clamp_routing_parameters(entry, base_config) for entry in plan]
+    # clamp 可能把多个因子组合折叠成同一个有效臂（如 top_k 因子与
+    # n_experts 因子同时缩放时）：按内容去重，避免同一 run 目录名
+    # （build_run_label 相同）被重复执行/覆盖。
+    deduped: List[Dict[str, object]] = []
+    seen: Set[Tuple] = set()
+    for entry in clamped_plan:
+        signature = tuple(sorted((str(key), repr(value)) for key, value in entry.items()))
+        if signature in seen:
+            continue
+        seen.add(signature)
+        deduped.append(entry)
+    return deduped
 
 
 def run_extended_ablation(
@@ -167,6 +225,9 @@ def run_extended_ablation(
     from pathlib import Path
     import subprocess
     import sys
+    import dataclasses
+
+    from .part_000_config import Config
 
     seeds = list(args.seeds)
 
@@ -182,12 +243,40 @@ def run_extended_ablation(
 
     # Execute each run
     run_paths = []
+    invalid_arms: List[Dict[str, object]] = []
+    config_fields = {field.name for field in dataclasses.fields(Config)}
     for run_spec in plan:
         run_label = build_run_label(run_spec)
         run_dir = out_root / run_label
         run_dir.mkdir(parents=True, exist_ok=True)
 
-        cmd = build_experiment_command(run_spec, base_config, str(run_dir))
+        # 启动子进程前按 Config 校验：已知无效的臂送给子进程只会在
+        # argparse 之后失败，整个因子臂静默缺失且只记成普通失败。
+        effective_config = {
+            key: value for key, value in base_config.items() if key in config_fields
+        }
+        effective_config.update(
+            {
+                key: value
+                for key, value in run_spec.items()
+                if key != "seed" and key in config_fields
+            }
+        )
+        try:
+            Config(**effective_config)
+        except (TypeError, ValueError) as exc:
+            print(f"[extended-ablation] SKIPPED invalid arm: {run_label}: {exc}")
+            invalid_arms.append(
+                {"label": run_label, "reason": str(exc), "run_spec": dict(run_spec)}
+            )
+            continue
+
+        cmd = build_experiment_command(
+            run_spec,
+            base_config,
+            str(run_dir),
+            hypothesis=getattr(args, "hypothesis", None),
+        )
 
         print(f"[extended-ablation] Running: {run_label}")
         result = subprocess.run(cmd, capture_output=True, text=True)
@@ -208,6 +297,12 @@ def run_extended_ablation(
         equivalence_margin=equivalence_margin,
         base_config=base_config,
     )
+    if invalid_arms:
+        analysis["skipped_invalid_arms"] = invalid_arms
+        analysis["advisories"].append(
+            f"跳过 {len(invalid_arms)} 个 Config 校验失败的扩展消融臂："
+            + "; ".join(f"{item['label']} ({item['reason']})" for item in invalid_arms)
+        )
 
     return analysis
 
@@ -238,8 +333,14 @@ def build_experiment_command(
     run_spec: Dict[str, object],
     base_config: Dict[str, Any],
     out_dir: str,
+    hypothesis: Optional[str] = None,
 ) -> List[str]:
-    """Build experiment command from run specification."""
+    """Build experiment command from run specification.
+
+    run_spec 与继承的 base_config 均通过 part_053 的
+    ``_append_cli_option`` 序列化（跳过 None、store_true 开关只写
+    flag），并补训练入口的统一假设门参数（T3-2）。
+    """
     import sys
 
     cmd = [
@@ -256,7 +357,7 @@ def build_experiment_command(
     # Add all parameters from run_spec
     for key, value in run_spec.items():
         if key != "seed":
-            cmd.extend([f"--{key.replace('_', '-')}", str(value)])
+            _append_cli_option(cmd, key, value)
 
     # Add seed
     cmd.extend(["--seed", str(run_spec.get("seed", 42))])
@@ -272,13 +373,37 @@ def build_experiment_command(
         "d_model",
         "n_heads",
         "n_layers",
+        "n_experts",
+        "top_k",
         "n_kv_heads",
         "expert_hidden",
         "k1",
         "k2",
+        "residual_scale",
+        "residual_scaling",
+        "dense_fnn_hidden",
+        "group_separator",
+        "eval_interval",
+        "eval_batches",
+        "early_stop_patience",
+        "early_stop_min_delta",
+        "amp_dtype",
+        "device",
+        "document_masks",
+        "allow_tf32",
+        "grad_checkpoint",
+        "compile",
     ]:
-        if key not in run_spec and key in base_config:
-            cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
+        if key not in run_spec:
+            _append_cli_option(cmd, key, base_config.get(key))
+
+    if "init_scheme" not in run_spec and base_config.get("init_scheme"):
+        _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
+
+    resolved_hypothesis = hypothesis
+    if not (isinstance(resolved_hypothesis, str) and resolved_hypothesis.strip()):
+        resolved_hypothesis = base_config.get("hypothesis")
+    _append_hypothesis_option(cmd, resolved_hypothesis)
 
     return cmd
 

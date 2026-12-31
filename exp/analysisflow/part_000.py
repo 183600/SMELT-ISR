@@ -3,6 +3,14 @@ from __future__ import annotations
 from exp._helpers import _format_finite
 
 
+# 跨 _PA_part_000 / _PA_part_001 / _PA_part_002 共享的本轮家族重叠与
+# 去重状态。这些名字不在 exp/_manifest.py 的 PA_OWNED 清单里（该文件
+# 是生成的结构清单），因此用模块级可变容器在隔离命名空间内传递，
+# 避免把临时分析状态写进 exp 模块全局；每次 run_isolated 都会得到
+# 一份新的容器，不会跨分析泄漏。
+_PA_FAMILY_OVERLAP_STATE: dict = {}
+
+
 def _PA_part_000():
     global \
         _cost_text, \
@@ -170,6 +178,37 @@ def _PA_part_000():
         equivalence_margin=equivalence_margin,
         controlled_variables=controlled,
     )
+    # T4-F1 / T6-1：默认 --compare-factors 含 mode 时，factor_contrasts 已经
+    # 计算了全部单因子两两对比；自动采用的预注册基线又驱动
+    # compare_cells_to_baseline 再算一遍基线与各臂的直接对比。两个家族
+    # 各自做 Holm 校正会让同一假设在报告里既「显著」又「不显著」，扩展
+    # 分析（元分析/脆弱性/假设诊断/裁决）也会把它当两个独立研究重复计数。
+    # 先检测重叠并用并集家族统一重算：
+    #   - 去重按无序 (baseline, variant) + factor/design/effect_name，
+    #     保留先出现者（单因子家族优先）；
+    #   - 重复的基线直接对比复用单因子家族的家族校正判定；
+    #   - family_overlap 诊断块写入报告，并在终端打印 [family-overlap]。
+    family_reconciliation = reconcile_overlapping_families(
+        contrasts, reference, metric=metric
+    )
+    family_overlap = family_reconciliation["family_overlap"]
+    unique_contrasts = family_reconciliation["unique"]
+    duplicate_pairs = family_reconciliation["duplicate_pairs"]
+    duplicate_ids = {id(duplicate) for _family, _kept, duplicate in duplicate_pairs}
+    # 传给扩展分析（result_verdicts/cost_efficiency/层级化多重比较）的
+    # 基线对比去掉重复成员：同一假设在扩展块里只出现/计数一次。
+    reference_for_extensions = [
+        contrast for contrast in reference if id(contrast) not in duplicate_ids
+    ]
+    _PA_FAMILY_OVERLAP_STATE.clear()
+    _PA_FAMILY_OVERLAP_STATE.update(
+        {
+            "family_overlap": family_overlap,
+            "unique_contrasts": unique_contrasts,
+            "duplicate_pairs": duplicate_pairs,
+            "reference_for_extensions": reference_for_extensions,
+        }
+    )
     coverage = ablation_coverage(
         rows, factors, ablation_modes, allow_partial=allow_partial_ablation
     )
@@ -274,10 +313,10 @@ def _PA_part_000():
         if isinstance(effects, list):
             factorial_fragility = [effect for effect in effects if isinstance(effect, dict)]
     fragility_summary = _fragility_summary(
-        list(contrasts) + list(reference) + factorial_fragility, label="combined"
+        list(unique_contrasts) + factorial_fragility, label="combined"
     )
     attrition_summary = _attrition_bounds_summary(
-        list(contrasts) + list(reference) + factorial_fragility, label="combined"
+        list(unique_contrasts) + factorial_fragility, label="combined"
     )
     blinding_status = blinding_status_report(rows)
     print()
@@ -887,6 +926,10 @@ def _PA_part_001():
         width_parity_ok, \
         window_line, \
         with_missing
+    # 家族重叠/去重状态由 _PA_part_000 计算并写入模块级容器。
+    _overlap_state = _PA_FAMILY_OVERLAP_STATE
+    family_overlap = _overlap_state.get("family_overlap") or {"has_overlap": False}
+    unique_contrasts = _overlap_state.get("unique_contrasts") or []
     if not curve_mean["runs"]:
         print("  无可用的曲线时均对比")
     else:
@@ -990,7 +1033,7 @@ def _PA_part_001():
         "[assumptions] 检验假设诊断（描述性，不改变显著性判定；小样本下无法证明正态/对称性，未标记不等于假设成立）"
     )
     assumption_flagged = []
-    for assumption_entry in list(contrasts) + list(reference) + list(factorial_fragility):
+    for assumption_entry in list(unique_contrasts) + list(factorial_fragility):
         if not isinstance(assumption_entry, dict) or assumption_entry.get("confounded"):
             continue
         assumption_reasons = []
@@ -1142,6 +1185,33 @@ def _PA_part_001():
         print(
             "  注：这是有界结果假设下的部分识别，不替代显著性检验；缺失值可能超出观测范围时真实界为无穷宽，不能把「界内同向」写成「缺失无偏」"
         )
+    if family_overlap.get("has_overlap"):
+        print()
+        print(
+            "[family-overlap] 单因子对比与基线直接对比包含同一对比（按无序 cells 对检测）：同一假设若在两个家族里分别做 Holm 校正，会低估多重比较负担并产生互相矛盾的显著性判定"
+        )
+        for overlap_entry in family_overlap.get("overlaps") or []:
+            overlap_cells = " ↔ ".join(
+                str(cell) for cell in (overlap_entry.get("cells") or [])
+            )
+            overlap_families = ", ".join(
+                str(name) for name in (overlap_entry.get("families") or [])
+            )
+            print(
+                f"  [warn] 重复实验单元对: {overlap_cells}（同时出现在家族: {overlap_families}）"
+            )
+        skipped_count = family_overlap.get("n_duplicate_contrasts_skipped") or 0
+        if family_overlap.get("reconciled"):
+            effective_size = family_overlap.get("union_eligible_family_size")
+            if not isinstance(effective_size, int):
+                effective_size = family_overlap.get("union_family_size")
+            print(
+                f"  已用并集家族 m={effective_size} 统一重算：{skipped_count} 个基线直接对比与单因子对比重复，复用单因子家族的 Holm/BH、TOST 等价性与功效口径（参考对比标记 family_overlap_shared=True），不再按更小的基线家族单独校正"
+            )
+        else:
+            print(
+                "  [warn] 检测到重叠但未能统一重算：请核对两个家族的显著性口径，必要时把重复对比并入一个家族"
+            )
     if baseline_mode:
         print(f"  指定基线 mode={baseline_mode} 的直接对比:")
         if not reference:
@@ -1178,38 +1248,49 @@ def _PA_part_001():
     print(
         f"  注：同一检验家族内已做多重比较校正——显著性判定以 Holm-Bonferroni（FWER）校正后为准，BH（FDR）校正值与 95% 置信区间写在对比报告里；结论以预设的关键对比为准，且种子数应 ≥{_RECOMMENDED_SEEDS}"
     )
+    # 等价性/功效条目同样只列去重后的对比：同一假设在单因子与基线
+    # 家族重复出现时，报告只保留一次（保留单因子家族的 family 标签）。
+    equivalence_family_by_id = {id(contrast): "single_factor" for contrast in contrasts}
+    for contrast in reference:
+        equivalence_family_by_id.setdefault(id(contrast), "baseline")
     equivalence_entries = []
-    for family, family_contrasts in (("single_factor", contrasts), ("baseline", reference)):
-        for contrast in family_contrasts:
-            if contrast.get("confounded"):
-                continue
-            if contrast.get("test") not in ("paired_t", "welch_t"):
-                continue
-            equivalence_entries.append(
-                {
-                    "family": family,
-                    "baseline": contrast.get("baseline"),
-                    "variant": contrast.get("variant"),
-                    "delta": contrast.get("delta"),
-                    "significant": bool(contrast.get("significant")),
-                    "mde_80": contrast.get("mde_80"),
-                    "mde_80_relative": contrast.get("mde_80_relative"),
-                    "power_at_effect": contrast.get("power_at_effect"),
-                    "seeds_to_detect": contrast.get("seeds_to_detect"),
-                    "n_pairs": contrast.get("n_pairs"),
-                    "equivalence_margin_abs": contrast.get("equivalence_margin_abs"),
-                    "tost_p_value": contrast.get("tost_p_value"),
-                    "tost_p_value_holm": contrast.get("tost_p_value_holm"),
-                    "equivalent_raw": contrast.get("equivalent_raw"),
-                    "equivalent": contrast.get("equivalent"),
-                    "equivalence_margin_needed": contrast.get("equivalence_margin_needed"),
-                    "equivalence_margin_needed_relative": contrast.get(
-                        "equivalence_margin_needed_relative"
-                    ),
-                    "equivalence_blocker": contrast.get("equivalence_blocker"),
-                    "equivalence_seeds_to_achieve": contrast.get("equivalence_seeds_to_achieve"),
-                }
-            )
+    for contrast in unique_contrasts:
+        if contrast.get("confounded"):
+            continue
+        if contrast.get("test") not in ("paired_t", "welch_t"):
+            continue
+        equivalence_entries.append(
+            {
+                "family": equivalence_family_by_id.get(id(contrast), "single_factor"),
+                "baseline": contrast.get("baseline"),
+                "variant": contrast.get("variant"),
+                "delta": contrast.get("delta"),
+                "significant": bool(contrast.get("significant")),
+                "mde_80": contrast.get("mde_80"),
+                "mde_80_relative": contrast.get("mde_80_relative"),
+                "power_at_effect": contrast.get("power_at_effect"),
+                "seeds_to_detect": contrast.get("seeds_to_detect"),
+                "n_pairs": contrast.get("n_pairs"),
+                # T4-F6：Welch 对比没有配对（n_pairs=0），展示「当前种子数」
+                # 还需要每臂独立种子数；此前投影只带 n_pairs，
+                # _current_seed_count 对 Welch 恒返回 None，[inconclusive] 行
+                # 会漏掉可执行的「当前 N 个种子」信息。
+                "n_baseline": contrast.get("n_baseline"),
+                "n_variant": contrast.get("n_variant"),
+                "test": contrast.get("test"),
+                "equivalence_margin_abs": contrast.get("equivalence_margin_abs"),
+                "tost_p_value": contrast.get("tost_p_value"),
+                "tost_p_value_holm": contrast.get("tost_p_value_holm"),
+                "equivalent_raw": contrast.get("equivalent_raw"),
+                "equivalent": contrast.get("equivalent"),
+                "equivalence_margin_needed": contrast.get("equivalence_margin_needed"),
+                "equivalence_margin_needed_relative": contrast.get(
+                    "equivalence_margin_needed_relative"
+                ),
+                "equivalence_blocker": contrast.get("equivalence_blocker"),
+                "equivalence_seeds_to_achieve": contrast.get("equivalence_seeds_to_achieve"),
+            }
+        )
     print()
     if equivalence_margin is None:
         print(
@@ -1689,6 +1770,12 @@ def _PA_part_002():
         short_names, \
         verdict_entries, \
         warning
+    # 家族重叠/去重状态由 _PA_part_000 计算并写入模块级容器。
+    _overlap_state = _PA_FAMILY_OVERLAP_STATE
+    family_overlap = _overlap_state.get("family_overlap") or {}
+    unique_contrasts = _overlap_state.get("unique_contrasts") or []
+    duplicate_pairs = _overlap_state.get("duplicate_pairs") or []
+    reference_for_extensions = _overlap_state.get("reference_for_extensions") or []
     if factorial["designs"] or factorial["incomplete_designs"]:
         print()
         print("[factorial] 全因子效应（按共同种子配对；主效应/交互同属一个检验家族，做 Holm 校正）")
@@ -1988,7 +2075,7 @@ def _PA_part_002():
             entry
             for entry in (
                 _bayesian_contrast(contrast, bayesian_prior_scale)
-                for contrast in list(contrasts) + list(reference)
+                for contrast in unique_contrasts
             )
             if entry is not None
         ]
@@ -2028,17 +2115,27 @@ def _PA_part_002():
         rows,
         aggregates,
         contrasts,
-        reference,
+        reference_for_extensions,
         metric,
         group_keys,
         hypothesis_alignment=alignment,
         hypothesis_registry=hypotheses,
         factorial_effects=factorial,
     )
+    # 被去重的基线直接对比不进入 result_verdicts/cost_efficiency 的计数
+    # （同一假设只算一次），但报告里的 reference_contrasts 仍需完整派生
+    # 字段供 Markdown/结论卡片消费：按它自己的方向重算方向敏感的跨指标/
+    # 裁决/效率字段；家族显著性已复用单因子家族的校正结果。
+    for _family, _kept, duplicate in duplicate_pairs:
+        _cross_metric_consistency_analysis([duplicate], metric, aggregates)
+        duplicate["result_verdict"] = _result_verdict(duplicate)
+        duplicate["cost_efficiency"] = _cost_efficiency_assessment(
+            duplicate, higher_is_better=higher_is_better
+        )
     verdict_entries = result_extensions.get("result_verdicts", {}).get("entries", [])
     divergent_entries = [
         contrast
-        for contrast in list(contrasts) + list(reference)
+        for contrast in unique_contrasts
         if isinstance(contrast, dict) and contrast.get("cross_metric_divergent")
     ]
     cost_efficiency_entries = result_extensions.get("cost_efficiency") or []
@@ -2057,7 +2154,7 @@ def _PA_part_002():
         print(
             f"""  [metric-divergence] {contrast.get("baseline")}→{contrast.get("variant")}: 族方向 {cross_summary.get("family_directions")}；分歧族 {cross_summary.get("divergent_families")}"""
         )
-    for contrast in list(contrasts) + list(reference):
+    for contrast in unique_contrasts:
         if not isinstance(contrast, dict):
             continue
         cross_summary = contrast.get("cross_metric_summary") or {}
@@ -2124,7 +2221,7 @@ def _PA_part_002():
         for reason in verdict_entry.get("reasons") or []:
             print(f"      - {reason}")
     null_result_entries = []
-    for null_contrast in list(contrasts) + list(reference):
+    for null_contrast in unique_contrasts:
         if not isinstance(null_contrast, dict):
             continue
         if null_contrast.get("significant") or null_contrast.get("equivalent"):
@@ -2222,16 +2319,51 @@ def _PA_part_002():
     meta_eligibility = None
     if meta_analysis:
         meta_eligibility = meta_eligibility_report(rows)
+        # T6-1：只汇总去重后的唯一对比。同一 (baseline, variant) 同时出现
+        # 在单因子与基线直接家族时，此前会把同一实验单元当两个独立研究：
+        # k 虚增、固定效应 SE 被压小 1/√2，并可能在重复研究上计算 Egger。
         try:
-            meta_analysis_result = meta_analyze_contrasts(list(contrasts) + list(reference))
+            meta_analysis_result = meta_analyze_contrasts(list(unique_contrasts))
         except ValueError as error:
+            # 可用研究数不足时也报告真实的 k（唯一有效研究数），而不是让
+            # 读者从异常消息猜测是否把重复对比算进去了。
+            unique_valid_studies = 0
+            for candidate in unique_contrasts:
+                if not isinstance(candidate, dict) or candidate.get("confounded", False):
+                    continue
+                candidate_delta = candidate.get("delta")
+                if candidate_delta is None:
+                    candidate_delta = candidate.get("mean_effect")
+                candidate_var = candidate.get("variance")
+                if candidate_var is None and candidate.get("se") is not None:
+                    candidate_var = _meta_variance_from_se(candidate.get("se"))
+                candidate_delta_value = (
+                    _finite_float(candidate_delta) if candidate_delta is not None else None
+                )
+                candidate_var_value = (
+                    _finite_float(candidate_var) if candidate_var is not None else None
+                )
+                if (
+                    candidate_delta_value is not None
+                    and candidate_var_value is not None
+                    and candidate_var_value > 0.0
+                ):
+                    unique_valid_studies += 1
             meta_analysis_result = {
                 "schema": "smelt-isr/meta-analysis/v1",
                 "available": False,
                 "reason": str(error),
+                "k": unique_valid_studies,
+                "n_unique_contrasts": len(unique_contrasts),
             }
         if isinstance(meta_analysis_result, dict):
             meta_analysis_result["eligibility"] = meta_eligibility
+            meta_analysis_result["n_duplicate_contrasts_skipped"] = len(duplicate_pairs)
+            meta_analysis_result["n_unique_contrasts"] = len(unique_contrasts)
+            if duplicate_pairs:
+                meta_analysis_result["duplicates_skipped"] = family_overlap.get(
+                    "duplicates_skipped", []
+                )
     if isinstance(meta_analysis_result, dict) and meta_analysis_result.get("available", True):
         print()
         print(
@@ -2254,6 +2386,13 @@ def _PA_part_002():
                 "[meta-eligibility] "
                 + format_meta_eligibility_summary(meta_eligibility).replace("\n", "\n  ")
             )
+    if (
+        isinstance(meta_analysis_result, dict)
+        and meta_analysis_result.get("n_duplicate_contrasts_skipped")
+    ):
+        print(
+            f"[meta] 去重: 跳过 {int(meta_analysis_result['n_duplicate_contrasts_skipped'])} 个与单因子对比重复的基线直接对比（同一无序 (baseline, variant) 只计一次研究，不重复计入 k / 固定效应 SE / Egger）"
+        )
     raise _SC_RETURN(
         {
             "factors": factors,
@@ -2271,6 +2410,7 @@ def _PA_part_002():
             "deterministic_conflict_cells": deterministic_conflict_cells,
             "contrasts": contrasts,
             "reference_contrasts": reference,
+            "family_overlap": family_overlap,
             "baseline_preregistration": baseline_preregistration,
             "baseline_adequacy": adequacy,
             "tuning_seed_overlap": tuning_seed_overlap,

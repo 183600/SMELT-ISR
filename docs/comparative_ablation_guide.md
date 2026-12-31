@@ -37,7 +37,7 @@ other documents.
 - B 专用对照：`B_early`（分支数/Attention/MoE 执行次数与 B 完全相同，只改变合并位置）
 - 均衡损失：`balance_coef=0` 关闭，开启臂取 `--balance-coef`（默认 0.01）。
 
-默认覆盖 A 与 B，缺失任一方案会被 `ablation_coverage` 列为 `missing_cells`。机制对照臂（`local_base_k2` / `B_early`）不是默认单元，需显式加 `--ablation-mechanism-controls`（见 2.3）；缺它们时组件判定会把延迟合并的归因判为 `blocked`。
+默认覆盖 A 与 B，缺失任一方案会被 `ablation_coverage` 列为 `missing_cells`。机制对照臂（`local_base_k2` / `B_early`）不是默认单元，需显式加 `--ablation-mechanism-controls`（见 2.3）；不加时 `--suite-ablation` 仍可运行（探索性全因子），但组件判定会把延迟合并的归因判为 `blocked`，不能宣称「延迟合并机制本身有用」。
 
 ### 2.2 结构混杂检查
 消融单元内必须保持：
@@ -45,9 +45,9 @@ other documents.
 - 开启臂 `balance_coef` 必须唯一，多个正值会被视为 `confounded_designs`；
 - `k1*k2 > n_experts` 时第二轮宽度会被截断，`local_base` 与 A 的等计算量假设不再严格，需在报告中显式标记。
 
-`--suite-ablation --ablation-modes A B --seeds 42 43 44 45 46 47` 生成六格完整设计。
+`--suite-ablation --ablation-modes A B --seeds 42 43 44 45 46 47` 生成六格完整设计；机制对照臂需另加 `--ablation-mechanism-controls`（见 2.3）。
 
-### 2.3 单因素机制对照（延迟合并归因的硬门）
+### 2.3 单因素机制对照（延迟合并归因的报告级硬门）
 (1+N)×2 消融里的 `A`/`B` vs `local_base` 是**多因素**对比：合并时机/位置之外，第二轮路由宽度、专家复用方式与分支数也同时变化。主效应显著只能说明「这套配置整体更好」，不能说明「延迟合并机制本身有用」。要把收益归因到延迟合并，必须有只改一个因子的对照臂：
 
 | 方案 | 机制对照 | 唯一变化的因子 |
@@ -77,7 +77,7 @@ python experiment.py --data corpus.txt --out runs/rq1 \
   --hypothesis-direction decrease --hypothesis-min-effect 0.02 \
   --hypothesis-baseline smelt --rq RQ1
 ```
-- `--ablation-mechanism-controls` 是**显式 opt-in**：默认消融套件不变（避免家族规模与种子门槛被无意抬高）。
+- `--ablation-mechanism-controls` 是**显式 opt-in**：默认消融套件不变（避免家族规模与种子门槛被无意抬高）；CLI 不会因为缺少它而拒绝 `--suite-ablation`，缺对照臂时由报告层把机制归因判为 `blocked`。
 - 开启后计划单元从 3 模式 × 2 档 = 6 臂变成 5 模式 × 2 档 = 10 臂；对照臂必须写进预注册声明的模式集合，否则预注册覆盖检查会拒绝该次分析。
 - 对照臂进入运行集后，探索性「全体两两对比」的家族规模从 15 升到 45，`--plan-design` 给出的保守所需种子数随之上升（稳健双检验下限约 11 个种子）；预先指定并分别校正的是 2×2 因子家族（每方案 7 个检验）、机制家族（每方案 2 个水平）与机制因子家族（每方案 4 个检验：主效应、两个简单效应、交互）。
 
@@ -129,7 +129,7 @@ SMELT 的核心机制是「middle 区域循环 r 次、循环内残差按 1/r �
 但论文只报告了 r=2。**没有 r 的剂量-响应数据，就无法回答「循环两次
 是甜点还是任意选择」**：收益可能随 r 单调增长、饱和，也可能反转。
 `Config.loop_depth`（CLI `--loop-depth`，默认 2，仅 `mode=smelt`
-可改，上限 8）把这个维度纳入消融空间，并配套三个硬门：
+可改，上限 16）把这个维度纳入消融空间，并配套三个硬门：
 
 - **r=1 位级对照**：`smelt @ r=1` 与 `base` 在同种子、同初始化下
   **逐位相等**（middle 只执行一次、paper 口径下 1/1 缩放退化为

@@ -883,15 +883,11 @@ def baseline_adequacy(
                 "parameter_matched_dense_fnn_hidden": (parameter_matched),
                 "parameter_matched": True,
             }
-            # 额外诊断：即使 FLOPs 对齐，参数容量也可能是决定性因素
-            if parameter_matched > current_capacity * 1.5:
-                report["advisories"].append(
-                    "dense 基线参数容量（n_experts×expert_hidden="
-                    f"{parameter_matched}）显著大于等激活计算容量"
-                    f"（dense_fnn_hidden={current_capacity}）："
-                    "挑战模型的涨点极可能由参数容量差异驱动，"
-                    "而非延迟合并或架构效应"
-                )
+            # 当前有效容量已不低于等参数容量时，dense 基线不是「等激活
+            # 小容量对照」，不存在本段要警告的容量低估问题（此前这里
+            # 在 else 分支内再比较 parameter_matched > current_capacity *
+            # 1.5，条件恒假，属于不可达死代码；容量不足的情形已由上方
+            # current_capacity < parameter_matched 分支给出告警）。
 
     # 7) n-gram 统计基线对照的稳定性：单次运行的 n-gram 点估计
     #    没有种子间波动可估，拿它当「调优好的强基线」时结论可能

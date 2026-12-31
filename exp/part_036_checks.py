@@ -888,9 +888,12 @@ def equivalence_margin_preregistration(
 
     等价界越宽，越容易把「不确定」判成「等价」；如果允许看到
     数据后再调宽 `--equivalence-margin`，等价性结论就可以被
-    事后制造。训练入口已把等价界写入
-    ``hypothesis_preregistration.equivalence_margin``，这里逐
-    运行核对：
+    事后制造。训练入口只在命令行显式给出 ``--equivalence-margin``
+    或预注册文件声明/补齐该界时，才把它写入
+    ``hypothesis_preregistration.equivalence_margin``；只有
+    argparse 默认值 0.01 的运行视为「未声明」，在读取行里
+    ``hypothesis_equivalence_margin`` 为 None 并进入
+    ``missing_runs``。这里逐运行核对：
 
     - ``consistent``：当前界与全部新运行预注册值一致；
     - ``widened_post_hoc``：当前界宽于预注册界，等价结论只能
@@ -899,7 +902,8 @@ def equivalence_margin_preregistration(
       「制造等价」的风险，但仍不是训练前声明的口径；
     - ``inconsistent_declarations``：不同运行预注册了不同界，
       无法裁决；
-    - ``unverifiable``：旧运行没有记录，或缺当前界。
+    - ``unverifiable``：没有任何运行记录可核对的声明（旧运行或
+      只用了默认值），或缺当前界；此时不能给出「一致」结论。
     """
     current = _finite_float(equivalence_margin)
     if current is not None and current <= 0.0:
@@ -943,9 +947,10 @@ def equivalence_margin_preregistration(
     if not declared:
         report["status"] = "unverifiable"
         report["advisories"].append(
-            "没有任何运行记录训练前预注册的等价界"
-            "（旧版运行）：无法核对当前 --equivalence-margin "
-            "是否被事后调整；等价结论只能作为探索性证据"
+            "没有任何运行记录训练前声明的等价界（未显式传 "
+            "--equivalence-margin 且未由预注册声明，或旧版运行未"
+            "记录来源）：无法核对当前 --equivalence-margin 是否被"
+            "事后调整；等价结论只能作为探索性证据"
         )
         return report
 

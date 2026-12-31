@@ -39,7 +39,7 @@
 | `research_question` | 字符串 | 研究问题标签（`--rq`） |
 | `hypothesis_metric_mentions` | 列表 | 假设文本中提及的判定指标（规范化名称） |
 | `hypothesis_check_skipped` | 布尔 | 假设检查是否被显式豁免 |
-| `hypothesis_preregistration` | 对象 | 训练前固定的判定口径：`primary_metric`、`direction`、`min_effect`、`baseline`、`equivalence_margin` |
+| `hypothesis_preregistration` | 对象 | 训练前固定的判定口径：`primary_metric`、`direction`、`min_effect`、`baseline`、`equivalence_margin`。`equivalence_margin` 只在命令行显式给出 `--equivalence-margin` 或由预注册文件声明/补齐时写入（否则为 `null`）；`equivalence_margin_explicit`（布尔）与 `equivalence_margin_source`（`explicit`/`preregistration`/`default`）标明来源——argparse 默认值 0.01 不是训练前声明，不得当作预注册值核对 |
 | `design_assignment` | 对象/空 | 套件子进程的设计计划分配（计划指纹、执行序号、区组与区组内位置）；非套件运行或未启用时为 `null` |
 | `reference_baselines` | 对象 | 评估 split 上 uniform/unigram 参考损失、字节数与分类参考指标 |
 | `baseline_tuning` | 对象/空 | `--baseline-tuning-from` 载入的基线调参来源记录；未启用时为 `null` |
@@ -110,7 +110,7 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `aggregates` | 对象 | 各实验单元聚合表（自动写出 `FILE.aggregates.csv`） |
 | `fragility_summary` | 对象 | 判定分布、`fragile` 列表、`direction_mixed` 列表、`direction_mixed_fragile` 列表（差值方向混合、但删除少量种子即失去显著性的对比：同样按脆弱报告，裁决为 `inconclusive_fragile` / `add_seeds`）、`advisory` |
 | `result_verdicts` | 对象 | 逐对比机器可读裁决：`verdict`（`add_seeds`/`expand_eval_set`/`complete_runs`/`fix_protocol`）+`action`+理由列表 |
-| `analysis_plan_coverage` | 对象 | 16 个方法学维度审计：`dimensions`/`gaps`/`action_items`/`conclusion_strength`（`confirmatory`/`supportive`/`exploratory`） |
+| `analysis_plan_coverage` | 对象 | 逐维度方法学覆盖审计（当前 26 个维度，含 `trajectory_analysis`）：`dimensions`/`gaps`/`action_items`/`enabled_extensions`/`unaudited_extensions`/`conclusion_strength`（`confirmatory`/`supportive`/`exploratory`） |
 | `multiverse_analysis` | 对象 | 多重宇宙分析（`--multiverse-analysis`）：逐对比的 `spec_curve`/`share_improving`/`spec_median_improvement`/`verdict`（`consistent`/`divergent`/`primary_outlier`/`confounded`/`not_evaluable`）与顶层 `verdict_counts`/`advisories` |
 | `design` | 对象 | `order_balance`、`run_order`、`sweep_execution`、`failure_rates` |
 | `metric_multiplicity` | 字符串 | Holm/BH 校正家族范围声明 |
@@ -122,6 +122,9 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `sequential_verdict` | 对象 | 序贯检验裁决（如启用 `--sequential-testing`）：`boundaries` 逐次查看含 `critical_z`/`critical_p`/`calibration`（精确群体序贯标定）/`cumulative_alpha`/`incremental_alpha` |
 | `meta_analysis` | 对象 | 跨对比随机效应汇总（如启用 `--meta-analysis`）：DL headline 字段 + `result.reml_sensitivity`（REML 敏感性并列块：`tau_squared`/`estimate`/`ci95_*`/`tau_squared_dl`） |
 | `negative_controls` | 对象 | 置换零分布 p 与一致性（如启用 `--negative-controls`）：含 `paired_permutation`（种子区组受限置换：逐对比精确/蒙特卡洛符号翻转 p 值、`unresolved` 降级原因） |
+| `contrast_deduplication` | 对象 | 单因子对比与 `--compare-baseline` 基线直接对比的去重披露：`dedupe_key`、`n_contrasts_input`、`n_contrasts_unique`、`n_duplicates_skipped`、`duplicates_skipped`；扩展分析（meta/sequential/negative-controls 等）只使用去重后的唯一对比 |
+| `family_overlap` | 对象 | 单因子家族与基线直接家族的重叠诊断（`smelt-isr/family-overlap/v1`）：`has_overlap`、`overlaps`、`n_duplicate_contrasts_skipped`、`duplicates_skipped`、`reconciled`、`union_family_size` 等；重复的基线直接对比复用单因子家族校正判定 |
+| `equivalence_margin_preregistration` | 对象 | 分析期核对等价界是否在训练前声明：`current_margin`、`declared_margins`/`declared_values`、`missing_runs`/`invalid_runs`、`status`（`consistent`/`unverifiable`/`widened_post_hoc` 等）、`ok`、`widened_post_hoc`、`advisories`；只有显式或预注册声明过才可判 `consistent` |
 
 单对比记录核心字段：
 

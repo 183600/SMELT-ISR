@@ -11,6 +11,40 @@ from .part_000_config import mode_cost_profile, Config, PAPER_SCALES, paper_pres
 from .part_030_factorial import _DELAYED_MERGE_MODES
 from .part_023_factorial_helpers import _finite_float, _stable_factor_key
 from .part_027_aggregation import metric_higher_is_better
+from .part_053_multi_scale_ablation import (
+    _append_cli_option,
+    _append_hypothesis_option,
+)
+
+# 子命令已显式写入的传输参数：配置字典里即便带这些键（如直接传入
+# 基线 config/args），也不能再由 config.items() 重复追加，否则
+# argparse 的「最后值生效」会把子运行的 --out/--data 覆盖回基线。
+_SCALING_TRANSPORT_KEYS = frozenset(
+    {"data", "out", "steps", "seed", "hypothesis", "skip_hypothesis_check"}
+)
+
+
+def _child_hypothesis(args: Any, base_config: Dict[str, Any]) -> object:
+    """取子运行要透传的假设文本：base_config 优先，其次本次 args。"""
+    hypothesis = base_config.get("hypothesis")
+    if not (isinstance(hypothesis, str) and hypothesis.strip()):
+        hypothesis = getattr(args, "hypothesis", None)
+    return hypothesis
+
+
+def _config_kwargs_from_mapping(mapping: Dict[str, Any]) -> Dict[str, Any]:
+    """只保留 ``Config`` 数据类字段，供 ``Config(**...)`` 构造使用。
+
+    ``find_compute_matched_config`` / ``run_isoflops_profiling`` 收到的
+    配置可能同时带 ``data``/``out``/``steps``/``hypothesis`` 等传输键；
+    直接 ``Config(**mapping)`` 会因未知关键字抛 TypeError。搜索循环此前把
+    每个候选都 except 掉并静默返回未匹配的基线配置（compute matching
+    实际从未生效），这里统一过滤后再构造 Config。
+    """
+    import dataclasses
+
+    fields = {field.name for field in dataclasses.fields(Config)}
+    return {key: value for key, value in mapping.items() if key in fields}
 
 
 # Scaling law experiment configurations
@@ -81,7 +115,7 @@ def run_compute_matched_scaling_experiment(
         if scale not in reference_configs:
             continue
         ref_config = reference_configs[scale]
-        ref_profile = mode_cost_profile(Config(**ref_config))
+        ref_profile = mode_cost_profile(Config(**_config_kwargs_from_mapping(ref_config)))
         ref_flops = ref_profile["analytic_flops_per_token"]
 
         matched_configs[scale] = {
@@ -152,7 +186,7 @@ def find_compute_matched_config(
             test_config["k2"] = k2
 
             try:
-                cfg = Config(**test_config)
+                cfg = Config(**_config_kwargs_from_mapping(test_config))
                 profile = mode_cost_profile(cfg)
                 flops = profile["analytic_flops_per_token"]
                 diff = abs(flops - target_flops) / target_flops
@@ -184,6 +218,7 @@ def run_scaling_experiment(
     import sys
 
     all_runs = []
+    hypothesis = _child_hypothesis(args, base_config)
 
     for scale, scale_data in experiment_configs.items():
         for mode, config in scale_data.get("modes", {}).items():
@@ -209,7 +244,9 @@ def run_scaling_experiment(
                 ]
 
                 for key, value in config.items():
-                    cmd.extend([f"--{key.replace('_', '-')}", str(value)])
+                    if key in _SCALING_TRANSPORT_KEYS:
+                        continue
+                    _append_cli_option(cmd, key, value)
 
                 # Add other base config
                 for key in [
@@ -228,8 +265,12 @@ def run_scaling_experiment(
                     "residual_scale",
                     "residual_scaling",
                 ]:
-                    if key not in config and key in base_config:
-                        cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
+                    if key not in config:
+                        _append_cli_option(cmd, key, base_config.get(key))
+
+                if "init_scheme" not in config and base_config.get("init_scheme"):
+                    _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
+                _append_hypothesis_option(cmd, hypothesis)
 
                 print(f"[scaling] Running: {run_label}")
                 result = subprocess.run(cmd, capture_output=True, text=True)
@@ -311,7 +352,7 @@ def analyze_scaling_results(
                 if mode and mode in experiment_configs[scale]["modes"]:
                     config = experiment_configs[scale]["modes"][mode]
                     try:
-                        cfg = Config(**config)
+                        cfg = Config(**_config_kwargs_from_mapping(config))
                         profile = mode_cost_profile(cfg)
                         flops = profile["analytic_flops_per_token"]
                         ratio = flops / ref_flops if ref_flops > 0 else 0
@@ -498,6 +539,7 @@ def run_isoflops_profiling(
     import sys
 
     all_runs = []
+    hypothesis = _child_hypothesis(args, base_config)
 
     for target in target_flops:
         for mode in modes:
@@ -528,7 +570,9 @@ def run_isoflops_profiling(
                 ]
 
                 for key, value in matched_config.items():
-                    cmd.extend([f"--{key.replace('_', '-')}", str(value)])
+                    if key in _SCALING_TRANSPORT_KEYS:
+                        continue
+                    _append_cli_option(cmd, key, value)
 
                 for key in [
                     "batch_size",
@@ -546,8 +590,12 @@ def run_isoflops_profiling(
                     "residual_scale",
                     "residual_scaling",
                 ]:
-                    if key not in matched_config and key in base_config:
-                        cmd.extend([f"--{key.replace('_', '-')}", str(base_config[key])])
+                    if key not in matched_config:
+                        _append_cli_option(cmd, key, base_config.get(key))
+
+                if "init_scheme" not in matched_config and base_config.get("init_scheme"):
+                    _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
+                _append_hypothesis_option(cmd, hypothesis)
 
                 print(f"[isoflops] Running: {run_label}")
                 result = subprocess.run(cmd, capture_output=True, text=True)

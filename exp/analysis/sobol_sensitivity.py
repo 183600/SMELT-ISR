@@ -7,12 +7,19 @@
 - 一阶指数 S1_i：仅由超参数 i 本身引起的输出方差比例（主效应）。
 - 总效应指数 ST_i：超参数 i 包含其与所有其他超参数的交互在内的
   总贡献比例；ST_i - S1_i 即该参数的交互贡献。
-- 二阶指数 S2_{i,j}（可选）：成对交互的直接贡献。
+- 二阶指数 S2_{i,j}（可选）：**闭合**二阶指数（closed second-order），
+  即 V_{ij} 加上 {i,j} 参与的所有三阶及以上交互方差
+  （V_ij + Σ_k V_ijk + …）。它**不是**纯成对交互贡献：模型存在三阶
+  及以上交互时，Σ_i S1_i + Σ_{i<j} S2_{i,j} 可以大于 1。
+  ``diagnostics.s2_definition`` 与 ``diagnostics.sum_s1_s2`` 显式披露
+  这一点，避免把闭合指数当作纯成对贡献解读。
 
-采样使用 Saltelli 扩展方案，总模型评估次数为 ``N * (k + 2)``，
-其中 ``k`` 为超参数数量。所有超参数在声明的区间上做**独立均匀**
-采样；若某超参数为离散取值（如层数、头数），由调用方在区间端点
-处取整后再传入模型，本模块只负责连续空间采样与方差分解。
+采样使用 Saltelli 扩展方案，基础模型评估次数（S1/ST）为
+``N * (k + 2)``，开启二阶时再为每个参数对增加 ``N`` 次（合计
+``N * (k + 2 + C(k, 2))``），其中 ``k`` 为超参数数量。所有超参数在
+声明的区间上做**独立均匀**采样；若某超参数为离散取值（如层数、头数），
+由调用方在区间端点处取整后再传入模型，本模块只负责连续空间采样与
+方差分解。
 
 本模块不依赖 SciPy，仅用 numpy；采样带固定随机种子，保证同一
 输入下逐位可复现。输出仅是描述性方差分解，不改变任何显著性
@@ -38,11 +45,15 @@ SOBOL_SCHEMA = "smelt-isr/sobol-sensitivity/v1"
 # 不稳定，S1/ST 可能出现负值或超过 [0, 1]；下限仅作保护，建议按
 # 参数数取 N >= max(512, 100 * k)。
 _MIN_BASE_SAMPLES = 256
-# 二阶指数的额外采样倍数（B_A^i 矩阵），若不计算二阶则不构建。
+# 二阶指数的额外采样倍数（每个参数对构建一个 A_B^{i,j} 矩阵），
+# 若不计算二阶则不构建。
 _SECOND_ORDER_EXTRA = 1
 
-# 方差近似为零时的阈值：输出对全部超参数几乎不敏感，所有指数
-# 退回 0 并标记 ``degenerate``，避免除以极小方差产生虚假大值。
+# 退化判定阈值（相对口径）：输出先按 max|f| 归一化再比较方差，因此
+# 阈值与输出量纲/整体缩放无关——归一化方差 <= 1e-12 表示输出相对自身
+# 最大幅度几乎不变（标准差 ≲ 1e-6·max|f|）。此时所有指数退回 0 并
+# 标记 ``degenerate``，避免除以极小方差产生虚假大值；f -> k·f 不再
+# 因绝对方差越过阈值而改变退化判定。
 _VARIANCE_EPS = 1e-12
 
 
@@ -191,15 +202,25 @@ def _compute_s2(
     model: Callable[[Mapping[str, float]], float],
     calc_second_order: bool,
     degenerate: bool,
+    *,
+    output_scale: float = 1.0,
 ) -> dict[str, float] | None:
-    """Saltelli 二阶指数 S2_{i,j}；未启用或退化时返回 None。"""
+    """Saltelli **闭合**二阶指数 S2_{i,j}；未启用或退化时返回 None。
+
+    估计量 ``mean(f(A)·(f(A_B^{ij}) − f(A_B^i) − f(A_B^j) + f(A))) / Var(Y)``
+    的期望为 ``Σ_{T⊇{i,j}} V_T / V(Y)``（含 {i,j} 参与的三阶及以上交互），
+    即 closed second-order index，不是纯 ``V_{ij}/V``。模型存在高阶
+    交互时，各对 S2 与 S1 相加可超过 1；字段名 S2 为兼容性保留，
+    语义由 ``diagnostics.s2_definition`` 显式标注。所有输出按
+    ``output_scale`` 归一化后再分解，保证指数与模型整体缩放无关。
+    """
     if not calc_second_order or degenerate:
         return None
     s2: dict[str, float] = {}
     k = len(names)
     for i in range(k):
         for j in range(i + 1, k):
-            # Saltelli 二阶估计器：
+            # Saltelli 闭合二阶估计器（含 {i,j} 参与的高阶交互）：
             # S2_ij = mean(f(A) * (f(A_B^{i,j}) - f(A_B^i) - f(A_B^j) + f(A))) / Var(Y)
             # A_B^{i,j} 为第 i、j 列从 B 取、其余从 A 取。
             ab_ij = a.copy()
@@ -211,7 +232,7 @@ def _compute_s2(
                 fv = as_finite_float(model(params))
                 if fv is None:
                     raise ValueError("二阶采样点模型输出非有限。")
-                f_ab_ij[row] = fv
+                f_ab_ij[row] = fv / output_scale
             s2_num = float(np.mean(f_a * (f_ab_ij - f_ab[i] - f_ab[j] + f_a)))
             s2[f"{names[i]} × {names[j]}"] = s2_num / total_var
             val = s2[f"{names[i]} × {names[j]}"]
@@ -238,13 +259,16 @@ def sobol_indices(
     param_bounds:
         ``{参数名: (min, max)}``，min < max；决定采样空间与边缘分布。
     n_base_samples:
-        Saltelli 基础样本数 N，总模型评估次数为 ``N * (k + 2)``
-        （``k`` 为参数数；计算二阶时再加 ``N * k`` 的 B_A^i 矩阵）。
+        Saltelli 基础样本数 N；S1/ST 所需模型评估次数为 ``N * (k + 2)``
+        （``k`` 为参数数；A、B 与 k 个 A_B^i 矩阵）。开启二阶时每个
+        参数对再评估 N 次，合计 ``N * (k + 2 + k(k-1)/2)``。
     seed:
         随机种子，保证同一配置下逐位复现。
     calc_second_order:
-        是否额外计算成对二阶指数 S2_{i,j}；会构建 B_A^i 矩阵，模型
-        评估次数增加 ``N * k``。
+        是否额外计算成对**闭合**二阶指数 S2_{i,j}（closed second-order，
+        含 {i,j} 参与的三阶及以上交互，见 ``diagnostics.s2_definition``）；
+        会为每个参数对构建 A_B^{ij} 矩阵，模型评估次数增加
+        ``N * k(k-1)/2``。
 
     返回
     ----
@@ -254,10 +278,15 @@ def sobol_indices(
     - ``S1``、``ST``：各为 ``{参数名: float}``（一阶、总效应指数）；
     - ``S1_conf``、``ST_conf``：基于 jackknife 的近似标准误（可选，N
       较大时更稳健）；
-    - ``S2``：仅在 ``calc_second_order=True`` 时存在，键为
-      ``"name_i x name_j"``；
-    - ``diagnostics``：输出方差、是否退化、各参数 S1>ST 的违例计数
-      （数值噪声导致的轻微超范围会被裁剪到 [0, 1] 并记录）。
+    - ``S2``：仅在 ``calc_second_order=True`` 时存在（退化为 None），键为
+      ``"name_i × name_j"``；数值是**闭合**二阶指数（closed second-order，
+      含 {i,j} 参与的三阶及以上交互），不能当作纯成对贡献，也不能与
+      S1 逐项相加后仍要求总和 = 1；
+    - ``diagnostics``：原始单位输出方差/均值（``output_variance`` /
+      ``output_mean``）、归一化尺度、是否退化、闭合分解合计
+      （``sum_s1``、``sum_s2``、``sum_s1_s2``、
+      ``closed_s2_total_exceeds_one``）、``s2_definition``、各参数 S1>ST
+      的违例计数（数值噪声导致的轻微超范围会被裁剪到 [0, 1] 并记录）。
     """
     bounds = as_mapping(param_bounds)
     names, bound_list, k = _validate_param_bounds(bounds)
@@ -267,12 +296,25 @@ def sobol_indices(
     matrices = [a, b, *ab_matrices]
 
     outputs = _model_outputs(model, names, matrices)
-    f_a = outputs[0]
-    f_b = outputs[1]
-    f_ab = outputs[2 : 2 + k]
     all_outputs = np.concatenate(outputs)
-    total_var = float(np.var(all_outputs))
-    mean_all = float(np.mean(all_outputs))
+    # 方差分解在归一化输出（除以 max|f|）上进行：Sobol 指数是方差比值，
+    # 对正缩放不变；固定绝对阈值会让小尺度输出被误判退化，大尺度输出
+    # 还可能在平方时溢出。诊断字段仍按原始单位报告 output_variance /
+    # output_mean，保持 API 含义不变。
+    output_scale = float(np.max(np.abs(all_outputs))) if all_outputs.size else 0.0
+    if not (output_scale > 0.0 and math.isfinite(output_scale)):
+        # 全零/常数输出：沿用量纲 1.0，归一化后方差仍为 0 → degenerate。
+        output_scale = 1.0
+    scaled_outputs = [values / output_scale for values in outputs]
+    f_a = scaled_outputs[0]
+    f_b = scaled_outputs[1]
+    f_ab = scaled_outputs[2 : 2 + k]
+    scaled_all = np.concatenate(scaled_outputs)
+    total_var = float(np.var(scaled_all))
+    mean_scaled = float(np.mean(scaled_all))
+    variance_unit = output_scale * output_scale
+    output_variance = total_var * variance_unit
+    output_mean = mean_scaled * output_scale
 
     n_model_evals = len(matrices) * n
     if calc_second_order:
@@ -282,8 +324,27 @@ def sobol_indices(
     s1, st, s1_num, st_num, s1_violations, st_violations = _compute_s1_st(
         f_a, f_b, f_ab, names, total_var, degenerate
     )
+    # 分子换算回原始输出单位，保持字段语义与既有调用方兼容。
+    s1_num = {name: value * variance_unit for name, value in s1_num.items()}
+    st_num = {name: value * variance_unit for name, value in st_num.items()}
 
-    s2 = _compute_s2(a, b, f_a, f_ab, names, total_var, n, model, calc_second_order, degenerate)
+    s2 = _compute_s2(
+        a,
+        b,
+        f_a,
+        f_ab,
+        names,
+        total_var,
+        n,
+        model,
+        calc_second_order,
+        degenerate,
+        output_scale=output_scale,
+    )
+    sum_s1 = math.fsum(s1.values())
+    sum_s2 = math.fsum(s2.values()) if s2 is not None else None
+    sum_s1_s2 = sum_s1 + sum_s2 if sum_s2 is not None else None
+    total_exceeds_one = bool(sum_s1_s2 > 1.0 + 1e-9) if sum_s1_s2 is not None else None
 
     return {
         "schema": SOBOL_SCHEMA,
@@ -300,9 +361,15 @@ def sobol_indices(
         "ST_numerator": st_num,
         "S2": s2,
         "diagnostics": {
-            "output_variance": total_var,
-            "output_mean": mean_all,
+            "output_variance": output_variance,
+            "output_mean": output_mean,
+            "output_scale": output_scale,
             "degenerate": degenerate,
+            "s2_definition": "closed_second_order" if calc_second_order else None,
+            "sum_s1": sum_s1,
+            "sum_s2": sum_s2,
+            "sum_s1_s2": sum_s1_s2,
+            "closed_s2_total_exceeds_one": total_exceeds_one,
             "s1_range_violations": s1_violations,
             "st_range_violations": st_violations,
             "s1_gt_st_count": sum(1 for name in names if s1[name] > st[name] + 1e-9),
@@ -340,7 +407,8 @@ def format_sobol_sensitivity_summary(report: Mapping[str, Any]) -> list[str]:
     ]
     if diagnostics.get("degenerate"):
         lines.append(
-            "  [degenerate] 输出方差近似为零：所有超参数对 metric 几乎无影响，S1/ST 均为 0。"
+            "  [degenerate] 相对最大输出幅度的方差近似为零：所有超参数对 metric "
+            "几乎无影响，S1/ST 均为 0。"
         )
     names = as_sequence(report.get("param_names"))
     rows: list[tuple[str, float, float]] = []
@@ -364,7 +432,10 @@ def format_sobol_sensitivity_summary(report: Mapping[str, Any]) -> list[str]:
     if diagnostics.get("s1_range_violations", 0) or diagnostics.get("st_range_violations", 0):
         lines.append("  [noise] 存在因数值误差超出 [0, 1] 的指数（已裁剪）；增大 N 可消除。")
     if s2:
-        lines.append("  二阶交互指数（按强度降序）：")
+        lines.append(
+            "  二阶闭合指数（closed second-order；含该参数对参与的三阶及以上交互，"
+            "不能当作纯成对贡献）："
+        )
         s2_items = sorted(
             ((str(k), float(v)) for k, v in as_mapping(s2).items() if isinstance(v, (int, float))),
             key=lambda item: item[1],
@@ -374,9 +445,17 @@ def format_sobol_sensitivity_summary(report: Mapping[str, Any]) -> list[str]:
             lines.append(f"    {pair:<40} S2={format_finite(val):>7}")
         if len(s2_items) > 8:
             lines.append(f"    其余 {len(s2_items) - 8} 个交互项已省略。")
+        decomposition_total = diagnostics.get("sum_s1_s2")
+        if decomposition_total is not None:
+            lines.append(
+                f"  闭合分解合计 ΣS1+ΣS2={format_finite(decomposition_total):>7}"
+                "（>1 表明模型含三阶及以上交互；S2 已计入这些高阶项）"
+            )
     note = (
         "S1 为仅由该超参数本身引起的方差占比；ST 含其与其他超参数的全部交互。"
         "ST - S1 即交互贡献；ST ≈ 0 的参数对结论方差几乎无影响，可固定。"
+        "S2（若给出）是闭合二阶指数：含三阶及以上交互，ΣS1+ΣS2 可大于 1，"
+        "不能当作纯成对贡献。"
     )
     lines.append("")
     lines.append("  " + note)

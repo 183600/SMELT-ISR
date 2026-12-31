@@ -180,10 +180,10 @@ python experiment.py --compare runs/rq1/smelt_seed42 runs/rq1/A_seed42 \
 | `--suite-modes` | 模式列表 | 无 | 严格控变量的跨模式对比（如 `smelt local_base A B`），套件结束后汇总 `comparison_analysis.json` |
 | `--budget-match` | 模式名 | 无 | 按完整计算图（Attention 执行次数 + MoE 专家 assignment + 路由）核对与参考模式的每 token FLOPs 是否匹配，不匹配时拒绝启动并给出建议 k2（如 `--mode A --budget-match smelt`）。注意仅令 k1·k2≈2·top_k 会漏掉第一阶段成本，不是充分的预算匹配 |
 | `--budget-tolerance` | float | 0.1 | `--budget-match` 的允许相对误差（默认 10%）；仍会报告实测比例 |
-| `--suite-ablation` | 标志 | 否 | 全因子消融（延迟合并 × 均衡损失），默认覆盖全部已提出方案 |
+| `--suite-ablation` | 标志 | 否 | 全因子消融（延迟合并 × 均衡损失），默认覆盖全部已提出方案；缺少机制对照臂时仍可运行（探索性全因子），但机制归因会被报告判为 `blocked`，需显式加 `--ablation-mechanism-controls` 才能宣称机制有效 |
 | `--ablation-modes` | 模式列表 | `A B` | 声明本轮必须覆盖哪些方案，缺失组合会被列出 |
 | `--allow-partial-ablation` | 标志 | 否 | 显式允许 `--suite-ablation` 只覆盖 `--ablation-modes` 声明的部分延迟合并方案（阶段性调试用）；报告会记录 partial 与未覆盖的项目方案，正式结论仍须覆盖 A 与 B 全部方案 |
-| `--ablation-mechanism-controls` | 标志 | 否 | 配合 `--suite-ablation`：额外运行每个延迟合并方案的单因素机制对照臂（A→`local_base_k2`、B→`B_early`），同样跑 balance_coef=0/当前值两档；延迟合并的机制归因必须由这些单因素对比支撑 |
+| `--ablation-mechanism-controls` | 标志 | 否 | 配合 `--suite-ablation` 的显式 opt-in：额外运行每个延迟合并方案的单因素机制对照臂（A→`local_base_k2`、B→`B_early`），同样跑 balance_coef=0/当前值两档；延迟合并的机制归因必须由这些单因素对比支撑，缺省时套件仍运行但报告把机制归因判为 `blocked` |
 | `--statistical-baseline` | 标志 | 否 | 不训练神经模型：在 train 上计数、在 val 上网格调优（阶数 × 平滑系数）字节级插值 n-gram 统计基线，并用与神经模型完全相同的固定窗口协议评估；输出与训练运行同构的 `config.json` / `metrics.jsonl` |
 | `--ngram-max-order` | int | 5 | n-gram 统计基线的最大阶数 |
 | `--ngram-alpha-grid` | float 列表 | `0.25 0.5 1 2 4 8 16 32` | n-gram 插值平滑系数的候选网格，全部在 val 上调优后取最优（简单基线也必须充分调优） |
@@ -491,7 +491,7 @@ python scripts/summarize_effective_train_data.py runs/rq1/smelt_seed42 \
 | `--eval-design-target-ci-width` | float | 无 | 配合 `--plan-evaluation-windows`：目标 CI 半宽（相对口径，如 0.01 = 相对窗口统计量均值的 1%），与 `--hypothesis-min-effect` / `--equivalence-margin` 同一单位 |
 | `--eval-design-confidence` | float | 0.95 | 配合 `--plan-evaluation-windows`：设计承诺的置信水平；必须与分析阶段使用的置信水平一致 |
 | `--eval-design-min-effective-windows` | float | 3 | 配合 `--plan-evaluation-windows`：设计允许的最小有效窗口数（与分析层「有效窗口 < 3 不给 p 值」的纪律一致） |
-| `--eval-design-pilot-lag1` | float [-1,1] | 无 | 配合 `--plan-evaluation-windows`：试点估计的窗口序列 lag-1 自相关 ρ̂1；低于 0.3 时按无调整规划 |
+| `--eval-design-pilot-lag1` | float [-1,1] | 无 | 配合 `--plan-evaluation-windows`：试点估计的窗口序列 lag-1 自相关 ρ̂1；设计层对任何 0<ρ̂1<1 都按 AR(1) 有效窗口模型折算并披露实际膨胀因子 √(n/n_eff)（只放宽不收窄）；ρ̂1<0.3 仅是分析层的提示阈值，不改变设计层数值口径，低于阈值时实测差异仍披露膨胀因子、只记警告备查 |
 | `--eval-design-pilot-sd-relative` | float | 无 | 配合 `--plan-evaluation-windows`：试点估计的逐窗口统计量相对 sd（相对同一均值，与目标宽度同口径） |
 | `--eval-design-pilot-source` | 字符串 | 无 | 配合 `--plan-evaluation-windows`：试点统计量的来源说明，随设计块冻结进预注册 |
 | `--design-history-append` | 路径 | 无 | 不训练：向设计沿革账本（只追加 JSONL，SHA-256 哈希链）追加一条设计事件记录，需配合 `--design-history-event`；每次追加前先核对已有链条，断链即拒绝追加 |

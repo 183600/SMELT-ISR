@@ -587,21 +587,74 @@ def scorecard_verdict(
     """
     基于评分卡给出可用性判定（只读）。
 
-    判定规则：
-    - 总分 < min_score → 不通过；
+    判定规则（按顺序）：
     - require_no_leakage 且泄露维度不通过 → 不通过；
     - require_no_label_noise 且标签噪声维度不通过 → 不通过；
+    - 卡片报告硬门违规（``hard_gate_violations > 0``）→ 不通过；
+    - 卡片 ``overall_passed is False`` → 不通过（文案列出失败维度）；
+    - 任一子维度 ``passed`` 为假（未被 ``require_no_*`` 显式豁免）
+      → 不通过（文案列出失败维度，不声称「所有子维度达标」）；
+    - 总分 < min_score → 不通过；
     - 否则通过。
+
+    评分卡自身的 ``overall_passed`` 与 ``hard_gate_violations`` 是
+    权威口径：主流程生成的卡片总会带这两个字段，即使总分高于
+    ``min_score``，硬门违规或失败维度也不能被判为「通过」。对
+    缺少这两个字段的旧/最小卡片（例如只手工填了 ``overall_score``
+    与两个硬门维度），保留原有按维度与总分判定的兼容行为。
+    ``require_no_leakage`` / ``require_no_label_noise`` 只在对应
+    维度失败时决定是否立即拒绝，并豁免旧卡片上该维度的阻断；
+    它们不能覆盖卡片声明的硬门违规或 ``overall_passed=False``。
 
     返回：(passed, verdict_text)。
     """
     overall_score = float(scorecard.get("overall_score", 0.0) or 0.0)
-    dims = {d["name"]: d for d in scorecard.get("dimensions", []) or []}
+    dimensions = [
+        dimension
+        for dimension in (scorecard.get("dimensions", []) or [])
+        if isinstance(dimension, dict)
+    ]
+    dims = {str(dimension.get("name")): dimension for dimension in dimensions}
+    failed_dimensions = [
+        str(dimension.get("name"))
+        for dimension in dimensions
+        if not bool(dimension.get("passed", True))
+    ]
 
     if require_no_leakage and not dims.get("leakage", {}).get("passed", True):
         return False, "不通过：跨 split 泄露（硬门，不可接受）"
     if require_no_label_noise and not dims.get("label_noise", {}).get("passed", True):
         return False, "不通过：标签噪声（硬门，不可接受）"
+
+    raw_hard_gate = scorecard.get("hard_gate_violations")
+    hard_gate_violations = 0
+    if isinstance(raw_hard_gate, bool):
+        hard_gate_violations = int(raw_hard_gate)
+    elif isinstance(raw_hard_gate, (int, float)) and math.isfinite(float(raw_hard_gate)):
+        hard_gate_violations = max(0, int(raw_hard_gate))
+    if hard_gate_violations > 0:
+        detail = f"，失败维度：{', '.join(failed_dimensions)}" if failed_dimensions else ""
+        return False, f"不通过：存在 {hard_gate_violations} 项硬门违规{detail}"
+
+    if scorecard.get("overall_passed") is False:
+        detail = (
+            f"失败维度：{', '.join(failed_dimensions)}"
+            if failed_dimensions
+            else "全部子维度未全部通过或存在未通过项"
+        )
+        return False, f"不通过：评分卡 overall_passed=False（{detail}）"
+
+    exempted = {"leakage"} if not require_no_leakage else set()
+    if not require_no_label_noise:
+        exempted.add("label_noise")
+    blocking_failed = [
+        name for name in failed_dimensions if name not in exempted
+    ]
+    if blocking_failed:
+        return False, f"不通过：子维度未达标：{', '.join(blocking_failed)}"
     if overall_score < min_score:
         return False, f"不通过：总分 {overall_score} < 最低分 {min_score}"
+    if failed_dimensions:
+        # 仅剩 require_no_* 显式豁免的失败维度：通过但如实披露。
+        return True, f"通过：总分 {overall_score}（已豁免维度：{', '.join(failed_dimensions)}）"
     return True, f"通过：总分 {overall_score}，所有子维度达标"

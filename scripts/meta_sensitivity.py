@@ -11,6 +11,12 @@ DerSimonian-Laird 估计器；文档承诺的 ``reml_sensitivity`` 块
 REML 只作敏感性对照，headline 口径仍是 DL（预注册唯一可声明的
 估计器）；两者 τ² 差异大时，应以 REML 更保守的汇总复核结论。
 
+收集对比时按**无序** ``(baseline, variant)`` 去重（单因子家族优先、
+reference_contrasts 补缺），与 ``--compare --meta-analysis``
+（analysisflow）及 mainflow 扩展输入的去重口径一致：同一检验若同时
+出现在单因子与基线直接两个家族（方向也可能相反），只计一次研究，
+不重复计入 k、固定效应 SE 或 Egger。
+
 用法：
     python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json
     python scripts/meta_sensitivity.py --from-json out/comparison_analysis.json \
@@ -53,16 +59,24 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _collect_contrasts(analysis: Mapping[str, object]) -> list[dict[str, object]]:
-    """收集全部对比：reference_contrasts 优先，single_factor 补缺。"""
+    """收集全部对比：contrasts 优先，reference_contrasts 补缺，按无序臂对去重。
+
+    单因子对比与 ``--compare-baseline`` 直接对比可能把同一检验各记一次
+    （例如单因子 ``smelt→A`` 与基线直接 ``A→smelt``）：按无序
+    ``(baseline, variant)`` 归一后只保留首次出现的记录（其方向/符号
+    随记录保留），与 ``--meta-analysis`` 的并集家族去重口径一致。
+    """
     collected: dict[tuple[str, str], dict[str, object]] = {}
-    for family in ("reference_contrasts", "contrasts"):
+    for family in ("contrasts", "reference_contrasts"):
         entries = analysis.get(family)
         if not isinstance(entries, list):
             continue
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
-            key = (str(entry.get("baseline")), str(entry.get("variant")))
+            baseline = str(entry.get("baseline"))
+            variant = str(entry.get("variant"))
+            key = (min(baseline, variant), max(baseline, variant))
             collected.setdefault(key, dict(entry))
     return list(collected.values())
 
@@ -84,12 +98,20 @@ def main() -> int:
         print("[error] 输入不是 JSON 对象", file=sys.stderr)
         return 2
     contrasts = _collect_contrasts(analysis)
+    # 重复对比披露：与报告里的 n_duplicate_contrasts_skipped 同口径。
+    raw_contrast_rows = 0
+    for family in ("contrasts", "reference_contrasts"):
+        entries = analysis.get(family)
+        if isinstance(entries, list):
+            raw_contrast_rows += sum(1 for entry in entries if isinstance(entry, dict))
+    duplicate_contrasts_skipped = max(0, raw_contrast_rows - len(contrasts))
     payload = run_meta_analysis(contrasts)
     out = {
         "schema": META_SENSITIVITY_SCHEMA,
         "source": str(source),
         "meta_schema": META_ANALYSIS_SCHEMA,
         "n_contrasts_collected": len(contrasts),
+        "n_duplicate_contrasts_skipped": duplicate_contrasts_skipped,
         "note": (
             "事后敏感性入口：headline 口径仍是预注册声明的 "
             "DerSimonian-Laird；REML 块只用于核对 DL 的矩估计 τ² 在"
@@ -106,6 +128,11 @@ def main() -> int:
         encoding="utf-8",
     )
     print(f"[meta-sensitivity] 元分析敏感性报告已写入 {out_path}")
+    if duplicate_contrasts_skipped:
+        print(
+            f"[meta-sensitivity] 去重: 跳过 {duplicate_contrasts_skipped} 个重复对比"
+            "（按无序 (baseline, variant) 归一，与 --meta-analysis 一致）"
+        )
     result = payload.get("result")
     if payload.get("available") and isinstance(result, Mapping):
         summary = payload.get("summary")

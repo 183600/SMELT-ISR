@@ -8,7 +8,8 @@ MDE 膨胀与种子数补偿」。本脚本把 ``exp.analysis.effective_data``
 对照表，写出独立 JSON。
 
 只读：不修改任何运行产物、不重新扫描语料；输入缺失相关审计段时
-该运行标记为不可用并给原因。
+该运行标记为不可用并给原因（``available=false``，不计入
+``n_available``，也不能靠阈值门把缺失占比当作 1.0 放行）。
 
 为什么需要：数据受限 scaling（Muennighoff et al., 2023）表明重复
 token 的边际收益递减。train 内部重复率不可忽略时，「训练字节数」
@@ -21,7 +22,8 @@ token 的边际收益递减。train 内部重复率不可忽略时，「训练�
     python scripts/summarize_effective_train_data.py runs/rq1/smelt_seed42 runs/rq1/A_seed42
     python scripts/summarize_effective_train_data.py runs/rq1 --out out/effective_data.json
 
-退出码：0 = 完成；1 = 无任何可用运行；2 = 输入错误。
+退出码：0 = 完成；1 = 无任何可用运行、任一可用运行低于阈值或
+无法核对有效唯一占比；2 = 输入错误。
 """
 
 from __future__ import annotations
@@ -65,7 +67,10 @@ def _parse_args() -> argparse.Namespace:
         "--fail-below-unique-fraction",
         type=float,
         default=None,
-        help="任一可用运行的有效唯一占比低于该值时以退出码 1 结束（预检可用；默认不启用）",
+        help=(
+            "任一可用运行的有效唯一占比低于该值时以退出码 1 结束；"
+            "无法推导占比的运行同样按门失败处理（预检可用；默认不启用）"
+        ),
     )
     return parser.parse_args()
 
@@ -99,6 +104,37 @@ def _validate_threshold(threshold: float | None) -> str | None:
     return None
 
 
+def _threshold_gate_failures(
+    entries: list[dict[str, object]],
+    threshold: float,
+) -> tuple[list[tuple[dict[str, object], float]], list[tuple[dict[str, object], str]]]:
+    """检查可用运行的阈值门，返回 (低于阈值的运行, 无法核对占比的运行)。
+
+    缺失/非数值 ``effective_unique_fraction`` 不能按 1.0 静默放行：
+    无法核对的运行单独归类，由调用方按门失败处理并打印原因。
+    """
+    failures: list[tuple[dict[str, object], float]] = []
+    not_evaluable: list[tuple[dict[str, object], str]] = []
+    for entry in entries:
+        entry_report = entry.get("report")
+        fraction: object = (
+            entry_report.get("effective_unique_fraction")
+            if isinstance(entry_report, dict)
+            else None
+        )
+        if (
+            isinstance(fraction, bool)
+            or not isinstance(fraction, (int, float))
+            or not math.isfinite(float(fraction))
+        ):
+            not_evaluable.append((entry, f"effective_unique_fraction={fraction!r} 缺失或不可解读"))
+            continue
+        value = float(fraction)
+        if value < threshold:
+            failures.append((entry, value))
+    return failures, not_evaluable
+
+
 def main() -> int:
     """脚本入口：逐运行推导 → 打印对照表 → 可选落盘与阈值门。"""
     args = _parse_args()
@@ -127,14 +163,22 @@ def main() -> int:
         except ValueError as error:
             entries.append({"run": str(path), "available": False, "reason": str(error)})
             continue
-        entries.append(
-            {
-                "run": str(path),
-                "label": label,
-                "available": True,
-                "report": derived,
-            }
-        )
+        derived_available = bool(derived.get("available", False))
+        entry: dict[str, object] = {
+            "run": str(path),
+            "label": label,
+            "available": derived_available,
+            "report": derived,
+        }
+        if not derived_available:
+            raw_notes = derived.get("notes")
+            notes = (
+                [str(note) for note in raw_notes if str(note)]
+                if isinstance(raw_notes, (list, tuple))
+                else []
+            )
+            entry["reason"] = "；".join(notes) if notes else "data_audit 缺少可推导的有效数据统计段"
+        entries.append(entry)
         for line in format_effective_train_data_summary(derived, label=str(path)):
             print(line)
 
@@ -162,22 +206,18 @@ def main() -> int:
         print("[effective-data] 没有可用运行", file=sys.stderr)
         return 1
     if threshold is not None:
-        failures: list[tuple[dict[str, object], float]] = []
-        for entry in available:
-            entry_report: object = entry["report"]
-            if not isinstance(entry_report, dict):
-                continue
-            fraction = entry_report.get("effective_unique_fraction")
-            value = fraction if isinstance(fraction, (int, float)) else 1.0
-            if value < threshold:
-                failures.append((entry, value))
-        if failures:
-            for entry, value in failures:
-                print(
-                    f"[effective-data] [gate] {entry['run']} 有效唯一占比 "
-                    f"{value} 低于阈值 {threshold}",
-                    file=sys.stderr,
-                )
+        failures, not_evaluable = _threshold_gate_failures(available, threshold)
+        for entry, reason in not_evaluable:
+            print(
+                f"[effective-data] [gate] {entry['run']} 无法核对有效唯一占比阈值：{reason}",
+                file=sys.stderr,
+            )
+        for entry, value in failures:
+            print(
+                f"[effective-data] [gate] {entry['run']} 有效唯一占比 {value} 低于阈值 {threshold}",
+                file=sys.stderr,
+            )
+        if failures or not_evaluable:
             return 1
     return 0
 

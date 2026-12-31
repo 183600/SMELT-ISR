@@ -175,7 +175,7 @@ class FixA4MetaAnalyzeTests(unittest.TestCase):
 
     def test_egger_uses_only_included_studies(self):
         result = experiment.meta_analyze(
-            [-0.3, -0.2, -0.1, {}],
+            [-0.3, -0.2, -0.05, {}],
             [0.01, 0.04, 0.09, 0.16],
         )
         self.assertEqual(result["k"], 3)
@@ -200,7 +200,7 @@ class FixA4MetaAnalyzeTests(unittest.TestCase):
 
     def test_egger_directly_tolerates_none_entries(self):
         result = experiment.egger_regression_test(
-            [-0.3, None, -0.2, -0.1],
+            [-0.3, None, -0.2, -0.05],
             [0.01, 0.04, 0.04, 0.09],
         )
         self.assertTrue(result["available"])

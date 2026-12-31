@@ -234,6 +234,8 @@ class EggerRegressionTests(unittest.TestCase):
             self.assertIn("weight", s)
 
     def test_format_meta_summary_includes_egger(self):
-        result = experiment.meta_analyze([-0.30, -0.20, -0.10], [0.01, 0.04, 0.09])
+        # 方差 0.09→0.10 使 SND-精度不再精确共线：共线时 Egger 截距检验
+        # 退化（残差方差≈0），不再返回可判定的截距 p 值，无法展示摘要。
+        result = experiment.meta_analyze([-0.30, -0.20, -0.10], [0.01, 0.04, 0.10])
         rendered = experiment.format_meta_summary(result)
         self.assertIn("Egger 漏斗图不对称", rendered)

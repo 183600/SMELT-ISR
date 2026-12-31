@@ -481,10 +481,17 @@ def compare_runs(paths: List[str]) -> List[Dict[str, object]]:
         row["primary_metric"] = preregistration.get("primary_metric")
         row["hypothesis_direction"] = preregistration.get("direction")
         row["hypothesis_min_effect"] = preregistration.get("min_effect")
-        # 预注册的等价界（--equivalence-margin 在训练前写入）：
-        # TOST 的等价界越宽越容易判等价，看到数据后再放宽就能
-        # 「制造」等价结论，因此分析期必须能核对它没有被改动。
-        row["hypothesis_equivalence_margin"] = preregistration.get("equivalence_margin")
+        # 预注册的等价界（--equivalence-margin 在训练前显式给出，或由
+        # 预注册文件声明/补齐）：TOST 的等价界越宽越容易判等价，看到
+        # 数据后再放宽就能「制造」等价结论，因此分析期必须能核对它
+        # 没有被改动。只有训练前显式/预注册声明的取值才可核对；旧版
+        # 运行记录里的 argparse 默认值 0.01 不是声明，保持 None 并列入
+        # equivalence_margin_preregistration.missing_runs（旧运行显式
+        # 传入非默认值或预注册记录能证明声明过的除外）。
+        row["hypothesis_equivalence_margin"] = _declared_equivalence_margin_from_config(
+            preregistration,
+            config_payload.get("preregistration"),
+        )
         # 预注册的对照基线（--hypothesis-baseline）：主指标/
         # 方向/最小效应都声明了，若对照臂可以事后挑，整个
         # 检验仍然可以被 baseline shopping 操纵。旧运行没有

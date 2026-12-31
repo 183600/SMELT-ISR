@@ -78,6 +78,8 @@ def audit_data_splits(
       边界的内部非平稳；
     - ``group_length_diagnostics`` 报告每 split 的群组长度
       分位数与不均衡比（``group_length_diagnostics`` 段）；
+      train 按有效训练内容口径扣除清洗剔除群组，test 仅在
+      include_test=True 且数据集有 test 时纳入；
     - ``near_dup_sensitivity`` / ``near_dup_containment`` 基于
       同一份精确分数报告近重复阈值的近失带/翻转表与包含度
       盲区（``near_dup_threshold_sensitivity`` /
@@ -96,7 +98,8 @@ def audit_data_splits(
       比例下抖动切分点，估计 train↔val 单字节/二元组 JS 的
       跨切分波动与观测切分点的 z 分数，回应「单一切分点的
       方差不可估计」（20261129 批次 §6 遗留项）。只读；
-      test 不参与重切分。
+      test 不参与重切分：候选切分点限制在观测非 test 区域内，
+      原始 test 字节不参与重切分统计。
 
     扩展段发现的证据只进入 ``warnings``（提示性）与各自段内
     字段，不改变任何硬门行为；新段键只增不改。
@@ -901,7 +904,10 @@ def audit_data_splits(
         methodology_sections["train_drift"] = drift
 
     if group_length_diagnostics:
-        lengths = build_group_length_diagnostics(dataset)
+        lengths = build_group_length_diagnostics(
+            dataset,
+            include_test=bool(include_test and dataset.has_test),
+        )
         warnings.extend(lengths.pop("warnings", []))
         methodology_sections["group_length_diagnostics"] = lengths
 
@@ -931,8 +937,12 @@ def audit_data_splits(
             if include_test and dataset.has_test:
                 near_dup_eval_ranges["test"] = dataset.split_bounds["test"]
             train_end = dataset.split_bounds["train"][1]
+            # 近失带搜索下限绝不能高于阈值本身：阈值取 (0, 0.01)
+            # 时旧公式的 0.01 常量下限会高于阈值，令收集函数直接
+            # 抛 ValueError；阈值 >= 0.01 时本式与旧行为逐位一致。
             score_floor = min(
                 0.5,
+                near_dup_threshold,
                 max(
                     0.01,
                     float(near_dup_threshold) - float(near_dup_sensitivity_margin),

@@ -158,12 +158,26 @@ def _readiness_scan_text_integrity(
 
 def _readiness_hypothesis_gate(
     args: argparse.Namespace,
+    report_state: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     hypothesis_error = hypothesis_check_error(args)
     judgement_error = hypothesis_preregistration_error(args)
     errors = [error for error in (hypothesis_error, judgement_error) if error is not None]
     hypothesis_text = str(getattr(args, "hypothesis", "") or "")
     skipped = bool(getattr(args, "skip_hypothesis_check", False))
+    applied_fields = list(
+        (report_state or {}).get("preregistration_applied_fields") or []
+    )
+    # 这些字段必须取「预注册补齐之后」的 args：预注册文件声明的
+    # primary_metric/direction/min_effect 就是训练入口实际使用的
+    # 判定口径，假设门若在补齐前求值会看不到它们，出现就绪度
+    # PASS 而真实入口拒绝的假阴性。
+    judgement_fields = {
+        "primary_metric": getattr(args, "primary_metric", None),
+        "direction": getattr(args, "hypothesis_direction", None),
+        "min_effect": getattr(args, "hypothesis_min_effect", None),
+        "baseline": getattr(args, "hypothesis_baseline", None),
+    }
     if errors:
         return _readiness_gate(
             "hypothesis",
@@ -173,6 +187,8 @@ def _readiness_hypothesis_gate(
             details={
                 "hypothesis_present": bool(hypothesis_text.strip()),
                 "skip_hypothesis_check": skipped,
+                "preregistration_applied_fields": applied_fields,
+                **judgement_fields,
                 "errors": errors,
             },
             actions=[
@@ -192,17 +208,23 @@ def _readiness_hypothesis_gate(
                 "正式实验不要跳过假设检查；调试结束后移除该豁免",
             ],
         )
+    judgement_applied = [
+        field
+        for field in applied_fields
+        if field in ("primary_metric", "direction", "min_effect", "baseline_mode")
+    ]
+    summary = "假设与预注册判定口径完整"
+    if judgement_applied:
+        summary += "（预注册补齐判定口径: " + ", ".join(judgement_applied) + "）"
     return _readiness_gate(
         "hypothesis",
         "假设与判定口径",
         _READINESS_PASS,
-        "假设与预注册判定口径完整",
+        summary,
         details={
             "hypothesis_present": bool(hypothesis_text.strip()),
-            "primary_metric": getattr(args, "primary_metric", None),
-            "direction": getattr(args, "hypothesis_direction", None),
-            "min_effect": getattr(args, "hypothesis_min_effect", None),
-            "baseline": getattr(args, "hypothesis_baseline", None),
+            "preregistration_applied_fields": applied_fields,
+            **judgement_fields,
             "rq": getattr(args, "rq", "") or None,
         },
     )
@@ -1254,10 +1276,15 @@ def build_design_readiness_report(
     """
     report_state: Dict[str, object] = {}
     gates: List[Dict[str, object]] = []
-    hypothesis_gate = _readiness_hypothesis_gate(args)
-    gates.append(hypothesis_gate)
+    # 预注册门必须先于假设门评估：preregistration_apply 会把预注册
+    # 文件声明的 primary_metric / direction / min_effect / baseline
+    # 写入 args，后续假设门、数据门与设计/预算门都必须在这份「实际
+    # 生效」的参数上评估，否则就绪度可能报 ready 而相同参数在
+    # --plan-design 或真实训练入口被硬门拒绝（假阴性）。
     prereg_gate = _readiness_preregistration_gate(args, report_state, parser=parser)
     gates.append(prereg_gate)
+    hypothesis_gate = _readiness_hypothesis_gate(args, report_state)
+    gates.append(hypothesis_gate)
     data_gate = _readiness_data_gate(args, report_state)
     gates.append(data_gate)
     design_gate, plan = _readiness_design_gate(args, report_state)

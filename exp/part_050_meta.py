@@ -198,7 +198,9 @@ def meta_analyze_contrasts(contrasts):
     - Cochran's Q test statistic
     - 95% prediction interval (PI)
     - Per-study effects and variances
-    - Egger 漏斗图不对称检验（纳入研究数 ≥3 且效应/variance 有效时）
+    - Egger 漏斗图不对称检验（纳入研究数 ≥3、效应/variance 有效且
+      SND–精度非精确共线时；精确共线导致截距标准误为 0 时返回
+      unavailable，不输出 p=1 的假证据）
     """
     effects = []
     variances = []
@@ -417,6 +419,14 @@ def egger_regression_test(effects, variances, labels=None):
     - significant: 是否显著（p <= 0.05）
     - studies: 每个研究的 SND 与标准误
     - note: 说明
+
+    退化输入的处理：
+    - 全部精度相同（斜率不可识别）保持既有约定：``available=True``、
+      ``t=0``、``p=1``，不伪造显著性；
+    - SND 与精度精确共线（残差方差≈0，截距标准误为 0）时，t 统计量
+      无定义（无限大而非 0），返回 ``available=False``、
+      ``reason="zero_residual_variance"``，避免把 ``p=1`` 当作
+      「无不对称证据」呈现。
     """
     effect_values = list(effects)
     variance_values = list(variances)
@@ -485,6 +495,35 @@ def egger_regression_test(effects, variances, labels=None):
         sum((s - mean_snd - slope * (p - mean_prec)) ** 2 for p, s in zip(precisions, snlds))
         / (k - 2)
     ) if k > 2 else 0.0
+    df = k - 2
+
+    # 完美线性拟合（残差方差为 0，含浮点舍入量级）与「精度全相同」是
+    # 两种不同的退化：前者 se_intercept = 0 意味着 t 无定义（无限大而非
+    # 0），旧实现走 ``t=0`` 分支会把精确线性关系误报成 p=1、
+    # significant=False，读起来像「没有不对称证据」。这里显式判为不可用；
+    # 相对阈值同时覆盖 k>=5 时因浮点舍入残留 ~1e-31 残差方差的情形。
+    snd_scale = max((abs(s) for s in snlds), default=0.0)
+    residual_std = math.sqrt(max(residual_variance, 0.0))
+    if slope_denominator > 0 and residual_std <= 1e-12 * snd_scale:
+        return {
+            "available": False,
+            "reason": "zero_residual_variance",
+            "k": k,
+            "intercept": intercept,
+            "slope": slope,
+            # 保持 Egger 结果字段形状可读：t/p/significant 显式置空，
+            # 而不是 0/1/False（后者会被误读为「检验完成且无证据」）。
+            "t": None,
+            "df": df,
+            "p_value": None,
+            "significant": None,
+            "studies": valid_entries,
+            "note": (
+                "SND 与精度精确共线（残差方差≈0）：截距标准误为 0，Egger 截距"
+                "检验退化，无法做显著性判定；不应把 p=1 解释为无不对称证据。"
+            ),
+        }
+
     if slope_denominator > 0:
         se_intercept = math.sqrt(
             residual_variance * (1.0 / k + mean_prec * mean_prec / slope_denominator)
@@ -495,7 +534,6 @@ def egger_regression_test(effects, variances, labels=None):
         se_intercept = 0.0
 
     t_stat = intercept / se_intercept if se_intercept > 0 else 0.0
-    df = k - 2
 
     p_value = _meta_student_t_sf(abs(t_stat), df) * 2 if df > 0 else 1.0
 
@@ -609,9 +647,20 @@ def meta_eligibility_report(rows):
         if prereg is None:
             undeclared_runs.append({"run": row.get("run", f"run_{i}"), "reason": "missing_record"})
             continue
+        if not isinstance(prereg, dict):
+            # 旧版/手工损坏记录可能把 preregistration_record 写成字符串或
+            # 列表；直接 .get 会抛 AttributeError。按无效记录登记，
+            # 不中断整份合资格核对。
+            undeclared_runs.append({"run": row.get("run", f"run_{i}"), "reason": "invalid_record"})
+            continue
         meta_block = prereg.get("meta_analysis")
         if meta_block is None:
             undeclared_runs.append({"run": row.get("run", f"run_{i}"), "reason": "undeclared"})
+            continue
+        if not isinstance(meta_block, dict):
+            # 外层 record 合法但 meta_analysis 块损坏（如字符串）：按无效
+            # 记录登记，而不是让 .get 抛 AttributeError。
+            undeclared_runs.append({"run": row.get("run", f"run_{i}"), "reason": "invalid_record"})
             continue
         if not prereg.get("meta_analyze_eligible", False):
             undeclared_runs.append({"run": row.get("run", f"run_{i}"), "reason": "not_eligible"})

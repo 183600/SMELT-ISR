@@ -66,9 +66,20 @@ def _card_verdict(
     cost_verdict = contrast.get("cost_verdict")
     if contrast.get("differential_missingness"):
         caveats.append("两臂缺失运行数不同：完整案例分析建立在不同运行子集上")
-    power = contrast.get("power_at_effect")
-    if isinstance(power, (int, float)) and float(power) < 0.5:
-        caveats.append(f"观测效应量自身的功效仅 {_format_finite(power, '.0%')}，结论对种子波动敏感")
+    power_value = _finite_float(contrast.get("power_at_effect"))
+    if power_value is not None and power_value < 0.5:
+        caveats.append(
+            f"观测效应量自身的功效仅 {_format_finite(power_value, '.0%')}，结论对种子波动敏感"
+        )
+    attrition = contrast.get("attrition_bounds")
+    attrition_dict = attrition if isinstance(attrition, dict) else {}
+    attrition_verdict = str(attrition_dict.get("verdict") or "")
+    # 与 _result_verdict 同口径：缺失/失败运行的极端赋值能把效应推到反向
+    # （crosses_zero / unbounded）或符号不再稳健（sign_robust=False）时，
+    # 显著结论依赖「哪些运行留下了」，不能给 supported。
+    attrition_unstable = attrition_verdict in ("crosses_zero", "unbounded") or (
+        attrition_dict.get("sign_robust") is False
+    )
     if significant:
         if fragility_verdict == "fragile" or deletion_fragile:
             # 删除种子后显著性消失：verdict 为 fragile，或 verdict 为
@@ -97,6 +108,14 @@ def _card_verdict(
                 "significant_fragility_not_evaluable",
                 "统计显著但脆弱性不可评估：不能确认结论是否依赖个别种子，"
                 "不得作为稳健显著或支持证据",
+                caveats,
+            )
+        if attrition_unstable:
+            caveats.append(_card_attrition_caveat(attrition_dict))
+            return (
+                "inconclusive_attrition",
+                "显著但缺失/失败运行的极端赋值可改变效应方向：不能作为稳健支持证据，"
+                "应先补齐缺失/失败运行（complete_runs）",
                 caveats,
             )
         robust_possible = contrast.get("significant_robust_possible", True)
@@ -135,6 +154,22 @@ def _card_verdict(
                 "实际效应，不能作为支持证据",
                 caveats,
             )
+        # 与 _result_verdict 的 significant_underpowered 同口径：观测效应量
+        # 自身功效低于目标时，显著只能说明方向可用、强度不足，不能写成
+        # 「显著且未见冲突标记：可作为支持证据」。
+        if power_value is not None and power_value < _TARGET_POWER:
+            caveats.append(
+                f"观测效应量自身的功效 {_format_finite(power_value, '.0%')} 低于 "
+                f"{_format_finite(_TARGET_POWER, '.0%')} 目标：结论方向可用，强度不足"
+            )
+            if cost_verdict == "gain_with_cost":
+                caveats.append("变体效率低于基线（cost_verdict=gain_with_cost）")
+            return (
+                "significant_underpowered",
+                "统计显著但功效低于目标：结论方向可用但强度不足，"
+                "增加独立种子前不得作为确证支持证据",
+                caveats,
+            )
         code = "supported"
         text = "显著且未见脆弱性/假设冲突标记：可作为支持证据（仍受种子数与预注册口径约束）"
         if cost_verdict == "gain_with_cost":
@@ -169,6 +204,31 @@ def _card_verdict(
         f"不显著且不等价：当前种子数不足以判定（{mde_text}）；"
         "「不显著」不能读成「等价」或「无差异」",
         caveats,
+    )
+
+
+def _card_attrition_caveat(attrition: Dict[str, object]) -> str:
+    """把缺失/失败运行界（attrition_bounds）写成可复核的 caveat。"""
+    parts: List[str] = []
+    verdict = attrition.get("verdict")
+    if verdict:
+        parts.append(f"attrition_bounds={verdict}")
+    missing = attrition.get("missing_runs")
+    if isinstance(missing, (int, float)) and not isinstance(missing, bool):
+        parts.append(f"缺失/失败运行 {int(missing)} 个")
+    effect_min = _finite_float(attrition.get("effect_min"))
+    effect_max = _finite_float(attrition.get("effect_max"))
+    if effect_min is not None and effect_max is not None:
+        parts.append(
+            f"效应界 [{_format_finite(effect_min)}, {_format_finite(effect_max)}]"
+        )
+    if attrition.get("sign_robust") is False:
+        parts.append("sign_robust=False")
+    detail = "，".join(parts)
+    return (
+        "缺失/失败运行的极端赋值可改变效应方向"
+        + (f"（{detail}）" if detail else "")
+        + "：显著结论可能由「哪些运行留下了」驱动"
     )
 
 
@@ -222,6 +282,21 @@ def conclusion_card_payload(
         if contrast.get(key) is not None
     }
     fragility = contrast.get("fragility")
+    attrition = contrast.get("attrition_bounds")
+    attrition_summary = None
+    if isinstance(attrition, dict):
+        attrition_summary = {
+            key: attrition.get(key)
+            for key in (
+                "verdict",
+                "missing_runs",
+                "effect_min",
+                "effect_max",
+                "zero_within_bounds",
+                "sign_robust",
+            )
+            if attrition.get(key) is not None
+        } or None
     card: Dict[str, object] = {
         "schema": CARD_SCHEMA,
         "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -286,6 +361,7 @@ def conclusion_card_payload(
                 else None
             ),
         },
+        "attrition": attrition_summary,
         "cost": {
             "verdict": contrast.get("cost_verdict"),
             "ratios": (
@@ -352,6 +428,15 @@ def _card_markdown(card: Dict[str, object]) -> str:
         f"检出约需种子={power.get('seeds_to_detect')}",
         f"- 脆弱性：{(card.get('fragility') or {}).get('verdict')}",
     ]
+    attrition = card.get("attrition")
+    if isinstance(attrition, dict) and attrition:
+        lines.append(
+            f"- 缺失界（attrition）：verdict={attrition.get('verdict')}，"
+            f"missing_runs={attrition.get('missing_runs')}，"
+            f"effect=[{_format_finite(attrition.get('effect_min'))}, "
+            f"{_format_finite(attrition.get('effect_max'))}]，"
+            f"sign_robust={attrition.get('sign_robust')}"
+        )
     bayesian = card.get("bayesian")
     if isinstance(bayesian, dict) and bayesian.get("available"):
         lines.append(
@@ -451,8 +536,10 @@ def write_conclusion_cards(
         "note": (
             "结论卡片由 --compare 的既有判定字段自动合成，"
             "verdict 供排序与归档使用，不替代人工审阅；"
-            "significant_but_fragile / inconclusive_* 的正确反应是"
-            "增加独立种子或复核设计，不是反复换种子直到显著"
+            "significant_but_fragile / significant_underpowered / "
+            "inconclusive_*（含 inconclusive_attrition：需补齐缺失/失败运行）"
+            " 的正确反应是增加独立种子、补齐运行或复核设计，"
+            "不是反复换种子直到显著"
         ),
     }
     index_path = out_dir / _INDEX_NAME

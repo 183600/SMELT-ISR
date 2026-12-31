@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, Optional, Sequence, Tuple, Any
 from collections import defaultdict
 import math
 
@@ -25,6 +25,85 @@ from .part_023_factorial_helpers import (
 )
 from .part_027_aggregation import metric_higher_is_better
 from .part_025_statistics import paired_t_test, welch_t_test, cohens_d
+
+
+def _observed_cross_dataset_components(
+    per_dataset: Dict[str, Dict[str, object]],
+) -> List[str]:
+    """从逐数据集 verdicts 的并集按首次出现顺序提取实际评估组件。"""
+    observed: List[str] = []
+    for data in per_dataset.values():
+        if not isinstance(data, dict):
+            continue
+        verdicts = data.get("verdicts") or {}
+        if not isinstance(verdicts, dict):
+            continue
+        for component in verdicts.get("components", []) or []:
+            if not isinstance(component, dict):
+                continue
+            name = component.get("component")
+            if isinstance(name, str) and name and name not in observed:
+                observed.append(name)
+    return observed
+
+
+def _resolve_cross_dataset_components(
+    per_dataset: Dict[str, Dict[str, object]],
+    components: Optional[Sequence[str]] = None,
+    ablation_modes: Optional[Sequence[str]] = None,
+) -> Tuple[List[str], List[str], List[str]]:
+    """确定跨数据集分析实际纳入对比的组件集合。
+
+    返回 ``(resolved, declared, missing)``：
+
+    - ``declared``：调用方显式给出的 ``components``，否则按
+      ``ablation_modes``（缺省为默认延迟合并模式全集）推导为
+      ``delayed_merge_<mode>`` + ``balance_loss``；
+    - ``resolved``：``declared`` 中实际有数据的组件（保持声明顺序），
+      再追加声明之外的实测组件（避免静默漏掉数据）；
+    - ``missing``：声明了但任何数据集结果中都没有的组件。它们
+      不计入对比总数，避免把「未运行/无数据」的组件算进
+      ``not_robust`` 判定。
+    """
+    observed = _observed_cross_dataset_components(per_dataset)
+    if components is not None:
+        declared = [str(name) for name in dict.fromkeys(components)]
+    else:
+        modes = (
+            list(dict.fromkeys(str(mode) for mode in ablation_modes))
+            if ablation_modes
+            else list(_DELAYED_MERGE_MODES)
+        )
+        declared = [f"delayed_merge_{mode}" for mode in modes] + ["balance_loss"]
+    resolved = [name for name in declared if name in observed]
+    for name in observed:
+        if name not in resolved:
+            resolved.append(name)
+    missing = [name for name in declared if name not in observed]
+    return resolved, declared, missing
+
+
+def _cross_dataset_advisories(
+    label: str,
+    declared: List[str],
+    missing: List[str],
+    insufficient: Optional[List[str]] = None,
+) -> List[str]:
+    """显式披露「声明但未评估」与「有效数据集不足」的组件。"""
+    advisories: List[str] = []
+    if missing:
+        advisories.append(
+            f"{label}：应分析组件 {', '.join(declared)} 中，"
+            f"{', '.join(missing)} 未在任何数据集的评估结果中出现"
+            "（未运行或数据缺失），不计入对比总数，也不作为 "
+            "not_robust 判定的依据"
+        )
+    if insufficient:
+        advisories.append(
+            f"{label}：组件 {', '.join(insufficient)} 的有效数据集不足 2 个，"
+            "未参与合并/一致性判定"
+        )
+    return advisories
 
 
 def run_cross_dataset_validation(
@@ -261,13 +340,26 @@ def analyze_cross_dataset_results(
         }
 
     # Cross-dataset meta-analysis
-    report["meta_analysis"] = run_meta_analysis(report["per_dataset"], metric)
+    report["meta_analysis"] = run_meta_analysis(
+        report["per_dataset"], metric, ablation_modes=delayed_modes
+    )
 
     # Heterogeneity analysis
-    report["heterogeneity"] = analyze_heterogeneity(report["per_dataset"], metric)
+    report["heterogeneity"] = analyze_heterogeneity(
+        report["per_dataset"], metric, ablation_modes=delayed_modes
+    )
 
     # Generalization analysis
-    report["generalization"] = analyze_generalization(report["per_dataset"], metric)
+    report["generalization"] = analyze_generalization(
+        report["per_dataset"], metric, ablation_modes=delayed_modes
+    )
+
+    # 三个子分析的组件清单/缺失组件 advisory 汇总到顶层，避免
+    # 未运行组件被静默忽略或误计入 not_robust。
+    for section_key in ("meta_analysis", "heterogeneity", "generalization"):
+        section = report.get(section_key)
+        if isinstance(section, dict):
+            report["advisories"].extend(section.get("advisories", []) or [])
 
     return report
 
@@ -275,29 +367,45 @@ def analyze_cross_dataset_results(
 def run_meta_analysis(
     per_dataset: Dict[str, Dict[str, object]],
     metric: str,
+    components: Optional[Sequence[str]] = None,
+    ablation_modes: Optional[Sequence[str]] = None,
 ) -> Dict[str, object]:
     """
     Meta-analysis of component effects across datasets.
 
     Uses fixed-effect and random-effects models to combine
-    effect sizes across datasets.
+    effect sizes across datasets. ``components``/``ablation_modes``
+    缺省时从 ``per_dataset`` 实际出现的组件派生（不再写死
+    A/B/balance_loss）；只有实际有数据的组件参与合并与 overall
+    判定，声明但无数据的组件记录在 ``missing_components`` 并给出
+    advisory。
     """
-    components = ["delayed_merge_A", "delayed_merge_B", "balance_loss"]
+    resolved_components, declared, missing = _resolve_cross_dataset_components(
+        per_dataset, components, ablation_modes
+    )
     meta: Dict[str, object] = {
         "components": {},
         "overall": {},
+        "declared_components": declared,
+        "evaluated_components": [],
+        "missing_components": missing,
+        "advisories": [],
     }
 
-    for comp in components:
+    for comp in resolved_components:
         # Collect effect sizes and standard errors from each dataset
         # primary 是 _component_evidence_summary 的输出（status/
         # reason/evidence），效应量与 se 在 evidence 列表里，不在
         # 顶层——直接读顶层会恒拿不到，元分析恒 insufficient。
         effects = []
         for dataset, data in per_dataset.items():
-            verdicts = data.get("verdicts", {})
-            for c in verdicts.get("components", []):
-                if c.get("component") == comp:
+            if not isinstance(data, dict):
+                continue
+            verdicts = data.get("verdicts") or {}
+            if not isinstance(verdicts, dict):
+                continue
+            for c in verdicts.get("components", []) or []:
+                if isinstance(c, dict) and c.get("component") == comp:
                     entry = _primary_evidence_entry(c.get("primary"))
                     mean_effect = entry.get("mean_effect") if entry else None
                     se = entry.get("se") if entry else None
@@ -391,26 +499,46 @@ def run_meta_analysis(
         else:
             meta["components"][comp]["verdict"] = "not_significant"
 
-    # Overall meta-analysis
+    # Overall meta-analysis：n_components 只统计实际有数据、可合并的
+    # 组件（有 verdict）；声明但无数据/数据不足的组件不计入分母。
+    evaluated = [comp for comp, data in meta["components"].items() if "verdict" in data]
+    insufficient = [comp for comp, data in meta["components"].items() if "verdict" not in data]
     sig_fixed = sum(
-        1 for c in meta["components"].values() if c.get("verdict") == "significant_fixed"
+        1
+        for comp in evaluated
+        if meta["components"][comp].get("verdict") == "significant_fixed"
     )
     sig_random = sum(
-        1 for c in meta["components"].values() if c.get("verdict") == "significant_random"
+        1
+        for comp in evaluated
+        if meta["components"][comp].get("verdict") == "significant_random"
     )
+    n_components = len(evaluated)
+    if n_components > 0 and sig_fixed == n_components:
+        verdict = "robust"
+    elif sig_random > 0:
+        verdict = "partially_robust"
+    else:
+        verdict = "not_robust"
 
+    meta["evaluated_components"] = evaluated
     meta["overall"] = {
-        "n_components": len(components),
+        "n_components": n_components,
         "significant_fixed": sig_fixed,
         "significant_random": sig_random,
-        "verdict": (
-            "robust"
-            if sig_fixed == len(components)
-            else "partially_robust"
-            if sig_random > 0
-            else "not_robust"
-        ),
+        "verdict": verdict,
+        "evaluated_components": evaluated,
+        "declared_components": declared,
+        "missing_components": missing,
+        "insufficient_components": insufficient,
     }
+    meta["advisories"] = _cross_dataset_advisories(
+        "跨数据集元分析", declared, missing, insufficient
+    )
+    if n_components == 0:
+        meta["advisories"].append(
+            "跨数据集元分析没有任何组件拥有 >=2 个数据集的有效效应量，无法给出 robust 判定"
+        )
 
     return meta
 
@@ -418,24 +546,40 @@ def run_meta_analysis(
 def analyze_heterogeneity(
     per_dataset: Dict[str, Dict[str, object]],
     metric: str,
+    components: Optional[Sequence[str]] = None,
+    ablation_modes: Optional[Sequence[str]] = None,
 ) -> Dict[str, object]:
     """
     Analyze heterogeneity of results across datasets.
 
     Quantifies how much results vary across datasets beyond sampling error.
+    ``components``/``ablation_modes`` 缺省时从 ``per_dataset`` 实际出现
+    的组件派生；声明但无数据的组件不计入异质性判定，并在 advisories
+    中显式说明。
     """
-    components = ["delayed_merge_A", "delayed_merge_B", "balance_loss"]
+    resolved_components, declared, missing = _resolve_cross_dataset_components(
+        per_dataset, components, ablation_modes
+    )
     heterogeneity: Dict[str, object] = {
         "components": {},
         "overall": {},
+        "declared_components": declared,
+        "evaluated_components": [],
+        "missing_components": missing,
+        "advisories": [],
     }
+    insufficient: List[str] = []
 
-    for comp in components:
+    for comp in resolved_components:
         effects = []
         for dataset, data in per_dataset.items():
-            verdicts = data.get("verdicts", {})
-            for c in verdicts.get("components", []):
-                if c.get("component") == comp:
+            if not isinstance(data, dict):
+                continue
+            verdicts = data.get("verdicts") or {}
+            if not isinstance(verdicts, dict):
+                continue
+            for c in verdicts.get("components", []) or []:
+                if isinstance(c, dict) and c.get("component") == comp:
                     # 效应量在 primary.evidence 里（见 run_meta_analysis）
                     entry = _primary_evidence_entry(c.get("primary"))
                     mean_effect = entry.get("mean_effect") if entry else None
@@ -444,6 +588,7 @@ def analyze_heterogeneity(
                     break
 
         if len(effects) < 2:
+            insufficient.append(comp)
             continue
 
         dataset_names = [e[0] for e in effects]
@@ -470,12 +615,22 @@ def analyze_heterogeneity(
         }
 
     # Overall heterogeneity
+    evaluated = list(heterogeneity["components"].keys())
     het_components = [c for c, h in heterogeneity["components"].items() if h.get("heterogeneous")]
+    heterogeneity["evaluated_components"] = evaluated
     heterogeneity["overall"] = {
+        "n_components": len(evaluated),
         "n_heterogeneous": len(het_components),
         "heterogeneous_components": het_components,
         "verdict": "homogeneous" if len(het_components) == 0 else "heterogeneous",
+        "evaluated_components": evaluated,
+        "declared_components": declared,
+        "missing_components": missing,
+        "insufficient_components": insufficient,
     }
+    heterogeneity["advisories"] = _cross_dataset_advisories(
+        "跨数据集异质性分析", declared, missing, insufficient
+    )
 
     return heterogeneity
 
@@ -483,35 +638,52 @@ def analyze_heterogeneity(
 def analyze_generalization(
     per_dataset: Dict[str, Dict[str, object]],
     metric: str,
+    components: Optional[Sequence[str]] = None,
+    ablation_modes: Optional[Sequence[str]] = None,
 ) -> Dict[str, object]:
     """
     Analyze generalization: do conclusions from one dataset hold on others?
 
     Uses leave-one-dataset-out cross-validation style analysis.
+    ``components``/``ablation_modes`` 缺省时从 ``per_dataset`` 实际出现
+    的组件派生；声明但无数据的组件不计入 components_total，并在
+    advisories 中显式说明。
     """
     datasets = list(per_dataset.keys())
     if len(datasets) < 2:
         return {"applicable": False, "reason": "Need at least 2 datasets"}
 
-    components = ["delayed_merge_A", "delayed_merge_B", "balance_loss"]
+    resolved_components, declared, missing = _resolve_cross_dataset_components(
+        per_dataset, components, ablation_modes
+    )
     generalization: Dict[str, object] = {
         "leave_one_out": {},
         "components": {},
         "overall": {},
+        "declared_components": declared,
+        "evaluated_components": [],
+        "missing_components": missing,
+        "advisories": [],
     }
+    insufficient: List[str] = []
 
-    for comp in components:
+    for comp in resolved_components:
         # Get verdict for each dataset
         dataset_verdicts = {}
         for dataset in datasets:
             data = per_dataset[dataset]
-            verdicts = data.get("verdicts", {})
-            for c in verdicts.get("components", []):
-                if c.get("component") == comp:
+            if not isinstance(data, dict):
+                continue
+            verdicts = data.get("verdicts") or {}
+            if not isinstance(verdicts, dict):
+                continue
+            for c in verdicts.get("components", []) or []:
+                if isinstance(c, dict) and c.get("component") == comp:
                     dataset_verdicts[dataset] = c.get("status")
                     break
 
         if len(dataset_verdicts) < 2:
+            insufficient.append(comp)
             continue
 
         # Leave-one-out: if we exclude each dataset, does the conclusion change?
@@ -545,15 +717,34 @@ def analyze_generalization(
             "verdict": "consistent" if consistent_count == len(loo_results) else "inconsistent",
         }
 
-    # Overall
+    # Overall：components_total 就是实际可判定的组件数，与
+    # run_meta_analysis.overall.n_components 同口径。
+    evaluated = list(generalization["components"].keys())
     comp_verdicts = [g.get("verdict") for g in generalization["components"].values()]
+    if not comp_verdicts:
+        overall_verdict = "insufficient_data"
+    elif all(v == "consistent" for v in comp_verdicts):
+        overall_verdict = "consistent"
+    else:
+        overall_verdict = "inconsistent"
+    generalization["evaluated_components"] = evaluated
     generalization["overall"] = {
-        "verdict": "consistent"
-        if all(v == "consistent" for v in comp_verdicts)
-        else "inconsistent",
+        "verdict": overall_verdict,
+        "n_components": len(comp_verdicts),
         "components_consistent": sum(1 for v in comp_verdicts if v == "consistent"),
         "components_total": len(comp_verdicts),
+        "evaluated_components": evaluated,
+        "declared_components": declared,
+        "missing_components": missing,
+        "insufficient_components": insufficient,
     }
+    generalization["advisories"] = _cross_dataset_advisories(
+        "跨数据集泛化分析", declared, missing, insufficient
+    )
+    if not comp_verdicts:
+        generalization["advisories"].append(
+            "跨数据集泛化分析没有任何组件在 >=2 个数据集上可判定，无法给出 consistent 结论"
+        )
 
     return generalization
 

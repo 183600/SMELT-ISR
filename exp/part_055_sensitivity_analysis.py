@@ -11,6 +11,10 @@ from .part_023_factorial_helpers import _finite_float, _stable_factor_key
 from .part_029_ablation import factorial_effects
 from .part_031_ablation_coverage import ablation_coverage
 from .part_027_aggregation import aggregate_runs
+from .part_053_multi_scale_ablation import (
+    _append_cli_option,
+    _append_hypothesis_option,
+)
 
 
 # Key hyperparameters to test for sensitivity
@@ -121,7 +125,12 @@ def run_sensitivity_analysis(
                 perturbed_config = dict(base_config)
                 perturbed_config[hp] = perturbed_val
 
-                cmd = _build_sensitivity_command(perturbed_config, seed, str(run_dir))
+                cmd = _build_sensitivity_command(
+                    perturbed_config,
+                    seed,
+                    str(run_dir),
+                    hypothesis=getattr(args, "hypothesis", None),
+                )
                 result = subprocess.run(cmd, capture_output=True, text=True)
 
                 if result.returncode == 0:
@@ -240,8 +249,16 @@ def _build_sensitivity_command(
     config: Dict[str, Any],
     seed: int,
     out_dir: str,
+    hypothesis: Optional[str] = None,
 ) -> List[str]:
-    """Build experiment command from config."""
+    """Build experiment command from config.
+
+    配置项序列化统一走 part_053 的 helper（跳过 None、store_true
+    开关只输出 flag），并补训练入口的统一假设门参数（T3-2）：
+    显式传入或 config 中记录的假设非空时透传 ``--hypothesis``，
+    否则显式 ``--skip-hypothesis-check``，避免每个子运行都在
+    argparse 之后失败。
+    """
     import sys
 
     cmd = [
@@ -278,9 +295,27 @@ def _build_sensitivity_command(
         "residual_scale",
         "residual_scaling",
         "n_kv_heads",
+        "dense_fnn_hidden",
+        "group_separator",
+        "eval_interval",
+        "eval_batches",
+        "early_stop_patience",
+        "early_stop_min_delta",
+        "device",
+        "document_masks",
+        "allow_tf32",
+        "grad_checkpoint",
+        "compile",
     ]:
-        if key in config:
-            cmd.extend([f"--{key.replace('_', '-')}", str(config[key])])
+        _append_cli_option(cmd, key, config.get(key))
+
+    if config.get("init_scheme"):
+        _append_cli_option(cmd, "init_scheme", config["init_scheme"])
+
+    resolved_hypothesis = hypothesis
+    if not (isinstance(resolved_hypothesis, str) and resolved_hypothesis.strip()):
+        resolved_hypothesis = config.get("hypothesis")
+    _append_hypothesis_option(cmd, resolved_hypothesis)
 
     return cmd
 
@@ -334,7 +369,12 @@ def run_grid_sensitivity(
             )
             run_dir.mkdir(parents=True, exist_ok=True)
 
-            cmd = _build_sensitivity_command(config, seed, str(run_dir))
+            cmd = _build_sensitivity_command(
+                config,
+                seed,
+                str(run_dir),
+                hypothesis=getattr(args, "hypothesis", None),
+            )
             result = subprocess.run(cmd, capture_output=True, text=True)
 
             if result.returncode == 0:

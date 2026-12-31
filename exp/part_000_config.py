@@ -130,9 +130,10 @@ _PYTHONHASHSEED_WARNED = False
 
 _MIN_LAYERS = 4
 
-# smelt 循环深度 r 的上限：剂量-响应消融（r=1..8）足够刻画
-# 单调/饱和/反转，超过后每 token FLOPs 线性放大 4 倍以上，
-# 与等计算量对照的可比性丧失。
+# smelt 循环深度 r 的上限（16）：剂量-响应消融可覆盖 r=1..16，用于
+# 探测 r>8 的饱和/反转拐点（设计沿革见 docs/design_improvements.md
+# G3「剂量-响应上限提升」）；每 token FLOPs 随 r 线性放大，高 r 档
+# 必须用 --budget-match 核对等计算量口径。
 _MAX_LOOP_DEPTH = 16
 
 

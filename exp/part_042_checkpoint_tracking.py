@@ -726,6 +726,8 @@ def strip_sweep_args(
     *,
     extra_bool_flags: Tuple[str, ...] = (),
     extra_single_value_flags: Tuple[str, ...] = (),
+    parser: Optional[object] = None,
+    option_strings: Optional[Tuple[str, ...]] = None,
 ) -> List[str]:
     """
     从子命令参数中移除由套件逐运行覆盖的参数
@@ -735,25 +737,76 @@ def strip_sweep_args(
     ``extra_*`` 由特定套件传入其逐臂覆盖的旗标（如清洗消融
     的全部清洗开关与近重复参数）：这些旗标从透传 argv 剥离后
     由计划条目显式重建，臂间差异只来自计划声明。
+
+    argparse 接受无歧义的长选项缩写（如 ``--suite-mod`` 对应
+    ``--suite-modes``）。此前这里只做完整选项名精确匹配：父进程
+    按缩写解析成功，子进程 argv 里却仍带着该缩写，子进程再次
+    解析时把它当成套件开关（同时 ``--seeds`` 已被剥离），整个
+    套件必然失败。现在按 argparse 的口径解析缩写：
+
+    - 传入 ``parser``（或 ``option_strings``）时，以全量选项集合
+      判断缩写是否唯一匹配，并只剥离匹配到被覆盖参数的情况；
+    - 未传入时退回在本函数登记的待剥离选项集合内做唯一前缀
+      匹配（父进程已接受的无歧义缩写不会与其它选项冲突；若缩写
+      在全量选项里其实有歧义，父进程在 parse_args 阶段就会拒绝）。
     """
     result: List[str] = []
     index = 0
+    strip_option_strings: Tuple[str, ...] = tuple(
+        dict.fromkeys(
+            _SWEEP_BOOL_FLAGS
+            + _SWEEP_MULTI_VALUE_FLAGS
+            + _SWEEP_SINGLE_VALUE_FLAGS
+            + tuple(extra_bool_flags)
+            + tuple(extra_single_value_flags)
+        )
+    )
+    known_options: Optional[Tuple[str, ...]] = None
+    if option_strings is not None:
+        known_options = tuple(option_strings)
+    elif parser is not None:
+        actions = getattr(parser, "_actions", None)
+        if isinstance(actions, (list, tuple)):
+            known_options = tuple(
+                str(option)
+                for action in actions
+                for option in (getattr(action, "option_strings", None) or ())
+                if option
+            )
+
+    def _resolve_option(name: str) -> Optional[str]:
+        """把 token 的选项名解析为待剥离的完整选项名（否则 None）。"""
+        if name in strip_option_strings:
+            return name
+        if not name.startswith("--") or len(name) < 3:
+            return None
+        if known_options is not None:
+            matches = [option for option in known_options if option.startswith(name)]
+            if len(matches) == 1 and matches[0] in strip_option_strings:
+                return matches[0]
+            return None
+        # 没有全量选项表时，只在待剥离选项内做唯一前缀匹配。
+        candidates = [option for option in strip_option_strings if option.startswith(name)]
+        if len(candidates) == 1:
+            return candidates[0]
+        return None
 
     while index < len(argv):
         token = argv[index]
         name = token.split("=", 1)[0]
+        canonical = _resolve_option(name)
 
-        if name in _SWEEP_BOOL_FLAGS or name in extra_bool_flags:
+        if canonical in _SWEEP_BOOL_FLAGS or canonical in extra_bool_flags:
             index += 1
             continue
 
-        if name in _SWEEP_MULTI_VALUE_FLAGS:
+        if canonical in _SWEEP_MULTI_VALUE_FLAGS:
             index += 1
             while index < len(argv) and not argv[index].startswith("--"):
                 index += 1
             continue
 
-        if name in _SWEEP_SINGLE_VALUE_FLAGS or name in extra_single_value_flags:
+        if canonical in _SWEEP_SINGLE_VALUE_FLAGS or canonical in extra_single_value_flags:
             index += 1 if "=" in token else 2
             continue
 

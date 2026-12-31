@@ -64,7 +64,7 @@
 归档包含：
 - `runs/<run_name>/`：config.json、metrics.jsonl、environment.json、comparison_analysis.json、routing*.json、summary.json
 - `source_tree_fingerprint.json`：代码指纹
-- `source_tree.tar`：git archive HEAD
+- `source_tree.tar`：git archive HEAD（git 不可用或仓库不完整时不纳入；`package_meta.json` 的 `git_archive_included=false` / `source_tree_tar_sha256=null` 会如实标注，可用 `--print-source-fingerprint` 对照 `source_tree_fingerprint.json`）
 - `installed_packages.json`：已安装发行包清单
 - `package_meta.json`：导出元数据
 - `reproduce_analysis.py`：复核命令样本
@@ -99,8 +99,7 @@ PYTHONHASHSEED=42 python experiment.py \
   --seq-len 4096 \
   --group-separator "<|endoftext|>" \
   --document-masks \
-  --allow-tf32 false \
-  --cpu-threads 32
+  --torch-threads 32
 ```
 
 ### 复现性核对
@@ -116,8 +115,10 @@ python experiment.py --check-source runs/repro_200M_95_smelt
 python experiment.py --compare runs/repro_200M_95_smelt runs/repro_200M_95_smelt_seed2 --compare-report analysis/comparison.json
 
 # 导出复现包
-python experiment.py --export-repro-package runs/repro_200M_95_smelt --repro-package-out reproducibility_package.zip
+python experiment.py --export-repro-package runs/repro_200M_95_smelt --repro-package-out reproducibility_package
 ```
+
+`--repro-package-out` 是输出目录（归档文件名固定为 `reproducibility_package.zip` 或 `reproducibility_package.tar.gz`），不是 zip 文件路径。
 
 ## 容差阈值
 
