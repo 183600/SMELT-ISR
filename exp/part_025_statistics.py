@@ -2439,6 +2439,63 @@ def _effect_confounded(effect: Dict[str, object]) -> bool:
     )
 
 
+def _hierarchical_contrast_identity(
+    contrast: Dict[str, object],
+    metric: str,
+) -> Optional[Tuple[object, ...]]:
+    """层级多重比较的去重身份：cells/无序臂对 + 因子/design/effect_name。
+
+    ``factor_contrasts`` 对同时改变多个因子的混杂条目只写 ``cells`` 与
+    ``differing_factors``（没有 ``baseline`` / ``variant`` / ``factor``）；
+    若只按 ``(str(baseline), str(variant), str(factor))`` 去重，所有混杂
+    条目都会落到 ``(("None", "None"), "None")`` 而被合并成一条，且标签
+    显示为 ``None→None``。这里优先用 cells 作为身份（并保持无序臂对
+    用于跨家族去重），混杂条目用 ``differing_factors`` 归一因子，同时
+    包含 design/effect_name 与指标，避免不同对比互相吞并。
+    """
+    cells = contrast.get("cells")
+    pair: Optional[Tuple[str, str]] = None
+    if isinstance(cells, (list, tuple)) and len(cells) == 2:
+        pair = tuple(sorted((str(cells[0]), str(cells[1]))))
+    else:
+        arm_labels = [
+            str(value)
+            for value in (contrast.get("baseline"), contrast.get("variant"))
+            if value is not None
+        ]
+        if len(arm_labels) == 2:
+            pair = tuple(sorted(arm_labels))
+    factor = contrast.get("factor")
+    if contrast.get("confounded"):
+        differing = contrast.get("differing_factors")
+        if isinstance(differing, (list, tuple)) and differing:
+            factor = "+".join(sorted(str(item) for item in differing))
+    design = contrast.get("design")
+    effect_name = contrast.get("effect_name")
+    if pair is None and factor is None and design is None and effect_name is None:
+        return None
+    return (
+        pair,
+        str(factor) if factor is not None else None,
+        str(design) if design is not None else None,
+        str(effect_name) if effect_name is not None else None,
+        str(metric),
+    )
+
+
+def _hierarchical_contrast_label(contrast: Dict[str, object]) -> str:
+    """对比展示标签；混杂条目缺少 baseline/variant 时回退到 cells。"""
+    baseline = contrast.get("baseline")
+    variant = contrast.get("variant")
+    cells = contrast.get("cells")
+    if isinstance(cells, (list, tuple)):
+        if baseline is None and len(cells) >= 1:
+            baseline = cells[0]
+        if variant is None and len(cells) >= 2:
+            variant = cells[-1]
+    return f"{baseline}→{variant}"
+
+
 def _hierarchical_multiplicity_report(
     contrasts: Sequence[Dict[str, object]],
     reference: Sequence[Dict[str, object]],
@@ -2552,17 +2609,12 @@ def _hierarchical_multiplicity_report(
         for contrast in family_contrasts:
             if not isinstance(contrast, dict):
                 continue
-            baseline = contrast.get("baseline")
-            variant = contrast.get("variant")
-            factor = contrast.get("factor")
-            key = (
-                tuple(sorted((str(baseline), str(variant)))),
-                str(factor),
-            )
-            if key in seen:
-                continue
-            seen.add(key)
-            label = f"{baseline}→{variant}"
+            key = _hierarchical_contrast_identity(contrast, metric)
+            if key is not None:
+                if key in seen:
+                    continue
+                seen.add(key)
+            label = _hierarchical_contrast_label(contrast)
             layer = _contrast_layer(contrast)
             if layer is None:
                 report["excluded"].append(  # type: ignore[union-attr]

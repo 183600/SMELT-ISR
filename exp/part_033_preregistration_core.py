@@ -499,6 +499,88 @@ def _pick_binding_contrast(
     return binding
 
 
+def _power_plan_required_seeds(
+    power: Dict[str, object],
+    min_effect: float,
+    n_seeds: int,
+    comparisons_count: int,
+    contrast_types: Optional[List[str]] = None,
+) -> Dict[str, object]:
+    """只计算 ``binding_contrast`` 与 ``required_seeds_with_attrition``。
+
+    ``preregistration_power_plan`` 除了所需种子数，还会计算逐对比功效、
+    MDE、等价性功效与 6 档 sd 敏感性；这些字段与 ``required_seeds_with_attrition``
+    无关，却会让 ``plan_pilot_size`` 的 14 个试点网格重复付 7 倍成本。
+    这里复用完全相同的输入归一化与 ``_seeds_to_detect`` 口径，只返回
+    主导性功效判定所需的两个字段（以及 ``planned_comparisons``），供
+    试点规模规划逐网格调用。数值与 ``preregistration_power_plan`` 的
+    对应字段逐位一致（见 Round4PerfTests 对照断言）。
+    """
+    raw_sd = _finite_float(power.get("expected_seed_sd_relative"))
+    sd = raw_sd if raw_sd is not None and raw_sd >= 0.0 else 1.0e300
+    target = _finite_float(power.get("target_power", _TARGET_POWER))
+    if target is None or not (0.0 < target < 1.0):
+        target = _TARGET_POWER
+    alpha = _finite_float(power.get("alpha", _SIGNIFICANCE_LEVEL))
+    if alpha is None or not (0.0 < alpha < 0.5):
+        alpha = _SIGNIFICANCE_LEVEL
+    try:
+        planned_comparisons = int(power.get("planned_comparisons", comparisons_count))
+    except (TypeError, ValueError, OverflowError):
+        planned_comparisons = int(comparisons_count)
+    family_size = max(1, planned_comparisons)
+    min_effect_value = _finite_float(min_effect)
+    if min_effect_value is None or min_effect_value < 0.0:
+        min_effect_value = 0.0
+    raw_contrasts = (
+        contrast_types if contrast_types is not None else power.get("planned_contrasts", ["pairwise"])
+    )
+    contrasts = _normalize_contrast_types(raw_contrasts)
+    try:
+        alpha_adjusted = alpha / max(family_size, 1e-12)
+    except OverflowError:
+        alpha_adjusted = 0.0
+    required_robust = _sign_flip_required_seeds(alpha, family_size)
+    raw_attrition = power.get("expected_attrition_rate", 0.0)
+    try:
+        attrition = float(raw_attrition)
+    except (TypeError, ValueError, OverflowError):
+        attrition = 0.0
+    if not math.isfinite(attrition) or attrition < 0.0 or attrition >= 1.0:
+        attrition = 0.0
+
+    required_entries: Dict[str, Dict[str, object]] = {}
+    for contrast in contrasts:
+        factor = _CONTRAST_VARIANCE_FACTORS[contrast]
+        sd_contrast = sd * math.sqrt(factor)
+        if alpha_adjusted > 0.0:
+            required_t = _seeds_to_detect(
+                float(min_effect_value),
+                sd_contrast,
+                target_power=target,
+                alpha=alpha_adjusted,
+            )
+        else:
+            required_t = None
+        required = max(required_t or 0, int(required_robust))
+        required_entries[contrast] = {
+            "required_seeds_for_t": required_t,
+            "required_seeds_with_attrition": (
+                int(math.ceil(float(required) / (1.0 - attrition)))
+                if required_t is not None
+                else None
+            ),
+        }
+    binding = _pick_binding_contrast(required_entries, contrasts)
+    return {
+        "binding_contrast": binding,
+        "required_seeds_with_attrition": required_entries[binding][
+            "required_seeds_with_attrition"
+        ],
+        "planned_comparisons": family_size,
+    }
+
+
 def preregistration_power_plan(
     power: Dict[str, object],
     min_effect: float,
@@ -706,21 +788,28 @@ def preregistration_power_plan(
     sensitivity: List[Dict[str, object]] = []
     for multiplier in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0):
         scaled_sd = sd * multiplier
-        scaled_entries = {
-            contrast: _contrast_power_entry(
-                contrast,
-                min_effect_value,
-                scaled_sd,
-                raw_n_seeds,
-                usable_seeds,
-                alpha_adjusted,
-                target,
-                attrition,
-                required_robust,
-                equivalence_margin=equivalence_margin_value,
-            )
-            for contrast in contrasts
-        }
+        if multiplier == 1.0:
+            # 声明 sd 这一点已在上面算过： sensitivities 只是读字段，
+            # 复用 base 条目可省掉一整轮 _seeds_to_detect /
+            # _minimum_detectable_effect 的重复扫描（小种子 + 等价界场景
+            # 下这是功效计划的主要剩余成本），数值逐位相同。
+            scaled_entries = contrast_power
+        else:
+            scaled_entries = {
+                contrast: _contrast_power_entry(
+                    contrast,
+                    min_effect_value,
+                    scaled_sd,
+                    raw_n_seeds,
+                    usable_seeds,
+                    alpha_adjusted,
+                    target,
+                    attrition,
+                    required_robust,
+                    equivalence_margin=equivalence_margin_value,
+                )
+                for contrast in contrasts
+            }
         scaled_binding = _pick_binding_contrast(scaled_entries, contrasts)
         scaled_entry = scaled_entries[scaled_binding]
         scaled_superiority = all(bool(entry["adequate"]) for entry in scaled_entries.values())

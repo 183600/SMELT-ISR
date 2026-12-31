@@ -27,6 +27,7 @@ from .part_023_factorial_helpers import (
 from .part_028_contrasts import factor_contrasts
 from .part_027_aggregation import metric_higher_is_better
 from .part_053_multi_scale_ablation import (
+    _COMMON_RUNNER_INHERITED_KEYS,
     _append_cli_option,
     _append_hypothesis_option,
 )
@@ -96,7 +97,7 @@ def _clamp_routing_parameters(
     return adjusted if adjusted is not None else run_spec
 
 
-def build_extended_ablation_plan(
+def build_extended_ablation_plan_details(
     seeds: List[int],
     base_config: Dict[str, Any],
     ablation_modes: Optional[List[str]] = None,
@@ -104,15 +105,23 @@ def build_extended_ablation_plan(
     factor_levels: Optional[Dict[str, List[Any]]] = None,
     balance_coef: float = 0.01,
     mechanism_controls: bool = False,
-) -> List[Dict[str, object]]:
+) -> Tuple[List[Dict[str, object]], Dict[str, object]]:
     """
-    Build an extended ablation plan with additional factors.
+    Build an extended ablation plan and its disclosure metadata.
 
     The base design is (1+N) x 2 (mode x balance_coef).
     Extended factors multiply this design.
 
     For categorical factors (residual_scaling, init_scheme): use specified levels
     For numeric factors (n_experts, top_k, residual_scale): use multipliers relative to base
+
+    返回 ``(plan, disclosure)``：``disclosure`` 显式记录
+    - ``empty_extended_factors``：请求了但没有任何可用水平的因子；
+    - ``clamped_arms``：因 n_experts 缩放而被 clamp 路由参数
+      （top_k/k1/k2）的臂及被改动的键；
+    - ``dropped_duplicate_arms``：clamp 后与既有臂内容相同而被去重
+      丢弃的声明臂（例如 top_k 2× 超过 n_experts 时被压回 1×）。
+    这些信息必须进入报告，避免「声明的因子水平静默消失」。
     """
     delayed_modes = (
         list(dict.fromkeys(ablation_modes)) if ablation_modes else list(_DELAYED_MERGE_MODES)
@@ -163,6 +172,7 @@ def build_extended_ablation_plan(
 
     # Filter out factors with no levels
     factor_values = {k: v for k, v in factor_values.items() if v}
+    empty_extended_factors = [factor for factor in ext_factors if not factor_values.get(factor)]
 
     # Generate full factorial
     plan: List[Dict[str, object]] = []
@@ -195,18 +205,82 @@ def build_extended_ablation_plan(
     # n_experts 缩放后同步约束路由参数（top_k/k1/k2 <= n_experts），
     # 使所有计划臂都可构造合法 Config。
     clamped_plan = [_clamp_routing_parameters(entry, base_config) for entry in plan]
+    clamped_arms: List[Dict[str, object]] = []
+    for raw_entry, clamped_entry in zip(plan, clamped_plan):
+        if clamped_entry is raw_entry:
+            continue
+        changed_keys = {
+            key: [raw_entry.get(key), clamped_entry.get(key)]
+            for key in sorted(set(raw_entry) | set(clamped_entry))
+            if raw_entry.get(key) != clamped_entry.get(key)
+        }
+        clamped_arms.append(
+            {
+                "label": build_run_label(raw_entry),
+                "changed_parameters": changed_keys,
+                "declared_run_spec": dict(raw_entry),
+                "effective_run_spec": dict(clamped_entry),
+            }
+        )
     # clamp 可能把多个因子组合折叠成同一个有效臂（如 top_k 因子与
     # n_experts 因子同时缩放时）：按内容去重，避免同一 run 目录名
     # （build_run_label 相同）被重复执行/覆盖。
     deduped: List[Dict[str, object]] = []
+    dropped_duplicate_arms: List[Dict[str, object]] = []
     seen: Set[Tuple] = set()
     for entry in clamped_plan:
         signature = tuple(sorted((str(key), repr(value)) for key, value in entry.items()))
         if signature in seen:
+            dropped_duplicate_arms.append(
+                {
+                    "label": build_run_label(entry),
+                    "effective_run_spec": dict(entry),
+                }
+            )
             continue
         seen.add(signature)
         deduped.append(entry)
-    return deduped
+    disclosure: Dict[str, object] = {
+        "requested_extended_factors": list(ext_factors),
+        "generated_factor_levels": {
+            factor: list(factor_values.get(factor, [])) for factor in ext_factors
+        },
+        "empty_extended_factors": empty_extended_factors,
+        "clamped_arms": clamped_arms,
+        "dropped_duplicate_arms": dropped_duplicate_arms,
+        "n_requested_arms": len(plan),
+        "n_planned_arms": len(deduped),
+    }
+    return deduped, disclosure
+
+
+def build_extended_ablation_plan(
+    seeds: List[int],
+    base_config: Dict[str, Any],
+    ablation_modes: Optional[List[str]] = None,
+    extended_factors: Optional[List[str]] = None,
+    factor_levels: Optional[Dict[str, List[Any]]] = None,
+    balance_coef: float = 0.01,
+    mechanism_controls: bool = False,
+    return_details: bool = False,
+) -> Any:
+    """Build an extended ablation plan (see ``build_extended_ablation_plan_details``).
+
+    ``return_details=True`` 时返回 ``(plan, disclosure)``；默认保持历史
+    接口只返回 plan。
+    """
+    plan, disclosure = build_extended_ablation_plan_details(
+        seeds=seeds,
+        base_config=base_config,
+        ablation_modes=ablation_modes,
+        extended_factors=extended_factors,
+        factor_levels=factor_levels,
+        balance_coef=balance_coef,
+        mechanism_controls=mechanism_controls,
+    )
+    if return_details:
+        return plan, disclosure
+    return plan
 
 
 def run_extended_ablation(
@@ -231,7 +305,7 @@ def run_extended_ablation(
 
     seeds = list(args.seeds)
 
-    plan = build_extended_ablation_plan(
+    plan, plan_disclosure = build_extended_ablation_plan_details(
         seeds=seeds,
         base_config=base_config,
         ablation_modes=base_config.get("ablation_modes"),
@@ -303,6 +377,31 @@ def run_extended_ablation(
             f"跳过 {len(invalid_arms)} 个 Config 校验失败的扩展消融臂："
             + "; ".join(f"{item['label']} ({item['reason']})" for item in invalid_arms)
         )
+    analysis["plan_disclosure"] = plan_disclosure
+    empty_factors = list(plan_disclosure.get("empty_extended_factors") or [])
+    if empty_factors:
+        analysis["advisories"].append(
+            "以下扩展因子请求了但没有任何可用水平（缺 base 值或未登记因子），"
+            "计划中未包含这些因子：" + ", ".join(str(name) for name in empty_factors)
+        )
+    clamped_arms = list(plan_disclosure.get("clamped_arms") or [])
+    if clamped_arms:
+        analysis["advisories"].append(
+            f"有 {len(clamped_arms)} 个计划臂因 n_experts 缩放被 clamp 路由参数"
+            "（top_k/k1/k2 <= n_experts）；这些臂的参数已不同于声明因子水平，"
+            "解读因子效应时必须参考 plan_disclosure.clamped_arms："
+            + "; ".join(
+                f"{item.get('label')} ({item.get('changed_parameters')})"
+                for item in clamped_arms
+            )
+        )
+    dropped_arms = list(plan_disclosure.get("dropped_duplicate_arms") or [])
+    if dropped_arms:
+        analysis["advisories"].append(
+            f"有 {len(dropped_arms)} 个声明臂在 clamp 后与既有臂完全相同而被去重丢弃："
+            + "; ".join(str(item.get("label")) for item in dropped_arms)
+            + "；对应因子水平未实际运行，不能声称已评估全部声明水平"
+        )
 
     return analysis
 
@@ -362,43 +461,19 @@ def build_experiment_command(
     # Add seed
     cmd.extend(["--seed", str(run_spec.get("seed", 42))])
 
-    # Add any base config not overridden
+    # Add any base config not overridden（公共继承键含 loop_depth / init_scheme）
     for key in [
-        "batch_size",
-        "lr",
-        "warmup_steps",
-        "weight_decay",
-        "grad_clip",
-        "seq_len",
+        *_COMMON_RUNNER_INHERITED_KEYS,
         "d_model",
-        "n_heads",
         "n_layers",
         "n_experts",
         "top_k",
-        "n_kv_heads",
-        "expert_hidden",
         "k1",
         "k2",
-        "residual_scale",
-        "residual_scaling",
         "dense_fnn_hidden",
-        "group_separator",
-        "eval_interval",
-        "eval_batches",
-        "early_stop_patience",
-        "early_stop_min_delta",
-        "amp_dtype",
-        "device",
-        "document_masks",
-        "allow_tf32",
-        "grad_checkpoint",
-        "compile",
     ]:
         if key not in run_spec:
             _append_cli_option(cmd, key, base_config.get(key))
-
-    if "init_scheme" not in run_spec and base_config.get("init_scheme"):
-        _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
 
     resolved_hypothesis = hypothesis
     if not (isinstance(resolved_hypothesis, str) and resolved_hypothesis.strip()):

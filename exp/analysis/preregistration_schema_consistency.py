@@ -24,11 +24,15 @@
 - ``time_to_quality`` 在 ``basis=unigram_relative`` 时 ``value`` 必须落在
   (0, 1)、``power.planned_contrasts`` 不能为空：Python 侧拒绝，JSON Schema
   侧曾接受（现已由 schema 的 ``allOf`` 条件规则与 ``minItems`` 表达）；
+- ``power.underpowered_acknowledged=true`` 的 ``justification`` 必须含非空白
+  字符：Python 侧用 ``strip()`` 判空，schema 侧用 ``pattern: "\\S"`` 对齐；
 - Draft-07 无法直接表达的跨字段/规范化约束（``steps >= common_step``、
   ``equivalence_margin <= min_effect``、``planned_comparisons >= comparisons``
   数量、忽略两臂顺序的重复对比、``primary_metric`` 指标集合、
-  ``val_fraction + test_fraction < 1``、``effective_train_bytes <=
-  raw_train_bytes``）：schema 无法强制时必须显式声明「由 Python 校验器
+  ``val_fraction + test_fraction < 1``、``stopping_rules.max_total_runs >=
+  seeds`` 数量、``common_step`` 的整数类型（JSON 浮点 ``2000.0`` 不算
+  ``int``）、``effective_train_bytes <= raw_train_bytes``）：schema 无法
+  强制时必须显式声明「由 Python 校验器
   执行」，否则会被误读为 schema 已覆盖。一致性门要求 Python 侧继续拒绝
   这些样例，并核对对应 description 未丢失该声明。
 
@@ -411,9 +415,7 @@ def _schema_rule_drift_messages(schema: Mapping[str, Any]) -> list[str]:
                     continue
                 condition = rule.get("if")
                 consequence = rule.get("then")
-                if not isinstance(condition, Mapping) or not isinstance(
-                    consequence, Mapping
-                ):
+                if not isinstance(condition, Mapping) or not isinstance(consequence, Mapping):
                     continue
                 basis_node = _mapping_child(_mapping_child(condition, "properties"), "basis")
                 value_node = _mapping_child(_mapping_child(consequence, "properties"), "value")
@@ -431,6 +433,39 @@ def _schema_rule_drift_messages(schema: Mapping[str, Any]) -> list[str]:
                 "time_to_quality 缺少 basis=unigram_relative → value<1 的 allOf 条件约束："
                 "Python 校验器拒绝 value>=1，schema 会接受越界比例"
             )
+    # power.underpowered_acknowledged=true → justification 必须含非空白字符：
+    # Python 用 strip() 判空，schema 仅 minLength:1 会接受纯空白字符串。
+    all_rules = schema.get("allOf")
+    covers_non_blank_justification = False
+    if isinstance(all_rules, Sequence) and not isinstance(all_rules, (str, bytes)):
+        for rule in all_rules:
+            if not isinstance(rule, Mapping):
+                continue
+            condition = rule.get("if")
+            consequence = rule.get("then")
+            if not isinstance(condition, Mapping) or not isinstance(consequence, Mapping):
+                continue
+            condition_power = _mapping_child(_mapping_child(condition, "properties"), "power")
+            acknowledged = _mapping_child(
+                _mapping_child(condition_power, "properties"),
+                "underpowered_acknowledged",
+            )
+            if acknowledged.get("const") is not True:
+                continue
+            consequence_power = _mapping_child(_mapping_child(consequence, "properties"), "power")
+            justification = _mapping_child(
+                _mapping_child(consequence_power, "properties"), "justification"
+            )
+            pattern = justification.get("pattern") if justification else None
+            if isinstance(pattern, str) and "\\S" in pattern:
+                covers_non_blank_justification = True
+                break
+    if not covers_non_blank_justification:
+        messages.append(
+            "power.underpowered_acknowledged=true 的 justification 规则缺少非空白 "
+            "pattern（含 \\\\S）：Python 校验器用 strip() 判空，schema 的 minLength:1 "
+            "会接受纯空白 justification"
+        )
     return messages
 
 
@@ -492,7 +527,23 @@ def _python_only_payloads(example: Mapping[str, Any]) -> dict[str, dict[str, Any
     data_dict["test_fraction"] = 0.4
     fraction_sum["data"] = data_dict
 
-    processing_over = copy.deepcopy(base_without_power)
+    return {
+        "steps": steps_below_common,
+        "margin": margin_above_min_effect,
+        "planned_comparisons": comparisons_below_family,
+        "declared_comparisons": duplicate_declared,
+        "primary_metric": unknown_primary,
+        "comparisons": duplicate_comparisons,
+        "fraction_sum": fraction_sum,
+        **_python_only_contract_payloads(base_without_power),
+    }
+
+
+def _python_only_contract_payloads(
+    base_without_power: Mapping[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """构造 data.processing、stopping_rules 与 common_step 类型的 Python-only 样例。"""
+    processing_over = copy.deepcopy(dict(base_without_power))
     data_block = processing_over.get("data")
     data_dict = dict(data_block) if isinstance(data_block, dict) else {}
     data_dict["processing"] = {
@@ -511,15 +562,29 @@ def _python_only_payloads(example: Mapping[str, Any]) -> dict[str, dict[str, Any
     }
     processing_over["data"] = data_dict
 
+    max_total_runs_below_seeds = copy.deepcopy(dict(base_without_power))
+    seeds_value = max_total_runs_below_seeds.get("seeds")
+    n_seeds = len(seeds_value) if isinstance(seeds_value, list) else 0
+    stopping_block = max_total_runs_below_seeds.get("stopping_rules")
+    stopping_dict = dict(stopping_block) if isinstance(stopping_block, dict) else {}
+    stopping_dict["max_total_runs"] = max(1, n_seeds - 1) if n_seeds > 1 else 1
+    max_total_runs_below_seeds["stopping_rules"] = stopping_dict
+
+    common_step_non_integer = copy.deepcopy(dict(base_without_power))
+    common_step_value = common_step_non_integer.get("common_step")
+    if (
+        isinstance(common_step_value, int)
+        and not isinstance(common_step_value, bool)
+        and common_step_value > 0
+    ):
+        common_step_non_integer["common_step"] = float(common_step_value)
+    else:
+        common_step_non_integer["common_step"] = 2000.0
+
     return {
-        "steps": steps_below_common,
-        "margin": margin_above_min_effect,
-        "planned_comparisons": comparisons_below_family,
-        "declared_comparisons": duplicate_declared,
-        "primary_metric": unknown_primary,
-        "comparisons": duplicate_comparisons,
-        "fraction_sum": fraction_sum,
         "processing_over": processing_over,
+        "max_total_runs": max_total_runs_below_seeds,
+        "common_step_type": common_step_non_integer,
     }
 
 
@@ -606,6 +671,20 @@ def _python_only_constraint_samples(
             ),
             ("Python 校验器",),
             ("effective_train_bytes", "raw_train_bytes"),
+        ),
+        (
+            "stopping_rules.max_total_runs 小于 seeds 数量（跨字段约束）",
+            "max_total_runs",
+            ("properties", "stopping_rules", "properties", "max_total_runs", "description"),
+            ("Python 校验器", "seeds"),
+            ("max_total_runs", "seeds"),
+        ),
+        (
+            "common_step 为 JSON 浮点值（非整数类型）",
+            "common_step_type",
+            ("properties", "common_step", "description"),
+            ("Python 校验器", "整数"),
+            ("common_step", "正整数"),
         ),
     )
     return [
@@ -871,9 +950,7 @@ def preregistration_schema_consistency_errors(
             )
             continue
         missing_error_markers = [
-            marker
-            for marker in sample["python_error_markers"]
-            if marker not in str(python_error)
+            marker for marker in sample["python_error_markers"] if marker not in str(python_error)
         ]
         if missing_error_markers:
             messages.append(
@@ -885,9 +962,7 @@ def preregistration_schema_consistency_errors(
         if schema_accepts is None or not schema_accepts:
             # 缺 jsonschema 时无法判断 schema 侧；schema 若也拒绝则两侧一致。
             continue
-        description = _schema_description_text(
-            schema, sample["schema_description_path"]
-        )
+        description = _schema_description_text(schema, sample["schema_description_path"])
         missing_markers = [
             marker for marker in sample["documentation_markers"] if marker not in description
         ]

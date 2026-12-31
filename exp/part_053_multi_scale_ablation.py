@@ -53,6 +53,10 @@ _CLI_STORE_TRUE_KEYS = frozenset(
         "allow_tf32",
         "grad_checkpoint",
         "compile",
+        "skip_sanity_check",
+        "skip_efficiency",
+        "skip_routing_analysis",
+        "allow_data_leakage",
     }
 )
 _CLI_SKIP_KEYS = frozenset({"amp_dtype"})
@@ -93,6 +97,109 @@ def _append_hypothesis_option(cmd: List[str], hypothesis: object) -> None:
         cmd.extend(["--hypothesis", hypothesis])
     else:
         cmd.append("--skip-hypothesis-check")
+
+
+# 子进程运行器需要从父运行继承的公共训练上下文键。各 runner 在此
+# 基础上追加自己的模型结构/因子键；新增 Config 训练字段（如
+# loop_depth）只需维护这一处，避免子运行静默回退 CLI 默认值。
+_COMMON_RUNNER_INHERITED_KEYS: Tuple[str, ...] = (
+    "batch_size",
+    "lr",
+    "warmup_steps",
+    "weight_decay",
+    "grad_clip",
+    "seq_len",
+    "n_heads",
+    "n_kv_heads",
+    "expert_hidden",
+    "loop_depth",
+    "residual_scale",
+    "residual_scaling",
+    "init_scheme",
+    "document_masks",
+    "group_separator",
+    "eval_interval",
+    "eval_batches",
+    "early_stop_patience",
+    "early_stop_min_delta",
+    # 训练入口的执行/数据协议控制：父运行显式跳过昂贵检查或允许
+    # 特定数据条件时，子运行必须继承同一口径，否则真实子命令会在
+    # sanity/数据门阶段被默认行为卡住或耗费大量时间。
+    "skip_sanity_check",
+    "skip_efficiency",
+    "skip_routing_analysis",
+    "allow_data_leakage",
+    "amp_dtype",
+    "device",
+    "allow_tf32",
+    "grad_checkpoint",
+    "compile",
+)
+
+# Config 字段中训练 CLI 没有对应选项、不能透传给子进程的键：
+# vocab_size 在 CLI 中固定为 256；document_separator 由
+# --group-separator 推导，CLI 不接受 --document-separator 列表。
+_CLI_UNSUPPORTED_CONFIG_KEYS = frozenset({"vocab_size", "document_separator"})
+
+
+def _training_cli_option_keys() -> frozenset:
+    """训练 CLI 真正可接收的配置键白名单。
+
+    包括两类：
+    - ``Config`` 数据类字段（排除 vocab_size/document_separator）；
+    - ``_COMMON_RUNNER_INHERITED_KEYS`` 中的训练上下文键（batch_size /
+      lr / device / eval_interval / allow_tf32 等不属于 Config 数据类
+      但训练 CLI 支持并从父运行继承的键）。
+
+    运行时元数据（data_sha256 / paper_fidelity / cost_profile /
+    equivalence_margin_explicit 等）不在该集合内，会被过滤。
+    """
+    import dataclasses
+
+    from .part_000_config import Config
+
+    config_keys = frozenset(field.name for field in dataclasses.fields(Config))
+    return (
+        (config_keys - _CLI_UNSUPPORTED_CONFIG_KEYS)
+        | frozenset(_COMMON_RUNNER_INHERITED_KEYS)
+    )
+
+
+def _append_inherited_config_options(
+    cmd: List[str],
+    mapping: Optional[Dict[str, Any]],
+    base_config: Optional[Dict[str, Any]] = None,
+    *,
+    skip_keys: Tuple[str, ...] = (),
+) -> set:
+    """把映射/基线中 CLI 可接收的训练配置键追加到子命令。
+
+    只透传 ``Config`` 字段与训练 CLI 选项的交集：
+
+    - 运行时元数据（data_sha256 / paper_fidelity / cost_profile /
+      equivalence_margin_explicit 等）不是 Config 字段，直接过滤；
+    - vocab_size / document_separator 是 Config 字段但没有 CLI 选项，
+      显式过滤，绝不把列表/字典值按 ``str()`` 透传；
+    - ``mapping`` 中出现的键视为已覆盖（即使值为 ``None``/``False``），
+      不再由 ``base_config`` 回填；只有 ``mapping`` 缺省的键才从
+      ``base_config`` 继承，避免子运行静默回退 CLI 默认值。
+
+    返回已处理（含被显式覆盖）的键集合。
+    """
+    supported = _training_cli_option_keys()
+    skip = set(skip_keys)
+    handled: set = set()
+    for source in (mapping or {}, base_config or {}):
+        for key, value in source.items():
+            if key in skip or key not in supported or key in handled:
+                continue
+            handled.add(key)
+            if isinstance(value, (dict, list, tuple, set)):
+                # 防御未来 Config 字段出现非标量值：CLI 不接受，且不能
+                # 用 str(value) 伪造一个看似合法的字符串参数。
+                continue
+            _append_cli_option(cmd, key, value)
+    return handled
 
 
 def _scale_compute_proxy(scales: List[Dict[str, object]]) -> Dict[str, float]:
@@ -225,31 +332,13 @@ def run_multi_scale_ablation(
                 _append_cli_option(cmd, key, value)
 
         # Add other args that should be consistent
+        # 公共继承键（含 loop_depth / init_scheme）与尺度无关的模型因子；
+        # scale_config 已显式提供 d_model/n_layers/n_experts/top_k。
         for key in [
-            "batch_size",
-            "lr",
-            "warmup_steps",
-            "weight_decay",
-            "grad_clip",
-            "seq_len",
-            "n_heads",
-            "n_kv_heads",
-            "expert_hidden",
+            *_COMMON_RUNNER_INHERITED_KEYS,
             "k1",
             "k2",
-            "residual_scale",
-            "residual_scaling",
-            "document_masks",
-            "group_separator",
-            "eval_interval",
-            "eval_batches",
-            "early_stop_patience",
-            "early_stop_min_delta",
-            "amp_dtype",
-            "device",
-            "allow_tf32",
-            "grad_checkpoint",
-            "compile",
+            "dense_fnn_hidden",
         ]:
             _append_cli_option(cmd, key, getattr(args, key, None))
         _append_hypothesis_option(cmd, getattr(args, "hypothesis", None))

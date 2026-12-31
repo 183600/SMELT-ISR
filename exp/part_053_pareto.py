@@ -105,9 +105,12 @@ def _r_squared(
     all_costs: List[float],
 ) -> float:
     """
-    计算 R²：将帕累托前沿视为模型，计算剩余点到前沿的加权残差。
-    简化版：将前沿点拟合为代价函数，计算解释方差。
-    这里使用简单的线性回归 R² 作为近似。
+    计算 R²：在前沿点上拟合 ``performance = a * cost + b``，再对
+    **全部有效对比点**（前沿 + 被支配点）计算解释方差。
+
+    此前实现只在前沿点上算 SSE/SST（传入的 all_* 参数被忽略）：
+    任意 2 个前沿点都会被直线完美穿过，恒返回 R²=1.0，无法反映
+    被支配点或整体趋势，作为“拟合优度”具有误导性。
     """
     if len(frontier_performances) < 2:
         return 0.0
@@ -119,16 +122,32 @@ def _r_squared(
     if len(x) < 2 or np.var(x) == 0:
         return 0.0
 
+    # 全部有效点：用于计算 SST/SSE；缺失/非有限值跳过。若调用方
+    # 没给全量点（旧调用/空列表），退回只用前沿点。
+    all_x: List[float] = []
+    all_y: List[float] = []
+    for perf, cost in zip(all_performances or [], all_costs or []):
+        perf_value = _finite_float(perf)
+        cost_value = _finite_float(cost)
+        if perf_value is None or cost_value is None:
+            continue
+        all_x.append(float(cost_value))
+        all_y.append(float(perf_value))
+    if len(all_x) < 2:
+        all_x = [float(value) for value in frontier_costs]
+        all_y = [float(value) for value in frontier_performances]
+
     try:
         coeffs = np.polyfit(x, y, 1)
-        y_pred = np.polyval(coeffs, x)
-        ss_res = np.sum((y - y_pred) ** 2)
-        ss_tot = np.sum((y - np.mean(y)) ** 2)
+        all_y_array = np.array(all_y, dtype=float)
+        y_pred = np.polyval(coeffs, np.array(all_x, dtype=float))
+        ss_res = float(np.sum((all_y_array - y_pred) ** 2))
+        ss_tot = float(np.sum((all_y_array - np.mean(all_y_array)) ** 2))
         if ss_tot == 0:
-            return 1.0
+            return 1.0 if ss_res == 0.0 else 0.0
         r2 = 1.0 - ss_res / ss_tot
         return max(min(r2, 1.0), 0.0)
-    except np.linalg.LinAlgError:
+    except (np.linalg.LinAlgError, ValueError, TypeError, OverflowError):
         return 0.0
 
 
@@ -275,5 +294,7 @@ def pareto_frontier_analysis(
         "pareto_costs": frontier_costs,
         "hypervolume": hv,
         "r_squared": r2,
+        "r_squared_basis": "frontier_linear_fit_evaluated_on_all_valid_points",
+        "r_squared_n_points": len(valid_points),
         "pareto_frontier": frontier_detail,
     }

@@ -18,6 +18,7 @@ from .part_023_factorial_helpers import _finite_float, _stable_factor_key
 from .part_029_ablation import factorial_effects
 from .part_031_ablation_coverage import ablation_coverage
 from .part_053_multi_scale_ablation import (
+    _COMMON_RUNNER_INHERITED_KEYS,
     _append_cli_option,
     _append_hypothesis_option,
 )
@@ -244,47 +245,23 @@ def run_random_initialization_control(
             str(base_config.get("steps", 1000)),
         ]
 
-        # init_scheme 继承基线配置：硬编码 name_hash 会让对照臂
-        # 与参照运行的初始化协议不同，测得的波动就不再是参照
-        # 配置的噪声下限。未声明时省略该旗标，走 CLI 默认值。
-        if base_config.get("init_scheme"):
-            _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
-
         # 继承基线配置：统一走 part_053 的 CLI 序列化 helper。
         # 必须跳过 None（非 dense 模式的 dense_fnn_hidden=None 写成
         # "--dense-fnn-hidden None" 会让 argparse 直接报 invalid int
         # value），布尔开关只输出 flag 而不输出 True/False 值。
+        # init_scheme 与 loop_depth 等公共训练上下文由
+        # _COMMON_RUNNER_INHERITED_KEYS 统一继承，避免 Config 新增
+        # 字段时子运行静默回退 CLI 默认值。
         for key in [
-            "batch_size",
-            "lr",
-            "warmup_steps",
-            "weight_decay",
-            "grad_clip",
-            "seq_len",
+            *_COMMON_RUNNER_INHERITED_KEYS,
             "d_model",
-            "n_heads",
             "n_layers",
             "n_experts",
-            "expert_hidden",
             "top_k",
             "k1",
             "k2",
             "balance_coef",
-            "residual_scale",
-            "residual_scaling",
-            "n_kv_heads",
             "dense_fnn_hidden",
-            "group_separator",
-            "eval_interval",
-            "eval_batches",
-            "early_stop_patience",
-            "early_stop_min_delta",
-            "amp_dtype",
-            "device",
-            "document_masks",
-            "allow_tf32",
-            "grad_checkpoint",
-            "compile",
         ]:
             _append_cli_option(cmd, key, base_config.get(key))
 

@@ -1872,7 +1872,17 @@ def _train_text_integrity(
 def build_data_processing_record(
     dataset: ByteDataset,
     args: object = None,
+    *,
+    include_test: bool = False,
 ) -> Dict[str, object]:
+    """构建数据处理协议记录（只读）。
+
+    ``include_test`` 控制内嵌的 ``split_representativeness`` 是否读取并
+    统计 test split：默认 ``False``（训练期审计只核对 train/val，test
+    保持尘封）；仅在最终解封测试集/记录 test 结果时由调用方显式传
+    ``True``。此前该段无条件按 ``dataset.has_test`` 纳入 test，训练期
+    审计会读取 test 内容并把 test 代表性统计写进 config.json。
+    """
     raw_train_bytes = int(len(dataset.train))
     effective_train_bytes = int(dataset.effective_train_bytes)
     dropped_train_bytes = max(
@@ -2014,8 +2024,11 @@ def build_data_processing_record(
         # ---- 数据处理科研方法改进段 ----
         # 群组级数据质量评分与软权重（仅 group_separator 非 None 时可用）。
         "data_quality": _build_data_quality_section(dataset),
-        # 切分代表性验证（val/test 与 train 的分布一致性）。
-        "split_representativeness": _build_split_representativeness_section(dataset),
+        # 切分代表性验证（默认只核对 val；解封 test 时显式 include_test=True）。
+        "split_representativeness": _build_split_representativeness_section(
+            dataset,
+            include_test=include_test,
+        ),
         # 数据来源溯源（需 CLI/data.provenance 声明，缺失字段标记 undeclared）。
         "data_provenance": _build_data_provenance_section(dataset, args),
     }
@@ -2032,14 +2045,24 @@ def _build_data_quality_section(
 
 def _build_split_representativeness_section(
     dataset,
+    *,
+    include_test: bool = False,
 ) -> Dict[str, object]:
-    """切分代表性验证段（只读，schema smelt-isr/split-representativeness/v1）。"""
+    """切分代表性验证段（只读，schema smelt-isr/split-representativeness/v1）。
+
+    ``include_test`` 默认 False：训练期只核对 train/val，test 保持
+    尘封；只有最终解封测试集（``--evaluate-test`` 的 test 审计/记录）
+    才显式传 True。不能再用 ``dataset.has_test`` 自行纳入 test，否则
+    训练期 ``data_processing`` 会读取 test 内容。
+    """
     from exp.analysis.split_representativeness import (  # local import
         assess_split_representativeness,
     )
 
-    include_test = dataset.has_test and dataset.test_fraction > 0.0
-    return assess_split_representativeness(dataset, include_test=include_test)
+    include_test_split = bool(include_test) and bool(
+        dataset.has_test and dataset.test_fraction > 0.0
+    )
+    return assess_split_representativeness(dataset, include_test=include_test_split)
 
 
 def _build_data_provenance_section(

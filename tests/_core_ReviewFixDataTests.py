@@ -209,13 +209,16 @@ class ReviewFixDataTests(unittest.TestCase):
                 [[step] for step in steps],
             )
             for report in reports:
+                # 默认（训练期）口径：split_representativeness 只统计
+                # train/val，test 保持尘封；此前这里曾无条件纳入 test。
                 results = report["protocol"]["split_representativeness"]["results"]
-                self.assertIn("test", results)
+                self.assertIn("val", results)
+                self.assertNotIn("test", results)
                 self.assertEqual(
                     report["protocol"]["data_provenance"]["split_fractions"],
                     dataset.split_fractions,
                 )
-            # 与「同开关真实构建」的记录一致：test 段确实被纳入代表性段。
+            # 与「同开关真实构建」的记录一致（两者都走训练期默认口径）。
             real = experiment.ByteDataset(
                 str(path),
                 seq_len=16,
@@ -227,6 +230,13 @@ class ReviewFixDataTests(unittest.TestCase):
             self.assertEqual(
                 reports[0]["protocol"]["split_representativeness"],
                 experiment.build_data_processing_record(real)["split_representativeness"],
+            )
+            # 只有显式 include_test=True（最终解封/记录 test）才纳入 test。
+            unsealed = experiment.build_data_processing_record(real, include_test=True)
+            self.assertIn("test", unsealed["split_representativeness"]["results"])
+            self.assertIn(
+                "val",
+                unsealed["split_representativeness"]["results"],
             )
 
     def test_progressive_snapshot_keeps_weighting_and_scaling_protocol(self):

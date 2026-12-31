@@ -49,11 +49,13 @@ _MIN_BASE_SAMPLES = 256
 # 若不计算二阶则不构建。
 _SECOND_ORDER_EXTRA = 1
 
-# 退化判定阈值（相对口径）：输出先按 max|f| 归一化再比较方差，因此
-# 阈值与输出量纲/整体缩放无关——归一化方差 <= 1e-12 表示输出相对自身
-# 最大幅度几乎不变（标准差 ≲ 1e-6·max|f|）。此时所有指数退回 0 并
-# 标记 ``degenerate``，避免除以极小方差产生虚假大值；f -> k·f 不再
-# 因绝对方差越过阈值而改变退化判定。
+# 退化判定阈值（相对口径）：分解前先对输出做两件事——按 max|f| 归一化
+# 以消除量纲/整体缩放影响，再减去全局均值以消除常数平移影响（Sobol
+# 方差分解只依赖去均值后的函数，f 与 f+C 的指数必须相同）。随后比较
+# 中心化后方差与中心化后最大幅度 max|f-mean|：归一化中心化方差
+# <= 1e-12 表示输出相对自身变化幅度几乎不变（标准差 ≲ 1e-6·max|f-mean|）。
+# 此时所有指数退回 0 并标记 ``degenerate``，避免除以极小方差产生虚假
+# 大值；f -> k·f 与 f -> f+C 都不会再改变退化判定。
 _VARIANCE_EPS = 1e-12
 
 
@@ -204,6 +206,7 @@ def _compute_s2(
     degenerate: bool,
     *,
     output_scale: float = 1.0,
+    center_scaled: float = 0.0,
 ) -> dict[str, float] | None:
     """Saltelli **闭合**二阶指数 S2_{i,j}；未启用或退化时返回 None。
 
@@ -212,7 +215,8 @@ def _compute_s2(
     即 closed second-order index，不是纯 ``V_{ij}/V``。模型存在高阶
     交互时，各对 S2 与 S1 相加可超过 1；字段名 S2 为兼容性保留，
     语义由 ``diagnostics.s2_definition`` 显式标注。所有输出按
-    ``output_scale`` 归一化后再分解，保证指数与模型整体缩放无关。
+    ``output_scale`` 归一化并减去 ``center_scaled``（归一化后的全局
+    均值）后再分解，保证指数与模型整体缩放、常数平移都无关。
     """
     if not calc_second_order or degenerate:
         return None
@@ -232,7 +236,7 @@ def _compute_s2(
                 fv = as_finite_float(model(params))
                 if fv is None:
                     raise ValueError("二阶采样点模型输出非有限。")
-                f_ab_ij[row] = fv / output_scale
+                f_ab_ij[row] = fv / output_scale - center_scaled
             s2_num = float(np.mean(f_a * (f_ab_ij - f_ab[i] - f_ab[j] + f_a)))
             s2[f"{names[i]} × {names[j]}"] = s2_num / total_var
             val = s2[f"{names[i]} × {names[j]}"]
@@ -297,21 +301,33 @@ def sobol_indices(
 
     outputs = _model_outputs(model, names, matrices)
     all_outputs = np.concatenate(outputs)
-    # 方差分解在归一化输出（除以 max|f|）上进行：Sobol 指数是方差比值，
-    # 对正缩放不变；固定绝对阈值会让小尺度输出被误判退化，大尺度输出
-    # 还可能在平方时溢出。诊断字段仍按原始单位报告 output_variance /
-    # output_mean，保持 API 含义不变。
+    # 方差分解在归一化且中心化的输出上进行：
+    # 1) 除以 max|f|：Sobol 指数是方差比值，对正缩放不变；固定绝对
+    #    阈值会让小尺度输出被误判退化，大尺度输出还可能在平方时溢出。
+    # 2) 减去全局均值：Sobol 分解只依赖去均值后的函数，f 与 f+C 的
+    #    指数必须相同。未中心化时，估计量里的 f_b / f_a 会把常数 C 乘以
+    #    LHS 矩阵 A/B 的有限样本均值差（N=1024 时约 1e-5）泄入分子，
+    #    使常见 loss 基线（C≈3、效应≈0.03）就能把 S1 清零、把 S2 抬高。
+    # 诊断字段仍按原始单位报告 output_variance / output_mean，保持 API
+    # 含义不变。
     output_scale = float(np.max(np.abs(all_outputs))) if all_outputs.size else 0.0
     if not (output_scale > 0.0 and math.isfinite(output_scale)):
         # 全零/常数输出：沿用量纲 1.0，归一化后方差仍为 0 → degenerate。
         output_scale = 1.0
     scaled_outputs = [values / output_scale for values in outputs]
-    f_a = scaled_outputs[0]
-    f_b = scaled_outputs[1]
-    f_ab = scaled_outputs[2 : 2 + k]
     scaled_all = np.concatenate(scaled_outputs)
-    total_var = float(np.var(scaled_all))
     mean_scaled = float(np.mean(scaled_all))
+    centered_outputs = [values - mean_scaled for values in scaled_outputs]
+    f_a = centered_outputs[0]
+    f_b = centered_outputs[1]
+    f_ab = centered_outputs[2 : 2 + k]
+    centered_all = np.concatenate(centered_outputs)
+    total_var = float(np.var(centered_all))
+    # 退化尺度：中心化后 max|f-mean|（归一化单位）。全零/常数输出的变化
+    # 幅度为 0，用 1.0 占位，此时 total_var=0 仍会判为 degenerate。
+    variation_scale = float(np.max(np.abs(centered_all))) if centered_all.size else 0.0
+    if not (variation_scale > 0.0 and math.isfinite(variation_scale)):
+        variation_scale = 1.0
     variance_unit = output_scale * output_scale
     output_variance = total_var * variance_unit
     output_mean = mean_scaled * output_scale
@@ -320,7 +336,7 @@ def sobol_indices(
     if calc_second_order:
         n_model_evals += (k * (k - 1) // 2) * n
 
-    degenerate = total_var <= _VARIANCE_EPS
+    degenerate = total_var <= _VARIANCE_EPS * variation_scale * variation_scale
     s1, st, s1_num, st_num, s1_violations, st_violations = _compute_s1_st(
         f_a, f_b, f_ab, names, total_var, degenerate
     )
@@ -340,6 +356,7 @@ def sobol_indices(
         calc_second_order,
         degenerate,
         output_scale=output_scale,
+        center_scaled=mean_scaled,
     )
     sum_s1 = math.fsum(s1.values())
     sum_s2 = math.fsum(s2.values()) if s2 is not None else None

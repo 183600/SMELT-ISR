@@ -330,19 +330,19 @@ change any significance/equivalence judgments.
 | `--meta-analysis` | 标志 | 否 | 跨对比随机效应元分析：headline 为 DerSimonian-Laird（预注册唯一可声明的估计器），输出 τ²/I²/Cochran's Q、预测区间与 Egger 漏斗不对称检验（k≥3）。**REML 敏感性块不在本 CLI 输出内**：用 `scripts/meta_sensitivity.py` 对已落盘的 `comparison_analysis.json` 事后补算（DL + Egger + `reml_sensitivity`），或直接调用库入口 `exp.analysis.extensions.run_meta_analysis` |
 | `--sequential-testing` | 标志 | 否 | 序贯检验 α 花费校正，给出**精确群体序贯边界**（递归数值积分标定，FWER 恰好 = α，比 union bound 更紧）与机器可读裁决 |
 | `--sequential-looks` | int | 对比中出现过的不同种子数 | 配合 `--sequential-testing`：最终分析前查看过中间结果的次数 K（K 越大校正越严） |
-| `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`：边界形状；两种形状都经精确群体序贯标定（Armitage–McPherson–Rowe 递归积分），K 次查看下 FWER 恰好 = α。预注册声明 `stopping_rules.boundary_shape` 后该形状被冻结：`--compare-preregistration` 未显式给出时按预注册补齐、显式冲突拒绝启动，设计计划回显该字段并被 `plan_id` 覆盖 |
+| `--sequential-boundary` | `obrien_fleming\|pocock` | `obrien_fleming` | 配合 `--sequential-testing`（单独显式给出会被拒绝，避免边界形状静默失效）：边界形状；两种形状都经精确群体序贯标定（Armitage–McPherson–Rowe 递归积分），K 次查看下 FWER 恰好 = α。预注册声明 `stopping_rules.boundary_shape` 后该形状被冻结：`--compare-preregistration` 未显式给出时按预注册补齐、显式冲突拒绝启动，设计计划回显该字段并被 `plan_id` 覆盖 |
 | `--record-peek` | 路径 | 无 | 不训练：向查看账本（只追加 JSONL，SHA-256 哈希链）追加一条「查看过中间结果」的记录，需配合 `--peek-note` |
 | `--peek-note` | 字符串 | 无 | 配合 `--record-peek`：本次查看了什么（如「seed 45 完成后看了 A vs smelt 对比」） |
 | `--peek-ledger` | 路径 | 无 | 配合 `--sequential-testing`：从查看账本读取实际查看次数 K（账本缺失/为空/断链即报错），替代 `--sequential-looks` 的自报数字；两者互斥 |
 | `--negative-controls` | 标志 | 否 | 全局零分布 p、种子区组受限置换（配对符号翻转，`paired_permutation` 块）与逐对比参数/置换一致性；全局重排在随机化区组设计下可交换性受限，判定分歧时以受限置换为准（自动给 advisory） |
-| `--negative-control-permutations` | int | 1000 | 配合 `--negative-controls`：标签置换的重分次数 B（p 值分辨率 1/(B+1)） |
+| `--negative-control-permutations` | int | 1000 | 配合 `--negative-controls` 或 `--data-methodology-audit`（后者会触发负对照）；单独显式给出会被拒绝。标签置换的重分次数 B（p 值分辨率 1/(B+1)） |
 | `--multiverse-analysis` | 标志 | 否 | 多重宇宙分析（specification curve）：枚举「同样可辩护、未被预注册锁定」的分析口径（判定指标轴 × 稳健估计量轴），报告效应/显著性在规范之间的分布，并核对预注册主口径是典型值还是规范分布里的有利离群值 |
 | `--multiverse-trim` | float (0, 0.475] | 0.2 | 估计量轴对称截尾均值的截尾比例；小种子数（n=3~4）下截尾数为 0，会退化为主均值 |
 | `--multiverse-bootstrap` | int ≥0 | 2000 | 估计量轴配对 bootstrap 区间的重分次数（重采样单位是种子对，随机种子由对比标签确定性派生）；0 = 关闭区间 |
 | `--bayesian` | 标志 | 否 | 在频率派判定之外并行计算 JZS 贝叶斯补充分析（Cauchy 先验的 BF10、P(H1\|D)、P(δ>0\|D)、后验均值与 95% HDI）；先验尺度必须随结果一起声明 |
-| `--bayesian-prior-scale` | float | 0.7071 | `--bayesian` 的 Cauchy 先验尺度 r（「中等」先验 Cauchy(0, 1/√2)）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。正式分析应在训练前把尺度写进预注册 |
-| `--pcurve` | 标志 | 否 | 对可见的显著结果（p < 0.05）做 p-curve 分析（右偏/平坦/30%/90% 检验），评估证据价值并检测选择性汇报；显著结果不足 4 个时不可判读 |
-| `--pcurve-holm` | 标志 | 否 | `--pcurve` 时优先使用 Holm 校正后的 p 值（而非名义 p 值）构建曲线；默认关闭（与大多数 p-curve 实践一致） |
+| `--bayesian-prior-scale` | float | 0.7071 | `--bayesian` 的 Cauchy 先验尺度 r（「中等」先验 Cauchy(0, 1/√2)）；需配合 `--bayesian`（单独显式给出会被拒绝）；r≈0.5 偏窄（更倾向零假设）、r≈1 偏宽。正式分析应在训练前把尺度写进预注册 |
+| `--pcurve` | 标志 | 否 | 需配合 `--compare`：对可见的显著结果（p < 0.05）做 p-curve 分析（右偏/平坦/30%/90% 检验），评估证据价值并检测选择性汇报；显著结果不足 4 个时不可判读；单独用于训练入口会被拒绝 |
+| `--pcurve-holm` | 标志 | 否 | 需配合 `--pcurve`：优先使用 Holm 校正后的 p 值（而非名义 p 值）构建曲线；默认关闭（与大多数 p-curve 实践一致）；单独使用会被拒绝 |
 | `--trajectory` | 标志 | 否 | 轨迹效应量分析：按验证点逐步重估各对比的效应量与显著性区间，检查效应方向是否随训练进程漂移 |
 | `--trajectory-alpha` | float | 0.05 | 配合 `--trajectory`：轨迹分析的显著性阈值 |
 | `--seed-stability` | 标志 | 否 | 种子抽样稳定性诊断：对每个对比的逐种子配对差值做全部平衡对半切分，统计两个半研究在方向与显著性上互相矛盾的比例，并给出下一个种子的 t 预测区间与方向翻转概率；回答「换一批同样大小的种子，结论还会一样吗」 |
@@ -540,7 +540,7 @@ python experiment.py --final-test-comparison \
 | `--write-data-plan` | 路径 | 无 | 不训练：用与训练入口完全相同的数据管线从当前语料生成 `data_plan.json`（语料/切分/清洗指纹、split 边界与隔离记录），并打印可直接粘进预注册的 `data` 块与 `metadata.data_plan_id`；用于冻结预注册前固定数据协议，同一冻结路径拒绝被不同内容的计划覆盖 |
 | `--data-plan` | 路径 | 无 | 训练时的数据计划核对伴侣（需配合 `--preregistration`）：开跑前核对冻结的 `data_plan.json` 完整性、预注册 `metadata.data_plan_id` 声明与 `data` 块是否与计划一致；预注册声明了 `data_plan_id` 而未提供该参数时拒绝训练 |
 | `--check-data-plan` | 路径 | 无 | 不训练：把冻结的 `data_plan.json` 与 `--preregistration` 声明的 `data` 块、以及当前语料/命令行口径三方逐项核对；不一致时以非零状态码退出。需配合 `--preregistration` 与 `--data` |
-| `--data-card` | 标志 | 否 | 生成数据卡（`smelt-isr/data-card/v1`，Datasheets for Datasets 口径）：从 CLI 口径、切分状态与 `data_audit` 证据自动生成 provenance/composition/preprocessing 与 limitations.auto_hints，写入 `<out>/data_card.json` 并打印摘要；人为叙述字段（来源 URL/许可）应在预注册 `data.metadata` 声明 |
+| `--data-card` | 标志 | 否 | 生成数据卡（`smelt-isr/data-card/v1`，Datasheets for Datasets 口径）：从 CLI 口径、切分状态与 `data_audit` 证据自动生成 provenance/composition/preprocessing 与 limitations.auto_hints，写入 `<out>/data_card.json`，并把数据卡写入 `config.json` 的 `data_card` 字段（神经训练与统计基线路径一致；未启用时为 `null`）；人为叙述字段（来源 URL/许可）应在预注册 `data.metadata` 声明 |
 | `--export-data-lineage` | 路径 | 无 | 导出数据处理血缘 JSON（`smelt-isr/data-lineage/v1`：raw→split→清洗→有效训练集→统计基线/模型训练的节点与边） |
 | `--export-data-lineage-dot` | 路径 | 无 | 血缘 GraphViz DOT 导出（配合 `dot -Tpng` 渲染） |
 | `--export-data-lineage-mermaid` | 路径 | 无 | 血缘 Mermaid 导出（Markdown/GitHub 可直接渲染） |

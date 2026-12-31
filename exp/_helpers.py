@@ -981,30 +981,42 @@ _FLAG_ATTRIBUTES: dict[str, tuple[str, str]] = {
         "allow_preregistration_coverage_deviation",
         "flag",
     ),
+    "--audit-run": ("audit_run", "path"),
     "--audit-data": ("audit_data", "path"),
     "--audit-preregistration": ("audit_preregistration", "path"),
     "--audit-report": ("audit_report", "path"),
     "--audit-source": ("audit_source", "path"),
     "--audit-strict": ("audit_strict", "flag"),
     "--check-data-plan": ("check_data_plan", "path"),
+    "--check-design-history": ("check_design_history", "path"),
     "--check-environment": ("check_environment", "path"),
     "--check-environment-strict": ("check_environment_strict", "flag"),
+    "--check-seed-set": ("check_seed_set", "path"),
+    "--check-source": ("check_source", "path"),
     "--compare": ("compare", "path"),
     "--compare-csv": ("compare_csv", "path"),
     "--compare-preregistration": ("compare_preregistration", "path"),
     "--compare-report": ("compare_report", "path"),
     "--data": ("data", "path"),
     "--data-plan": ("data_plan", "path"),
+    "--data-manifest": ("data_manifest", "path"),
+    "--design-history-append": ("design_history_append", "path"),
     "--design-pilot-runs": ("design_pilot_runs", "path"),
+    "--design-readiness": ("design_readiness", "flag"),
     "--evaluate-test": ("evaluate_test", "flag"),
     "--expect-manifest-sha256": ("expect_manifest_sha256", "path"),
+    "--export-repro-package": ("export_repro_package", "path"),
     "--final-test-comparison": ("final_test_comparison", "path"),
+    "--gen-preregistration": ("gen_preregistration", "path"),
     "--out": ("out", "path"),
     "--paper-arch": ("paper_arch", "path"),
     "--paper-cell": ("paper_cell", "path"),
     "--paper-protocol": ("paper_protocol", "flag"),
     "--plan-design": ("plan_design", "flag"),
+    "--plan-evaluation-windows": ("plan_evaluation_windows", "flag"),
+    "--print-source-fingerprint": ("print_source_fingerprint", "flag"),
     "--preregistration": ("preregistration", "path"),
+    "--record-peek": ("record_peek", "path"),
     "--resume": ("resume", "path"),
     "--sanity-only": ("sanity_only", "flag"),
     "--seeds": ("seeds", "path"),
@@ -1012,9 +1024,11 @@ _FLAG_ATTRIBUTES: dict[str, tuple[str, str]] = {
     "--suite-ablation": ("suite_ablation", "flag"),
     "--suite-baseline-tuning": ("suite_baseline_tuning", "flag"),
     "--suite-modes": ("suite_modes", "path"),
+    "--unblind-with": ("unblind_with", "path"),
     "--verify-manifest": ("verify_manifest", "path"),
     "--verify-manifest-strict": ("verify_manifest_strict", "flag"),
     "--write-data-plan": ("write_data_plan", "path"),
+    "--write-data-manifest": ("write_data_manifest", "path"),
     "--write-manifest": ("write_manifest", "path"),
 }
 
@@ -1073,28 +1087,97 @@ _ENVIRONMENT_FAMILY_FLAGS: tuple[str, ...] = (
     "--check-environment-strict",
 )
 
+# 只读/归档/规划/记帐入口：这些入口都会在主流程里短路返回（或独立
+# 执行），互相组合时先执行的入口会正常退出，后面的入口与参数被
+# 静默忽略。因此把它们作为一组统一判定，任何时刻最多激活一个。
+_READ_ONLY_ENTRY_FLAGS: tuple[tuple[str, str, str], ...] = (
+    ("--print-source-fingerprint", "print_source_fingerprint", "flag"),
+    ("--check-source", "check_source", "path"),
+    ("--gen-preregistration", "gen_preregistration", "path"),
+    ("--audit-run", "audit_run", "path"),
+    ("--unblind-with", "unblind_with", "path"),
+    ("--check-environment", "check_environment", "path"),
+    ("--write-manifest", "write_manifest", "path"),
+    ("--verify-manifest", "verify_manifest", "path"),
+    ("--export-repro-package", "export_repro_package", "path"),
+    ("--write-data-plan", "write_data_plan", "path"),
+    ("--check-data-plan", "check_data_plan", "path"),
+    ("--plan-evaluation-windows", "plan_evaluation_windows", "flag"),
+    ("--write-data-manifest", "write_data_manifest", "path"),
+    ("--data-manifest", "data_manifest", "path"),
+    ("--design-history-append", "design_history_append", "path"),
+    ("--check-design-history", "check_design_history", "path"),
+    ("--record-peek", "record_peek", "path"),
+    ("--check-seed-set", "check_seed_set", "path"),
+    ("--compare", "compare", "path"),
+    ("--final-test-comparison", "final_test_comparison", "path"),
+    ("--plan-design", "plan_design", "flag"),
+    ("--design-readiness", "design_readiness", "flag"),
+)
+
+
+def _unique_flags(*groups: Sequence[str]) -> tuple[str, ...]:
+    """按首次出现顺序合并多组旗标，避免冲突清单出现重复项。"""
+    return tuple(dict.fromkeys(flag for group in groups for flag in group))
+
+
+def _read_only_entry_labels(exclude: Sequence[str] = ()) -> tuple[str, ...]:
+    """只读入口旗标表（可排除某入口自身的开关，避免自冲突）。"""
+    excluded = set(exclude)
+    return tuple(
+        label for label, _attribute, _kind in _READ_ONLY_ENTRY_FLAGS if label not in excluded
+    )
+
+
+def read_only_entry_conflict_error(args: object) -> str | None:
+    """检查多个只读/归档/核对入口是否被同时指定。
+
+    主流程里这些入口各自在参数校验后 ``raise _SC_RETURN(None)``
+    短路返回；若同时传入两个，先执行的入口会正常退出，另一个
+    入口（以及它的输出参数）会被静默忽略。调用方应在任何入口
+    执行前调用本函数，组合时返回可直接交给 ``parser.error`` 的
+    错误文本。
+    """
+    active: list[str] = []
+    for label, attribute, kind in _READ_ONLY_ENTRY_FLAGS:
+        value = getattr(args, attribute, None)
+        enabled = bool(value) if kind == "flag" else value is not None
+        if enabled:
+            active.append(label)
+    if len(active) > 1:
+        return (
+            "以下只读/归档/核对入口不能同时使用（同时指定时先执行的入口会"
+            "静默忽略其余入口与参数）: " + ", ".join(active)
+        )
+    return None
+
+
 # 清单归档模式（--write-manifest / --verify-manifest）的冲突集合。
-_MANIFEST_CONFLICT_FLAGS: tuple[str, ...] = (
-    _ANALYSIS_FAMILY_FLAGS + _TRAINING_FAMILY_FLAGS + _IO_FAMILY_FLAGS
+_MANIFEST_CONFLICT_FLAGS: tuple[str, ...] = _unique_flags(
+    _ANALYSIS_FAMILY_FLAGS,
+    _TRAINING_FAMILY_FLAGS,
+    _IO_FAMILY_FLAGS,
+    _read_only_entry_labels(("--write-manifest", "--verify-manifest")),
 )
 
 # 运行级审计模式（--audit-run）的冲突集合：与清单模式相同的部分
 # 之外，还要禁止清单自身的开关与环境核对开关（两者同样是只读
 # 入口，混用会让审计范围变得含糊）。
-_AUDIT_CONFLICT_FLAGS: tuple[str, ...] = (
-    _ANALYSIS_FAMILY_FLAGS
-    + _MANIFEST_FAMILY_FLAGS
-    + _ENVIRONMENT_FAMILY_FLAGS
-    + _TRAINING_FAMILY_FLAGS
-    + _IO_FAMILY_FLAGS
+_AUDIT_CONFLICT_FLAGS: tuple[str, ...] = _unique_flags(
+    _ANALYSIS_FAMILY_FLAGS,
+    _MANIFEST_FAMILY_FLAGS,
+    _ENVIRONMENT_FAMILY_FLAGS,
+    _TRAINING_FAMILY_FLAGS,
+    _IO_FAMILY_FLAGS,
+    _read_only_entry_labels(("--audit-run",)),
 )
 
 # 环境核对模式（--check-environment）的冲突集合。尾部各开关的排列
 # 与另两张表不同（历史报告顺序），保持原样以稳定输出排版。
-_ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = (
-    _MANIFEST_FAMILY_FLAGS
-    + _ANALYSIS_FAMILY_FLAGS
-    + (
+_ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = _unique_flags(
+    _MANIFEST_FAMILY_FLAGS,
+    _ANALYSIS_FAMILY_FLAGS,
+    (
         "--preregistration",
         "--data",
         "--out",
@@ -1114,7 +1197,8 @@ _ENVIRONMENT_CONFLICT_FLAGS: tuple[str, ...] = (
         "--write-data-plan",
         "--check-data-plan",
         "--data-plan",
-    )
+    ),
+    _read_only_entry_labels(("--check-environment",)),
 )
 
 

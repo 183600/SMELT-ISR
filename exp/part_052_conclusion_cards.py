@@ -237,8 +237,15 @@ def conclusion_card_payload(
     contrast: Dict[str, object],
     family: str,
     rq_map: Optional[Dict[str, List[str]]] = None,
+    family_overlap: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
-    """把单个对比与汇总分析组装成机器可读的结论卡片。"""
+    """把单个对比与汇总分析组装成机器可读的结论卡片。
+
+    ``family_overlap`` 非空时表示该对比同时出现在单因子与基线直接
+    两个家族（同一检验只生成一张卡片）：写入卡片并在对比身份里
+    标记 ``family_overlap_shared=True``，避免读者把并集家族校正后的
+    唯一检验误读成独立证据。
+    """
     rq_map = rq_map or {}
     baseline = str(contrast.get("baseline"))
     variant = str(contrast.get("variant"))
@@ -313,6 +320,14 @@ def conclusion_card_payload(
             "factor": contrast.get("factor"),
             "baseline_value": contrast.get("baseline_value"),
             "variant_value": contrast.get("variant_value"),
+            **(
+                {
+                    "family_overlap_shared": bool(family_overlap.get("shared")),
+                    "family_overlap_families": list(family_overlap.get("families") or []),
+                }
+                if isinstance(family_overlap, dict)
+                else {}
+            ),
         },
         "effect": {
             "delta": contrast.get("delta"),
@@ -374,6 +389,8 @@ def conclusion_card_payload(
         "verdict": verdict_text,
         "caveats": caveats,
     }
+    if isinstance(family_overlap, dict):
+        card["family_overlap"] = dict(family_overlap)
     bayesian = analysis.get("bayesian_analysis")
     if isinstance(bayesian, dict):
         for entry in bayesian.get("entries") or []:
@@ -428,6 +445,19 @@ def _card_markdown(card: Dict[str, object]) -> str:
         f"检出约需种子={power.get('seeds_to_detect')}",
         f"- 脆弱性：{(card.get('fragility') or {}).get('verdict')}",
     ]
+    family_overlap = card.get("family_overlap")
+    if isinstance(family_overlap, dict) and family_overlap.get("shared"):
+        overlap_families = ", ".join(
+            str(name) for name in (family_overlap.get("families") or [])
+        )
+        effective_size = family_overlap.get("effective_family_size")
+        lines.append(
+            "- 家族重叠：同一检验同时出现在 "
+            + (overlap_families or "多个")
+            + " 家族（family_overlap_shared=True）；家族校正按并集家族"
+            + (f" m={effective_size}" if effective_size is not None else "")
+            + " 统一，本卡片只生成一次，不是独立重复检验"
+        )
     attrition = card.get("attrition")
     if isinstance(attrition, dict) and attrition:
         lines.append(
@@ -463,79 +493,160 @@ def write_conclusion_cards(
     analysis: Dict[str, object],
 ) -> Dict[str, object]:
     """
-    为 ``--compare`` 分析的每个单因子/基线对比写一张结论卡片。
+    为 ``--compare`` 分析的每个唯一对比写一张结论卡片。
 
     落盘 ``<out_dir>/<rq>_<baseline>__to__<variant>.json`` 与同名
     ``.md``，并写 ``index.json`` 汇总裁决分布。混杂对比不生成
     卡片（无法归因），只在 index 中点名。函数只读取分析结果，
     不做新的统计计算；重复调用会覆盖同路径卡片（卡片是派生
     产物，以最后一次分析为准）。
+
+    单因子对比与 ``--compare-baseline`` 直接对比重叠时，同一唯一
+    对比只生成一张卡片（单因子家族优先，与 ``family_overlap`` /
+    ``contrast_deduplication`` 同一口径），``n_cards`` /
+    ``verdict_counts`` 不重复计数；卡片与 index 条目会披露
+    ``family_overlap_shared`` / 并集家族规模，基线独有的对比仍按
+    原命名加 ``__baseline_family`` 后缀。
     """
+    from exp.part_076_comparison_family import (
+        family_membership_key,
+        report_unique_contrasts,
+    )
+
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     rq_map = _card_rq_map(analysis)
     metric = analysis.get("metric")
+    metric_key = str(metric) if metric is not None else None
     written: List[Dict[str, object]] = []
     skipped_confounded: List[Dict[str, object]] = []
     verdict_counts: Dict[str, int] = {}
-    families = (
-        ("single_factor", analysis.get("contrasts")),
-        ("baseline", analysis.get("reference_contrasts")),
+    raw_contrasts = analysis.get("contrasts")
+    raw_reference = analysis.get("reference_contrasts")
+    contrast_entries = (
+        [entry for entry in raw_contrasts if isinstance(entry, dict)]
+        if isinstance(raw_contrasts, (list, tuple))
+        else []
     )
-    for family, contrasts in families:
-        if not isinstance(contrasts, list):
+    reference_entries = (
+        [entry for entry in raw_reference if isinstance(entry, dict)]
+        if isinstance(raw_reference, (list, tuple))
+        else []
+    )
+    single_factor_ids = {id(entry) for entry in contrast_entries}
+    families_by_key: Dict[Tuple[object, ...], List[str]] = {}
+    for family_name, entries in (
+        ("single_factor", contrast_entries),
+        ("baseline", reference_entries),
+    ):
+        for entry in entries:
+            key = family_membership_key(entry, metric_key)
+            if key is None:
+                continue
+            names = families_by_key.setdefault(key, [])
+            if family_name not in names:
+                names.append(family_name)
+    unique_contrasts = report_unique_contrasts(analysis)
+    family_overlap_report = analysis.get("family_overlap")
+    overlap_report = (
+        family_overlap_report if isinstance(family_overlap_report, dict) else {}
+    )
+    union_family_size = overlap_report.get("union_eligible_family_size")
+    if isinstance(union_family_size, bool) or not isinstance(union_family_size, int):
+        union_family_size = overlap_report.get("union_family_size")
+        if isinstance(union_family_size, bool) or not isinstance(union_family_size, int):
+            union_family_size = None
+    for contrast in unique_contrasts:
+        if not isinstance(contrast, dict):
             continue
-        for contrast in contrasts:
-            if not isinstance(contrast, dict):
-                continue
-            if contrast.get("confounded"):
-                skipped_confounded.append(
-                    {
-                        "family": family,
-                        "baseline": contrast.get("baseline"),
-                        "variant": contrast.get("variant"),
-                        "differing_factors": contrast.get("differing_factors"),
-                    }
+        family = "single_factor" if id(contrast) in single_factor_ids else "baseline"
+        key = family_membership_key(contrast, metric_key)
+        overlap_families = list(families_by_key.get(key, [family])) if key is not None else [family]
+        if family not in overlap_families:
+            overlap_families.append(family)
+        shared = len(overlap_families) > 1 or contrast.get("family_overlap_shared") is True
+        family_overlap_info: Optional[Dict[str, object]] = None
+        if shared:
+            effective_family_size = union_family_size
+            if effective_family_size is None:
+                size_value = contrast.get("significance_family_size")
+                effective_family_size = (
+                    int(size_value)
+                    if isinstance(size_value, int) and not isinstance(size_value, bool)
+                    else None
                 )
-                continue
-            card = conclusion_card_payload(analysis, contrast, family, rq_map)
-            rq_prefix = (
-                "_".join(sorted(set(card["rq"] or []))).replace("/", "-")
-                if card.get("rq")
-                else "rq_unspecified"
-            )
-            slug = _card_slug(f"{card['contrast']['baseline']}__to__{card['contrast']['variant']}")
-            if family == "baseline":
-                slug = f"{slug}__baseline_family"
-            stem = f"{_card_slug(rq_prefix)}_{slug}"
-            card_path = out_dir / f"{stem}.json"
-            md_path = out_dir / f"{stem}.md"
-            _atomic_write_json(card_path, card)
-            md_path.write_text(_card_markdown(card), encoding="utf-8")
-            verdict_code = str(card.get("verdict_code"))
-            verdict_counts[verdict_code] = verdict_counts.get(verdict_code, 0) + 1
-            written.append(
+            family_overlap_info = {
+                "families": overlap_families,
+                "shared": True,
+                "effective_family_size": effective_family_size,
+                "note": (
+                    "同一检验同时出现在单因子与基线直接两个家族：统计判定与"
+                    "家族校正已按并集家族统一，本卡片只生成一次；"
+                    "family_overlap_shared=True 表示该对比不是独立重复检验"
+                ),
+            }
+        if contrast.get("confounded"):
+            skipped_confounded.append(
                 {
                     "family": family,
-                    "baseline": card["contrast"]["baseline"],
-                    "variant": card["contrast"]["variant"],
-                    "verdict_code": verdict_code,
-                    "json": card_path.name,
-                    "markdown": md_path.name,
+                    "baseline": contrast.get("baseline"),
+                    "variant": contrast.get("variant"),
+                    "differing_factors": contrast.get("differing_factors"),
                 }
             )
+            continue
+        card = conclusion_card_payload(
+            analysis,
+            contrast,
+            family,
+            rq_map,
+            family_overlap=family_overlap_info,
+        )
+        rq_prefix = (
+            "_".join(sorted(set(card["rq"] or []))).replace("/", "-")
+            if card.get("rq")
+            else "rq_unspecified"
+        )
+        slug = _card_slug(f"{card['contrast']['baseline']}__to__{card['contrast']['variant']}")
+        if family == "baseline":
+            slug = f"{slug}__baseline_family"
+        stem = f"{_card_slug(rq_prefix)}_{slug}"
+        card_path = out_dir / f"{stem}.json"
+        md_path = out_dir / f"{stem}.md"
+        _atomic_write_json(card_path, card)
+        md_path.write_text(_card_markdown(card), encoding="utf-8")
+        verdict_code = str(card.get("verdict_code"))
+        verdict_counts[verdict_code] = verdict_counts.get(verdict_code, 0) + 1
+        written_entry: Dict[str, object] = {
+            "family": family,
+            "baseline": card["contrast"]["baseline"],
+            "variant": card["contrast"]["variant"],
+            "verdict_code": verdict_code,
+            "json": card_path.name,
+            "markdown": md_path.name,
+        }
+        if family_overlap_info is not None:
+            written_entry["family_overlap"] = family_overlap_info
+        written.append(written_entry)
+    n_contrasts_input = len(contrast_entries) + len(reference_entries)
+    n_duplicates_skipped = max(0, n_contrasts_input - len(unique_contrasts))
     index = {
         "schema": "smelt-isr/conclusion-card-index/v1",
         "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "metric": metric,
         "equivalence_margin": analysis.get("equivalence_margin"),
         "n_cards": len(written),
+        "n_unique_contrasts": len(unique_contrasts),
+        "n_contrasts_input": n_contrasts_input,
+        "n_duplicate_contrasts_skipped": n_duplicates_skipped,
         "verdict_counts": dict(sorted(verdict_counts.items())),
         "cards": written,
         "skipped_confounded": skipped_confounded,
         "note": (
             "结论卡片由 --compare 的既有判定字段自动合成，"
             "verdict 供排序与归档使用，不替代人工审阅；"
+            "单因子与基线直接家族重叠时同一唯一对比只生成一张卡片"
+            "（family_overlap_shared=True，n_cards/verdict_counts 不重复计数）；"
             "significant_but_fragile / significant_underpowered / "
             "inconclusive_*（含 inconclusive_attrition：需补齐缺失/失败运行）"
             " 的正确反应是增加独立种子、补齐运行或复核设计，"
@@ -547,6 +658,8 @@ def write_conclusion_cards(
     return {
         "out_dir": str(out_dir),
         "n_cards": len(written),
+        "n_unique_contrasts": len(unique_contrasts),
+        "n_duplicate_contrasts_skipped": n_duplicates_skipped,
         "index_path": str(index_path),
         "verdict_counts": dict(sorted(verdict_counts.items())),
         "cards": written,

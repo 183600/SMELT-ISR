@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from ._helpers import _finite_float, _json_safe, inference_p_value
 from .part_022_comparison_protocol import _SIGNIFICANCE_LEVEL
@@ -453,6 +453,53 @@ def deduplicate_family_members(
     }
 
 
+def report_unique_contrasts(analysis: Mapping[str, object]) -> List[Dict[str, object]]:
+    """从对比分析报告/结果中取出去重后的唯一对比列表。
+
+    去重身份与 ``--compare`` 写入报告的 ``family_overlap`` /
+    ``contrast_deduplication`` 完全一致：``family_membership_key``
+    按无序 ``(baseline, variant)``/cells + factor/design/effect_name +
+    metric 归并，单因子家族优先、基线重复成员跳过。重复成员若带有
+    ``family_overlap_shared=True`` 标记也会被排除（兼容旧报告或
+    手工构造报告）。
+
+    ``analysis`` 可以是 ``print_comparison_analysis`` 的返回值，也可以
+    是从 JSON 读回的 ``comparison_analysis.json``。缺失/损坏的
+    ``contrasts`` 或 ``reference_contrasts`` 按空序列处理；缺少可识别
+    身份的条目原样保留，避免在无法判断时误删证据。
+    """
+    contrast_entries = analysis.get("contrasts")
+    reference_entries = analysis.get("reference_contrasts")
+    contrast_list = (
+        [entry for entry in contrast_entries if isinstance(entry, dict)]
+        if isinstance(contrast_entries, (list, tuple))
+        else []
+    )
+    reference_list = (
+        [entry for entry in reference_entries if isinstance(entry, dict)]
+        if isinstance(reference_entries, (list, tuple))
+        else []
+    )
+    raw_metric = analysis.get("metric")
+    metric = str(raw_metric) if raw_metric is not None else None
+
+    unique: List[Dict[str, object]] = []
+    seen: set = set()
+    for family_name, entries in (("single_factor", contrast_list), ("baseline", reference_list)):
+        for contrast in entries:
+            if family_name == "baseline" and contrast.get("family_overlap_shared") is True:
+                # 分析流程已明确标记该基线直接对比是单因子对比的重复
+                # 成员：即使去重身份因旧报告/手工编辑缺失也不重复计数。
+                continue
+            key = family_membership_key(contrast, metric)
+            if key is not None:
+                if key in seen:
+                    continue
+                seen.add(key)
+            unique.append(contrast)
+    return unique
+
+
 # 家族校正后依赖家族规模/校正方式的字段：重复成员必须与首个成员
 # 共享这些判定，否则同一报告里同一假设会出现两套 Holm/BH/TOST
 # 结论与功效口径（T4-F1）。
@@ -803,6 +850,7 @@ __all__ = [
     "check_family_overlap",
     "family_membership_key",
     "deduplicate_family_members",
+    "report_unique_contrasts",
     "reconcile_overlapping_families",
     "summarize_comparison_families",
     "report_comparison_family_bounds",

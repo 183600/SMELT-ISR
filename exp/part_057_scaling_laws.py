@@ -12,7 +12,7 @@ from .part_030_factorial import _DELAYED_MERGE_MODES
 from .part_023_factorial_helpers import _finite_float, _stable_factor_key
 from .part_027_aggregation import metric_higher_is_better
 from .part_053_multi_scale_ablation import (
-    _append_cli_option,
+    _append_inherited_config_options,
     _append_hypothesis_option,
 )
 
@@ -241,35 +241,19 @@ def run_scaling_experiment(
                     str(base_config.get("steps", 1000)),
                     "--seed",
                     str(seed),
+                    "--mode",
+                    str(mode),
                 ]
 
-                for key, value in config.items():
-                    if key in _SCALING_TRANSPORT_KEYS:
-                        continue
-                    _append_cli_option(cmd, key, value)
-
-                # Add other base config
-                for key in [
-                    "batch_size",
-                    "lr",
-                    "warmup_steps",
-                    "weight_decay",
-                    "grad_clip",
-                    "seq_len",
-                    "d_model",
-                    "n_heads",
-                    "n_layers",
-                    "n_kv_heads",
-                    "expert_hidden",
-                    "balance_coef",
-                    "residual_scale",
-                    "residual_scaling",
-                ]:
-                    if key not in config:
-                        _append_cli_option(cmd, key, base_config.get(key))
-
-                if "init_scheme" not in config and base_config.get("init_scheme"):
-                    _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
+                # 只透传训练 CLI 接受的 Config 字段（过滤运行时元数据与
+                # vocab_size/document_separator 等非 CLI 字段）；config
+                # 缺少的键从 base_config 继承（含 loop_depth/init_scheme）。
+                _append_inherited_config_options(
+                    cmd,
+                    config,
+                    base_config,
+                    skip_keys=("mode", *_SCALING_TRANSPORT_KEYS),
+                )
                 _append_hypothesis_option(cmd, hypothesis)
 
                 print(f"[scaling] Running: {run_label}")
@@ -567,34 +551,19 @@ def run_isoflops_profiling(
                     str(base_config.get("steps", 1000)),
                     "--seed",
                     str(seed),
+                    "--mode",
+                    str(mode),
                 ]
 
-                for key, value in matched_config.items():
-                    if key in _SCALING_TRANSPORT_KEYS:
-                        continue
-                    _append_cli_option(cmd, key, value)
-
-                for key in [
-                    "batch_size",
-                    "lr",
-                    "warmup_steps",
-                    "weight_decay",
-                    "grad_clip",
-                    "seq_len",
-                    "d_model",
-                    "n_heads",
-                    "n_layers",
-                    "n_kv_heads",
-                    "expert_hidden",
-                    "balance_coef",
-                    "residual_scale",
-                    "residual_scaling",
-                ]:
-                    if key not in matched_config:
-                        _append_cli_option(cmd, key, base_config.get(key))
-
-                if "init_scheme" not in matched_config and base_config.get("init_scheme"):
-                    _append_cli_option(cmd, "init_scheme", base_config["init_scheme"])
+                # matched_config 常直接来自 base_config（含 data/out/... 与
+                # 运行时元数据）；只透传 CLI 可接收的 Config 字段，避免
+                # 把 data_sha256/paper_fidelity 等写成非法参数。
+                _append_inherited_config_options(
+                    cmd,
+                    matched_config,
+                    base_config,
+                    skip_keys=("mode", *_SCALING_TRANSPORT_KEYS),
+                )
                 _append_hypothesis_option(cmd, hypothesis)
 
                 print(f"[isoflops] Running: {run_label}")

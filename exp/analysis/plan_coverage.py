@@ -57,6 +57,7 @@ from typing import Any
 from exp._helpers import _finite_float, _format_finite
 from exp.analysis._coerce import as_mapping, as_sequence
 from exp.part_022_comparison_protocol import _TARGET_POWER
+from exp.part_076_comparison_family import report_unique_contrasts
 
 ANALYSIS_COVERAGE_SCHEMA = "smelt-isr/analysis-plan-coverage/v1"
 
@@ -100,14 +101,17 @@ _EXTENSION_KEYS = (
 
 
 def _all_contrasts(analysis: Mapping[str, Any]) -> list[Any]:
-    """本轮分析的全部对比：主对比 + 参考基线对比。
+    """本轮分析的全部唯一对比：主对比 + 未被去重的参考基线对比。
 
-    功效、元分析与零结果登记三个维度关心的是同一批对比；放在一处
-    收集，避免某个维度漏掉参考基线那一半。
+    功效、元分析、零结果登记（以及择优膨胀审计）关心的是同一批
+    唯一对比。``--compare-baseline`` 可能与单因子对比重叠，报告会
+    同时保留 ``contrasts`` 与 ``reference_contrasts``（重复的基线
+    成员带 ``family_overlap_shared=True``）；直接拼接会把同一假设
+    计两次，与 ``family_overlap`` / ``contrast_deduplication`` 披露
+    的唯一对比数矛盾。这里复用 ``report_unique_contrasts`` 的同一
+    去重身份（无序臂对 + factor/design/effect_name + metric）。
     """
-    contrasts = list(as_sequence(analysis.get("contrasts")))
-    contrasts += list(as_sequence(analysis.get("reference_contrasts")))
-    return contrasts
+    return list(report_unique_contrasts(analysis))
 
 
 def _dimension(
@@ -362,8 +366,7 @@ def _equivalence_margin_dimension(
         )
     else:
         message = (
-            "没有可用的预注册等价界记录：无法核对等价界是否被事后调整；"
-            "等价结论只能作为探索性证据"
+            "没有可用的预注册等价界记录：无法核对等价界是否被事后调整；等价结论只能作为探索性证据"
         )
     return _dimension(
         "equivalence_margin",
@@ -1448,9 +1451,7 @@ def analysis_plan_coverage(
     # 不在 _EXTENSION_KEYS 里的扩展键不静默丢弃：保留请求标记并
     # 单列 unaudited_extensions，使 mainflow 与覆盖维度的漂移可见
     # （旧实现只保留白名单键，trajectory_analysis 被无声忽略）。
-    unaudited_extensions = sorted(
-        key for key in requested_extensions if key not in _EXTENSION_KEYS
-    )
+    unaudited_extensions = sorted(key for key in requested_extensions if key not in _EXTENSION_KEYS)
     for key in unaudited_extensions:
         extensions[key] = requested_extensions[key]
     dimensions = [

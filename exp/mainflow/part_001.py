@@ -878,6 +878,15 @@ def _MAIN_part_006():
                     include_test=True,
                     args=args,
                 )
+                # probe_data_pipeline 内嵌的 data_processing 默认走训练期
+                # 口径（split_representativeness 只含 train/val）；此处
+                # 测试集已解封，显式按 include_test=True 重建，使
+                # test_protocol_check 与 test_audit/test_record 同口径。
+                test_protocol_check["data_processing"] = build_data_processing_record(
+                    dataset,
+                    args,
+                    include_test=True,
+                )
                 if not test_protocol_check["ok"]:
                     print("[test] 测试集数据管线检查未通过，拒绝解封：")
                     for failure in test_protocol_check["failures"]:
@@ -1025,7 +1034,12 @@ def _MAIN_part_006():
                 test_record = {
                     "step": "test",
                     **test_metrics,
-                    "data_processing": build_data_processing_record(dataset, args),
+                    # 测试集已解封：test 记录显式纳入 test 代表性统计。
+                    "data_processing": build_data_processing_record(
+                        dataset,
+                        args,
+                        include_test=True,
+                    ),
                     "data_audit": test_audit,
                     "data_protocol_check": test_protocol_check,
                     "group_stats": test_group_stats_records[0]

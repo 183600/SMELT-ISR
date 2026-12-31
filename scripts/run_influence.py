@@ -47,6 +47,9 @@ from exp.analysis.run_influence import (
     run_run_influence_analysis,
     validate_run_influence_options,
 )
+from exp.part_076_comparison_family import family_membership_key
+
+_CELLS_PER_CONTRAST = 2
 
 
 def _parse_args() -> argparse.Namespace:
@@ -78,19 +81,59 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _collect_contrasts(analysis: Mapping[str, object]) -> list[dict[str, object]]:
-    """收集全部对比：reference_contrasts 优先，contrasts 补缺。"""
-    collected: dict[tuple[str, str], dict[str, object]] = {}
-    for family in ("reference_contrasts", "contrasts"):
+def _display_label_fallback(entry: dict[str, object]) -> dict[str, object]:
+    """混杂对比缺少 baseline/variant 时用 cells 作为展示标签（不参与统计）。"""
+    item = dict(entry)
+    if item.get("confounded") and item.get("baseline") is None and item.get("variant") is None:
+        cells = item.get("cells")
+        if isinstance(cells, (list, tuple)) and len(cells) == _CELLS_PER_CONTRAST:
+            item["baseline"] = cells[0]
+            item["variant"] = cells[1]
+    return item
+
+
+def _dedupe_contrasts(
+    analysis: Mapping[str, object],
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """按 family_membership_key 去重，contrasts 优先、reference_contrasts 补缺。
+
+    与主报告 ``--meta-analysis`` 的去重口径一致：无序 ``(baseline, variant)``
+    + 因子/design/effect_name + metric；混杂对比用 cells 回退身份，不同 cells
+    的混杂条目不合并。返回 (唯一对比, 被跳过的重复条目)。
+    """
+    metric = analysis.get("metric")
+    metric_value = str(metric) if metric is not None else None
+    collected: list[dict[str, object]] = []
+    duplicates: list[dict[str, object]] = []
+    seen: set[object] = set()
+    for family in ("contrasts", "reference_contrasts"):
         entries = analysis.get(family)
         if not isinstance(entries, list):
             continue
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
-            key = (str(entry.get("baseline")), str(entry.get("variant")))
-            collected.setdefault(key, dict(entry))
-    return list(collected.values())
+            item = _display_label_fallback(entry)
+            key = family_membership_key(item, metric=metric_value)
+            if key is not None:
+                if key in seen:
+                    duplicates.append(
+                        {
+                            "family": family,
+                            "baseline": item.get("baseline"),
+                            "variant": item.get("variant"),
+                            "cells": item.get("cells"),
+                        }
+                    )
+                    continue
+                seen.add(key)
+            collected.append(item)
+    return collected, duplicates
+
+
+def _collect_contrasts(analysis: Mapping[str, object]) -> list[dict[str, object]]:
+    """收集全部对比（去重后；contrasts 优先，reference_contrasts 补缺）。"""
+    return _dedupe_contrasts(analysis)[0]
 
 
 def main() -> int:
@@ -115,7 +158,7 @@ def main() -> int:
     if not isinstance(analysis, dict):
         print("[error] 输入不是 JSON 对象", file=sys.stderr)
         return 2
-    contrasts = _collect_contrasts(analysis)
+    contrasts, duplicates = _dedupe_contrasts(analysis)
     metric = str(analysis.get("metric") or "val_loss")
     payload = run_run_influence_analysis(
         contrasts,
@@ -128,6 +171,8 @@ def main() -> int:
         "source": str(source),
         "contrast_schema": RUN_INFLUENCE_SCHEMA,
         "n_contrasts_collected": len(contrasts),
+        "n_duplicate_contrasts_skipped": len(duplicates),
+        "duplicates_skipped": duplicates,
         "note": (
             "事后影响归因入口：headline 判定仍是预注册口径（配对 t + "
             "符号翻转 + Holm）；本报告回答「headline 效应由哪些运行"

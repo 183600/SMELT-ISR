@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""验证预注册 JSON 文件是否符合 `schemas/preregistration.v1.json` Schema。
+"""验证预注册 JSON 文件是否符合 `schemas/preregistration.v1.json` Schema，
+并用训练入口的 Python 权威校验器核对 Schema 无法表达的跨字段/类型约束。
 
 用法：
     python scripts/validate_preregistration.py preregistration.json [schema]
 
 默认 schema 为 `schemas/preregistration.v1.json`。
-验证通过退出码 0，失败退出码 1 并打印错误详情。
+退出码：0=Schema 与 Python 校验器均通过；1=任一校验失败并打印错误详情；
+2=参数或依赖错误。
 """
 
 from __future__ import annotations
@@ -21,7 +23,8 @@ except ImportError:  # pragma: no cover - 依赖缺失时给出清晰提示
     sys.exit(2)
 
 
-DEFAULT_SCHEMA = Path(__file__).resolve().parent.parent / "schemas" / "preregistration.v1.json"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SCHEMA = REPO_ROOT / "schemas" / "preregistration.v1.json"
 
 
 def load_json(path: Path) -> object:
@@ -53,6 +56,36 @@ def validate(instance_path: Path, schema_path: Path = DEFAULT_SCHEMA) -> list[st
     return messages
 
 
+def python_validation_errors(instance_path: Path) -> list[str]:
+    """用训练入口同一 Python 校验器核对文件，返回错误消息列表。
+
+    Schema 侧受 Draft-07 表达力限制：跨字段比较（如 ``max_total_runs >=
+    len(seeds)``、``steps >= common_step``、``equivalence_margin <=
+    min_effect``）与 Python 类型口径（如 ``common_step`` 不接受 JSON
+    浮点 ``2000.0``）只能由 ``load_preregistration`` 拦截。只做 Schema
+    校验会让这些文件「通过校验」却在训练入口被拒绝，因此这里在同一
+    脚本里补上权威核对。
+    """
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    try:
+        # 局部 import：Schema 校验失败时无需加载 exp（torch/模型等），
+        # 保持坏文件快速失败；仅在 Schema 通过后加载权威校验器。
+        import exp as exp_package  # noqa: PLC0415
+    except Exception as exc:  # pragma: no cover - 仓库环境异常时给出清晰提示
+        return [f"无法导入 Python 预注册校验器: {type(exc).__name__}: {exc}"]
+    # exp 以 exec 组合动态暴露各 part 的函数；用 getattr 取函数，
+    # 避免静态分析把动态命名空间误报为缺属性。
+    load_preregistration = getattr(exp_package, "load_preregistration", None)
+    if not callable(load_preregistration):
+        return ["无法导入 Python 预注册校验器: exp.load_preregistration 不可用"]
+    try:
+        load_preregistration(instance_path)
+    except ValueError as exc:
+        return [str(exc)]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if not argv:
@@ -72,7 +105,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {msg}", file=sys.stderr)
         return 1
 
-    print(f"预注册文件通过 Schema 校验 ({instance_path})")
+    python_errors = python_validation_errors(instance_path)
+    if python_errors:
+        print(
+            f"预注册文件通过 Schema 校验但未通过 Python 校验器 ({instance_path}):",
+            file=sys.stderr,
+        )
+        for msg in python_errors:
+            print(f"  - {msg}", file=sys.stderr)
+        return 1
+
+    print(f"预注册文件通过 Schema 与 Python 校验器 ({instance_path})")
     return 0
 
 

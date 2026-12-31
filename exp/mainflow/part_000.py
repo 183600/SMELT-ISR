@@ -42,6 +42,7 @@ from exp.analysis import (
     validate_seed_stability_options,
     validate_trajectory_options,
 )
+from exp._helpers import read_only_entry_conflict_error
 
 
 # ============================================================
@@ -1679,6 +1680,14 @@ def _MAIN_part_001():
     source_error = source_mode_error(args)
     if source_error is not None:
         parser.error(source_error)
+    # 只读/归档/核对入口的全局互斥：这些入口都会在后续分支里短路
+    # 返回，若只在各自分支前检查冲突，先执行的入口会静默忽略后
+    # 面的入口与参数（例如 --audit-run + --export-repro-package 只
+    # 执行审计，--export-repro-package + --out 只导出归档）。放在这
+    # 里可在任何入口执行前统一拒绝。
+    read_only_error = read_only_entry_conflict_error(args)
+    if read_only_error is not None:
+        parser.error(read_only_error)
     if args.print_source_fingerprint:
         print(json.dumps(_json_safe(source_tree_fingerprint()), ensure_ascii=False, indent=2))
         raise _SC_RETURN(None)
@@ -1718,6 +1727,18 @@ def _MAIN_part_001():
     if getattr(args, "meta_analysis", False) and args.compare is None:
         parser.error(
             "--meta-analysis 只能配合 --compare 使用：它汇总的是只读对比分析的效应量，不参与训练"
+        )
+    if getattr(args, "pcurve", False) and args.compare is None:
+        parser.error(
+            "--pcurve 只能配合 --compare 使用：它分析的是只读对比报告的显著结果，不参与训练"
+        )
+    if getattr(args, "pcurve_holm", False) and not getattr(args, "pcurve", False):
+        parser.error("--pcurve-holm 需要 --pcurve：单独使用会让 Holm 校正口径静默失效")
+    if _argv_has_flag("--bayesian-prior-scale", parser) and not getattr(
+        args, "bayesian", False
+    ):
+        parser.error(
+            "--bayesian-prior-scale 需要 --bayesian：单独使用不会计算贝叶斯分析，先验尺度会静默失效"
         )
     if (
         getattr(args, "time_to_quality", None) is not None
@@ -1859,10 +1880,27 @@ def _MAIN_part_001():
         args, "sequential_testing", False
     ):
         parser.error("--sequential-looks 需要 --sequential-testing：单独使用会让校正静默失效")
+    if _argv_has_flag("--sequential-boundary", parser) and not getattr(
+        args, "sequential_testing", False
+    ):
+        parser.error(
+            "--sequential-boundary 需要 --sequential-testing：单独使用会让边界形状静默失效"
+        )
+    if _argv_has_flag("--negative-control-permutations", parser) and not (
+        getattr(args, "negative_controls", False)
+        or getattr(args, "data_methodology_audit", False)
+    ):
+        parser.error(
+            "--negative-control-permutations 需要 --negative-controls 或 "
+            "--data-methodology-audit：单独使用不会触发负对照，置换次数会静默失效"
+        )
     if (
         getattr(args, "negative_control_permutations", 1000) is not None
         and int(getattr(args, "negative_control_permutations", 1000)) <= 0
-        and getattr(args, "negative_controls", False)
+        and (
+            getattr(args, "negative_controls", False)
+            or getattr(args, "data_methodology_audit", False)
+        )
     ):
         parser.error("--negative-control-permutations 必须是正整数")
     if (
@@ -4330,7 +4368,15 @@ def _MAIN_part_004():
             "分布偏移检查未通过：请先检查切分/时间顺序与评估口径，或显式放宽/去掉 --max-byte-shift / --max-bigram-shift / --max-conditional-shift。"
         )
     if args.statistical_baseline:
-        run_statistical_baseline(args, dataset, out_dir, device, data_audit, data_protocol_check)
+        run_statistical_baseline(
+            args,
+            dataset,
+            out_dir,
+            device,
+            data_audit,
+            data_protocol_check,
+            data_card=data_card,
+        )
         raise _SC_RETURN(None)
     reference_baselines = compute_reference_baselines(
         dataset, args.batch_size, args.eval_batches, torch.device("cpu"), split="val"

@@ -18,6 +18,7 @@ def run_statistical_baseline(
     device: torch.device,
     data_audit: Optional[Dict[str, object]],
     data_protocol_check: Optional[Dict[str, object]] = None,
+    data_card: Optional[Dict[str, object]] = None,
 ) -> None:
     """
     统计基线入口：计数（train）→ val 网格调优
@@ -500,15 +501,15 @@ def run_statistical_baseline(
                 "--out 目录"
             )
 
-        # 「先划分再处理」自检的允许标志来自显式开关：只有
-        # --allow-eval-content-for-cleaning / --clean-train-against-test
-        # 下 test 才被允许参与清洗参照（与 main() 的审计同一口径，
-        # 见 data_methodology_audit_kwargs）。不传时，统计基线的
-        # test 审计会把数据集自己合法的清洗记成违规。
+        # 与神经训练入口使用同一生效口径（data_methodology_audit_kwargs）：
+        # 覆盖「先划分再处理」自检的允许标志（仅显式
+        # --allow-eval-content-for-cleaning / --clean-train-against-test 时
+        # 放行）以及当前启用的方法论审计段；此前只传 allow 标志，统计
+        # 基线的 test 审计会丢掉运行时启用的方法论扩展设置。
         test_audit = audit_data_splits(
             dataset,
             include_test=True,
-            allow_eval_content_for_cleaning=_clean_against_test_effective(args),
+            **data_methodology_audit_kwargs(args),
             args=args,
         )
         print_data_audit(test_audit)
@@ -562,6 +563,14 @@ def run_statistical_baseline(
                 torch.device("cpu"),
                 include_test=True,
                 args=args,
+            )
+            # probe_data_pipeline 内嵌的 data_processing 默认训练期口径
+            # （split_representativeness 只含 train/val）；测试集已解封，
+            # 此处按 include_test=True 重建，与 test_audit/test 记录一致。
+            test_protocol_check["data_processing"] = build_data_processing_record(
+                dataset,
+                args,
+                include_test=True,
             )
             if not test_protocol_check["ok"]:
                 print("[test] 测试集数据管线检查未通过，拒绝解封（不写入 test 记录）：")
@@ -692,7 +701,12 @@ def run_statistical_baseline(
                     "ngram_alpha": best_alpha,
                     "ngram_tuning_metric": tuning_metric,
                     "ngram_counting": model.counting_metadata,
-                    "data_processing": build_data_processing_record(dataset, args),
+                    # 测试集已解封：test 记录显式纳入 test 代表性统计。
+                    "data_processing": build_data_processing_record(
+                        dataset,
+                        args,
+                        include_test=True,
+                    ),
                     **test_metrics,
                     "data_audit": test_audit,
                     "data_protocol_check": test_protocol_check,
@@ -923,6 +937,10 @@ def run_statistical_baseline(
         "reference_baselines": reference,
         "run_metadata": ngram_run_metadata,
         "sanity_check": None,
+        # 与神经训练写出的 run-config 保持同构：启用 --data-card 时记录
+        # 已落盘的数据卡；未启用时为 None（键只增不改）。此前统计基线
+        # 路径漏掉该键，config.json 与 data_card.json 无法互相核对。
+        "data_card": data_card,
     }
     # 与神经训练入口一致：环境快照单独落一份 environment.json，
     # config.json 顶层只保留带文件哈希的摘要。统计基线也是独立

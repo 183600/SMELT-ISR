@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://smelt-isr.dev/schemas/preregistration.v1.json",
   "title": "SMELT-ISR 预注册协议 (preregistration.v1)",
-  "description": "训练前独立固定、事后只能核对不能改写的确证实验协议。与 exp/part_033_preregistration_core.py、exp/part_034_preregistration_schema.py 的字段定义保持一致：可选块与其可选子键一律显式允许 null（与 Python 侧「null == 未声明」口径一致），power 块必填 expected_seed_sd_relative/target_power/alpha。已由本 schema 表达并强制的条件约束：power.plan_equivalence=true → 顶层或 power 块必须声明（非 null 的）equivalence_margin（两处都有时顶层优先）、power.underpowered_acknowledged=true → power.justification 非空、analysis_degrees_of_freedom.subgroup_analysis=true → subgroup_definitions 非空、time_to_quality basis=unigram_relative → value∈(0,1)、power.planned_contrasts 非空。其余 Draft-07 无法表达的跨字段/规范化约束（val_fraction + test_fraction < 1、steps >= common_step、equivalence_margin <= min_effect、power.planned_comparisons >= comparisons 数量、primary_metric 是否属于评估管线指标集合、comparisons 与 analysis_degrees_of_freedom.declared_comparisons 忽略两臂顺序后的重复对、baseline_mode 出现在 comparisons 中、effective_train_bytes <= raw_train_bytes）统一由 Python 入口 preregistration_schema_error 逐项核对；这些字段的 description 均注明由 Python 校验器执行或核对，一致性门（scripts/check_preregistration_consistency.py）会核对 Python 侧确实拒绝相应样例且 schema 描述未丢失该声明。",
+  "description": "训练前独立固定、事后只能核对不能改写的确证实验协议。与 exp/part_033_preregistration_core.py、exp/part_034_preregistration_schema.py 的字段定义保持一致：可选块与其可选子键一律显式允许 null（与 Python 侧「null == 未声明」口径一致），power 块必填 expected_seed_sd_relative/target_power/alpha。已由本 schema 表达并强制的条件约束：power.plan_equivalence=true → 顶层或 power 块必须声明（非 null 的）equivalence_margin（两处都有时顶层优先）、power.underpowered_acknowledged=true → power.justification 非空（至少含一个非空白字符，pattern \\S）、analysis_degrees_of_freedom.subgroup_analysis=true → subgroup_definitions 非空、time_to_quality basis=unigram_relative → value∈(0,1)、power.planned_contrasts 非空。其余 Draft-07 无法表达的跨字段/规范化/类型约束（val_fraction + test_fraction < 1、steps >= common_step、equivalence_margin <= min_effect、power.planned_comparisons >= comparisons 数量、primary_metric 是否属于评估管线指标集合、comparisons 与 analysis_degrees_of_freedom.declared_comparisons 忽略两臂顺序后的重复对、baseline_mode 出现在 comparisons 中、stopping_rules.max_total_runs >= seeds 数量、common_step 的整数类型（JSON 浮点 2000.0 不算 int）、effective_train_bytes <= raw_train_bytes）统一由 Python 入口 preregistration_schema_error 逐项核对；这些字段的 description 均注明由 Python 校验器执行或核对，一致性门（scripts/check_preregistration_consistency.py）会核对 Python 侧确实拒绝相应样例且 schema 描述未丢失该声明。",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -41,7 +41,7 @@
     "common_step": {
       "type": "integer",
       "minimum": 1,
-      "description": "训练前固定的共同比较步数。训练结束前必须能取到该步的指标。"
+      "description": "训练前固定的共同比较步数。训练结束前必须能取到该步的指标（在 Python 校验器中必须是整数类型：JSON 里的 2000.0 这类浮点写法会被拒绝；该类型口径由 Python 校验器执行）。"
     },
     "min_effect": {
       "type": "number",
@@ -655,7 +655,7 @@
         "max_total_runs": {
           "type": "integer",
           "minimum": 1,
-          "description": "本项研究最多运行的次数（含全部臂/种子/消融展开）。设计计划冻结与启动前按它拒绝超限扩展；增加种子或臂必须作为新研究阶段重新预注册。"
+          "description": "本项研究最多运行的次数（含全部臂/种子/消融展开）。设计计划冻结与启动前按它拒绝超限扩展；增加种子或臂必须作为新研究阶段重新预注册（max_total_runs 不得小于 seeds 数量，否则计划本身已超过声明的运行上限；该跨字段比较由 Python 校验器执行）。"
         },
         "interim_look_steps": {
           "type": [
@@ -992,7 +992,8 @@
             "properties": {
               "justification": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "pattern": "\\S"
               }
             }
           }

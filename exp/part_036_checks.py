@@ -1756,27 +1756,27 @@ def _comparison_null_result_rows(
     """列出未显著且未等价的对比（零结果登记表的摘要视图）。
 
     与 ``_write_null_results_registry`` 使用同一判定口径：显著或
-    等价的对比不算零结果。
+    等价的对比不算零结果。单因子对比与 ``--compare-baseline`` 直接
+    对比重叠时，同一唯一对比只列一次（与 ``family_overlap`` /
+    ``contrast_deduplication`` 同一去重身份）。
     """
+    from exp.part_076_comparison_family import report_unique_contrasts
+
     rows: List[Dict[str, object]] = []
-    for key in ("contrasts", "reference_contrasts"):
-        entries = analysis.get(key)
-        if not isinstance(entries, list):
+    for contrast in report_unique_contrasts(analysis):
+        if not isinstance(contrast, dict):
             continue
-        for contrast in entries:
-            if not isinstance(contrast, dict):
-                continue
-            if contrast.get("significant") or contrast.get("equivalent"):
-                continue
-            rows.append(
-                {
-                    "label": _contrast_display_label(contrast),
-                    "delta": contrast.get("delta"),
-                    "p_value_holm": contrast.get("p_value_holm"),
-                    "power_at_effect": contrast.get("power_at_effect"),
-                    "reason": _null_result_reason(contrast),
-                }
-            )
+        if contrast.get("significant") or contrast.get("equivalent"):
+            continue
+        rows.append(
+            {
+                "label": _contrast_display_label(contrast),
+                "delta": contrast.get("delta"),
+                "p_value_holm": contrast.get("p_value_holm"),
+                "power_at_effect": contrast.get("power_at_effect"),
+                "reason": _null_result_reason(contrast),
+            }
+        )
     return rows
 
 
@@ -1795,12 +1795,11 @@ def _write_null_results_registry(out_dir: Path, analysis: Dict[str, object]) -> 
 
     # 与 _comparison_null_result_rows（摘要视图）同一来源：对比
     # 分析的单因子对比与基线直接对比都进登记表；判定口径一致
-    # （显著或等价的不算零结果）。
-    sources: List[Dict[str, object]] = []
-    for key in ("contrasts", "reference_contrasts"):
-        entries = analysis.get(key)
-        if isinstance(entries, list):
-            sources.extend(entry for entry in entries if isinstance(entry, dict))
+    # （显著或等价的不算零结果）。重叠的基线重复成员按唯一对比
+    # 去重，保证 registry 与摘要表/终端条数一致且不重复写。
+    from exp.part_076_comparison_family import report_unique_contrasts
+
+    sources: List[Dict[str, object]] = list(report_unique_contrasts(analysis))
     registry_path = out_dir / "null_results_registry.jsonl"
     registry_path.parent.mkdir(parents=True, exist_ok=True)
     rows = []

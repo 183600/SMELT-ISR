@@ -37,8 +37,10 @@ from exp.analysis import (
     run_selection_inflation_analysis,
     validate_selection_inflation_options,
 )
+from exp.part_076_comparison_family import family_membership_key
 
 SELECTION_POSTHOC_SCHEMA = "smelt-isr/selection-inflation-posthoc/v1"
+_CELLS_PER_CONTRAST = 2
 
 
 def _parse_args() -> argparse.Namespace:
@@ -89,27 +91,63 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _collect_contrasts(analysis: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """收集全部对比：reference_contrasts 优先，single_factor 补缺。
+def _display_label_fallback(entry: dict[str, Any]) -> dict[str, Any]:
+    """混杂对比缺少 baseline/variant 时用 cells 作为展示标签（不参与统计）。"""
+    item = dict(entry)
+    if item.get("confounded") and item.get("baseline") is None and item.get("variant") is None:
+        cells = item.get("cells")
+        if isinstance(cells, (list, tuple)) and len(cells) == _CELLS_PER_CONTRAST:
+            item["baseline"] = cells[0]
+            item["variant"] = cells[1]
+    return item
 
-    同一 (baseline, variant) 对同时出现在两个家族时只保留
-    reference 版本，避免重复计入择优集合。结构损坏的字段
-    （``contrasts`` 不是列表、列表元素不是对象）按缺失处理，
-    与同批 ``run_influence.py`` / ``bca_sensitivity.py`` /
-    ``meta_sensitivity.py`` 的口径一致：事后审计脚本对旧版/
-    损坏报告应写出「不可用」报告，而不是抛 TypeError 栈。
+
+def _dedupe_contrasts(
+    analysis: Mapping[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """按 family_membership_key 去重，contrasts 优先、reference_contrasts 补缺。
+
+    与主报告 ``--compare --meta-analysis`` 的去重口径一致：无序
+    ``(baseline, variant)`` + 因子/design/effect_name + metric；同一检验
+    同时出现在单因子与基线直接两个家族（方向可能相反）时只保留首次
+    出现的单因子版本，避免择优集合把同一臂对收两次、产生互相矛盾的
+    择优组。混杂对比用 cells 回退身份，不同 cells 的混杂条目不合并；
+    结构损坏的字段（``contrasts`` 不是列表、列表元素不是对象）按缺失
+    处理，不抛 TypeError 栈。返回 (唯一对比, 被跳过的重复条目)。
     """
-    collected: dict[tuple[str, str], dict[str, Any]] = {}
-    for family in ("reference_contrasts", "contrasts"):
+    metric = analysis.get("metric")
+    metric_value = str(metric) if metric is not None else None
+    collected: list[dict[str, Any]] = []
+    duplicates: list[dict[str, Any]] = []
+    seen: set[object] = set()
+    for family in ("contrasts", "reference_contrasts"):
         entries = analysis.get(family)
         if not isinstance(entries, list):
             continue
         for entry in entries:
             if not isinstance(entry, Mapping):
                 continue
-            key = (str(entry.get("baseline")), str(entry.get("variant")))
-            collected.setdefault(key, dict(entry))
-    return list(collected.values())
+            item = _display_label_fallback(dict(entry))
+            key = family_membership_key(item, metric=metric_value)
+            if key is not None:
+                if key in seen:
+                    duplicates.append(
+                        {
+                            "family": family,
+                            "baseline": item.get("baseline"),
+                            "variant": item.get("variant"),
+                            "cells": item.get("cells"),
+                        }
+                    )
+                    continue
+                seen.add(key)
+            collected.append(item)
+    return collected, duplicates
+
+
+def _collect_contrasts(analysis: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """收集全部对比（去重后；contrasts 优先，reference_contrasts 补缺）。"""
+    return _dedupe_contrasts(analysis)[0]
 
 
 def main() -> int:
@@ -136,7 +174,7 @@ def main() -> int:
     if error:
         print(f"[error] {error}", file=sys.stderr)
         return 2
-    contrasts = _collect_contrasts(analysis)
+    contrasts, duplicates = _dedupe_contrasts(analysis)
     report = run_selection_inflation_analysis(
         contrasts,
         metric=metric,
@@ -151,6 +189,8 @@ def main() -> int:
         "source": str(source),
         "metric": metric,
         "n_contrasts_collected": len(contrasts),
+        "n_duplicate_contrasts_skipped": len(duplicates),
+        "duplicates_skipped": duplicates,
         "report": report,
     }
     out_path = (

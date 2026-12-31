@@ -8,6 +8,7 @@ from .part_021_comparison import compare_runs
 from .part_027_aggregation import aggregate_runs
 from .part_060_cross_metric import _primary_evidence_entry
 from .part_053_multi_scale_ablation import (
+    _COMMON_RUNNER_INHERITED_KEYS,
     _append_cli_option,
     _append_hypothesis_option,
 )
@@ -220,37 +221,17 @@ def run_ablation_on_dataset(
                 # 等键时，子运行会静默回退到 CLI 默认值——各数据集
                 # 的「同一配置」臂实际上结构不同，跨数据集对比就
                 # 同时改变了数据集与结构两个因子。
+                # 公共继承键（含 loop_depth / init_scheme）与模型结构键；
+                # balance_coef 已由本臂显式传入，不在此重复继承。
                 for key in [
-                    "batch_size",
-                    "lr",
-                    "warmup_steps",
-                    "weight_decay",
-                    "grad_clip",
-                    "seq_len",
+                    *_COMMON_RUNNER_INHERITED_KEYS,
                     "d_model",
-                    "n_heads",
                     "n_layers",
                     "n_experts",
-                    "expert_hidden",
                     "top_k",
                     "k1",
                     "k2",
-                    "residual_scale",
-                    "residual_scaling",
-                    "n_kv_heads",
-                    "init_scheme",
                     "dense_fnn_hidden",
-                    "document_masks",
-                    "group_separator",
-                    "eval_interval",
-                    "eval_batches",
-                    "early_stop_patience",
-                    "early_stop_min_delta",
-                    "amp_dtype",
-                    "device",
-                    "allow_tf32",
-                    "grad_checkpoint",
-                    "compile",
                 ]:
                     if key in base_config:
                         _append_cli_option(cmd, key, base_config[key])

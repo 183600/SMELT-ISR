@@ -618,7 +618,16 @@ def _window_variance_components(
     if seed_count >= 3:
         critical = _t_critical(float(seed_count - 1))
         if critical is not None:
-            predicted_sd = _rescale_root(seed_var_norm + error_var_norm / float(window_count))
+            base_sd = _rescale_root(seed_var_norm + error_var_norm / float(window_count))
+            # 预测区间同时包含：(1) 一个未来种子的随机波动
+            # sqrt(τ² + σ²/W)；(2) 用 S 个种子估计 grand_mean 的误差
+            # （因子 sqrt(1 + 1/S)）。漏掉 (2) 会让名义 95% 区间系统性
+            # 偏窄（S=4–10 时实测覆盖约 93%）。
+            predicted_sd = (
+                base_sd * math.sqrt(1.0 + 1.0 / float(seed_count))
+                if base_sd is not None
+                else None
+            )
             if predicted_sd is not None:
                 low = grand_mean - critical * predicted_sd
                 high = grand_mean + critical * predicted_sd
@@ -632,7 +641,9 @@ def _window_variance_components(
                         "note": (
                             "同一批固定评估窗口上「换一个新训练"
                             "种子」的均值差预测区间；不包含窗口"
-                            "主效应，不是换评估集的外推"
+                            "主效应，不是换评估集的外推；标准差已按 "
+                            "t_{S-1}·sqrt(τ²+σ²/W)·sqrt(1+1/S) 计入"
+                            "均值估计误差"
                         ),
                     }
     return components

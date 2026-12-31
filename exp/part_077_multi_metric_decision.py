@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Dict, List, Optional, Tuple
 
 from ._helpers import _finite_float, _json_safe
@@ -101,6 +102,21 @@ def _metric_family(metric: str) -> Optional[str]:
     return None
 
 
+def _significant_at(contrast: Dict[str, object], alpha: float) -> bool:
+    """按 ``p_value_holm`` 与调用方 alpha 判定显著性。
+
+    之前 ``alpha`` 参数只被回显，主/次显著性一律读对比记录里按 0.05
+    算好的 ``significant`` 布尔值：调用方传 ``alpha=0.01`` 或 ``0.10``
+    时判定不会改变，与文档「alpha：显著性水平」不符。这里在有有限
+    ``p_value_holm`` 时以 ``p_holm <= alpha`` 重算；缺少该字段的旧/手工
+    记录退回记录自带的 ``significant`` 标记，保持既有调用兼容。
+    """
+    p_holm = _finite_float(contrast.get("p_value_holm"))
+    if p_holm is not None and 0.0 <= p_holm <= 1.0:
+        return p_holm <= alpha
+    return bool(contrast.get("significant"))
+
+
 def joint_metric_decision(
     primary_contrast: Dict[str, object],
     secondary_contrasts: Optional[List[Dict[str, object]]] = None,
@@ -133,7 +149,11 @@ def joint_metric_decision(
     - forbid_secondary_regression：是否把任一次要指标显著回退判为否决。
     - equivalence_counts_as_rejection：主指标落在等价界内时是否判为拒绝
       主张（True 推荐；False 时等价仅记录 advisory，不阻断 supported）。
-    - alpha：显著性水平，缺省 0.05。
+    - alpha：显著性水平，缺省 0.05。给出有限 ``p_value_holm`` 时，主指标
+      与次要指标是否显著均按 ``p_value_holm <= alpha`` 重算（不再只读
+      按 0.05 预计算的 ``significant`` 布尔值）；缺少 ``p_value_holm`` 时
+      回退到记录自带的 ``significant``。非法 alpha（非有限或不在 (0,1)）
+      回退为 0.05。
 
     返回 verdict：
     - "supported"：主指标显著改善、未等价、无次要指标回退。
@@ -144,7 +164,12 @@ def joint_metric_decision(
     """
     if alpha is None:
         alpha = _SIGNIFICANCE_LEVEL
-    alpha = float(alpha)
+    try:
+        alpha = float(alpha)
+    except (TypeError, ValueError, OverflowError):
+        alpha = _SIGNIFICANCE_LEVEL
+    if not math.isfinite(alpha) or not (0.0 < alpha < 1.0):
+        alpha = _SIGNIFICANCE_LEVEL
 
     secondary_contrasts = secondary_contrasts or []
     if primary_metric is None:
@@ -152,7 +177,7 @@ def joint_metric_decision(
 
     primary_delta = _finite_float(primary_contrast.get("delta"))
     primary_p_holm = _finite_float(primary_contrast.get("p_value_holm"))
-    primary_significant = bool(primary_contrast.get("significant"))
+    primary_significant = _significant_at(primary_contrast, alpha)
     primary_equivalent = bool(primary_contrast.get("equivalent"))
     primary_direction = _improvement_sign(primary_delta, primary_metric)
 
@@ -207,7 +232,7 @@ def joint_metric_decision(
             sc_metric = str(sc.get("metric") or "")
             sc_delta = _finite_float(sc.get("delta"))
             sc_p_holm = _finite_float(sc.get("p_value_holm"))
-            sc_significant = bool(sc.get("significant"))
+            sc_significant = _significant_at(sc, alpha)
             sc_direction = _improvement_sign(sc_delta, sc_metric)
             # 只在同一指标族且显著回退时否决；跨族指标只作 advisory。
             same_family = primary_family is not None and _metric_family(sc_metric) == primary_family

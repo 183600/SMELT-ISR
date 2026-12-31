@@ -315,7 +315,10 @@ def main(archive_root: str) -> int:
     print()
     print("环境核对示例：")
     print("  python experiment.py --check-environment <某一运行目录>")
-    print("  python experiment.py --check-environment --check-environment-strict")
+    print(
+        "  python experiment.py --check-environment <某一运行目录> "
+        "--check-environment-strict"
+    )
     return 0
 
 
@@ -416,6 +419,81 @@ def repro_package_mode_error(args) -> Optional[str]:
             (
                 "--check-source",
                 getattr(args, "check_source", None) is not None,
+            ),
+            # 训练/数据准备参数在复现包导出入口同样不会生效：此前只
+            # 拦截了一部分只读入口，--data/--out 等会被静默忽略；这
+            # 与 docstring「不能与训练、预注册、对比等入口混用」不符。
+            ("--data", getattr(args, "data", None) is not None),
+            ("--out", getattr(args, "out", None) is not None),
+            ("--seeds", getattr(args, "seeds", None) is not None),
+            (
+                "--suite-modes",
+                getattr(args, "suite_modes", None) is not None,
+            ),
+            (
+                "--suite-ablation",
+                bool(getattr(args, "suite_ablation", False)),
+            ),
+            (
+                "--suite-cleaning-ablation",
+                bool(getattr(args, "suite_cleaning_ablation", False)),
+            ),
+            (
+                "--design-readiness",
+                bool(getattr(args, "design_readiness", False)),
+            ),
+            (
+                "--plan-evaluation-windows",
+                bool(getattr(args, "plan_evaluation_windows", False)),
+            ),
+            (
+                "--write-data-manifest",
+                getattr(args, "write_data_manifest", None) is not None,
+            ),
+            (
+                "--data-manifest",
+                getattr(args, "data_manifest", None) is not None,
+            ),
+            (
+                "--design-history-append",
+                getattr(args, "design_history_append", None) is not None,
+            ),
+            (
+                "--check-design-history",
+                getattr(args, "check_design_history", None) is not None,
+            ),
+            (
+                "--record-peek",
+                getattr(args, "record_peek", None) is not None,
+            ),
+            (
+                "--check-seed-set",
+                getattr(args, "check_seed_set", None) is not None,
+            ),
+            (
+                "--unblind-with",
+                getattr(args, "unblind_with", None) is not None,
+            ),
+            ("--audit-run", getattr(args, "audit_run", None) is not None),
+            (
+                "--audit-report",
+                getattr(args, "audit_report", None) is not None,
+            ),
+            (
+                "--audit-source",
+                getattr(args, "audit_source", None) is not None,
+            ),
+            (
+                "--audit-data",
+                getattr(args, "audit_data", None) is not None,
+            ),
+            (
+                "--audit-preregistration",
+                getattr(args, "audit_preregistration", None) is not None,
+            ),
+            (
+                "--audit-strict",
+                bool(getattr(args, "audit_strict", False)),
             ),
             # 论文网格/协议参数只在训练入口生效：复现包导出是只读
             # 归档，混用会被静默忽略，必须显式拒绝（与源码指纹、

@@ -217,7 +217,13 @@ def _cleaning_impact_score(
 
 
 def _duplication_score(report: Dict[str, object]) -> Tuple[float, bool, List[str]]:
-    """重复维度：split 内部/跨 split 近重复群组、完全重复群组、内容定义分块共享。"""
+    """重复维度：训练集近重复、评估集内部/跨 split 近重复、完全重复群组、内容定义分块共享。
+
+    训练侧 ``near_duplicates``（train 与 val/test 或更早 train 的
+    shingle Jaccard 达到阈值）与 ``evaluation_near_duplicates``（val/test
+    内部与 val↔test）是两类不同证据；前者此前未进入本维度，审计已
+    发出近重复 warning 时评分卡仍可能报 100 分通过。
+    """
     reasons: List[str] = []
     eval_near = report.get("evaluation_near_duplicates") or {}
     per_split = eval_near.get("per_split") or {}
@@ -264,6 +270,31 @@ def _duplication_score(report: Dict[str, object]) -> Tuple[float, bool, List[str
     evaluation_violation_count = (
         len(evaluation_violations) if isinstance(evaluation_violations, list) else 0
     )
+    # 训练侧近重复审计（--near-duplicate-audit /
+    # --drop-train-near-duplicate-groups）：train 群组与 val/test 或更早
+    # train 群组的 shingle Jaccard 达到阈值。此前该证据只在顶层
+    # warnings/near_duplicates 里，未进入重复维度，评分卡会把已有明确
+    # 近重复 warning 的训练集报成 duplication=100/passed=True。
+    near_duplicates = report.get("near_duplicates") or {}
+    train_near_duplicate_groups = 0
+    near_duplicate_by_split: Dict[str, int] = {}
+    if isinstance(near_duplicates, dict):
+        try:
+            train_near_duplicate_groups = max(
+                0,
+                int(near_duplicates.get("groups_flagged", 0) or 0),
+            )
+        except (TypeError, ValueError):
+            train_near_duplicate_groups = 0
+        flagged_by_split = near_duplicates.get("flagged_duplicate_of")
+        if isinstance(flagged_by_split, dict):
+            for split_name in ("val", "test", "train"):
+                try:
+                    flagged_count = max(0, int(flagged_by_split.get(split_name, 0) or 0))
+                except (TypeError, ValueError):
+                    flagged_count = 0
+                if flagged_count > 0:
+                    near_duplicate_by_split[split_name] = flagged_count
 
     passed = (
         total_within_pairs == 0
@@ -272,6 +303,7 @@ def _duplication_score(report: Dict[str, object]) -> Tuple[float, bool, List[str
         and exact_within_duplicates == 0
         and exact_cross_duplicates == 0
         and evaluation_violation_count == 0
+        and train_near_duplicate_groups == 0
     )
     extra = 0.0
     if total_within_pairs > 0:
@@ -280,6 +312,22 @@ def _duplication_score(report: Dict[str, object]) -> Tuple[float, bool, List[str
     if total_cross_pairs > 0:
         reasons.append(f"跨 split 近重复群组对 {total_cross_pairs} 对")
         extra += min(10.0, total_cross_pairs)
+    if train_near_duplicate_groups > 0:
+        split_detail = (
+            "（匹配 "
+            + "、".join(
+                f"{split_name}={count}"
+                for split_name, count in near_duplicate_by_split.items()
+            )
+            + "）"
+            if near_duplicate_by_split
+            else ""
+        )
+        reasons.append(
+            f"训练集近重复审计标记 {train_near_duplicate_groups} 个群组{split_detail}"
+            "（shingle Jaccard 达到阈值，可能把评估集或更早训练内容带入训练）"
+        )
+        extra += min(10.0, float(train_near_duplicate_groups))
     if shared_chunks_total > 0:
         reasons.append(f"内容定义分块跨 split 共享 {shared_chunks_total} 个块")
         extra += min(10.0, shared_chunks_total)

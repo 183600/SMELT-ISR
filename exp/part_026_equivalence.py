@@ -1,4 +1,5 @@
 from __future__ import annotations
+import functools
 import math
 
 import numpy as np
@@ -296,6 +297,21 @@ def _tost_power(
     if half_width <= 0.0:
         return 0.0
 
+    if effect_value == 0.0:
+        # 真实差异为零时，TOST 功效就是中心 t 分布落在 ±upper 内的概率：
+        #   P(|T_df| <= upper) = 1 - P(|T_df| > upper)。
+        # 直接复用中心 t 双侧 p 值（与 `_t_cdf`/`_tost_test` 同一实现），
+        # 不再对 chi 密度做 2400 段 Simpson × 每节点不完全 Gamma 的积分。
+        # 该路径与 `_tost_margin_for_power` 的 200 次二分组合是功效规划
+        # 的热点：3 种子（df=2）时 upper > sqrt(df) 会落入大 upper 积分，
+        # 单次 margin 求解约 4–7 秒；中心 t 闭式/不完全 Beta 只需微秒级，
+        # 且数值上比固定节点积分更精确（差异 ≤3e-7，与 SciPy 参考一致）。
+        upper = half_width / se_value
+        two_sided = _two_sided_t_p_value(upper, df_value)
+        if two_sided is None:
+            return None
+        return min(1.0, max(0.0, 1.0 - two_sided))
+
     lower = -half_width / se_value
     upper = half_width / se_value
     noncentrality = effect_value / se_value
@@ -413,6 +429,30 @@ def _tost_margin_for_power(
     if se_value <= 0.0:
         return 0.0
 
+    # 功效只取决于 margin/se 的比值（effect=0 时），因此把比值对
+    # (df, target_power, alpha) 做 LRU 缓存，再按 se 缩放。同一份
+    # 功效计划里各对比类型/sd 敏感性档、以及 `plan_pilot_size` 的
+    # 14 个试点网格会反复求同一比值；缓存后只付一次求根成本，
+    # 其余调用为 O(1) 乘法，且数值结果与非缓存二分逐位一致。
+    ratio = _tost_margin_ratio_for_power(df_value, target, alpha_value)
+    if ratio is None:
+        return None
+    margin = ratio * se_value
+    return margin if math.isfinite(margin) else None
+
+
+@functools.lru_cache(maxsize=256)
+def _tost_margin_ratio_for_power(
+    df_value: float,
+    target: float,
+    alpha_value: float,
+) -> Optional[float]:
+    """``margin/se`` 的目标比值；只依赖 ``(df, target_power, alpha)``。
+
+    与 ``_tost_margin_for_power`` 原二分口径相同：在 ``se=1`` 的
+    归一化尺度上求使 ``_tost_power(0, 1, df, ratio, alpha) >= target``
+    的最小上界。返回 None 表示不可计算（例如所需界溢出）。
+    """
     # 功效只取决于 margin/se 的比值；直接在比值尺度上二分，
     # 避免极小 se 下固定区间 [0, 1] 的绝对分辨率不足。
     low = 0.0
@@ -441,8 +481,7 @@ def _tost_margin_for_power(
     # 返回二分上界：极小 alpha 下临界值本身已达 1e60 量级，
     # 中点可能因舍入落回 critical 而给出功效 0 的界；上界始终
     # 满足目标功效，代价只是至多一个 ulp 的保守性。
-    margin = high * se_value
-    return margin if math.isfinite(margin) else None
+    return high if math.isfinite(high) else None
 
 
 def _attach_sd_uncertainty_note(

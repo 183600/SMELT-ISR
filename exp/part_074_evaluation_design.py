@@ -612,29 +612,43 @@ def evaluation_design_mode_error(args: argparse.Namespace) -> Optional[str]:
             + "：目标 CI 宽度与试点统计量是设计声明，缺失时不能"
             "静默使用默认值"
         )
-    for flag, value, low, high in (
+    for flag, value, low, high, inclusive_low in (
         (
             "--eval-design-target-ci-width",
             getattr(args, "eval_design_target_ci_width", None),
             0.0,
             None,
+            False,
         ),
         (
             "--eval-design-pilot-sd-relative",
             getattr(args, "eval_design_pilot_sd_relative", None),
             0.0,
             None,
+            False,
         ),
         (
             "--eval-design-pilot-lag1",
             getattr(args, "eval_design_pilot_lag1", None),
             -1.0,
             1.0,
+            True,
         ),
     ):
         number = _finite_float(value)
-        if number is None or number <= low or (high is not None and number > high):
-            bound = f"({low:g}, {high:g}]" if high is not None else f"(> {low:g}]"
+        # -1 是合法 lag-1 自相关（完全交替序列）：schema 与
+        # plan_evaluation_windows 都按闭区间 [-1, 1] 接受，CLI 必须
+        # 与之同口径；target_ci_width/sd 仍要求严格正数。
+        lower_invalid = number is None or (
+            number < low if inclusive_low else number <= low
+        )
+        if lower_invalid or (high is not None and number > high):
+            if inclusive_low and high is not None:
+                bound = f"[{low:g}, {high:g}]"
+            elif high is not None:
+                bound = f"({low:g}, {high:g}]"
+            else:
+                bound = f"(> {low:g}]"
             return f"{flag}={value!r} 必须落在 {bound}"
     level = _finite_float(getattr(args, "eval_design_confidence", None))
     if level is None or not 0.5 < level < 1.0:

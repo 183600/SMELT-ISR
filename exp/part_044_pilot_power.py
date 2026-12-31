@@ -1384,13 +1384,16 @@ def plan_pilot_size(
     policy, confidence = _pilot_calibration_setting(power)
     raw_attrition = _finite_float(power.get("expected_attrition_rate", 0.0))
     attrition = raw_attrition if raw_attrition is not None and 0.0 <= raw_attrition < 1.0 else 0.0
-    declared_plan = preregistration_power_plan(
+    # 试点规模规划只需要声明功率判定中的 required_seeds_with_attrition；
+    # 完整 power plan 还会算逐对比功效/MDE/等价性/6 档 sd 敏感性，
+    # 对 14 个试点网格逐个重算会让 --plan-design 卡在分钟级。
+    # _power_plan_required_seeds 与 preregistration_power_plan 同口径。
+    declared_plan = _power_plan_required_seeds(
         power,
         min_effect_value,
         planned_seeds_value,
         comparisons_count,
         contrast_types=contrast_types,
-        equivalence_margin=equivalence_margin,
     )
     binding = declared_plan.get("binding_contrast")
     required_at_declared = _finite_float(declared_plan.get("required_seeds_with_attrition"))
@@ -1399,13 +1402,12 @@ def plan_pilot_size(
     def _plan_at_sd(sd_value: float) -> Optional[int]:
         scaled = dict(power)
         scaled["expected_seed_sd_relative"] = sd_value
-        scaled_plan = preregistration_power_plan(
+        scaled_plan = _power_plan_required_seeds(
             scaled,
             min_effect_value,
             planned_seeds_value,
             comparisons_count,
             contrast_types=contrast_types,
-            equivalence_margin=equivalence_margin,
         )
         implied = _finite_float(scaled_plan.get("required_seeds_with_attrition"))
         return int(implied) if implied is not None else None

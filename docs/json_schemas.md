@@ -109,22 +109,20 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `contrasts` | 列表 | 每对比记录：`contrast`、`metric`、`effect`、`ci95`、`ci_family_adjusted_*`、`significance`、`equivalence`、`power`、`fragility`、`cost`、`verdict`、`cross_metric`、`run_order`、`window_paired`、`analysis_plan_coverage` |
 | `aggregates` | 对象 | 各实验单元聚合表（自动写出 `FILE.aggregates.csv`） |
 | `fragility_summary` | 对象 | 判定分布、`fragile` 列表、`direction_mixed` 列表、`direction_mixed_fragile` 列表（差值方向混合、但删除少量种子即失去显著性的对比：同样按脆弱报告，裁决为 `inconclusive_fragile` / `add_seeds`）、`advisory` |
-| `result_verdicts` | 对象 | 逐对比机器可读裁决：`verdict`（`add_seeds`/`expand_eval_set`/`complete_runs`/`fix_protocol`）+`action`+理由列表 |
+| `result_extensions` | 对象 | 结果分析扩展包：`schema`、`metric`、`fingerprints`、`cross_metric`、`result_verdicts`、`cost_efficiency`、`routing_specialization_fdr`、`extrapolation_risk`、`pareto_frontier`、`hierarchical_multiplicity`。其中 `result_extensions.result_verdicts` 是逐对比机器可读裁决：`verdict`（`add_seeds`/`expand_eval_set`/`complete_runs`/`fix_protocol`）+`action`+理由列表（**不是顶层 `result_verdicts`**） |
 | `analysis_plan_coverage` | 对象 | 逐维度方法学覆盖审计（当前 26 个维度，含 `trajectory_analysis`）：`dimensions`/`gaps`/`action_items`/`enabled_extensions`/`unaudited_extensions`/`conclusion_strength`（`confirmatory`/`supportive`/`exploratory`） |
 | `multiverse_analysis` | 对象 | 多重宇宙分析（`--multiverse-analysis`）：逐对比的 `spec_curve`/`share_improving`/`spec_median_improvement`/`verdict`（`consistent`/`divergent`/`primary_outlier`/`confounded`/`not_evaluable`）与顶层 `verdict_counts`/`advisories` |
-| `design` | 对象 | `order_balance`、`run_order`、`sweep_execution`、`failure_rates` |
+| `run_order` | 对象 | 执行顺序/时间漂移诊断：`available`、`verdict`、`plan_ids`、`order_schemes`、`detrended_spearman`、`detrended_p_value`、`by_mode`、`warnings` 等 |
+| `failure_rates` | 对象 | 各臂失败率与差异失败诊断：`arms`、`differential_failure`、`stale_failure_markers`、`stale_failure_advisory`、`retry_policy`、`note` |
 | `metric_multiplicity` | 字符串 | Holm/BH 校正家族范围声明 |
-| `significance_family_size` | int | 检验家族规模 m |
-| `alpha_bonferroni` | float | Holm 首步阈值 α/m |
-| `mde_80_bonferroni` | float | 保守 MDE |
-| `seeds_to_detect_bonferroni` | int | 保守所需种子数 |
-| `null_results` | 列表 | 零结果显性登记条目 |
-| `sequential_verdict` | 对象 | 序贯检验裁决（如启用 `--sequential-testing`）：`boundaries` 逐次查看含 `critical_z`/`critical_p`/`calibration`（精确群体序贯标定）/`cumulative_alpha`/`incremental_alpha` |
+| `sequential_analysis` | 对象 | 序贯检验分析（如启用 `--sequential-testing`）：`available`、`n_looks`、`alpha`、`boundary`、`boundaries`（逐次查看含 `critical_z`/`critical_p`/`calibration`（精确群体序贯标定）/`cumulative_alpha`/`incremental_alpha`）、`critical_z_final`、`critical_p_final`、`n_contrasts`、`n_significance_changed`；`sequential_verdict` 只是 CSV 导出列，不是报告顶层字段 |
 | `meta_analysis` | 对象 | 跨对比随机效应汇总（如启用 `--meta-analysis`）：DL headline 字段 + `result.reml_sensitivity`（REML 敏感性并列块：`tau_squared`/`estimate`/`ci95_*`/`tau_squared_dl`） |
 | `negative_controls` | 对象 | 置换零分布 p 与一致性（如启用 `--negative-controls`）：含 `paired_permutation`（种子区组受限置换：逐对比精确/蒙特卡洛符号翻转 p 值、`unresolved` 降级原因） |
 | `contrast_deduplication` | 对象 | 单因子对比与 `--compare-baseline` 基线直接对比的去重披露：`dedupe_key`、`n_contrasts_input`、`n_contrasts_unique`、`n_duplicates_skipped`、`duplicates_skipped`；扩展分析（meta/sequential/negative-controls 等）只使用去重后的唯一对比 |
 | `family_overlap` | 对象 | 单因子家族与基线直接家族的重叠诊断（`smelt-isr/family-overlap/v1`）：`has_overlap`、`overlaps`、`n_duplicate_contrasts_skipped`、`duplicates_skipped`、`reconciled`、`union_family_size` 等；重复的基线直接对比复用单因子家族校正判定 |
 | `equivalence_margin_preregistration` | 对象 | 分析期核对等价界是否在训练前声明：`current_margin`、`declared_margins`/`declared_values`、`missing_runs`/`invalid_runs`、`status`（`consistent`/`unverifiable`/`widened_post_hoc` 等）、`ok`、`widened_post_hoc`、`advisories`；只有显式或预注册声明过才可判 `consistent` |
+
+注：零结果不写入本报告顶层；`--compare-report` 会把零结果追加到同目录 `null_results_registry.jsonl`（见 §11），并在 `analysis_plan_coverage` 的 `null_results` 维度披露。`design` 不是本报告顶层字段：设计计划是独立文件 `design_plan.json`（§6），执行顺序与失败率分别见顶层 `run_order`、`failure_rates`。
 
 单对比记录核心字段：
 
@@ -141,6 +139,10 @@ JSON Lines 格式，每行一条记录。常见字段：
 | `ci_family_adjusted_method` | 字符串 | `bonferroni` |
 | `ci_family_adjusted_excludes_zero` | 布尔 | 同时区间是否不含 0 |
 | `ci_family_adjusted_decision_consistent` | 布尔 | 与 Holm 判定是否一致 |
+| `significance_family_size` | int | 该对比所属检验家族规模 m |
+| `alpha_bonferroni` | float | Holm 首步阈值 α/m（落在对比条目内，不是报告顶层字段） |
+| `mde_80_bonferroni` | float | 保守 MDE（按 α/m 计算；落在对比条目内） |
+| `seeds_to_detect_bonferroni` | int | 保守所需种子数（按 α/m 计算；落在对比条目内） |
 | `holm_p` | float | Holm 校正后 p 值 |
 | `significant` | 布尔 | Holm 校正后是否显著 |
 | `significant_robust` | 布尔 | 配对 t 与符号翻转同时显著（n≥6 时才可能成立） |

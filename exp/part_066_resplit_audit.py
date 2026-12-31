@@ -640,18 +640,38 @@ def build_resplit_sensitivity(
         if bigram_js is not None:
             bigram_values.append(bigram_js)
 
-    section["available"] = True
-    section["count_requested"] = int(count)
-    section["count_used"] = len(resplit_records)
-    section["discarded"] = discarded
-    section["seed"] = int(seed)
-    section["resplit_region"] = {
+    resplit_region = {
         "begin": 0,
         "end": int(resplit_limit),
         "num_bytes": int(num_bytes),
         "original_test_start": (int(resplit_limit) if original_test_region_excluded else None),
         "original_test_region_excluded": bool(original_test_region_excluded),
     }
+    if not resplit_records:
+        # 全部候选重切分都被丢弃时不能报 available=True + summary={}：
+        # 前者会让调用方以为拿到了切分点敏感性的统计，后者却没有任何
+        # 数值。与 train_drift/shift_null_calibration 同口径显式不可用
+        # 并给出原因，同时保留计数/区域证据供核对。
+        reason = (
+            f"所有 {int(count)} 次重切分均被丢弃（discarded={int(discarded)}）："
+            "观测非 test 区域或群组边界不足以在 train/val(/test) 之间"
+            f"各保留 {_RESPLIT_MIN_SPLIT_BYTES}B，无法估计切分点敏感性"
+        )
+        section["available"] = False
+        section["reason"] = reason
+        section["count_requested"] = int(count)
+        section["count_used"] = 0
+        section["discarded"] = int(discarded)
+        section["seed"] = int(seed)
+        section["resplit_region"] = resplit_region
+        section["warnings"] = [f"重切分敏感性审计不可用：{reason}"]
+        return section
+    section["available"] = True
+    section["count_requested"] = int(count)
+    section["count_used"] = len(resplit_records)
+    section["discarded"] = discarded
+    section["seed"] = int(seed)
+    section["resplit_region"] = resplit_region
     jitter_policy = (
         "val/test 目标比例 = 标称值 × (1 + U(-0.5, 0.5))，"
         "切分点吸附到最近的群组边界（无分隔符时为字节位置）；"

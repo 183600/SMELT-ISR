@@ -12,6 +12,7 @@ from .part_029_ablation import factorial_effects
 from .part_031_ablation_coverage import ablation_coverage
 from .part_027_aggregation import aggregate_runs
 from .part_053_multi_scale_ablation import (
+    _COMMON_RUNNER_INHERITED_KEYS,
     _append_cli_option,
     _append_hypothesis_option,
 )
@@ -276,41 +277,19 @@ def _build_sensitivity_command(
         str(config.get("steps", 1000)),
     ]
 
+    # 公共继承键（含 loop_depth / init_scheme）与模型结构/因子键。
     for key in [
-        "batch_size",
-        "lr",
-        "warmup_steps",
-        "weight_decay",
-        "grad_clip",
-        "seq_len",
+        *_COMMON_RUNNER_INHERITED_KEYS,
         "d_model",
-        "n_heads",
         "n_layers",
         "n_experts",
-        "expert_hidden",
         "top_k",
         "k1",
         "k2",
         "balance_coef",
-        "residual_scale",
-        "residual_scaling",
-        "n_kv_heads",
         "dense_fnn_hidden",
-        "group_separator",
-        "eval_interval",
-        "eval_batches",
-        "early_stop_patience",
-        "early_stop_min_delta",
-        "device",
-        "document_masks",
-        "allow_tf32",
-        "grad_checkpoint",
-        "compile",
     ]:
         _append_cli_option(cmd, key, config.get(key))
-
-    if config.get("init_scheme"):
-        _append_cli_option(cmd, "init_scheme", config["init_scheme"])
 
     resolved_hypothesis = hypothesis
     if not (isinstance(resolved_hypothesis, str) and resolved_hypothesis.strip()):

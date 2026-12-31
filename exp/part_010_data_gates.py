@@ -1077,7 +1077,13 @@ def audit_data_splits(
         "max_windows": max_windows,
         "splits": splits_report,
         "train_cleaning": dataset.train_cleaning,
-        "data_processing": build_data_processing_record(dataset, args),
+        # 内嵌的 split_representativeness 必须与本次审计的 include_test
+        # 同口径：训练期不读取/不统计 test，解封评估才纳入 test。
+        "data_processing": build_data_processing_record(
+            dataset,
+            args,
+            include_test=bool(include_test),
+        ),
         "split_fractions": {split: info["fraction"] for split, info in splits_report.items()},
         "dataset_split_fractions": dataset.split_fractions,
         "label_coverage": label_coverage,
